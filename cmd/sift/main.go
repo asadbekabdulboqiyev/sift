@@ -22,6 +22,7 @@ var knownCommands = []string{
 	"fuzz", "dirbust", "jwt", "graphql", "websocket",
 	"crawl", "subdomain", "portscan", "sslscan",
 	"authorize", "audit", "healthcheck", "keygen", "trust", "verify", "certificate", "audit360", "admin",
+	"baseline",
 	"test", "secure", "evidence", // alias groups; see commandGroups
 	"help", "version",
 }
@@ -59,8 +60,8 @@ var commandGroups = map[string]commandGroup{
 		},
 	},
 	"evidence": {
-		summary:  "cryptographic evidence and authorization handling",
-		commands: []string{"keygen", "trust", "verify", "certificate", "audit", "authorize"},
+		summary:  "cryptographic evidence, baselines and authorization handling",
+		commands: []string{"keygen", "trust", "verify", "certificate", "audit", "authorize", "baseline"},
 	},
 }
 
@@ -154,6 +155,9 @@ func main() {
 			return
 		case "certificate":
 			cmdCertificate()
+			return
+		case "baseline":
+			cmdBaseline()
 			return
 		case "audit360":
 			cmdAudit360()
@@ -289,6 +293,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    keygen      Create a Sift coordinator keypair (Ed25519, PEM)
    trust       Manage the issuer trust store (pin who you believe)
    verify      Verify a Sift (vpmp/v1) evidence bundle
+   baseline    Signed golden-run baselines + CI drift gate (save|check|list|verify)
    certificate Issue/verify an Ed25519-signed security assessment certificate
    audit360    Verify a sealed Sift 360° audit report
    admin       Local admin area: code, status, unlock/lock the bypass switch
@@ -302,7 +307,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    secure     scan | pentest | xray | fuzz | dirbust | jwt | graphql
               websocket | crawl | subdomain | portscan | sslscan | bounty
               audit360
-   evidence   keygen | trust | verify | certificate | audit | authorize
+   evidence   keygen | trust | verify | baseline | certificate | audit | authorize
 
    Example: Sift secure pentest --target https://example.com --authorized TICKET-1
 

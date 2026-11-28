@@ -10,6 +10,10 @@ a promise of future work.
 Repository-quality follow-up to v0.18.1. No release tag is assigned to these
 changes yet.
 
+### Added
+
+- `sift baseline`: Ed25519-signed golden-run baselines with a CI drift gate. Save a signed reference run, then check later reports against hard p95/p99/error-rate/RPS/request limits plus an advisory `report.Compare` grade (exit 0 PASS/WARN, 1 FAIL, 2 error). Signer pinning (`--key`) and finite-limit validation prevent silent gate bypass; tampered baselines fail closed before comparison. Reuses `report.Compare` and the `attest` key utilities.
+
 ### Changed
 
 - Cleared the lint backlog: `golangci-lint run ./...` reports **0 issues**. The

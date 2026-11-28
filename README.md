@@ -58,6 +58,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 - [Bounty & Triage (`bounty`)](#bounty--triage-bounty)
 - [Distributed Mode (Master/Worker)](#distributed-mode-masterworker)
 - [Authorization, Audit, Certificates, and Admin Controls](#authorization-audit-certificates-and-admin-controls)
+- [Signed Baselines & Drift Gate (`baseline`)](#signed-baselines--drift-gate-baseline)
 - [Verifiable Evidence (VPMP v1)](#verifiable-evidence-vpmp-v1)
 - [VeriGate and Demo Store](#verigate-and-demo-store)
 - [Go Library API](#go-library-api)
@@ -650,6 +651,7 @@ sift <command> --help
 | `audit` | Show or verify authorization audit trail |
 | `keygen` | Generate coordinator/operator key material (Ed25519 PEM) |
 | `verify` | Verify VPMP evidence bundles |
+| `baseline` | Signed golden-run baselines + CI drift gate (`save`/`check`/`list`/`verify`) |
 | `certificate` | Issue/verify signed assessment certificates |
 
 ### Other Commands
@@ -1121,6 +1123,31 @@ sift admin --help
 Use for local admin-related workflows (e.g. status/code/unlock/lock behavior, as implemented by the command).
 
 See `docs/AUTHORIZATION.md` for policy details.
+
+---
+
+## Signed Baselines & Drift Gate (`baseline`)
+
+Sift produces a lot of evidence, but a single run cannot answer "is this result good?". `baseline` turns a golden run into an Ed25519-signed, tamper-evident reference and compares every later run against it — a decision layer for CI.
+
+```bash
+# 1. Capture a golden run, signed with your operator key (created on first use)
+sift run --url https://api.example.com --users 100 --duration 60 --name golden
+sift baseline save --name golden --report reports/golden_*.json
+
+# 2. Gate a later run (exit 0 PASS/WARN, exit 1 FAIL, exit 2 error)
+sift baseline check --report reports/candidate_*.json --name golden
+# Strict mode: warnings also fail the gate
+sift baseline check --report reports/candidate_*.json --name golden --strict
+
+# Inspect and verify integrity
+sift baseline list
+sift baseline verify --name golden
+```
+
+The check enforces hard limits on p95/p99 latency, error-rate increase, RPS drop and request-count drop. p50/avg feed `report.Compare`'s advisory grade, which produces a WARN but never overrides a hard limit. Latency, error-rate and RPS limits are configurable with `--max-p95-pct`, `--max-p99-pct`, `--max-error-pct` and `--min-rps-pct`; request-drop (20%) and severity limits keep their defaults. Use `--strict` to make warnings fail CI, and pass `--key <pem>` to pin the trusted signer — without a pin the gate warns because any self-signed baseline would otherwise be trusted. Limits must be finite non-negative numbers: `NaN`/`Inf` are rejected so a CI value cannot silently disable the gate. A modified baseline fails closed: the signature is verified before any comparison, so a tampered golden run can never silently approve a regression. Baselines are stored atomically with `0600` permissions; names are restricted to safe path characters.
+
+`baseline` reuses the existing `report.Compare` engine and the `attest` Ed25519 key utilities — it adds no parallel comparison or signing implementation. Full guide: [`docs/BASELINE.md`](docs/BASELINE.md).
 
 ---
 

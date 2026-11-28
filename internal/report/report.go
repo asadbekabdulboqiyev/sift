@@ -414,15 +414,33 @@ func (r Report) SaveCSV(dir string) (string, error) {
 	return path, nil
 }
 
+// DefaultMaxReportBytes bounds the generic report loader. Callers handling
+// untrusted or CI-supplied paths should pass a tighter limit explicitly.
+const DefaultMaxReportBytes int64 = 64 << 20
+
 // LoadReport reads a previously saved JSON report (used by --compare).
 func LoadReport(path string) (*Report, error) {
-	data, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- path is an operator-selected report file
+	return LoadReportLimited(path, DefaultMaxReportBytes)
+}
+
+// LoadReportLimited reads a report with an explicit byte limit so a hostile
+// file cannot exhaust memory before json.Unmarshal validates its structure.
+func LoadReportLimited(path string, maxBytes int64) (*Report, error) {
+	f, err := os.Open(filepath.Clean(path)) // #nosec G304 -- path is an operator-selected report file
 	if err != nil {
 		return nil, err
 	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, fmt.Errorf("report %s exceeds %d byte limit", path, maxBytes)
+	}
 	r := &Report{}
 	if err := json.Unmarshal(data, r); err != nil {
-		return nil, fmt.Errorf("parse baseline %s: %w", path, err)
+		return nil, fmt.Errorf("parse report %s: %w", path, err)
 	}
 	return r, nil
 }
