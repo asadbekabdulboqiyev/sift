@@ -258,10 +258,6 @@ func msOf(d time.Duration) float64 {
 	return float64(d) / float64(time.Millisecond)
 }
 
-// pctChange returns percent change from baseline to current.
-// When baseline is 0, relative percent change is undefined; return 0 for no
-// change, +100 for an increase, and -100 for a decrease so callers can still
-// distinguish direction in zero-baseline edge cases.
 // countDiff subtracts unsigned counters without wrapping through int64. A
 // saturated value keeps the sign and magnitude meaningful for absurd inputs.
 func countDiff(current, baseline uint64) int64 {
@@ -279,6 +275,10 @@ func countDiff(current, baseline uint64) int64 {
 	return -int64(diff)
 }
 
+// pctChange returns percent change from baseline to current.
+// When baseline is 0, relative percent change is undefined; return 0 for no
+// change, +100 for an increase, and -100 for a decrease so callers can still
+// distinguish direction in zero-baseline edge cases.
 func pctChange(current, baseline float64) float64 {
 	if baseline == 0 {
 		switch {

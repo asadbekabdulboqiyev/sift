@@ -25,9 +25,16 @@ const digestHexLen = 2 * sha256Size
 
 const sha256Size = 32
 
-// ErrInvalidSignature classifies any envelope that failed verification.
-// Callers can distinguish it from malformed input or I/O errors with errors.Is.
+// ErrInvalidSignature classifies an envelope whose Ed25519 signature does not
+// match its canonical document.
 var ErrInvalidSignature = errors.New("baseline: invalid signature")
+
+// ErrMalformedBaseline classifies an envelope that cannot be verified because
+// its wire format is missing or unsupported. Like ErrInvalidSignature it is a
+// fail-closed integrity failure, but the signature itself was not evaluated:
+// calling a version or digest error "invalid signature" would blame
+// cryptography for a format bug.
+var ErrMalformedBaseline = errors.New("baseline: malformed baseline")
 
 // Envelope is a signed baseline artifact.
 type Envelope struct {
@@ -100,24 +107,24 @@ func Sign(env *Envelope, kp *attest.Keypair) error {
 func Verify(env *Envelope) error {
 	doc, err := canonicalDocument(env)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidSignature, err)
+		return fmt.Errorf("%w: %v", ErrMalformedBaseline, err)
 	}
 	if doc.Version != EnvelopeVersion {
-		return fmt.Errorf("%w: unsupported version %d (want %d)", ErrInvalidSignature, doc.Version, EnvelopeVersion)
+		return fmt.Errorf("%w: unsupported version %d (want %d)", ErrMalformedBaseline, doc.Version, EnvelopeVersion)
 	}
 	if len(doc.Snapshot.ReportDigest) != digestHexLen {
-		return fmt.Errorf("%w: report digest is missing or malformed", ErrInvalidSignature)
+		return fmt.Errorf("%w: report digest is missing or malformed", ErrMalformedBaseline)
 	}
 	if _, err := hex.DecodeString(doc.Snapshot.ReportDigest); err != nil {
-		return fmt.Errorf("%w: report digest is not hex: %v", ErrInvalidSignature, err)
+		return fmt.Errorf("%w: report digest is not hex: %v", ErrMalformedBaseline, err)
 	}
 	pub, err := attest.ParsePublicKeyHex(doc.PublicKeyHex)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidSignature, err)
+		return fmt.Errorf("%w: %v", ErrMalformedBaseline, err)
 	}
 	msg, err := Canonical(env)
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidSignature, err)
+		return fmt.Errorf("%w: %v", ErrMalformedBaseline, err)
 	}
 	if !attest.VerifySig(pub, msg, env.Signature) {
 		return fmt.Errorf("%w: Ed25519 signature does not match the snapshot", ErrInvalidSignature)

@@ -2,6 +2,7 @@ package baseline
 
 import (
 	"bytes"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
@@ -303,7 +304,7 @@ func TestNonFiniteDeltasFailClosed(t *testing.T) {
 
 func TestSaveRejectsOversizeEnvelope(t *testing.T) {
 	r := syntheticReport()
-	r.Name = strings.Repeat("x", int(MaxReportBytes))
+	r.Name = strings.Repeat("x", int(maxEnvelopeBytes))
 	env := &Envelope{Snapshot: FromReport(r)}
 	if err := Sign(env, mustKeypair(t)); err != nil {
 		t.Fatalf("Sign: %v", err)
@@ -315,14 +316,53 @@ func TestSaveRejectsOversizeEnvelope(t *testing.T) {
 }
 
 func TestLoadReportLimitedRejectsOversize(t *testing.T) {
+	const limit int64 = 1024
 	path := filepath.Join(t.TempDir(), "big.json")
-	data := bytes.Repeat([]byte(" "), int(MaxReportBytes)+1)
+	data := bytes.Repeat([]byte(" "), int(limit)+1)
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
-	_, err := report.LoadReportLimited(path, MaxReportBytes)
+	_, err := report.LoadReportLimited(path, limit)
 	if err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("LoadReportLimited err = %v, want size limit error", err)
+	}
+}
+
+func TestReadLimitsRejectInvalidBounds(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "small.json")
+	if err := os.WriteFile(path, []byte(`{}`), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	for _, limit := range []int64{0, -1, math.MaxInt64} {
+		if _, err := report.LoadReportLimited(path, limit); err == nil ||
+			!strings.Contains(err.Error(), "invalid byte limit") {
+			t.Errorf("LoadReportLimited(limit=%d) err = %v, want invalid byte limit", limit, err)
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		_, err = readLimitedFrom(f, limit)
+		_ = f.Close()
+		if err == nil || !strings.Contains(err.Error(), "invalid read limit") {
+			t.Errorf("readLimitedFrom(limit=%d) err = %v, want invalid read limit", limit, err)
+		}
+	}
+}
+
+func TestVerifySeparatesFormatFromSignatureFailure(t *testing.T) {
+	malformed := signedEnvelope(t)
+	malformed.Version++
+	err := Verify(malformed)
+	if !errors.Is(err, ErrMalformedBaseline) || errors.Is(err, ErrInvalidSignature) {
+		t.Fatalf("version error = %v, want MALFORMED only", err)
+	}
+
+	tampered := signedEnvelope(t)
+	tampered.Signature[0] ^= 0x01
+	err = Verify(tampered)
+	if !errors.Is(err, ErrInvalidSignature) || errors.Is(err, ErrMalformedBaseline) {
+		t.Fatalf("signature error = %v, want INVALID only", err)
 	}
 }
 

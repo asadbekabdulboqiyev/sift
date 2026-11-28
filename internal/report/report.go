@@ -426,6 +426,11 @@ func LoadReport(path string) (*Report, error) {
 // LoadReportLimited reads a report with an explicit byte limit so a hostile
 // file cannot exhaust memory before json.Unmarshal validates its structure.
 func LoadReportLimited(path string, maxBytes int64) (*Report, error) {
+	// maxBytes+1 must stay representable: MaxInt64 would wrap negative and
+	// silently turn a bounded read into a zero-byte read.
+	if maxBytes <= 0 || maxBytes == math.MaxInt64 {
+		return nil, fmt.Errorf("report %s: invalid byte limit %d", path, maxBytes)
+	}
 	f, err := os.Open(filepath.Clean(path)) // #nosec G304 -- path is an operator-selected report file
 	if err != nil {
 		return nil, err

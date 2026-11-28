@@ -93,7 +93,7 @@ func baselineSave(args []string, out, errOut io.Writer) int {
 		return baselineCLIError(errOut, err)
 	}
 
-	r, err := report.LoadReportLimited(strings.TrimSpace(*reportPath), baseline.MaxReportBytes)
+	r, err := report.LoadReport(strings.TrimSpace(*reportPath))
 	if err != nil {
 		return baselineCLIError(errOut, err)
 	}
@@ -169,7 +169,7 @@ func baselineCheck(args []string, out, errOut io.Writer) int {
 		return 2
 	}
 
-	current, err := report.LoadReportLimited(strings.TrimSpace(*reportPath), baseline.MaxReportBytes)
+	current, err := report.LoadReport(strings.TrimSpace(*reportPath))
 	if err != nil {
 		return baselineCLIError(errOut, err)
 	}
@@ -183,12 +183,12 @@ func baselineCheck(args []string, out, errOut io.Writer) int {
 	}
 	env, err := store.Load(selected)
 	if err != nil {
-		if errors.Is(err, baseline.ErrInvalidSignature) {
+		if baselineIntegrityFailure(err) {
 			_, _ = fmt.Fprint(out, baseline.RenderVerdict(baseline.Verdict{
 				Status:         baseline.StatusFail,
-				SignatureLabel: "INVALID",
+				SignatureLabel: baselineIntegrityLabel(err),
 				Baseline:       baseline.Snapshot{Name: selected},
-				Reasons:        []string{fmt.Sprintf("baseline signature invalid: %v", err)},
+				Reasons:        []string{fmt.Sprintf("baseline integrity check failed: %v", err)},
 			}))
 			return 1
 		}
@@ -258,7 +258,7 @@ func baselineList(args []string, out, errOut io.Writer) int {
 	for _, name := range names {
 		env, err := store.Load(name)
 		if err != nil {
-			_, _ = fmt.Fprintf(out, "%s\tINVALID: %v\n", name, err)
+			_, _ = fmt.Fprintf(out, "%s\t%s: %v\n", name, baselineIntegrityLabel(err), err)
 			invalid++
 			continue
 		}
@@ -277,7 +277,7 @@ func baselineList(args []string, out, errOut io.Writer) int {
 func baselineVerify(args []string, out, errOut io.Writer) int {
 	fs := newBaselineFlagSet("baseline verify")
 	name := fs.String("name", "", "baseline name (required)")
-	keyPath := fs.String("key", "", "pin the signer public key (PEM); mismatch is INVALID")
+	keyPath := fs.String("key", "", "pin the signer public key (PEM); mismatch fails verification")
 	if code, done := parseBaselineFlags(fs, args, out, errOut); done {
 		return code
 	}
@@ -292,8 +292,8 @@ func baselineVerify(args []string, out, errOut io.Writer) int {
 	}
 	env, err := baseline.NewStore(baselineStoreDir()).Load(*name)
 	if err != nil {
-		if errors.Is(err, baseline.ErrInvalidSignature) {
-			_, _ = fmt.Fprintf(out, "INVALID %s: %v\n", *name, err)
+		if baselineIntegrityFailure(err) {
+			_, _ = fmt.Fprintf(out, "%s %s: %v\n", baselineIntegrityLabel(err), *name, err)
 			return 1
 		}
 		return baselineCLIError(errOut, err)
@@ -304,7 +304,8 @@ func baselineVerify(args []string, out, errOut io.Writer) int {
 			return baselineCLIError(errOut, err)
 		}
 		if !strings.EqualFold(env.PublicKeyHex, pinned) {
-			_, _ = fmt.Fprintf(out, "INVALID %s: signer %s does not match pinned key %s\n", *name,
+			// Identity failure, not integrity failure: the signature verified.
+			_, _ = fmt.Fprintf(out, "FAIL %s: signer %s does not match pinned key %s (signature is valid)\n", *name,
 				baseline.ShortDigest(env.PublicKeyHex), baseline.ShortDigest(pinned))
 			return 1
 		}
@@ -354,6 +355,20 @@ func baselineCLIError(w io.Writer, err error) int {
 	return 2
 }
 
+// baselineIntegrityLabel separates a broken signature from a broken wire
+// format. Both fail closed, but only one of them implicates cryptography.
+func baselineIntegrityLabel(err error) string {
+	if errors.Is(err, baseline.ErrMalformedBaseline) {
+		return "MALFORMED"
+	}
+	return "INVALID"
+}
+
+func baselineIntegrityFailure(err error) bool {
+	return errors.Is(err, baseline.ErrInvalidSignature) ||
+		errors.Is(err, baseline.ErrMalformedBaseline)
+}
+
 // pinnedBaselineKeyHex accepts either a public-key PEM or a full keypair PEM,
 // so an operator can pin with the same file used to sign.
 func pinnedBaselineKeyHex(path string) (string, error) {
@@ -365,7 +380,7 @@ func pinnedBaselineKeyHex(path string) (string, error) {
 	if keyErr == nil {
 		return attest.PublicKeyHex(kp.Public), nil
 	}
-	return "", fmt.Errorf("baseline: load pinning key %s: %w", path, err)
+	return "", fmt.Errorf("load pinning key %s: public key: %v; keypair: %w", path, err, keyErr)
 }
 
 // baselineHome resolves the state directory. SIFT_HOME isolates tests and CI;

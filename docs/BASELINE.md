@@ -47,10 +47,12 @@ are rejected. State lives under `$SIFT_HOME/baselines` (default `~/.sift`).
 | RPS drop | 10 % | `--min-rps-pct` | FAIL |
 | request-count drop | 20 % | not CLI-configurable | FAIL |
 | severity regression | 0 | not CLI-configurable | FAIL when findings exist |
-| `report.Compare` grade D/F | advisory | — | WARN only |
+| Any positive regression (incl. p50/avg), or `report.Compare` grade D/F | advisory | — | WARN; FAIL under `--strict` |
 
-A delta between 80 % of a limit and the limit itself produces WARN. `--strict`
-turns WARN into FAIL. All configurable limits must be finite non-negative
+A delta between 80 % of a limit and the limit itself produces WARN. Any positive
+regression in a compared metric also produces WARN even when every hard limit
+passes and the grade is A. `--strict` turns **all** WARNs into FAIL. All
+configurable limits must be finite non-negative
 numbers: `NaN`, `Inf` and negative values are rejected with exit code 2 so a
 misconfigured CI variable cannot silently disable the gate.
 
@@ -70,10 +72,17 @@ who signed it. `check` and `verify` therefore accept `--key <pem>` to pin the
 expected signer; a mismatch is a hard FAIL with the real signature reported as
 valid, so operators can tell identity failure from integrity failure.
 
-Without `--key`, the command prints an explicit warning on stderr: in that mode
-any holder of a self-signed key can create a baseline. CI should always pin.
-`--key ""` or `--key "   "` is rejected rather than silently treated as "no
-pin".
+Without `--key`, `check` and `verify` print an explicit warning on stderr: in
+that mode any holder of a self-signed key can create a baseline. CI should
+always pin. An explicitly empty `--key ""` or `--key "   "` is rejected by
+`check`/`verify` rather than silently treated as "no pin". On `save`, `--key`
+has a different meaning: it selects the signing key, and an empty value falls
+back to the default key path.
+
+Integrity failures are labelled `INVALID` (signature does not match) or
+`MALFORMED` (unsupported version or bad field format). Neither labels a valid
+signature: a signer-pin mismatch is reported as `FAIL ... (signature is
+valid)` with `signature=verified` in the verdict table.
 
 ## Threat model and mitigations
 
@@ -84,16 +93,20 @@ pin".
 | CI gate disabled by `NaN`/`Inf` | Rejected at CLI parse and again fail-closed in `classify` and `validateThresholds` |
 | Path traversal / symlink store escape | Strict name allow-list, `Lstat` regular-file check, `SameFile` binding between validation and read, symlinks skipped by `list`/`Latest` |
 | Half-written or world-readable baseline | Atomic `tmp` + fsync + rename + dir sync; mode `0600`, store directory `0700` |
-| Memory exhaustion from a hostile report | `LoadReportLimited` bounds report reads; envelope writes and reads share one 8 MiB limit |
-| Misleading failure diagnostics | Artificial verdicts carry explicit signature status and real digest/signer where known |
+| Memory exhaustion from a hostile report | `LoadReportLimited` bounds source reports at the repo-wide 64 MiB limit; envelope writes and reads share one 8 MiB limit; invalid or `MaxInt64` limits are rejected |
+| Misleading failure diagnostics | Artificial verdicts carry explicit signature status and real digest/signer where known; format errors are `MALFORMED`, signature mismatches `INVALID`, pin mismatches `FAIL` with a valid signature |
 
 ## Known limitations
 
 - `report.Report` has no security-findings field yet. `Snapshot.SecurityAvailable`
-  is `false`, so the severity rule is skipped and shown as `N/A (skipped)` rather
-  than silently passed.
-- p50/avg latency have no dedicated hard limit; they influence the advisory
-  `report.Compare` grade only.
+  is `false`, so the severity rule is skipped: the Status column shows `N/A` and
+  the Limit column shows `increase <= 0 (skipped)` rather than silently passing.
+- p50/avg latency have no dedicated hard limit; any positive p50/avg regression
+  produces an advisory WARN regardless of grade, and `--strict` turns it into
+  FAIL.
+- A source report larger than 64 MiB cannot be used as a baseline or check
+  input. A signed snapshot is only a few KiB, so the 8 MiB envelope cap is not
+  affected by long timelines.
 - The store directory is local operator state. An attacker with write access to
   `$SIFT_HOME` can replace both baselines and the default signing key; pin the
   public key from outside that directory in CI.

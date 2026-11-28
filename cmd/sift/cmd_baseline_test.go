@@ -225,7 +225,8 @@ func TestBaselineCLIListVerifyAndTampering(t *testing.T) {
 		t.Fatalf("tampered verify exit = %d, output: %s", badVerify.code, badVerify.stdout)
 	}
 	badCheck := runBaselineCLI(t, "check", "--report", basePath, "--name", "golden")
-	if badCheck.code != 1 || !strings.Contains(badCheck.stdout, "baseline signature invalid") {
+	if badCheck.code != 1 || !strings.Contains(badCheck.stdout, "baseline integrity check failed") ||
+		!strings.Contains(badCheck.stdout, "signature=INVALID") {
 		t.Fatalf("tampered check exit = %d, output: %s", badCheck.code, badCheck.stdout)
 	}
 }
@@ -370,6 +371,11 @@ func TestBaselineCLIVerifyKeyPin(t *testing.T) {
 	if bad.code != 1 || !strings.Contains(bad.stdout, "does not match pinned key") {
 		t.Fatalf("verify with wrong pin: exit=%d stdout=%s", bad.code, bad.stdout)
 	}
+	if !strings.Contains(bad.stdout, "FAIL golden:") ||
+		!strings.Contains(bad.stdout, "(signature is valid)") ||
+		strings.Contains(bad.stdout, "INVALID golden:") {
+		t.Errorf("verify pin mismatch misclassified as integrity failure:\n%s", bad.stdout)
+	}
 	check := runBaselineCLI(t, "check", "--report", basePath, "--name", "golden", "--key", otherKey)
 	if check.code != 1 {
 		t.Fatalf("check with wrong pin: exit=%d stdout=%s", check.code, check.stdout)
@@ -403,8 +409,55 @@ func TestBaselineCLIListInvalidBaselineFails(t *testing.T) {
 		t.Fatalf("WriteFile: %v", err)
 	}
 	res := runBaselineCLI(t, "list")
-	if res.code != 1 || !strings.Contains(res.stdout, "INVALID") {
+	if res.code != 1 || !strings.Contains(res.stdout, "MALFORMED:") {
 		t.Fatalf("list with invalid baseline: exit=%d stdout=%s stderr=%s", res.code, res.stdout, res.stderr)
+	}
+}
+
+func TestBaselineCLIMalformedBaselineIsNotBlamedOnSignature(t *testing.T) {
+	home := baselineIsolatedHome(t)
+	basePath := writeBaselineReport(t, home, "base.json", nil)
+	if res := runBaselineCLI(t, "save", "--name", "golden", "--report", basePath); res.code != 0 {
+		t.Fatalf("save: %d %s", res.code, res.stderr)
+	}
+	path := filepath.Join(home, "baselines", "golden.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	tampered := strings.Replace(string(data), `"version": 1`, `"version": 2`, 1)
+	if tampered == string(data) {
+		t.Fatal("test fixture did not contain the version field")
+	}
+	if err := os.WriteFile(path, []byte(tampered), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+
+	check := runBaselineCLI(t, "check", "--report", basePath, "--name", "golden")
+	if check.code != 1 || !strings.Contains(check.stdout, "signature=MALFORMED") ||
+		strings.Contains(check.stdout, "signature=INVALID") {
+		t.Fatalf("check malformed: exit=%d stdout=%s stderr=%s", check.code, check.stdout, check.stderr)
+	}
+	verify := runBaselineCLI(t, "verify", "--name", "golden")
+	if verify.code != 1 || !strings.Contains(verify.stdout, "MALFORMED golden:") {
+		t.Fatalf("verify malformed: exit=%d stdout=%s", verify.code, verify.stdout)
+	}
+	list := runBaselineCLI(t, "list")
+	if list.code != 1 || !strings.Contains(list.stdout, "MALFORMED:") {
+		t.Fatalf("list malformed: exit=%d stdout=%s", list.code, list.stdout)
+	}
+}
+
+func TestPinnedBaselineKeyHexReportsBothParseErrors(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "broken.pem")
+	badPEM := "-----BEGIN PRIVATE KEY-----\nnot-valid-base64!\n-----END PRIVATE KEY-----\n"
+	if err := os.WriteFile(path, []byte(badPEM), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	_, err := pinnedBaselineKeyHex(path)
+	if err == nil || !strings.Contains(err.Error(), "public key:") ||
+		!strings.Contains(err.Error(), "keypair:") {
+		t.Fatalf("pinnedBaselineKeyHex err = %v, want both public key and keypair causes", err)
 	}
 }
 

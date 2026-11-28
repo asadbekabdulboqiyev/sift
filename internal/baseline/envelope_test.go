@@ -60,17 +60,18 @@ func TestCanonicalOmitsSignature(t *testing.T) {
 
 func TestEnvelopeVerifyDetectsTampering(t *testing.T) {
 	tests := []struct {
-		name   string
-		mutate func(*Envelope)
+		name          string
+		mutate        func(*Envelope)
+		wantMalformed bool
 	}{
-		{"snapshot name", func(e *Envelope) { e.Snapshot.Name = "quack-test" }},
-		{"request count", func(e *Envelope) { e.Snapshot.TotalRequests++ }},
-		{"latency", func(e *Envelope) { e.Snapshot.P95 += 1 }},
-		{"digest", func(e *Envelope) { e.Snapshot.ReportDigest = "deadbeef" }},
-		{"public key", func(e *Envelope) { e.PublicKeyHex = "00" + e.PublicKeyHex[2:] }},
-		{"version", func(e *Envelope) { e.Version++ }},
-		{"signature byte", func(e *Envelope) { e.Signature[0] ^= 0x01 }},
-		{"signature removed", func(e *Envelope) { e.Signature = nil }},
+		{"snapshot name", func(e *Envelope) { e.Snapshot.Name = "quack-test" }, false},
+		{"request count", func(e *Envelope) { e.Snapshot.TotalRequests++ }, false},
+		{"latency", func(e *Envelope) { e.Snapshot.P95 += 1 }, false},
+		{"digest", func(e *Envelope) { e.Snapshot.ReportDigest = "deadbeef" }, true},
+		{"public key", func(e *Envelope) { e.PublicKeyHex = "00" + e.PublicKeyHex[2:] }, false},
+		{"version", func(e *Envelope) { e.Version++ }, true},
+		{"signature byte", func(e *Envelope) { e.Signature[0] ^= 0x01 }, false},
+		{"signature removed", func(e *Envelope) { e.Signature = nil }, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -80,8 +81,12 @@ func TestEnvelopeVerifyDetectsTampering(t *testing.T) {
 			if err == nil {
 				t.Fatal("Verify accepted a tampered envelope")
 			}
-			if !errors.Is(err, ErrInvalidSignature) {
-				t.Errorf("Verify error %v does not wrap ErrInvalidSignature", err)
+			want := ErrInvalidSignature
+			if tc.wantMalformed {
+				want = ErrMalformedBaseline
+			}
+			if !errors.Is(err, want) {
+				t.Errorf("Verify error %v does not wrap %v", err, want)
 			}
 		})
 	}

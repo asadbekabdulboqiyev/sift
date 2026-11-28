@@ -1,6 +1,7 @@
 package report
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,31 @@ func baseReport() *Report {
 			P95: 30 * time.Millisecond, P99: 45 * time.Millisecond,
 			Max: 200 * time.Millisecond,
 		},
+	}
+}
+
+func TestCountDiffSaturatesWithoutWrapping(t *testing.T) {
+	tests := []struct {
+		name              string
+		current, baseline uint64
+		want              int64
+	}{
+		{"equal", 42, 42, 0},
+		{"increase", 50, 20, 30},
+		{"decrease", 20, 50, -30},
+		{"max int64 delta", math.MaxInt64, 0, math.MaxInt64},
+		{"over max int64 delta", math.MaxInt64 + 1, 0, math.MaxInt64},
+		{"max uint64 delta", math.MaxUint64, 0, math.MaxInt64},
+		{"negative max int64 delta", 0, math.MaxInt64, -math.MaxInt64},
+		{"under min int64 delta", 0, math.MaxInt64 + 1, math.MinInt64},
+		{"negative max uint64 delta", 0, math.MaxUint64, math.MinInt64},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := countDiff(tc.current, tc.baseline); got != tc.want {
+				t.Errorf("countDiff(%d, %d) = %d, want %d", tc.current, tc.baseline, got, tc.want)
+			}
+		})
 	}
 }
 

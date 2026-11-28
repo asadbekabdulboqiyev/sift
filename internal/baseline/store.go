@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -23,10 +24,11 @@ import (
 const (
 	baselineExtension = ".json"
 	maxNameBytes      = 128
-	// MaxReportBytes bounds report reads made by the baseline CLI. A baseline
-	// snapshot is a few KiB, so a larger report is hostile or malformed input.
-	MaxReportBytes   int64 = 8 << 20
-	maxEnvelopeBytes       = MaxReportBytes
+	// maxEnvelopeBytes bounds signed baselines on both write and read. A
+	// snapshot is a few KiB; anything larger is hostile or malformed input.
+	// Source reports use report.LoadReport's separate, larger limit because a
+	// long soak run can legitimately produce a large timeline.
+	maxEnvelopeBytes int64 = 8 << 20
 )
 
 // Store reads and writes signed baselines in one directory.
@@ -202,6 +204,11 @@ func (s *Store) Latest() (string, error) {
 // readLimitedFrom bounds reads from an already-open descriptor, so callers can
 // bind validation and reading to the same file despite an intervening rename.
 func readLimitedFrom(f *os.File, limit int64) ([]byte, error) {
+	// limit+1 must stay representable: MaxInt64 would wrap negative and turn
+	// a bounded read into a silent zero-byte read.
+	if limit <= 0 || limit == math.MaxInt64 {
+		return nil, fmt.Errorf("invalid read limit %d", limit)
+	}
 	buf, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
 		return nil, err

@@ -90,7 +90,7 @@ func statusLabel(status string, color bool) string {
 
 func signatureLabel(v Verdict, color bool) string {
 	if v.SignatureLabel != "" {
-		if v.SignatureLabel == "INVALID" {
+		if v.SignatureLabel == "INVALID" || v.SignatureLabel == "MALFORMED" {
 			return paint(v.SignatureLabel, ansiRed, color)
 		}
 		if v.SignatureLabel == "NOT CHECKED" {
