@@ -1,11 +1,14 @@
 package shared
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -117,6 +120,58 @@ func TestWriteCleansUpTempFileOnRenameError(t *testing.T) {
 	}
 	if left := tempLeftovers(t, dir); len(left) != 0 {
 		t.Errorf("temp files left after rename error: %v", left)
+	}
+}
+
+// Concurrent publishers of the same destination must each leave a complete
+// file and no temp files. On Windows this is also the regression test for the
+// transient ACCESS_DENIED/SHARING_VIOLATION rename failures under -race.
+func TestWriteConcurrentSamePathStaysAtomic(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "concurrent.json")
+	const writers = 8
+	const rounds = 8
+	payloads := make([][]byte, writers)
+	for i := range payloads {
+		payloads[i] = []byte(fmt.Sprintf("writer-%d-%s\n", i, strings.Repeat("x", 128)))
+	}
+
+	var wg sync.WaitGroup
+	errCh := make(chan error, writers*rounds)
+	for i := 0; i < writers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			for round := 0; round < rounds; round++ {
+				if err := Write(path, payloads[i], 0o600); err != nil {
+					errCh <- err
+					return
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Errorf("concurrent Write: %v", err)
+	}
+
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	complete := false
+	for _, want := range payloads {
+		if bytes.Equal(got, want) {
+			complete = true
+			break
+		}
+	}
+	if !complete {
+		t.Errorf("final content %q is not one complete payload (partial write)", got)
+	}
+	if left := tempLeftovers(t, dir); len(left) != 0 {
+		t.Errorf("temp files left after concurrent writes: %v", left)
 	}
 }
 

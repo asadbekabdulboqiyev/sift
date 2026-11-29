@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -122,6 +123,41 @@ func writeReplayPolicy(t *testing.T, pattern, ticket string) (policyPath, auditP
 		t.Fatal(err)
 	}
 	return policyPath, auditPath
+}
+
+// assertPrivateFile enforces the owner-only guarantee for a file produced by
+// the replay run. The octal mode is a POSIX property: Windows has no mode bits
+// and Go synthesises 0666 for every writable file (0444 when read-only), so
+// asserting 0600 there would test an unimplemented property. The world-write
+// bit in that synthetic value carries no ACL meaning and is deliberately not
+// asserted on Windows. Instead we check the equivalent there: a regular,
+// non-empty file the current user can actually open for reading and writing;
+// isolation from other users comes from the per-user temp directory's ACL.
+func assertPrivateFile(t *testing.T, path string) {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat %s: %v", path, err)
+	}
+	if runtime.GOOS != "windows" {
+		if perm := info.Mode().Perm(); perm != 0o600 {
+			t.Errorf("%s mode = %04o, want 0600", path, perm)
+		}
+		return
+	}
+	if !info.Mode().IsRegular() {
+		t.Errorf("%s mode = %s, want a regular file", path, info.Mode())
+	}
+	if info.Size() == 0 {
+		t.Errorf("%s is empty", path)
+	}
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatalf("open %s read/write: %v", path, err)
+	}
+	if err := f.Close(); err != nil {
+		t.Errorf("close %s: %v", path, err)
+	}
 }
 
 func harWithURLs(urls ...string) string {
@@ -276,13 +312,7 @@ func TestReplayMainFullRun(t *testing.T) {
 	// Regression: the CSV export is published atomically with an explicit
 	// 0600 mode (previously os.Create left it at 0666 & ~umask, typically 0644).
 	csvPath := filepath.Join(dir, "latency.csv")
-	info, err := os.Stat(csvPath)
-	if err != nil {
-		t.Fatalf("stat latency.csv: %v", err)
-	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Errorf("latency.csv mode = %04o, want 0600", perm)
-	}
+	assertPrivateFile(t, csvPath)
 	csvBytes, err := os.ReadFile(csvPath)
 	if err != nil {
 		t.Fatalf("read latency.csv: %v", err)

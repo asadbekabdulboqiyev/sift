@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +14,41 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 )
+
+// assertPrivateFile enforces the owner-only guarantee for a saved baseline.
+// The octal mode is a POSIX property: Windows has no mode bits and Go
+// synthesises 0666 for every writable file (0444 when read-only), so asserting
+// 0600 there would test an unimplemented property. The world-write bit in that
+// synthetic value carries no ACL meaning and is deliberately not asserted on
+// Windows. Instead we check the equivalent there: a regular, non-empty file
+// the current user can actually open for reading and writing; isolation from
+// other users comes from the per-user temp directory's ACL.
+func assertPrivateFile(t *testing.T, path string) {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("stat %s: %v", path, err)
+	}
+	if runtime.GOOS != "windows" {
+		if perm := info.Mode().Perm(); perm != 0o600 {
+			t.Errorf("%s mode = %04o, want 0600", path, perm)
+		}
+		return
+	}
+	if !info.Mode().IsRegular() {
+		t.Errorf("%s mode = %s, want a regular file", path, info.Mode())
+	}
+	if info.Size() == 0 {
+		t.Errorf("%s is empty", path)
+	}
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatalf("open %s read/write: %v", path, err)
+	}
+	if err := f.Close(); err != nil {
+		t.Errorf("close %s: %v", path, err)
+	}
+}
 
 func TestStoreRoundTripListAndLatest(t *testing.T) {
 	dir := t.TempDir()
@@ -44,13 +80,7 @@ func TestStoreRoundTripListAndLatest(t *testing.T) {
 		t.Fatalf("List = %v, want %v", names, want)
 	}
 
-	info, err := os.Stat(filepath.Join(dir, "golden.json"))
-	if err != nil {
-		t.Fatalf("stat baseline file: %v", err)
-	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Errorf("baseline file mode = %o, want 600", perm)
-	}
+	assertPrivateFile(t, filepath.Join(dir, "golden.json"))
 
 	// Force an unambiguous mtime so Latest does not depend on clock resolution.
 	older := time.Now().Add(-2 * time.Hour)
