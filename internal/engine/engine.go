@@ -487,10 +487,16 @@ func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, 
 
 	// Early termination: when stop_on_status fires, close the run window
 	// immediately instead of spinning no-op workers for the remaining
-	// duration (saves CPU and gives CI an accurate elapsed time).
+	// duration (saves CPU and gives CI an accurate elapsed time). runCancel
+	// alone only stops workers at their next loop iteration; reqCancel also
+	// reaches iterations already in flight (think_time, retries, in-flight
+	// requests) so they cannot issue another request after the global stop.
+	// The duration-expiry branch deliberately leaves reqBase alive: normal
+	// completion still drains in-flight work until e.timeout.
 	go func() {
 		select {
 		case <-e.stopFlag().notifyChan():
+			reqCancel()
 			runCancel()
 		case <-runCtx.Done():
 		}

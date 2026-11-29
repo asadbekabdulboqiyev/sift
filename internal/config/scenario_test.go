@@ -2,6 +2,8 @@ package config
 
 import (
 	"errors"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp/syntax"
@@ -61,6 +63,100 @@ func TestLoadScenario(t *testing.T) {
 	}
 	if sc.Variables["tenant"] != "acme" {
 		t.Errorf("variables = %v", sc.Variables)
+	}
+}
+
+// TestSLANormalizeRejectsNonFinite pins F-02 at the configuration boundary:
+// a YAML value such as .nan or .inf must be rejected with a field-specific
+// error instead of silently disabling the gate.
+func TestSLANormalizeRejectsNonFinite(t *testing.T) {
+	fields := []struct {
+		name string
+		set  func(*SLA, float64)
+	}{
+		{"max_p99_ms", func(s *SLA, v float64) { s.MaxP99Ms = v }},
+		{"max_avg_ms", func(s *SLA, v float64) { s.MaxAvgMs = v }},
+		{"max_error_rate_pct", func(s *SLA, v float64) { s.MaxErrorRatePct = v }},
+		{"min_rps", func(s *SLA, v float64) { s.MinRPS = v }},
+	}
+	for _, field := range fields {
+		for _, v := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+			t.Run(fmt.Sprintf("%s=%v", field.name, v), func(t *testing.T) {
+				// Arrange: one non-finite threshold, all others disabled.
+				sla := &SLA{}
+				field.set(sla, v)
+				// Act
+				err := sla.Normalize()
+				// Assert
+				if err == nil {
+					t.Fatalf("Normalize accepted %v; want a finite-number error", v)
+				}
+				if !strings.Contains(err.Error(), field.name) {
+					t.Errorf("error = %q; want it to name %q", err.Error(), field.name)
+				}
+				if !strings.Contains(err.Error(), "finite") {
+					t.Errorf("error = %q; want an explicit finite error", err.Error())
+				}
+			})
+		}
+	}
+}
+
+// TestSLANormalizeKeepsNegativeRejection pins the pre-existing non-negative
+// rule: CLI and YAML must agree that negative thresholds are invalid.
+func TestSLANormalizeKeepsNegativeRejection(t *testing.T) {
+	sla := &SLA{MinRPS: -5}
+	err := sla.Normalize()
+	if err == nil || !strings.Contains(err.Error(), "non-negative") {
+		t.Errorf("Normalize(-5) error = %v; want a non-negative error", err)
+	}
+	if err := (&SLA{MaxP99Ms: 200, MinRPS: 500}).Normalize(); err != nil {
+		t.Errorf("Normalize rejected valid thresholds: %v", err)
+	}
+}
+
+// TestSLAEmptyTreatsNonFiniteAsConfigured pins that a non-finite threshold
+// still counts as configured, so EvaluateSLA cannot drop the gate by calling
+// Empty() and returning early.
+func TestSLAEmptyTreatsNonFiniteAsConfigured(t *testing.T) {
+	if !(&SLA{}).Empty() {
+		t.Error("zero-value SLA should be empty")
+	}
+	for _, v := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		sla := &SLA{MaxP99Ms: v}
+		if sla.Empty() {
+			t.Errorf("SLA{MaxP99Ms: %v}.Empty() = true; want false", v)
+		}
+	}
+}
+
+// TestLoadRejectsNonFiniteSLA exercises the YAML path end-to-end: a scenario
+// file containing .nan must fail to load, not produce an SLA-free run.
+func TestLoadRejectsNonFiniteSLA(t *testing.T) {
+	for _, value := range []string{".nan", ".inf", "-.inf"} {
+		t.Run(value, func(t *testing.T) {
+			yaml := fmt.Sprintf(`name: sla-nonfinite
+base_url: http://localhost:8080
+load_profile:
+  users: 1
+  duration: 1
+steps:
+  - url: /x
+sla:
+  max_p99_ms: %s
+`, value)
+			path := filepath.Join(t.TempDir(), "scenario.yaml")
+			if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := Load(path)
+			if err == nil {
+				t.Fatalf("Load accepted max_p99_ms: %s; want an error", value)
+			}
+			if !strings.Contains(err.Error(), "finite") {
+				t.Errorf("Load error = %q; want an explicit finite error", err.Error())
+			}
+		})
 	}
 }
 

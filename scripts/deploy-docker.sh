@@ -139,13 +139,16 @@ services:
       - "60"
 EOF
   # ${SS_TOKEN} is expanded by `docker compose --env-file`, not by this shell.
+  # Sift-master reads SIFT_MASTER_TOKEN as the -token fallback, so the secret
+  # is passed through the container environment and never appears in argv
+  # (just like Sift-worker already does via SIFT_WORKER_TOKEN).
   [[ -z "$TOKEN" ]] || cat <<EOF
-      - -token
-      - \${SS_TOKEN}
+    environment:
+      - SIFT_MASTER_TOKEN=\${SS_TOKEN}
 EOF
   cat <<EOF
     ports:
-      - "50051:50051"
+      - "127.0.0.1:50051:50051"
     networks: [sift-net]
     restart: unless-stopped
 EOF
@@ -167,9 +170,11 @@ EOF
       - -master
       - "master:50051"
 EOF
+    # Sift-worker reads SIFT_WORKER_TOKEN as the -token default, so the worker
+    # secret is passed via the environment and never appears in the argv.
     [[ -z "$TOKEN" ]] || cat <<EOF
-      - -token
-      - \${SS_TOKEN}
+    environment:
+      - SIFT_WORKER_TOKEN=\${SS_TOKEN}
 EOF
     cat <<EOF
     ulimits:

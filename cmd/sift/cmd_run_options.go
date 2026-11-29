@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strings"
 
@@ -145,6 +146,36 @@ func addRunDashboardFlags(fs *flag.FlagSet, o *runOptions) {
 	fs.BoolVar(&o.dashAuthInsecure, "dashboard-insecure", false, "acknowledge running the unauthenticated dashboard control API on a non-loopback address (demo only)")
 }
 
+// isFiniteFloat rejects NaN and +/-Inf. flag.Float64Var accepts all three
+// spellings, and every comparison against them is false, which turns a
+// threshold into a silently disabled gate.
+func isFiniteFloat(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+// validateRunFloatFlags checks every float flag before the scenario is built
+// or any traffic is generated. Usage errors are reported once, with the
+// offending flag named, instead of surfacing later as a green CI run.
+func validateRunFloatFlags(o *runOptions) error {
+	if !isFiniteFloat(o.regressPct) || o.regressPct <= 0 {
+		return fmt.Errorf("--regress-pct must be a finite number greater than 0, got %v", o.regressPct)
+	}
+	for _, f := range []struct {
+		name string
+		v    float64
+	}{
+		{"--expect-p99-ms", o.expectP99},
+		{"--expect-avg-ms", o.expectAvg},
+		{"--expect-error-rate", o.expectErrRate},
+		{"--expect-min-rps", o.expectMinRPS},
+	} {
+		if !isFiniteFloat(f.v) || f.v < 0 {
+			return fmt.Errorf("%s must be a finite non-negative number, got %v", f.name, f.v)
+		}
+	}
+	return nil
+}
+
 // parseRunOptions parses flags, resolves a scenario and applies the CLI
 // overrides. It returns before scenario work when --version was requested.
 func parseRunOptions() *runOptions {
@@ -165,6 +196,12 @@ func parseRunOptions() *runOptions {
 	if o.showVersion {
 		fmt.Printf("Sift v%s\n", buildVersion)
 		return o
+	}
+
+	// Reject non-finite thresholds before scenario loading, authorization or
+	// traffic: a NaN/Inf gate would otherwise report a green run in CI.
+	if err := validateRunFloatFlags(o); err != nil {
+		fatal(err)
 	}
 
 	o.scenario = buildRunScenario(o)

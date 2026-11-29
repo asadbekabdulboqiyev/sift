@@ -205,7 +205,17 @@ func validatePcapNGSizes(f *os.File) error {
 			if _, err := f.ReadAt(field[:], off+12); err != nil {
 				return fmt.Errorf("read pcapng interface snaplen: %w", err)
 			}
-			if snapLen := order.Uint32(field[:]); snapLen > maxCaptureSnapLen {
+			snapLen := order.Uint32(field[:])
+			if snapLen == 0 {
+				// 0 is pcapgo's "unlimited" snaplen: NewNgWriter emits it for
+				// ordinary captures, and NgReader then skips the Simple
+				// Packet clamp entirely. It is not a free pass here - clamp
+				// it to our own ceiling and let the per-block checks below
+				// enforce that bound for every packet. Refusing 0 outright
+				// would reject valid captures written by pcapgo itself.
+				snapLen = maxCaptureSnapLen
+			}
+			if snapLen > maxCaptureSnapLen {
 				return fmt.Errorf("pcapng interface at %d declares snaplen %d, above the %d-byte limit",
 					off, snapLen, maxCaptureSnapLen)
 			}
@@ -247,10 +257,20 @@ func validatePcapNGSizes(f *os.File) error {
 			if _, err := f.ReadAt(field[:], off+8); err != nil {
 				return fmt.Errorf("read pcapng original length: %w", err)
 			}
-			if orig := int64(order.Uint32(field[:])); orig > maxCaptureSnapLen &&
-				orig > totalLen-16 {
+			orig := int64(order.Uint32(field[:]))
+			// The declared size is the allocation gopacket will make (subject
+			// to the interface snaplen, which may be 0). It must be checked
+			// on its own: requiring the block to be too short as well let a
+			// writer bypass this guard simply by supplying the bytes it
+			// declared. The block-size check below stays independent so a
+			// truncated capture is still rejected.
+			if orig > maxCaptureSnapLen {
 				return fmt.Errorf("pcapng simple packet at %d declares %d bytes, above the %d-byte limit",
 					off, orig, maxCaptureSnapLen)
+			}
+			if orig > totalLen-16 {
+				return fmt.Errorf("pcapng simple packet at %d declares %d bytes in a %d-byte block",
+					off, orig, totalLen)
 			}
 		}
 

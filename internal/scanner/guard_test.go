@@ -638,3 +638,55 @@ func TestTaintedTargetExpires(t *testing.T) {
 		t.Fatal("an expired taint was not swept on read")
 	}
 }
+
+func TestRateLimitKeyIgnoresPortAndCase(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want string
+	}{
+		{"http://Example.COM:8080/path", "example.com"},
+		{"https://example.com/other", "example.com"},
+		{"http://[2001:DB8::1]:8443/path", "2001:db8::1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.raw, func(t *testing.T) {
+			if got := rateLimitKey(guardMustURL(t, tc.raw)); got != tc.want {
+				t.Errorf("rateLimitKey(%q) = %q, want %q", tc.raw, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestDoRateLimitSharedAcrossPorts is the N-02 regression: the limit is
+// per-host, not per host:port. Two listeners on the same loopback address but
+// different ports must draw from the same single-token bucket, so the second
+// request cannot slip past a saturated limiter by switching port.
+func TestDoRateLimitSharedAcrossPorts(t *testing.T) {
+	g := mustGuard(t, GuardConfig{AllowAll: true, RPS: 1, Burst: 1})
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	firstSrv := httptest.NewServer(handler)
+	defer firstSrv.Close()
+	secondSrv := httptest.NewServer(handler)
+	defer secondSrv.Close()
+
+	first, _ := http.NewRequest("GET", firstSrv.URL+"/", nil)
+	resp, err := g.Do(first)
+	if err != nil {
+		t.Fatalf("first Do: %v", err)
+	}
+	_ = resp.Body.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	second, _ := http.NewRequestWithContext(ctx, "GET", secondSrv.URL+"/", nil)
+	resp, err = g.Do(second)
+	if err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("a second port on the same host must share the exhausted bucket")
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("second Do = %v, want context.DeadlineExceeded", err)
+	}
+}

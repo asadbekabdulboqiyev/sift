@@ -22,10 +22,28 @@ func loadRunBaseline(o *runOptions) *report.Report {
 	return baseline
 }
 
+// regressionGateBreached decides whether a flagged regression crosses the
+// threshold. A non-finite threshold or regression percentage is a failure,
+// never a PASS: every comparison against NaN is false.
+func regressionGateBreached(threshold, actual float64) bool {
+	if !isFiniteFloat(threshold) || threshold <= 0 {
+		return true
+	}
+	return !isFiniteFloat(actual) || actual > threshold
+}
+
 // renderRunReport prints and persists a completed run, then applies the gates.
 // Reports are written before any gate can exit: a CI job that fails without the
 // report that explains the failure is a debugging dead end.
 func renderRunReport(o *runOptions, r *report.Report, collector *evidence.Collector, baseline *report.Report) {
+	// Defense in depth for F-01: parseRunOptions already rejects bad values,
+	// but a programmatic caller must not be able to turn a regression gate
+	// into a green verdict. Fail closed before any report is written.
+	if !isFiniteFloat(o.regressPct) || o.regressPct <= 0 {
+		fmt.Fprintf(os.Stderr, "run: --regress-pct must be finite and > 0, got %v; refusing to evaluate gates\n", o.regressPct)
+		exitProcess(2)
+	}
+
 	fmt.Fprintln(os.Stderr)
 	r.Render(os.Stdout)
 
@@ -60,7 +78,7 @@ func renderRunReport(o *runOptions, r *report.Report, collector *evidence.Collec
 	if baseline != nil {
 		result := report.Compare(r, baseline)
 		fmt.Print(result.Render())
-		if result.Regression && result.RegressionPct > o.regressPct {
+		if result.Regression && regressionGateBreached(o.regressPct, result.RegressionPct) {
 			fmt.Fprintf(os.Stderr, "REGRESSION DETECTED vs %s (threshold %.0f%%, actual %.1f%%)\n",
 				o.comparePath, o.regressPct, result.RegressionPct)
 			exitProcess(2)

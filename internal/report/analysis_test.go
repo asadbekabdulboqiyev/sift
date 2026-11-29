@@ -1,6 +1,8 @@
 package report
 
 import (
+	"fmt"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -72,6 +74,69 @@ func TestEvaluateSLAFailures(t *testing.T) {
 func TestEvaluateSLANil(t *testing.T) {
 	if res := EvaluateSLA(sampleReport(), nil); res != nil {
 		t.Errorf("nil SLA produced %d checks, want 0", len(res))
+	}
+}
+
+// TestEvaluateSLANonFiniteThresholdsFailClosed pins F-02 at the evaluation
+// layer. `>` and `<=` are both false for NaN, so a `> 0` guard dropped the
+// check entirely. A malformed threshold must produce a FAIL check instead of
+// removing the gate from the report.
+func TestEvaluateSLANonFiniteThresholdsFailClosed(t *testing.T) {
+	fields := []struct {
+		name   string
+		metric string
+		set    func(*config.SLA, float64)
+	}{
+		{"max_p99_ms", "p99 latency", func(s *config.SLA, v float64) { s.MaxP99Ms = v }},
+		{"max_avg_ms", "avg latency", func(s *config.SLA, v float64) { s.MaxAvgMs = v }},
+		{"max_error_rate_pct", "error rate", func(s *config.SLA, v float64) { s.MaxErrorRatePct = v }},
+		{"min_rps", "throughput", func(s *config.SLA, v float64) { s.MinRPS = v }},
+	}
+	for _, field := range fields {
+		for _, v := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), -1} {
+			t.Run(fmt.Sprintf("%s=%v", field.name, v), func(t *testing.T) {
+				// Arrange: one unusable threshold on an otherwise healthy run.
+				sla := &config.SLA{}
+				field.set(sla, v)
+				// Act
+				res := EvaluateSLA(sampleReport(), sla)
+				// Assert: the check exists, fails, and explains why.
+				if len(res) != 1 {
+					t.Fatalf("checks = %d, want 1 (gate must not disappear)", len(res))
+				}
+				if res[0].Metric != field.metric {
+					t.Errorf("metric = %q, want %q", res[0].Metric, field.metric)
+				}
+				if res[0].Pass {
+					t.Errorf("check passed with threshold %v: %+v", v, res[0])
+				}
+				if !strings.Contains(res[0].Target, "invalid") {
+					t.Errorf("target = %q; want an explicit invalid-threshold marker", res[0].Target)
+				}
+				if SLAPassed(res) {
+					t.Error("SLAPassed = true with an invalid threshold; want false")
+				}
+			})
+		}
+	}
+}
+
+// TestEvaluateSLANaNAlongsideValidThreshold pins that a malformed field does
+// not hide or alter the valid checks that share the same SLA.
+func TestEvaluateSLANaNAlongsideValidThreshold(t *testing.T) {
+	sla := &config.SLA{MaxP99Ms: math.NaN(), MinRPS: 500}
+	res := EvaluateSLA(sampleReport(), sla)
+	if len(res) != 2 {
+		t.Fatalf("checks = %d, want 2 (NaN must not drop either check)", len(res))
+	}
+	if res[0].Pass {
+		t.Errorf("NaN check passed: %+v", res[0])
+	}
+	if !res[1].Pass {
+		t.Errorf("valid RPS check should pass: %+v", res[1])
+	}
+	if SLAPassed(res) {
+		t.Error("SLAPassed = true with a NaN threshold; want false")
 	}
 }
 

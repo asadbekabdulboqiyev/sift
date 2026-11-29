@@ -14,8 +14,10 @@
 #   - The dashboard is NOT published directly to the host in this overlay; access
 #     it via Caddy (HTTPS). Keep admin/control access restricted (IP allowlists,
 #     auth tokens, VPN, etc.).
-#   - Master/worker gRPC ports are still published in the base compose for fleet
-#     workflows; restrict them with firewall rules/security groups in production.
+#   - Master gRPC/HTTP ports are published on loopback only in the base compose
+#     (fleet workflows and Prometheus stay local). The generated compose from
+#     scripts/deploy-docker.sh is likewise loopback-bound. External access must
+#     go through an authenticated reverse proxy/VPN.
 #   - Review all credentials/tokens and replace sample values before deployment.
 
 services:

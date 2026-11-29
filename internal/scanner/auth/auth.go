@@ -231,14 +231,15 @@ func NewAuthSession(cfg AuthConfig, timeout time.Duration) (*AuthSession, error)
 		Jar:       s.jar, // nil unless form authentication
 		Timeout:   timeout,
 		// Credential guard: the injected header/cookie (and any jar cookies
-		// on redirects) must never hop to a foreign host. A redirect that
-		// leaves the original host surfaces the redirect response instead of
-		// re-issuing the request (same policy as internal/engine/client.go).
+		// on redirects) must never hop to a foreign host or to a different
+		// scheme. A redirect that leaves the original origin - including an
+		// HTTPS -> HTTP downgrade on the same host - surfaces the redirect
+		// response instead of re-issuing the request with credentials.
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= maxLoginRedirects {
 				return errors.New("auth: stopped after 10 redirects")
 			}
-			if len(via) > 0 && req.URL.Host != via[0].URL.Host {
+			if !redirectStaysOnOrigin(req, via) {
 				return http.ErrUseLastResponse
 			}
 			return nil
@@ -255,7 +256,7 @@ func NewAuthSession(cfg AuthConfig, timeout time.Duration) (*AuthSession, error)
 			if len(via) >= maxLoginRedirects {
 				return errors.New("auth: stopped after 10 redirects during login")
 			}
-			if len(via) > 0 && req.URL.Host != via[0].URL.Host {
+			if !redirectStaysOnOrigin(req, via) {
 				return http.ErrUseLastResponse
 			}
 			return nil
@@ -287,6 +288,19 @@ func NewAuthSession(cfg AuthConfig, timeout time.Duration) (*AuthSession, error)
 // cookies via the jar (form mode) or injected headers (cookie/header modes).
 // The client follows redirects and applies the configured timeout.
 func (s *AuthSession) Client() *http.Client { return s.client }
+
+// redirectStaysOnOrigin reports whether a redirect may be followed without
+// risking the session's credentials. Scheme is part of the origin: an
+// HTTPS -> HTTP redirect to the *same* host still downgrades the request to
+// plaintext, where headerInjector/cookieInjector and the cookie jar replay
+// what was sent over TLS. Both clients use this check so they cannot drift.
+func redirectStaysOnOrigin(req *http.Request, via []*http.Request) bool {
+	if len(via) == 0 {
+		return true
+	}
+	first := via[0].URL
+	return req.URL.Scheme == first.Scheme && req.URL.Host == first.Host
+}
 
 // controlledTransport builds a transport whose socket dial is authorized by
 // control. Shared by the login client and by ClientWithDialControl so the two

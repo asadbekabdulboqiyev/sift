@@ -406,7 +406,7 @@ func (g *Guard) Do(req *http.Request) (*http.Response, error) {
 	if !g.reserveBudget() {
 		return nil, g.refuse(core.ErrBudgetExhausted, nil)
 	}
-	if err := g.acquireRate(req.Context(), strings.ToLower(req.URL.Host)); err != nil {
+	if err := g.acquireRate(req.Context(), rateLimitKey(req.URL)); err != nil {
 		return nil, g.refuse(err, nil)
 	}
 	if g.cfg.Fingerprint != fingerprint.Default {
@@ -455,6 +455,12 @@ func (g *Guard) reserveBudget() bool {
 		}
 	}
 }
+
+// rateLimitKey identifies the host whose bucket a request draws from.
+// URL.Host includes an explicit port (and brackets around IPv6 literals), so
+// keying on it would give the same host a fresh bucket on every port and
+// defeat the per-host limit. Hostname() removes both.
+func rateLimitKey(u *url.URL) string { return strings.ToLower(u.Hostname()) }
 
 // acquireRate waits (bounded) for a token for key, or refuses.
 func (g *Guard) acquireRate(ctx context.Context, key string) error {

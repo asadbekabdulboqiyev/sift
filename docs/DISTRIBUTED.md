@@ -317,6 +317,11 @@ constant-time comparison on every unary and streaming call. An empty token
 disables authentication (use only on trusted networks). This is a shared-secret
 control plane; for untrusted networks also terminate gRPC over TLS.
 
+To keep the secret out of process argv, set `SIFT_MASTER_TOKEN` on the master
+and `SIFT_WORKER_TOKEN` on the workers instead of passing `-token`; an explicit
+`-token` flag still overrides the environment. `scripts/deploy-docker.sh` uses
+this mechanism with a `0600` env file and binds published ports to loopback.
+
 ### TLS (control-plane encryption)
 
 By default the control plane is plaintext. When the fleet crosses untrusted
@@ -356,7 +361,7 @@ Sift-worker -listen 0.0.0.0:50061 -id w1 \
 | `-workers` | | Comma-separated static worker addresses |
 | `-wait-workers` | `0` | Wait for N self-registering workers |
 | `-wait-timeout` | `30` | Auto-discovery timeout (seconds) |
-| `-token` | | Shared control-plane token |
+| `-token` | `SIFT_MASTER_TOKEN` env | Shared control-plane token (env fallback avoids argv) |
 | `-run-timeout` | `0` | Run deadline in seconds (0 = duration + 60) |
 | `-config` / `-url` | | Scenario file or quick target URL |
 | `-users`, `-duration`, `-profile`, `-name` | | Quick scenario |
@@ -378,7 +383,7 @@ Sift-worker -listen 0.0.0.0:50061 -id w1 \
 | `-id` | hostname-pid | Worker ID |
 | `-max-users` | `100000` | Reject runs above this user count |
 | `-max-runs` | `4` | Max concurrent runs |
-| `-token` | | Shared control-plane token |
+| `-token` | `SIFT_WORKER_TOKEN` env | Shared control-plane token (env fallback avoids argv) |
 | `-tls-cert` / `-tls-key` | | Serve the worker's gRPC endpoint over TLS |
 | `-tls-ca` | | CA bundle for verifying the master on registration dials |
 | `-tls-skip-verify` | `false` | Skip master verification when self-registering (self-signed demos) |

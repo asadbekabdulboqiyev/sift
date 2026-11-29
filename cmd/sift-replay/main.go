@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -376,8 +377,11 @@ func parseRate(s string) (float64, error) {
 	if err != nil {
 		return 0, fmt.Errorf("parse rate %q: %w", s, err)
 	}
-	if val <= 0 {
-		return 0, fmt.Errorf("rate must be positive")
+	// flag/strconv accept "NaN" and "Inf" as floats. A non-finite multiplier
+	// reaches time.Duration(float64(gap)/RateMultiplier) in the replay engine,
+	// where the float-to-int conversion is platform-dependent. Reject it here.
+	if math.IsNaN(val) || math.IsInf(val, 0) || val <= 0 {
+		return 0, fmt.Errorf("rate must be a finite positive number, got %q", s)
 	}
 	return val, nil
 }

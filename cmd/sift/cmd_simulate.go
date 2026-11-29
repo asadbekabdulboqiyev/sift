@@ -143,6 +143,13 @@ func simulateFit(args []string) {
 	}
 }
 
+// validBreachProbability reports whether v is a usable exit-3 threshold.
+// NaN slips through both `< 0` and `> 1`, which silently disabled the gate;
+// Inf is equally unusable as a probability.
+func validBreachProbability(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0 && v <= 1
+}
+
 // simulateRun implements: Sift simulate run --model <path> --scenario
 // best|likely|worst [--rps N | --users N] [flags].
 func simulateRun(args []string) {
@@ -179,8 +186,8 @@ func simulateRun(args []string) {
 	if *rps < 0 || *users < 0 || *duration < 0 || *slaP99 < 0 || *maxErr < 0 || *iterations < 0 {
 		fatal(fmt.Errorf("simulate run: numeric flags must not be negative"))
 	}
-	if *failOn < 0 || *failOn > 1 {
-		fatal(fmt.Errorf("simulate run: --fail-on-breach-prob must be in [0,1], got %v", *failOn))
+	if !validBreachProbability(*failOn) {
+		fatal(fmt.Errorf("simulate run: --fail-on-breach-prob must be a finite number in [0,1], got %v", *failOn))
 	}
 
 	model, err := twin.LoadModel(*modelPath)
@@ -269,8 +276,8 @@ func simulateCompare(args []string) {
 	if *duration < 0 || *slaP99 < 0 || *maxErr < 0 || *iterations < 0 {
 		fatal(fmt.Errorf("simulate compare: numeric flags must not be negative"))
 	}
-	if *failOn < 0 || *failOn > 1 {
-		fatal(fmt.Errorf("simulate compare: --fail-on-breach-prob must be in [0,1], got %v", *failOn))
+	if !validBreachProbability(*failOn) {
+		fatal(fmt.Errorf("simulate compare: --fail-on-breach-prob must be a finite number in [0,1], got %v", *failOn))
 	}
 
 	model, err := twin.LoadModel(*modelPath)

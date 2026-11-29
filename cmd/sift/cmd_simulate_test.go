@@ -282,6 +282,65 @@ func TestCmdSimulateCompareGate(t *testing.T) {
 	}
 }
 
+// TestCmdSimulateRejectsNonFiniteBreachGate pins F-03: NaN makes both
+// `*failOn < 0` and `*failOn > 1` false, so the exit-3 gate never fired and a
+// guaranteed 100% breach was reported as a successful run. Both subcommands
+// must reject non-finite probabilities with a clear usage error.
+func TestCmdSimulateRejectsNonFiniteBreachGate(t *testing.T) {
+	modelPath := fitModel(t, t.TempDir())
+	commands := []struct {
+		name string
+		args []string
+	}{
+		{"run", []string{"simulate", "run", "--model", modelPath, "--scenario", "likely"}},
+		{"compare", []string{"simulate", "compare", "--model", modelPath}},
+	}
+	for _, cmd := range commands {
+		for _, value := range []string{"NaN", "+Inf", "-Inf"} {
+			t.Run(cmd.name+"="+value, func(t *testing.T) {
+				// Arrange: a guaranteed breach scenario with a non-finite gate.
+				args := append(append([]string{}, cmd.args...),
+					"--sla-p99-ms", "1",
+					"--fail-on-breach-prob", value,
+					"--out", t.TempDir(),
+				)
+				// Act
+				res := runCommandFn(t, cmdSimulate, args...)
+				// Assert: invalid input exits 1 before any simulation or gate decision.
+				if res.code != 1 {
+					t.Errorf("exit = %d, want 1; stderr = %s", res.code, res.stderr)
+				}
+				if !strings.Contains(res.stderr, "--fail-on-breach-prob must be a finite number in [0,1]") {
+					t.Errorf("stderr = %q; want an explicit finite-probability error", res.stderr)
+				}
+			})
+		}
+	}
+}
+
+// TestValidBreachProbability pins the accepted boundary values of the gate:
+// 0 disables it, 1 permits every probability, anything outside is invalid.
+func TestValidBreachProbability(t *testing.T) {
+	cases := []struct {
+		v    float64
+		want bool
+	}{
+		{0, true},
+		{0.001, true},
+		{1, true},
+		{-0.001, false},
+		{1.001, false},
+		{math.NaN(), false},
+		{math.Inf(1), false},
+		{math.Inf(-1), false},
+	}
+	for _, c := range cases {
+		if got := validBreachProbability(c.v); got != c.want {
+			t.Errorf("validBreachProbability(%v) = %t, want %t", c.v, got, c.want)
+		}
+	}
+}
+
 func TestCmdSimulateUsageErrors(t *testing.T) {
 	modelPath := fitModel(t, t.TempDir())
 

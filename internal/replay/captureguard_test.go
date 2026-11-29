@@ -363,3 +363,125 @@ func TestParseFileStillParsesAValidPcapNG(t *testing.T) {
 		t.Errorf("URL = %q, want /guarded", cap.Packets[0].URL)
 	}
 }
+
+// ngSimplePacket builds a Simple Packet Block whose declared original length
+// and block length agree: total = 12 + 4 (original length) + orig data bytes.
+// The resulting file is internally consistent, but pcapgo still copies every
+// declared byte into a fresh make([]byte, CaptureLength) when snaplen is 0.
+func ngSimplePacket(order binary.ByteOrder, orig uint32) []byte {
+	body := make([]byte, 4+int(orig))
+	order.PutUint32(body[0:4], orig)
+	return ngBlock(order, ngBlockSimplePacket, body)
+}
+
+// TestValidatePcapNGRejectsConsistentOversizedSimplePacket is the S-03
+// regression: the old guard only rejected a Simple Packet Block when its
+// declared length exceeded both the limit AND what the block could hold. A
+// writer that supplies the declared bytes therefore walked straight past the
+// guard and asked pcapgo for an 8 MiB allocation from a hostile capture.
+func TestValidatePcapNGRejectsConsistentOversizedSimplePacket(t *testing.T) {
+	const orig = 8 << 20 // 8 MiB, fully present in the file
+	order := binary.LittleEndian
+	data := ngSectionHeader(order)
+	data = append(data, ngInterface(order, 65535)...)
+	data = append(data, ngSimplePacket(order, orig)...)
+
+	path := writeFile(t, "consistent-spb.pcapng", data)
+	err := validateCaptureDeclarations(openFile(t, path), capturePcapNG)
+	if err == nil {
+		t.Fatal("an internally consistent 8 MiB simple packet must be refused")
+	}
+	if !strings.Contains(err.Error(), "simple packet") {
+		t.Errorf("error = %v, want it to name the simple packet block", err)
+	}
+	if !strings.Contains(err.Error(), "8388608") {
+		t.Errorf("error = %v, want it to name the declared length", err)
+	}
+}
+
+// TestParseFileRejectsConsistentOversizedSimplePacket proves the same refusal
+// reaches the public parse path, so the allocation never happens.
+func TestParseFileRejectsConsistentOversizedSimplePacket(t *testing.T) {
+	const orig = 8 << 20
+	order := binary.LittleEndian
+	data := ngSectionHeader(order)
+	data = append(data, ngInterface(order, 65535)...)
+	data = append(data, ngSimplePacket(order, orig)...)
+
+	path := writeFile(t, "consistent-spb.pcapng", data)
+	if _, err := NewPCAPParser(nil).ParseFile(path); err == nil {
+		t.Fatal("ParseFile accepted a capture declaring an 8 MiB simple packet")
+	}
+}
+
+// TestValidatePcapNGZeroSnapLenStillBoundsFrames covers the second half of
+// S-03: an Interface Description Block with snaplen 0 means "unlimited" to
+// pcapgo, so the guard must apply its own limit instead of trusting it. A
+// benign small frame must still parse - pcapgo's own writer emits snaplen 0.
+func TestValidatePcapNGZeroSnapLenStillBoundsFrames(t *testing.T) {
+	order := binary.LittleEndian
+
+	t.Run("a small frame with unlimited snaplen is accepted", func(t *testing.T) {
+		data := ngSectionHeader(order)
+		data = append(data, ngInterface(order, 0)...)
+		data = append(data, ngSimplePacket(order, 4)...)
+
+		path := writeFile(t, "zero-snaplen-ok.pcapng", data)
+		if err := validateCaptureDeclarations(openFile(t, path), capturePcapNG); err != nil {
+			t.Fatalf("a 4-byte frame with snaplen 0 was rejected: %v", err)
+		}
+	})
+
+	t.Run("an oversized frame with unlimited snaplen is refused", func(t *testing.T) {
+		const orig = 8 << 20
+		data := ngSectionHeader(order)
+		data = append(data, ngInterface(order, 0)...)
+		data = append(data, ngSimplePacket(order, orig)...)
+
+		path := writeFile(t, "zero-snaplen-hostile.pcapng", data)
+		if err := validateCaptureDeclarations(openFile(t, path), capturePcapNG); err == nil {
+			t.Fatal("snaplen 0 must not lift the frame-size limit")
+		}
+	})
+}
+
+// ngNewPacket builds a New Packet Block (type 2) with the captured length at
+// the same offset as an Enhanced Packet Block.
+func ngNewPacket(order binary.ByteOrder, declared uint32) []byte {
+	// interface(2), drops(2), tsHigh(4), tsLow(4), captured(4), original(4)
+	body := make([]byte, 20+4)
+	order.PutUint16(body[0:2], 0)
+	order.PutUint16(body[2:4], 0)
+	order.PutUint32(body[4:8], 0)
+	order.PutUint32(body[8:12], 0)
+	order.PutUint32(body[12:16], declared)
+	order.PutUint32(body[16:20], declared)
+	return ngBlock(order, ngBlockPacket, body)
+}
+
+// The other packet block types already check their declared length against
+// maxCaptureSnapLen independently of the block size. Keep that property
+// explicit, including with snaplen 0, so a future edit cannot reintroduce the
+// Simple Packet pattern there.
+func TestValidatePcapNGZeroSnapLenStillBoundsOtherPacketBlocks(t *testing.T) {
+	order := binary.LittleEndian
+	cases := []struct {
+		name  string
+		block []byte
+	}{
+		{"enhanced packet", ngEnhancedPacket(order, 0xFFFFFFF0, []byte("abcd"))},
+		{"new packet", ngNewPacket(order, 0xFFFFFFF0)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			data := ngSectionHeader(order)
+			data = append(data, ngInterface(order, 0)...)
+			data = append(data, tc.block...)
+
+			path := writeFile(t, "hostile-block.pcapng", data)
+			if err := validateCaptureDeclarations(openFile(t, path), capturePcapNG); err == nil {
+				t.Fatal("a 4 GiB declared frame must be refused even with snaplen 0")
+			}
+		})
+	}
+}

@@ -30,12 +30,20 @@ services:
     # several space-separated flags, is split into individual arguments by
     # Compose. A list item would be passed to Sift-master as one broken flag.
     command: /usr/local/bin/Sift-master -listen 0.0.0.0:50051 -http-addr 0.0.0.0:9090 -url ${SIFT_URL:-http://example.com} -users 20 -duration 30 -wait-workers 2 -wait-timeout 60 ${SIFT_ARGS:-}
+    # WARNING: an empty SIFT_TOKEN disables control-plane auth (see
+    # internal/dist/coordinator/auth.go). Set a shared secret before exposing
+    # the master to anything beyond this host. The master currently reads the
+    # token only from the -token flag; this env entry documents the intended
+    # value and is picked up by tooling/deployments that use it.
     environment:
       - SIFT_TOKEN=${SIFT_TOKEN:-}
+    # Loopback-only by default: an unauthenticated master must not be reachable
+    # from the outside. Use deploy/docker-compose.secure.yml plus a reverse
+    # proxy/VPN when external access is required.
     ports:
-      - "50051:50051"
+      - "127.0.0.1:50051:50051"
       # Exposes /healthz, /readyz and /metrics to the host (Prometheus).
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     deploy:
       resources:
         reservations:

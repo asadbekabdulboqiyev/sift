@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -272,7 +273,9 @@ type SLA struct {
 	MinRPS          float64 `yaml:"min_rps" json:"min_rps"`
 }
 
-// Normalize validates that every configured SLA threshold is non-negative.
+// Normalize validates that every configured SLA threshold is finite and
+// non-negative. YAML accepts ".nan" and ".inf" as floats; without the finite
+// check they would reach the report evaluator and silently disable a gate.
 func (s *SLA) Normalize() error {
 	if s == nil {
 		return nil
@@ -283,6 +286,9 @@ func (s *SLA) Normalize() error {
 		"max_error_rate_pct": s.MaxErrorRatePct,
 		"min_rps":            s.MinRPS,
 	} {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return fmt.Errorf("sla.%s must be a finite number, got %v", name, v)
+		}
 		if v < 0 {
 			return fmt.Errorf("sla.%s must be non-negative, got %v", name, v)
 		}
@@ -290,9 +296,11 @@ func (s *SLA) Normalize() error {
 	return nil
 }
 
-// Empty reports whether no threshold is configured at all.
+// Empty reports whether no threshold is configured at all. Only an exact zero
+// disables a check: NaN fails every comparison (`<= 0` included), so using
+// `<= 0` here would let a malformed value masquerade as "no SLA configured".
 func (s *SLA) Empty() bool {
-	return s == nil || (s.MaxP99Ms <= 0 && s.MaxAvgMs <= 0 && s.MaxErrorRatePct <= 0 && s.MinRPS <= 0)
+	return s == nil || (s.MaxP99Ms == 0 && s.MaxAvgMs == 0 && s.MaxErrorRatePct == 0 && s.MinRPS == 0)
 }
 
 // Scenario is a complete load-test definition: target, load profile,

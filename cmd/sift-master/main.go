@@ -51,7 +51,7 @@ var (
 	expectP99   = flag.Float64("expect-p99-ms", 0, "SLA: max p99 latency")
 	expectErr   = flag.Float64("expect-error-rate", 0, "SLA: max error rate %")
 	expectRPS   = flag.Float64("expect-min-rps", 0, "SLA: min throughput")
-	token       = flag.String("token", "", "Shared control-plane token (empty = disabled)")
+	token       = flag.String("token", "", "Shared control-plane token (empty = disabled; fallback: SIFT_MASTER_TOKEN env)")
 	runTimeout  = flag.Int("run-timeout", 0, "Overall run deadline in seconds (0 = duration + 60s)")
 	quiet       = flag.Bool("quiet", false, "Suppress live progress output")
 	tlsFP       = flag.String("tls-fingerprint", "", "TLS ClientHello fingerprint workers should present (chrome, firefox, ...)")
@@ -67,6 +67,18 @@ var (
 	// refused unless an operator opts in. Static --workers dials are unaffected.
 	allowPrivateWorkers = flag.Bool("allow-private-workers", false, "Allow self-registering workers on loopback/private (RFC1918) addresses; default refuses them so an unauthenticated Register cannot make the master dial internal hosts (static --workers dials are unaffected)")
 )
+
+// masterToken resolves the effective shared control-plane token. An explicit
+// -token flag always wins; otherwise SIFT_MASTER_TOKEN is used so operators can
+// supply the secret through a 0600 env file without putting it in process argv.
+// Deliberately resolved AFTER flag parsing (not as a flag default) so `-h`
+// never prints the secret as a default value.
+func masterToken() string {
+	if *token != "" {
+		return *token
+	}
+	return os.Getenv("SIFT_MASTER_TOKEN")
+}
 
 func main() {
 	// The container HEALTHCHECK / Kubernetes exec probe invokes this binary as
@@ -208,7 +220,7 @@ func main() {
 		Scenario:        scenario,
 		Workers:         workerList,
 		ListenAddr:      *listenAddr,
-		Token:           *token,
+		Token:           masterToken(),
 		RunTimeout:      timeout,
 		AutoWorkers:     *waitWorkers,
 		RegisterTimeout: time.Duration(*waitTimeout) * time.Second,
@@ -225,7 +237,7 @@ func main() {
 	if err != nil {
 		fatalf("Failed to listen: %v", err)
 	}
-	serverOpts := coordinator.ServerOptions(*token)
+	serverOpts := coordinator.ServerOptions(masterToken())
 	if serverCreds != nil {
 		serverOpts = append(serverOpts, grpc.Creds(serverCreds))
 		log.Printf("Master gRPC serving with TLS (cert=%s)", *tlsCert)

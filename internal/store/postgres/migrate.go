@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -37,12 +38,21 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );`
 
+// migrationConn is the subset of *pgxpool.Conn needed by applyMigration.
+// Accepting an interface keeps the transaction on the connection that already
+// holds the advisory lock: asking the pool for another connection deadlocks
+// when MaxConns is 1.
+type migrationConn interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
 // Migrate applies every pending migration exactly once.
 //
 // It is safe to call concurrently from multiple processes: a session-scoped
 // pg_advisory_lock serialises runners, the applied set is read from
-// schema_migrations, and each migration runs inside its own transaction so a
-// failure leaves no half-applied version recorded. The call is idempotent —
+// schema_migrations, and each migration runs inside its own transaction on
+// that same locked connection so a failure leaves no half-applied version
+// recorded and small pools cannot deadlock. The call is idempotent —
 // re-running with no pending migrations is a no-op.
 func (db *DB) Migrate(ctx context.Context) error {
 	// A session-scoped advisory lock lives on a single connection, so hold one
@@ -77,7 +87,7 @@ func (db *DB) Migrate(ctx context.Context) error {
 		if applied[m.version] {
 			continue
 		}
-		if err := db.applyMigration(ctx, m); err != nil {
+		if err := applyMigration(ctx, conn, m); err != nil {
 			return err
 		}
 	}
@@ -105,11 +115,12 @@ func appliedVersions(ctx context.Context, conn *pgxpool.Conn) (map[string]bool, 
 	return applied, nil
 }
 
-// applyMigration runs one migration and records its version atomically. The
-// DDL is sent with no bind parameters, so pgx uses the simple query protocol,
+// applyMigration runs one migration and records its version atomically on the
+// connection supplied by Migrate (the one holding the advisory lock). The DDL
+// is sent with no bind parameters, so pgx uses the simple query protocol,
 // which allows the multi-statement script.
-func (db *DB) applyMigration(ctx context.Context, m migration) error {
-	tx, err := db.pool.Begin(ctx)
+func applyMigration(ctx context.Context, conn migrationConn, m migration) error {
+	tx, err := conn.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("postgres: migrate %s: begin: %w", m.version, err)
 	}
