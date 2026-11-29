@@ -73,6 +73,13 @@ func WithDirSync(strict bool) Option {
 // published path afterwards. Pass 0 to leave os.CreateTemp's default 0600
 // untouched (matching callers that never chmod at all). Every failure path
 // removes the temp file; after a successful rename the destination owns it.
+//
+// On Windows, replacing an existing destination can transiently fail with
+// ACCESS_DENIED or SHARING_VIOLATION when concurrent writers publish the same
+// path or a scanner holds the destination open. Only those two codes are
+// retried, with a fixed, bounded backoff; an exhausted retry still returns the
+// original error. Other platforms perform a single os.Rename, preserving
+// Unix atomic-replace semantics.
 func Write(path string, data []byte, perm fs.FileMode, opts ...Option) error {
 	o := options{}
 	for _, opt := range opts {
@@ -97,24 +104,35 @@ func Write(path string, data []byte, perm fs.FileMode, opts ...Option) error {
 		}
 	}()
 
+	// One close path for every exit. In particular, the descriptor is closed
+	// before the first rename attempt (and stays closed across retries):
+	// Windows handles opened by os.CreateTemp do not share DELETE, so an open
+	// source handle makes replace-existing fail with ERROR_ACCESS_DENIED.
+	tempClosed := false
+	closeTemp := func() error {
+		if tempClosed {
+			return nil
+		}
+		tempClosed = true
+		return tmp.Close()
+	}
+	defer func() { _ = closeTemp() }() // safety net for early returns
+
 	if perm != 0 {
 		if err := tmp.Chmod(perm); err != nil {
-			_ = tmp.Close()
 			return fmt.Errorf("atomicfile: set mode on temp file for %s: %w", clean, err)
 		}
 	}
 	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
 		return fmt.Errorf("atomicfile: write temp file for %s: %w", clean, err)
 	}
 	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
 		return fmt.Errorf("atomicfile: sync temp file for %s: %w", clean, err)
 	}
-	if err := tmp.Close(); err != nil {
+	if err := closeTemp(); err != nil {
 		return fmt.Errorf("atomicfile: close temp file for %s: %w", clean, err)
 	}
-	if err := os.Rename(tmpName, clean); err != nil {
+	if err := renamePublishedFile(tmpName, clean); err != nil {
 		return fmt.Errorf("atomicfile: rename %s to %s: %w", tmpName, clean, err)
 	}
 	committed = true
