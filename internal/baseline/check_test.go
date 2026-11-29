@@ -3,6 +3,7 @@ package baseline
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -358,11 +359,65 @@ func TestVerifySeparatesFormatFromSignatureFailure(t *testing.T) {
 		t.Fatalf("version error = %v, want MALFORMED only", err)
 	}
 
+	badDigest := signedEnvelope(t)
+	badDigest.Snapshot.ReportDigest = "deadbeef"
+	err = Verify(badDigest)
+	if !errors.Is(err, ErrMalformedBaseline) || errors.Is(err, ErrInvalidSignature) {
+		t.Fatalf("digest error = %v, want MALFORMED only", err)
+	}
+
 	tampered := signedEnvelope(t)
 	tampered.Signature[0] ^= 0x01
 	err = Verify(tampered)
 	if !errors.Is(err, ErrInvalidSignature) || errors.Is(err, ErrMalformedBaseline) {
 		t.Fatalf("signature error = %v, want INVALID only", err)
+	}
+}
+
+func TestCheckMalformedEnvelopeUsesSharedClassifier(t *testing.T) {
+	base := syntheticReport()
+	env := signReport(t, base)
+	env.Version++
+	v := Check(base, env, DefaultThresholds())
+	if v.Status != StatusFail || v.SignatureLabel != LabelMalformed {
+		t.Fatalf("Status/SignatureLabel = %s/%q, want FAIL/%s; reasons: %s",
+			v.Status, v.SignatureLabel, LabelMalformed, reasonsText(v))
+	}
+	if !strings.Contains(reasonsText(v), "baseline integrity check failed") {
+		t.Errorf("unexpected reasons: %s", reasonsText(v))
+	}
+
+	if IntegrityLabel(fmt.Errorf("wrapped: %w", ErrMalformedBaseline)) != LabelMalformed ||
+		IntegrityLabel(fmt.Errorf("wrapped: %w", ErrInvalidSignature)) != LabelInvalid ||
+		IntegrityLabel(os.ErrNotExist) != LabelNotChecked {
+		t.Error("IntegrityLabel classification drifted")
+	}
+	if !IsIntegrityFailure(ErrMalformedBaseline) || !IsIntegrityFailure(ErrInvalidSignature) ||
+		IsIntegrityFailure(os.ErrNotExist) {
+		t.Error("IsIntegrityFailure classification drifted")
+	}
+}
+
+func TestEnvelopeLimitValueAndLoadRejectsOversize(t *testing.T) {
+	if maxEnvelopeBytes != 8<<20 {
+		t.Fatalf("maxEnvelopeBytes = %d, want %d", maxEnvelopeBytes, int64(8<<20))
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "huge.json")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if err := f.Truncate(8<<20 + 1); err != nil {
+		_ = f.Close()
+		t.Fatalf("Truncate: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	_, err = NewStore(dir).Load("huge")
+	if err == nil || !strings.Contains(err.Error(), "file exceeds 8388608 byte limit") {
+		t.Fatalf("Load oversize envelope err = %v, want byte limit error", err)
 	}
 }
 

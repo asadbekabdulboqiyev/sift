@@ -137,7 +137,9 @@ func (s *Store) Load(name string) (*Envelope, error) {
 	}
 	env := &Envelope{}
 	if err := json.Unmarshal(data, env); err != nil {
-		return nil, fmt.Errorf("baseline: parse %s: %w", name, err)
+		// A broken wire format is an integrity failure, not an I/O error:
+		// callers must classify it as MALFORMED and fail closed.
+		return nil, fmt.Errorf("%w: parse %s: %v", ErrMalformedBaseline, name, err)
 	}
 	if err := Verify(env); err != nil {
 		return nil, fmt.Errorf("baseline: load %s: %w", name, err)

@@ -183,10 +183,10 @@ func baselineCheck(args []string, out, errOut io.Writer) int {
 	}
 	env, err := store.Load(selected)
 	if err != nil {
-		if baselineIntegrityFailure(err) {
+		if baseline.IsIntegrityFailure(err) {
 			_, _ = fmt.Fprint(out, baseline.RenderVerdict(baseline.Verdict{
 				Status:         baseline.StatusFail,
-				SignatureLabel: baselineIntegrityLabel(err),
+				SignatureLabel: baseline.IntegrityLabel(err),
 				Baseline:       baseline.Snapshot{Name: selected},
 				Reasons:        []string{fmt.Sprintf("baseline integrity check failed: %v", err)},
 			}))
@@ -258,7 +258,7 @@ func baselineList(args []string, out, errOut io.Writer) int {
 	for _, name := range names {
 		env, err := store.Load(name)
 		if err != nil {
-			_, _ = fmt.Fprintf(out, "%s\t%s: %v\n", name, baselineIntegrityLabel(err), err)
+			_, _ = fmt.Fprintf(out, "%s\t%s: %v\n", name, baseline.IntegrityLabel(err), err)
 			invalid++
 			continue
 		}
@@ -292,8 +292,8 @@ func baselineVerify(args []string, out, errOut io.Writer) int {
 	}
 	env, err := baseline.NewStore(baselineStoreDir()).Load(*name)
 	if err != nil {
-		if baselineIntegrityFailure(err) {
-			_, _ = fmt.Fprintf(out, "%s %s: %v\n", baselineIntegrityLabel(err), *name, err)
+		if baseline.IsIntegrityFailure(err) {
+			_, _ = fmt.Fprintf(out, "%s %s: %v\n", baseline.IntegrityLabel(err), *name, err)
 			return 1
 		}
 		return baselineCLIError(errOut, err)
@@ -353,20 +353,6 @@ func parseBaselineFlags(fs *flag.FlagSet, args []string, out, errOut io.Writer) 
 func baselineCLIError(w io.Writer, err error) int {
 	_, _ = fmt.Fprintf(w, "baseline: %v\n", err)
 	return 2
-}
-
-// baselineIntegrityLabel separates a broken signature from a broken wire
-// format. Both fail closed, but only one of them implicates cryptography.
-func baselineIntegrityLabel(err error) string {
-	if errors.Is(err, baseline.ErrMalformedBaseline) {
-		return "MALFORMED"
-	}
-	return "INVALID"
-}
-
-func baselineIntegrityFailure(err error) bool {
-	return errors.Is(err, baseline.ErrInvalidSignature) ||
-		errors.Is(err, baseline.ErrMalformedBaseline)
 }
 
 // pinnedBaselineKeyHex accepts either a public-key PEM or a full keypair PEM,

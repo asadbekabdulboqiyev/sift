@@ -7,6 +7,7 @@ package baseline
 // hard CI failures, which are warnings, and why.
 
 import (
+	"errors"
 	"fmt"
 	"math"
 
@@ -74,11 +75,14 @@ func Check(current *report.Report, baseline *Envelope, th Thresholds) Verdict {
 	// Reject non-finite limits here as well as in the CLI: a library caller
 	// passing NaN would otherwise disable every threshold by comparison.
 	if err := validateThresholds(th); err != nil {
-		v.SignatureLabel = "NOT CHECKED"
+		v.SignatureLabel = LabelNotChecked
 		return failWith(v, err.Error())
 	}
 	if err := Verify(baseline); err != nil {
-		v.SignatureLabel = "INVALID"
+		v.SignatureLabel = IntegrityLabel(err)
+		if errors.Is(err, ErrMalformedBaseline) {
+			return failWith(v, fmt.Sprintf("baseline integrity check failed: %v", err))
+		}
 		return failWith(v, fmt.Sprintf("baseline signature invalid: %v", err))
 	}
 	v.Signed = true
@@ -252,7 +256,7 @@ func failWith(v Verdict, reason string) Verdict {
 	v.Status = StatusFail
 	v.Reasons = []string{reason}
 	if v.SignatureLabel == "" {
-		v.SignatureLabel = "NOT CHECKED"
+		v.SignatureLabel = LabelNotChecked
 	}
 	return v
 }

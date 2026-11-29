@@ -36,6 +36,33 @@ var ErrInvalidSignature = errors.New("baseline: invalid signature")
 // cryptography for a format bug.
 var ErrMalformedBaseline = errors.New("baseline: malformed baseline")
 
+// Integrity labels are shared by the library verdict and the CLI so one class
+// of failure is never described differently at different entry points.
+const (
+	LabelInvalid    = "INVALID"
+	LabelMalformed  = "MALFORMED"
+	LabelNotChecked = "NOT CHECKED"
+)
+
+// IntegrityLabel classifies a load or verification error for operators. It is
+// a label only: every classified error still means the baseline failed.
+func IntegrityLabel(err error) string {
+	switch {
+	case errors.Is(err, ErrMalformedBaseline):
+		return LabelMalformed
+	case errors.Is(err, ErrInvalidSignature):
+		return LabelInvalid
+	default:
+		return LabelNotChecked
+	}
+}
+
+// IsIntegrityFailure reports whether err is a fail-closed signature or wire
+// format failure. I/O and configuration errors are not integrity failures.
+func IsIntegrityFailure(err error) bool {
+	return errors.Is(err, ErrInvalidSignature) || errors.Is(err, ErrMalformedBaseline)
+}
+
 // Envelope is a signed baseline artifact.
 type Envelope struct {
 	Version      int      `json:"version"`

@@ -90,16 +90,16 @@ func statusLabel(status string, color bool) string {
 
 func signatureLabel(v Verdict, color bool) string {
 	if v.SignatureLabel != "" {
-		if v.SignatureLabel == "INVALID" || v.SignatureLabel == "MALFORMED" {
+		if v.SignatureLabel == LabelInvalid || v.SignatureLabel == LabelMalformed {
 			return paint(v.SignatureLabel, ansiRed, color)
 		}
-		if v.SignatureLabel == "NOT CHECKED" {
+		if v.SignatureLabel == LabelNotChecked {
 			return paint(v.SignatureLabel, ansiYellow, color)
 		}
 		return v.SignatureLabel
 	}
 	if !v.Signed {
-		return paint("INVALID", ansiRed, color)
+		return paint(LabelInvalid, ansiRed, color)
 	}
 	key := v.SignerKey
 	if len(key) > 12 {

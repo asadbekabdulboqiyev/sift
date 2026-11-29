@@ -13,6 +13,29 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/metrics"
 )
 
+func TestLoadReportUsesDefaultLimit(t *testing.T) {
+	const want int64 = 64 << 20
+	if DefaultMaxReportBytes != want {
+		t.Fatalf("DefaultMaxReportBytes = %d, want %d", DefaultMaxReportBytes, want)
+	}
+	path := filepath.Join(t.TempDir(), "big.json")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if err := f.Truncate(want + 1); err != nil {
+		_ = f.Close()
+		t.Fatalf("Truncate: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	_, err = LoadReport(path)
+	if err == nil || !strings.Contains(err.Error(), "exceeds 67108864 byte limit") {
+		t.Fatalf("LoadReport err = %v, want 64 MiB limit error", err)
+	}
+}
+
 func TestSanitizeFilename(t *testing.T) {
 	cases := map[string]string{
 		"simple":             "simple",

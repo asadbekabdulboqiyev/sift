@@ -461,6 +461,22 @@ func TestPinnedBaselineKeyHexReportsBothParseErrors(t *testing.T) {
 	}
 }
 
+func TestBaselineCLIListParseErrorIsMalformed(t *testing.T) {
+	home := baselineIsolatedHome(t)
+	dir := filepath.Join(home, "baselines")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "broken.json"), []byte("not-json"), 0o600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	res := runBaselineCLI(t, "list")
+	if res.code != 1 || !strings.Contains(res.stdout, "broken\tMALFORMED:") ||
+		strings.Contains(res.stdout, "broken\tINVALID:") {
+		t.Fatalf("list broken JSON: exit=%d stdout=%s stderr=%s", res.code, res.stdout, res.stderr)
+	}
+}
+
 func TestBaselineCLISubcommandHelpUsesStdout(t *testing.T) {
 	baselineIsolatedHome(t)
 	res := runBaselineCLI(t, "save", "--help")
