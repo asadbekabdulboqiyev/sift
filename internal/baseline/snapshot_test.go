@@ -9,7 +9,9 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
 )
 
-const fixtureReportPath = "../../reports/quick-test_20260917-102933.json"
+// The fixture is tracked in testdata/ so clean CI checkouts do not depend on
+// a locally generated report under reports/ (which is gitignored).
+const fixtureReportPath = "../../testdata/quick-test.json"
 
 func loadFixture(t *testing.T) *report.Report {
 	t.Helper()

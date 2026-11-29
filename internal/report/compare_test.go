@@ -237,3 +237,127 @@ func TestRenderIdenticalSaysUnchanged(t *testing.T) {
 		t.Fatalf("identical runs must not be called IMPROVED:\n%s", out)
 	}
 }
+
+func isFiniteCompareValue(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+// F-03: `pct > worstPct` is false for NaN, so a non-finite RPS arriving from
+// JSON/YAML silently erased the regression signal and left the gate open.
+func TestCompareNonFiniteRPSFailsClosed(t *testing.T) {
+	tests := []struct {
+		name        string
+		currentRPS  float64
+		baselineRPS float64
+	}{
+		{"current NaN", math.NaN(), 5000},
+		{"current +Inf", math.Inf(1), 5000},
+		{"current -Inf", math.Inf(-1), 5000},
+		{"baseline NaN", 5000, math.NaN()},
+		{"baseline Inf", 5000, math.Inf(1)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			base := baseReport()
+			cur := baseReport()
+			cur.RPS = tc.currentRPS
+			base.RPS = tc.baselineRPS
+
+			// Act
+			result := Compare(cur, base)
+
+			// Assert: a non-finite measurement is a regression, never silence.
+			if !result.Regression {
+				t.Fatalf("Regression = false for RPS %v -> %v; gate is fail-open", tc.baselineRPS, tc.currentRPS)
+			}
+			if !isFiniteCompareValue(result.RegressionPct) || result.RegressionPct <= 0 {
+				t.Errorf("RegressionPct = %v; want a finite positive fail-closed value", result.RegressionPct)
+			}
+			if result.Grade != "F" {
+				t.Errorf("Grade = %q, want F for a non-finite regression", result.Grade)
+			}
+		})
+	}
+}
+
+// The error-rate fallback compares raw float rates. NaN answers false to both
+// `<` and `>`, so no candidate was appended at all — an even quieter drop.
+func TestCompareNonFiniteErrorRateFailsClosed(t *testing.T) {
+	tests := []struct {
+		name           string
+		currentErrPct  float64
+		baselineErrPct float64
+	}{
+		{"current NaN", math.NaN(), 0.1},
+		{"current +Inf", math.Inf(1), 0.1},
+		{"baseline NaN", 0.1, math.NaN()},
+		{"baseline +Inf", 0.1, math.Inf(1)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: zero counters force the raw-rate fallback branch.
+			base := baseReport()
+			cur := baseReport()
+			base.TotalErrors = 0
+			cur.TotalErrors = 0
+			base.ErrorRatePct = tc.baselineErrPct
+			cur.ErrorRatePct = tc.currentErrPct
+
+			// Act
+			result := Compare(cur, base)
+
+			// Assert
+			if !result.Regression {
+				t.Fatalf("Regression = false for error rate %v -> %v", tc.baselineErrPct, tc.currentErrPct)
+			}
+			if !isFiniteCompareValue(result.RegressionPct) || result.RegressionPct <= 0 {
+				t.Errorf("RegressionPct = %v; want a finite positive fail-closed value", result.RegressionPct)
+			}
+		})
+	}
+}
+
+// Non-finite inputs must not clamp an honest finite regression: the exact
+// percentage and grade still come from the measured metrics.
+func TestCompareFiniteRegressionKeepsExactPercent(t *testing.T) {
+	// Arrange: P99 45ms -> 50ms is exactly 11.111...%, every other metric flat.
+	base := baseReport()
+	cur := baseReport()
+	cur.Overall.P99 = 50 * time.Millisecond
+
+	// Act
+	result := Compare(cur, base)
+
+	// Assert
+	want := (50.0 - 45.0) / 45.0 * 100
+	if math.Abs(result.RegressionPct-want) > 1e-9 {
+		t.Errorf("RegressionPct = %v, want %v (finite path changed)", result.RegressionPct, want)
+	}
+	if result.Grade != "C" {
+		t.Errorf("Grade = %q, want C for an 11.11%% regression", result.Grade)
+	}
+}
+
+func TestRenderNonFiniteRegressionSaysRegressed(t *testing.T) {
+	// Arrange
+	base := baseReport()
+	cur := baseReport()
+	cur.RPS = math.NaN()
+
+	// Act
+	out := Compare(cur, base).Render()
+
+	// Assert: the verdict exists and its regression percentage stays finite.
+	if !strings.Contains(out, "REGRESSED") {
+		t.Fatalf("non-finite regression must render REGRESSED:\n%s", out)
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if !strings.Contains(line, "VERDICT:") {
+			continue
+		}
+		if strings.Contains(line, "NaN") || strings.Contains(line, "+Inf") {
+			t.Fatalf("non-finite percentage leaked into the verdict: %s", line)
+		}
+	}
+}

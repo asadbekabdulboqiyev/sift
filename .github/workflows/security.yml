@@ -26,23 +26,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
-        with:
-          # Single source of truth: the patch-pinned directive in go.mod.
-          go-version-file: go.mod
-          cache: true
-
+      # govulncheck-action does its own checkout and setup-go. Adding either
+      # here duplicates those steps and makes the action's inputs ambiguous.
       - name: govulncheck ./...
         uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
         with:
-          # The action's own setup-go step reads the same pinned go.mod.
+          # Single source of truth: the patch-pinned directive in go.mod.
           go-version-file: go.mod
           go-package: ./...
-          # Symbol-level analysis, so unused-but-present vulnerable code does
-          # not fail the build while reachable vulnerable code does.
-          check-type: source
+          # Note: this action has no `check-type` input. Its default invocation
+          # is already symbol-level (reachable-vulnerability) analysis; passing
+          # an unknown input produced a persistent workflow warning.
 
   # ── static security analysis ──────────────────────────────────────────────
   gosec:

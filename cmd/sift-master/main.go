@@ -540,7 +540,9 @@ func evaluateSLA(r *report.Report, sla *config.SLA) bool {
 }
 
 func slaEmpty(sla *config.SLA) bool {
-	return sla == nil || (sla.MaxP99Ms <= 0 && sla.MaxAvgMs <= 0 && sla.MaxErrorRatePct <= 0 && sla.MinRPS <= 0)
+	// Delegate to the shared helper: a local `<= 0` copy used to treat NaN as
+	// "not empty" and negative budgets as "empty", silently dropping the gate.
+	return sla.Empty()
 }
 
 // parseAuthorizedKeys turns the -authorized-keys value ("id=hex,id2=hex2") into

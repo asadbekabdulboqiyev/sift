@@ -120,6 +120,7 @@ func TestInprocInteractiveCLIRun(t *testing.T) {
 	t.Chdir(t.TempDir())
 	withHistoryFile(t)
 	srv := okServer(t)
+	authorizeLoopbackTarget(t, srv.URL)
 
 	stdin := "1\n" + srv.URL + "\n1\n1\n"
 	res := driveCommand(t, stdin, interactivePicker)
@@ -139,6 +140,7 @@ func TestInprocInteractiveWizardExpertRun(t *testing.T) {
 	t.Chdir(t.TempDir())
 	withHistoryFile(t)
 	srv := okServer(t)
+	authorizeLoopbackTarget(t, srv.URL)
 
 	// Expert flow: mode 2, URL, GET, no headers, 1 user, 1s, steady profile,
 	// unlimited RPS, 1s timeout, no keep-alive, no capture, no gate, name,

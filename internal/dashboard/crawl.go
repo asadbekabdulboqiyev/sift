@@ -9,6 +9,7 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner"
+	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 )
 
 // --- Crawler (katana-like site spider) control plane -------------------------
@@ -21,7 +22,7 @@ import (
 //     explicit ticket unless the operator attaches one, but the gate still
 //     refuses anything off the scope allowlist (default: the named host).
 //   - Offsite links are never followed (AllowOffsite=false by default) and
-//     redirect hops stay on the original host (crawlerRedirectGuard).
+//     redirect hops stay on the original origin (dashboardCrawlRedirectGuard).
 //   - Every gate decision is written to the append-only audit log the CLI
 //     uses, so the web path cannot quietly bypass the consent trail.
 
@@ -42,7 +43,21 @@ const (
 	crawlMaxDepth   = 10
 	crawlMaxPages   = 1000
 	crawlMaxConc    = 20
+
+	// A custom CheckRedirect disables net/http's implicit 10-hop limit.
+	crawlMaxRedirectHops = 10
 )
+
+// dashboardCrawlRedirectGuard keeps web-driven crawl hops on the original
+// origin (scheme and host), matching the scanner crawler's guard. Scheme
+// pinning lives in shared so a same-host HTTPS -> HTTP downgrade cannot slip
+// through here while the auth client refuses it.
+func dashboardCrawlRedirectGuard(req *http.Request, via []*http.Request) error {
+	if len(via) >= crawlMaxRedirectHops {
+		return errors.New("dashboard crawl: stopped after 10 redirects")
+	}
+	return shared.SameOriginRedirect(req, via)
+}
 
 // CrawlScanRequest is the POST body for /api/crawl/scan. Unknown fields are
 // rejected (DisallowUnknownFields).
@@ -287,21 +302,9 @@ func (s *Server) handleCrawlScan(w http.ResponseWriter, r *http.Request) {
 		Concurrency:  conc,
 	})
 	crawler.Client = &http.Client{
-		Timeout:   timeout,
-		Transport: &guardRoundTripper{g: gate}, // every hop passes through the safety gate
-		// Keep crawled redirect hops on the original host (same invariant as
-		// the scanner's own crawler client): a hostile page must not steer the
-		// authenticated crawl at a third-party host.
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			// A custom CheckRedirect disables net/http's implicit 10-hop cap.
-			if len(via) >= 10 {
-				return errors.New("dashboard crawl: stopped after 10 redirects")
-			}
-			if len(via) > 0 && req.URL.Host != via[0].URL.Host {
-				return http.ErrUseLastResponse
-			}
-			return nil
-		},
+		Timeout:       timeout,
+		Transport:     &guardRoundTripper{g: gate}, // every hop passes through the safety gate
+		CheckRedirect: dashboardCrawlRedirectGuard,
 	}
 	result := crawler.Crawl()
 

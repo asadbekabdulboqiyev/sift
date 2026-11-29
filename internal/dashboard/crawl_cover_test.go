@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -427,5 +428,44 @@ func TestCrawlScanRefusalsAreExplained(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("refusals are not explained: %v", res.Notes)
+	}
+}
+
+// TestCrawlRedirectGuardPinsSchemeAndHost is the dashboard-side N-01
+// regression: the web control plane must pin the scheme as well as the host
+// on every redirect hop, matching the scanner crawler's guard.
+func TestCrawlRedirectGuardPinsSchemeAndHost(t *testing.T) {
+	tests := []struct {
+		name, via, target string
+		wantErr           error
+	}{
+		{"http to http on the same host is allowed", "http://target.example/start", "http://target.example/next", nil},
+		{"https to https on the same host is allowed", "https://target.example/start", "https://target.example/next", nil},
+		{"https to http on the same host is refused", "https://target.example/start", "http://target.example/leak", http.ErrUseLastResponse},
+		{"http to https on the same host is refused", "http://target.example/start", "https://target.example/leak", http.ErrUseLastResponse},
+		{"foreign host is refused", "https://target.example/start", "https://evil.example/leak", http.ErrUseLastResponse},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			viaURL, err := url.Parse(tc.via)
+			if err != nil {
+				t.Fatalf("url.Parse(%q): %v", tc.via, err)
+			}
+			targetURL, err := url.Parse(tc.target)
+			if err != nil {
+				t.Fatalf("url.Parse(%q): %v", tc.target, err)
+			}
+			req := &http.Request{URL: targetURL}
+			got := dashboardCrawlRedirectGuard(req, []*http.Request{{URL: viaURL}})
+			if tc.wantErr == nil {
+				if got != nil {
+					t.Fatalf("dashboardCrawlRedirectGuard = %v, want the redirect to be allowed", got)
+				}
+				return
+			}
+			if got != tc.wantErr {
+				t.Fatalf("dashboardCrawlRedirectGuard = %v, want %v", got, tc.wantErr)
+			}
+		})
 	}
 }

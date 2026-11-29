@@ -422,6 +422,46 @@ func TestCrawlerRedirectGuardHopCap(t *testing.T) {
 	}
 }
 
+// TestCrawlerRedirectGuardPinsSchemeAndHost is the N-01 regression at the
+// crawler layer: the guard used to compare hosts only, so a same-host
+// HTTPS -> HTTP hop could downgrade a crawl that carries an authenticated
+// session. Same-origin redirects must still follow.
+func TestCrawlerRedirectGuardPinsSchemeAndHost(t *testing.T) {
+	tests := []struct {
+		name, via, target string
+		wantErr           error
+	}{
+		{"http to http on the same host is allowed", "http://target.example/start", "http://target.example/next", nil},
+		{"https to https on the same host is allowed", "https://target.example/start", "https://target.example/next", nil},
+		{"https to http on the same host is refused", "https://target.example/start", "http://target.example/leak", http.ErrUseLastResponse},
+		{"http to https on the same host is refused", "http://target.example/start", "https://target.example/leak", http.ErrUseLastResponse},
+		{"foreign host is refused", "https://target.example/start", "https://evil.example/leak", http.ErrUseLastResponse},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			viaURL, err := url.Parse(tc.via)
+			if err != nil {
+				t.Fatalf("url.Parse(%q): %v", tc.via, err)
+			}
+			targetURL, err := url.Parse(tc.target)
+			if err != nil {
+				t.Fatalf("url.Parse(%q): %v", tc.target, err)
+			}
+			req := &http.Request{URL: targetURL}
+			got := crawlerRedirectGuard(req, []*http.Request{{URL: viaURL}})
+			if tc.wantErr == nil {
+				if got != nil {
+					t.Fatalf("crawlerRedirectGuard = %v, want the redirect to be allowed", got)
+				}
+				return
+			}
+			if got != tc.wantErr {
+				t.Fatalf("crawlerRedirectGuard = %v, want %v", got, tc.wantErr)
+			}
+		})
+	}
+}
+
 // TestCrawlDiscoveryCap proves a page with far more links than the crawl
 // budget cannot grow the dedup maps without bound.
 func TestCrawlDiscoveryCap(t *testing.T) {

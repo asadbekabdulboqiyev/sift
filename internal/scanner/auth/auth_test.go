@@ -597,9 +597,15 @@ func TestAuthRedirectPolicyPinsSchemeAndHost(t *testing.T) {
 		t.Fatalf("NewAuthSession: %v", err)
 	}
 
+	// The dial-controlled clone is swapped into crawlers and scanners; it must
+	// inherit the same CheckRedirect policy, not just the credential injector.
+	controlled := sess.ClientWithDialControl(func(network, address string, c syscall.RawConn) error {
+		return nil
+	})
 	clients := map[string]*http.Client{
-		"session": sess.Client(),
-		"login":   sess.authClient,
+		"session":         sess.Client(),
+		"login":           sess.authClient,
+		"dial-controlled": controlled,
 	}
 	cases := []struct {
 		name, via, target string

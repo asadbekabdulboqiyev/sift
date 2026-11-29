@@ -30,13 +30,13 @@ services:
     # several space-separated flags, is split into individual arguments by
     # Compose. A list item would be passed to Sift-master as one broken flag.
     command: /usr/local/bin/Sift-master -listen 0.0.0.0:50051 -http-addr 0.0.0.0:9090 -url ${SIFT_URL:-http://example.com} -users 20 -duration 30 -wait-workers 2 -wait-timeout 60 ${SIFT_ARGS:-}
-    # WARNING: an empty SIFT_TOKEN disables control-plane auth (see
-    # internal/dist/coordinator/auth.go). Set a shared secret before exposing
-    # the master to anything beyond this host. The master currently reads the
-    # token only from the -token flag; this env entry documents the intended
-    # value and is picked up by tooling/deployments that use it.
+    # WARNING: an empty token disables control-plane auth (see
+    # internal/dist/coordinator/auth.go). Set SIFT_TOKEN before exposing the
+    # master to anything beyond this host. The binaries read their own env
+    # names, so the documented shared value is mapped into the real variable;
+    # a token on the argv would be visible to every process on the host.
     environment:
-      - SIFT_TOKEN=${SIFT_TOKEN:-}
+      - SIFT_MASTER_TOKEN=${SIFT_TOKEN:-}
     # Loopback-only by default: an unauthenticated master must not be reachable
     # from the outside. Use deploy/docker-compose.secure.yml plus a reverse
     # proxy/VPN when external access is required.
@@ -80,6 +80,10 @@ services:
       - "worker-1:50061"
       - -master
       - "master:50051"
+    # Shared control-plane secret from SIFT_TOKEN; the worker never puts it in
+    # its argv. Empty value means auth is disabled, same as in the master.
+    environment:
+      - SIFT_WORKER_TOKEN=${SIFT_TOKEN:-}
     ulimits:
       nofile:
         soft: 1048576
@@ -122,6 +126,10 @@ services:
       - "worker-2:50061"
       - -master
       - "master:50051"
+    # Shared control-plane secret from SIFT_TOKEN; the worker never puts it in
+    # its argv. Empty value means auth is disabled, same as in the master.
+    environment:
+      - SIFT_WORKER_TOKEN=${SIFT_TOKEN:-}
     ulimits:
       nofile:
         soft: 1048576

@@ -195,6 +195,6 @@ func (c *procCollector) read(ctx context.Context, name string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(c.root, name) // #nosec G304 -- c.root is the fixed /proc mount; name is a compile-time constant
-	return os.ReadFile(path)
+	path := filepath.Join(c.root, name)
+	return os.ReadFile(path) //nolint:gosec // G304: c.root is always the compile-time "/proc" constant; name comes only from the hard-coded call sites in this file
 }

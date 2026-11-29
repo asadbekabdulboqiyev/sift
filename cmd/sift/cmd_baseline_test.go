@@ -16,7 +16,8 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
 )
 
-const baselineFixtureReport = "../../reports/quick-test_20260917-102933.json"
+// Tracked under testdata/ so this test also passes on a clean checkout.
+const baselineFixtureReport = "../../testdata/quick-test.json"
 
 func runBaselineCLI(t *testing.T, args ...string) cliRunResult {
 	t.Helper()

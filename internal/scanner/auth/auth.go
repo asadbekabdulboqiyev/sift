@@ -26,6 +26,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/guardproxy"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner/browser"
+	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 )
 
 // AuthType selects how a scan session authenticates against a target.
@@ -239,10 +240,7 @@ func NewAuthSession(cfg AuthConfig, timeout time.Duration) (*AuthSession, error)
 			if len(via) >= maxLoginRedirects {
 				return errors.New("auth: stopped after 10 redirects")
 			}
-			if !redirectStaysOnOrigin(req, via) {
-				return http.ErrUseLastResponse
-			}
-			return nil
+			return shared.SameOriginRedirect(req, via)
 		},
 	}
 	// The login client bypasses the re-auth transport on purpose: a failing
@@ -256,10 +254,7 @@ func NewAuthSession(cfg AuthConfig, timeout time.Duration) (*AuthSession, error)
 			if len(via) >= maxLoginRedirects {
 				return errors.New("auth: stopped after 10 redirects during login")
 			}
-			if !redirectStaysOnOrigin(req, via) {
-				return http.ErrUseLastResponse
-			}
-			return nil
+			return shared.SameOriginRedirect(req, via)
 		},
 	}
 	// The login POST is real egress too. Without this hook a rebind of the
@@ -288,19 +283,6 @@ func NewAuthSession(cfg AuthConfig, timeout time.Duration) (*AuthSession, error)
 // cookies via the jar (form mode) or injected headers (cookie/header modes).
 // The client follows redirects and applies the configured timeout.
 func (s *AuthSession) Client() *http.Client { return s.client }
-
-// redirectStaysOnOrigin reports whether a redirect may be followed without
-// risking the session's credentials. Scheme is part of the origin: an
-// HTTPS -> HTTP redirect to the *same* host still downgrades the request to
-// plaintext, where headerInjector/cookieInjector and the cookie jar replay
-// what was sent over TLS. Both clients use this check so they cannot drift.
-func redirectStaysOnOrigin(req *http.Request, via []*http.Request) bool {
-	if len(via) == 0 {
-		return true
-	}
-	first := via[0].URL
-	return req.URL.Scheme == first.Scheme && req.URL.Host == first.Host
-}
 
 // controlledTransport builds a transport whose socket dial is authorized by
 // control. Shared by the login client and by ClientWithDialControl so the two

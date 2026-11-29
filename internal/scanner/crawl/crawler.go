@@ -21,6 +21,7 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner/browser"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner/core"
+	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 )
 
 // --- Public API -------------------------------------------------------------
@@ -135,10 +136,12 @@ func NewCrawler(startURL string, opts CrawlOptions) *Crawler {
 	}
 }
 
-// crawlerRedirectGuard keeps every crawled redirect on the original host: a
-// hostile page must not be able to steer the crawler's requests (which carry
-// the authenticated session when injected) at third-party hosts. Direct
-// offsite fetches are unaffected — only redirect hops are cut.
+// crawlerRedirectGuard keeps every crawled redirect on the original origin
+// (scheme and host): a hostile page must not be able to steer the crawler's
+// requests (which carry the authenticated session when injected) at a
+// third-party host or downgrade them to plaintext on the same host. Direct
+// offsite fetches are unaffected — only redirect hops are cut. The origin
+// comparison lives in shared so it cannot drift from the auth client.
 func crawlerRedirectGuard(req *http.Request, via []*http.Request) error {
 	// A custom CheckRedirect replaces net/http's default 10-hop limit, so an
 	// endless same-host redirect chain would otherwise spin until the job's
@@ -146,10 +149,7 @@ func crawlerRedirectGuard(req *http.Request, via []*http.Request) error {
 	if len(via) >= maxRedirectHops {
 		return errors.New("crawler: stopped after 10 redirects")
 	}
-	if len(via) > 0 && req.URL.Host != via[0].URL.Host {
-		return http.ErrUseLastResponse
-	}
-	return nil
+	return shared.SameOriginRedirect(req, via)
 }
 
 // Crawl runs the crawl and always returns a non-nil result. It never panics

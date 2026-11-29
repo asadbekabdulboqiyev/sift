@@ -7,6 +7,13 @@ import (
 	"time"
 )
 
+// nonFiniteRegressionPct is the deterministic fail-closed stand-in for a
+// comparison that cannot be computed because a source value was NaN or Inf.
+// NaN answers false to every ordering comparison, so leaving it in the loop
+// would silently drop the regression signal. A finite value above every grade
+// threshold keeps the report JSON-serializable and the CI gate red.
+const nonFiniteRegressionPct = 100.0
+
 // CompareResult holds the diff between two reports.
 type CompareResult struct {
 	BaselineName string
@@ -133,7 +140,22 @@ func Compare(current, baseline *Report) *CompareResult {
 			candidates = append(candidates, cr.currentErr-cr.baselineErr)
 		}
 	}
+	// Fields decoded from JSON/YAML can be NaN or Inf. Reject them before the
+	// ordering loop: `NaN > worstPct` is false, which used to turn a malformed
+	// measurement into a clean "no regression" verdict.
+	if nonFiniteCompareInputs(current, baseline) {
+		cr.RegressionPct = nonFiniteRegressionPct
+		cr.Regression = true
+		cr.Grade = gradeForRegression(nonFiniteRegressionPct)
+		return cr
+	}
 	for _, pct := range candidates {
+		if math.IsNaN(pct) || math.IsInf(pct, 0) {
+			// Even finite inputs can overflow to Inf in the divisions above.
+			// An unorderable candidate must still be reported as a regression.
+			worstPct = math.Max(worstPct, nonFiniteRegressionPct)
+			continue
+		}
 		if pct > worstPct {
 			worstPct = pct
 		}
@@ -143,6 +165,21 @@ func Compare(current, baseline *Report) *CompareResult {
 	cr.Regression = worstPct > 0
 	cr.Grade = gradeForRegression(worstPct)
 	return cr
+}
+
+// nonFiniteCompareInputs reports whether any float measurement that can arrive
+// from JSON/YAML is unusable. Latency fields are time.Duration (int64) and
+// counters are uint64; only RPS and error-rate percentages can be non-finite.
+func nonFiniteCompareInputs(current, baseline *Report) bool {
+	for _, v := range [...]float64{
+		current.RPS, baseline.RPS,
+		current.ErrorRatePct, baseline.ErrorRatePct,
+	} {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return true
+		}
+	}
+	return false
 }
 
 // Render produces a human-readable comparison table string.

@@ -5,6 +5,7 @@
 package coordinator
 
 import (
+	"math"
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
@@ -391,14 +392,33 @@ func ScenarioFromProto(p *distproto.Scenario) (*config.Scenario, bool) {
 	return sc, true
 }
 
+// invalidSLAThreshold is the finite, always-failing value used when a
+// configured threshold is NaN or Inf. config.SLA.Normalize rejects those at
+// load time; this is the second layer. The proto has no error field, so the
+// rejection is reflected in the returned value: a negative threshold that
+// report.EvaluateSLA always emits as a failing check. Returning nil here would
+// silently drop the gate, and forwarding NaN could let a `> 0` gate pass.
+const invalidSLAThreshold = -1.0
+
 func scenarioSLAToProto(sla *config.SLA) *distproto.SLA {
-	if sla == nil || (sla.MaxP99Ms <= 0 && sla.MaxAvgMs <= 0 && sla.MaxErrorRatePct <= 0 && sla.MinRPS <= 0) {
+	// Only an exact zero disables a check. `<= 0` also swallowed negative
+	// budgets, and NaN/Inf are unorderable, so compare against zero explicitly.
+	if sla == nil || (sla.MaxP99Ms == 0 && sla.MaxAvgMs == 0 && sla.MaxErrorRatePct == 0 && sla.MinRPS == 0) {
 		return nil
 	}
 	return &distproto.SLA{
-		MaxP99Ms:        sla.MaxP99Ms,
-		MaxAvgMs:        sla.MaxAvgMs,
-		MaxErrorRatePct: sla.MaxErrorRatePct,
-		MinRps:          sla.MinRPS,
+		MaxP99Ms:        finiteSLAThreshold(sla.MaxP99Ms),
+		MaxAvgMs:        finiteSLAThreshold(sla.MaxAvgMs),
+		MaxErrorRatePct: finiteSLAThreshold(sla.MaxErrorRatePct),
+		MinRps:          finiteSLAThreshold(sla.MinRPS),
 	}
+}
+
+// finiteSLAThreshold maps non-finite thresholds onto a sentinel that can never
+// satisfy a gate, keeping them off the wire without disabling the check.
+func finiteSLAThreshold(v float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return invalidSLAThreshold
+	}
+	return v
 }

@@ -1292,7 +1292,8 @@ Sift is primarily CLI/config-file driven. Some scripts and deployment assets als
 | `SIFT_INSTALL_DIR` | `scripts/install.sh`, `scripts/install-local.sh` | Override installation directory |
 | `VERSION` | build/release scripts, Make targets | Set build/version string |
 | `RELEASE` / `DIST_DIR` | `scripts/build-all.sh` | Control release/cross-build output behavior |
-| `SIFT_TOKEN` | compose/deploy examples (if wired in your environment) | Shared token/secret for control-plane auth patterns (deployment-specific) |
+| `SIFT_TOKEN` | `deploy/docker-compose.yml` | Shared control-plane secret; Compose maps it to `SIFT_MASTER_TOKEN` and `SIFT_WORKER_TOKEN`. Leave it empty only on an isolated host — empty disables auth. |
+| `SIFT_MASTER_TOKEN` / `SIFT_WORKER_TOKEN` | master/worker binaries, generated deploy compose | Preferred secret source for the master and workers. Prefer env over `-token`, which is visible in the process list. |
 | `URL`, `USERS`, `DURATION` | `./start.sh` (convenience launcher) | Quick local launcher overrides |
 
 ### Notes

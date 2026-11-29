@@ -1034,6 +1034,33 @@ export async function verifyBundle(bundleText, samplesText, opts = {}) {
     const ordered = sortRecords(recs);
     const leaves = ordered.map((e) => encodeCanonical(recordCanonical(e.record)));
 
+    // commit window — mirrors verifyWorkerSamples in internal/attest/verify.go.
+    // The signed commit pins the earliest start_ns and the latest completion;
+    // recomputing both from the sidecar is what makes the claim evidence-backed
+    // instead of merely self-consistent. Open-code the int64 overflow guard,
+    // because a wrapped end time could otherwise equal a hostile commit.
+    let windowErr = null;
+    let winStart = null;
+    let winEnd = null;
+    for (let i = 0; i < ordered.length; i++) {
+      const r = ordered[i].record;
+      if (r.start_ns > MAX_INT64 - r.latency_ns) {
+        windowErr = `record ${i}: start_ns ${r.start_ns} + latency_ns ${r.latency_ns} overflows int64`;
+        break;
+      }
+      const finish = r.start_ns + r.latency_ns;
+      if (winStart === null || r.start_ns < winStart) winStart = r.start_ns;
+      if (winEnd === null || finish > winEnd) winEnd = finish;
+    }
+    if (windowErr === null && (winStart !== w.commit.window_start_ns || winEnd !== w.commit.window_end_ns)) {
+      windowErr = `sidecar spans [${winStart}, ${winEnd}] but the signed commit pins [${w.commit.window_start_ns}, ${w.commit.window_end_ns}]`;
+    }
+    if (windowErr === null) {
+      wp('commit-window', `sidecar spans [${winStart}, ${winEnd}] as pinned by the signed commit`);
+    } else {
+      wf('commit-window', windowErr, null);
+    }
+
     // commit count
     if (w.commit.sample_count === BigInt(recs.length)) {
       wp('commit-count', `${recs.length} records match commit.sample_count`);
