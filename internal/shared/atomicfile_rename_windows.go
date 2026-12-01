@@ -21,8 +21,10 @@ func renamePublishedFile(tmpName, dest string) error {
 	return renameWithBackoff(func() error { return os.Rename(tmpName, dest) }, renameRetryDelays())
 }
 
-// renameRetryDelays is an exponential backoff capped at 80ms (155ms total).
-// A fixed bound keeps a hostile or broken filesystem from stalling a writer.
+// renameRetryDelays is an exponential backoff capped at 200ms (~605ms total).
+// It covers brief external holds (e.g. an antivirus scan) while a fixed bound
+// keeps a hostile or broken filesystem from stalling a writer. In-process
+// contention is removed by the stripe locks in Write, not by longer retries.
 func renameRetryDelays() []time.Duration {
 	return []time.Duration{
 		5 * time.Millisecond,
@@ -30,6 +32,9 @@ func renameRetryDelays() []time.Duration {
 		20 * time.Millisecond,
 		40 * time.Millisecond,
 		80 * time.Millisecond,
+		100 * time.Millisecond,
+		150 * time.Millisecond,
+		200 * time.Millisecond,
 	}
 }
 

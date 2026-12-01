@@ -10,12 +10,31 @@ package shared
 
 import (
 	"fmt"
+	"hash/fnv"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/fsutil"
 )
+
+// renameLocks serializes in-process writers that publish to the same path.
+// Windows cannot replace a destination that another handle holds open, and
+// os.Chmod after the rename briefly opens that destination, so concurrent
+// writers in one process can otherwise deny each other's rename. A fixed
+// stripe set avoids an unbounded per-path map; unrelated paths merely share
+// a mutex for a few microseconds. External holders (scanners, other
+// processes) are still handled by the bounded Windows rename retry.
+const renameLockStripes = 64
+
+var renameLocks [renameLockStripes]sync.Mutex
+
+func lockForPath(path string) *sync.Mutex {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(path))
+	return &renameLocks[h.Sum32()%renameLockStripes]
+}
 
 // dirSyncMode controls whether, and how strictly, the containing directory is
 // synced after the rename. Syncing the file alone guarantees the bytes are on
@@ -74,12 +93,13 @@ func WithDirSync(strict bool) Option {
 // untouched (matching callers that never chmod at all). Every failure path
 // removes the temp file; after a successful rename the destination owns it.
 //
-// On Windows, replacing an existing destination can transiently fail with
-// ACCESS_DENIED or SHARING_VIOLATION when concurrent writers publish the same
-// path or a scanner holds the destination open. Only those two codes are
-// retried, with a fixed, bounded backoff; an exhausted retry still returns the
-// original error. Other platforms perform a single os.Rename, preserving
-// Unix atomic-replace semantics.
+// In-process writers targeting the same path are serialized across the
+// rename/chmod window with fixed striping locks. On Windows, replacing an
+// existing destination can additionally fail transiently when an external
+// scanner holds it open; only ACCESS_DENIED and SHARING_VIOLATION are retried,
+// with a fixed, bounded backoff, and an exhausted retry returns the original
+// error. Other platforms perform a single os.Rename, preserving Unix
+// atomic-replace semantics.
 func Write(path string, data []byte, perm fs.FileMode, opts ...Option) error {
 	o := options{}
 	for _, opt := range opts {
@@ -132,7 +152,13 @@ func Write(path string, data []byte, perm fs.FileMode, opts ...Option) error {
 	if err := closeTemp(); err != nil {
 		return fmt.Errorf("atomicfile: close temp file for %s: %w", clean, err)
 	}
+
+	// Hold the stripe only across the publish window: the rename itself and
+	// the post-rename chmod, which opens the destination on Windows.
+	mu := lockForPath(clean)
+	mu.Lock()
 	if err := renamePublishedFile(tmpName, clean); err != nil {
+		mu.Unlock()
 		return fmt.Errorf("atomicfile: rename %s to %s: %w", tmpName, clean, err)
 	}
 	committed = true
@@ -142,9 +168,11 @@ func Write(path string, data []byte, perm fs.FileMode, opts ...Option) error {
 		// re-applying it keeps the original per-caller "chmod after rename"
 		// behaviour without changing the result.
 		if err := os.Chmod(clean, perm); err != nil {
+			mu.Unlock()
 			return fmt.Errorf("atomicfile: set mode on %s: %w", clean, err)
 		}
 	}
+	mu.Unlock()
 
 	switch o.dirSync {
 	case dirSyncBestEffort:
