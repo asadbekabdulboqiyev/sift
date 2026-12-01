@@ -132,6 +132,11 @@ type tokenResponse struct {
 
 const maxJSONBody = 1 << 20 // 1 MiB cap on any provider response
 
+// maxTokenLifetime bounds a provider-supplied expires_in. Without the cap a
+// large value overflows time.Duration when multiplied by time.Second and can
+// turn ExpiresAt into a past timestamp.
+const maxTokenLifetime = 24 * time.Hour
+
 // New performs discovery against cfg.Issuer and returns a ready client. It
 // requires an issuer and client_id; a non-https issuer is rejected unless
 // AllowInsecure is set (intended for tests and local providers).
@@ -294,7 +299,11 @@ func (c *Client) Exchange(ctx context.Context, code, verifier, nonce string) (*T
 		Claims:       claims,
 	}
 	if tr.ExpiresIn > 0 {
-		tok.ExpiresAt = time.Now().Add(time.Duration(tr.ExpiresIn) * time.Second)
+		lifetime := maxTokenLifetime
+		if tr.ExpiresIn < int64(maxTokenLifetime/time.Second) {
+			lifetime = time.Duration(tr.ExpiresIn) * time.Second
+		}
+		tok.ExpiresAt = time.Now().Add(lifetime)
 	}
 	if sub, ok := claims["sub"].(string); ok {
 		tok.Subject = sub

@@ -462,6 +462,27 @@ func TestExchangeRS256Success(t *testing.T) {
 	}
 }
 
+func TestExchangeClampsHugeExpiresIn(t *testing.T) {
+	p := newFakeProvider(t, fakeProviderConfig{
+		tokenFn: func(p *fakeProvider, form url.Values) (int, string) {
+			claims := baseClaims(p.server.URL, "client-1")
+			claims["nonce"] = "nonce-123"
+			// A hostile provider can send an expires_in that overflows
+			// time.Duration when multiplied by time.Second.
+			return http.StatusOK, tokenBody(signRS256(t, p.rsaKey, p.rsaKid, claims), int64(1)<<62)
+		},
+	})
+	c := p.newClient(t)
+
+	tok, err := c.Exchange(t.Context(), "auth-code", "verifier-xyz", "nonce-123")
+	if err != nil {
+		t.Fatalf("Exchange: %v", err)
+	}
+	if until := time.Until(tok.ExpiresAt); until <= 0 || until > 24*time.Hour {
+		t.Errorf("ExpiresAt = %v (%v from now), want within (now, now+24h]", tok.ExpiresAt, until)
+	}
+}
+
 func TestExchangeES256Success(t *testing.T) {
 	newFakeProviderForEC := func() *fakeProvider {
 		p := newFakeProvider(t, fakeProviderConfig{
