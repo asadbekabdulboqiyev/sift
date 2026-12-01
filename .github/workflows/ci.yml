@@ -493,6 +493,15 @@ jobs:
         run: |
           set -euo pipefail
           echo "found=false" >> "$GITHUB_OUTPUT"
+          # benchstat groups results by package *and* CPU configuration. A
+          # baseline produced on a different runner CPU yields separate
+          # one-column tables instead of a comparison — an empty gate that
+          # must not silently pass. GitHub runners are heterogeneous, so only
+          # accept a baseline measured on the same CPU model as this run.
+          cpu_of() {
+            awk '/^cpu:/ { sub(/^cpu:[[:space:]]*/, ""); gsub(/[[:space:]]+/, " "); sub(/[[:space:]]$/, ""); print; exit }' "$1"
+          }
+          current_cpu="$(cpu_of bench.txt)"
           run_ids="$(gh run list --workflow ci.yml --status success --limit 30 --json databaseId --jq '.[].databaseId')"
           baseline_file=""
           for id in $run_ids; do
@@ -515,14 +524,19 @@ jobs:
                   echo "::warning::baseline from run $id has at most $samples sample(s) per benchmark; not comparable, trying an earlier run"
                   continue
                 fi
+                candidate_cpu="$(cpu_of "$candidate")"
+                if [ -z "$current_cpu" ] || [ -z "$candidate_cpu" ] || [ "$candidate_cpu" != "$current_cpu" ]; then
+                  echo "::warning::baseline from run $id used CPU '${candidate_cpu:-unknown}', this run uses '${current_cpu:-unknown}'; benchstat cannot compare different CPU configurations, trying an earlier run"
+                  continue
+                fi
                 baseline_file="$candidate"
-                echo "baseline: run $id ($baseline_file), max $samples samples/benchmark"
+                echo "baseline: run $id ($baseline_file), max $samples samples/benchmark, CPU $current_cpu"
                 break
               fi
             fi
           done
           if [ -z "$baseline_file" ]; then
-            echo "::warning::no comparable benchmark baseline found; publishing a baseline and skipping the regression gate for this first run"
+            echo "::warning::no comparable benchmark baseline found for CPU '${current_cpu:-unknown}'; publishing a baseline and skipping the regression gate for this first run on that CPU"
             exit 0
           fi
           echo "found=true" >> "$GITHUB_OUTPUT"
