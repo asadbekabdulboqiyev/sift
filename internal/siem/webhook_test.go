@@ -87,6 +87,10 @@ func TestParseRetryAfter(t *testing.T) {
 		{"0", 0, true},
 		{"-1", 0, false},
 		{"garbage", 0, false},
+		{"3600", maxRetryAfter, true},
+		{"3601", maxRetryAfter, true},
+		{"10000000000", maxRetryAfter, true}, // seconds overflow time.Duration if multiplied unconstrained
+		{"9223372036854775807", maxRetryAfter, true},
 	}
 	for _, tc := range tests {
 		got, ok := parseRetryAfter(tc.in)

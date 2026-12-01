@@ -20,6 +20,11 @@ func parseRetryAfter(v string) (time.Duration, bool) {
 		if secs < 0 {
 			return 0, false
 		}
+		// Clamp before multiplying: a large server-supplied value can otherwise
+		// overflow time.Duration and turn into a negative (immediate) delay.
+		if int64(secs) > int64(maxRetryAfter/time.Second) {
+			return maxRetryAfter, true
+		}
 		return time.Duration(secs) * time.Second, true
 	}
 
@@ -27,6 +32,9 @@ func parseRetryAfter(v string) (time.Duration, bool) {
 		d := time.Until(t)
 		if d < 0 {
 			return 0, true // already elapsed: retry immediately
+		}
+		if d > maxRetryAfter {
+			return maxRetryAfter, true
 		}
 		return d, true
 	}
