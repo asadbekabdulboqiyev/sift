@@ -343,3 +343,100 @@ func TestStatusJSONShape(t *testing.T) {
 		t.Fatalf("status must be JSON-encodable: %v", err)
 	}
 }
+
+func TestPathAndRotate(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "admin.json")
+	s := mustStoreOpen(t, path)
+	if got := s.Path(); got != path {
+		t.Fatalf("Path() = %q, want %q", got, path)
+	}
+
+	code, err := s.Code()
+	if err != nil {
+		t.Fatalf("Code: %v", err)
+	}
+	if _, err := s.Unlock(code, 10*time.Minute); err != nil {
+		t.Fatalf("Unlock: %v", err)
+	}
+	if st, _ := s.Status(); !st.Active {
+		t.Fatal("expected active before rotate")
+	}
+
+	newCode, err := s.Rotate()
+	if err != nil {
+		t.Fatalf("Rotate: %v", err)
+	}
+	if newCode == "" || newCode == code {
+		t.Fatalf("Rotate must issue a new code, got old=%q new=%q", code, newCode)
+	}
+	if st, err := s.Status(); err != nil || st.Active {
+		t.Fatalf("Rotate must drop active unlock: %+v err=%v", st, err)
+	}
+	ok, err := s.Verify(code)
+	if err != nil || ok {
+		t.Fatalf("old code must not verify after rotate: ok=%v err=%v", ok, err)
+	}
+	ok, err = s.Verify(newCode)
+	if err != nil || !ok {
+		t.Fatalf("new code must verify: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestUnlockAndLock(t *testing.T) {
+	s := mustStoreOpen(t, filepath.Join(t.TempDir(), "admin.json"))
+	code, err := s.Code()
+	if err != nil {
+		t.Fatalf("Code: %v", err)
+	}
+
+	st, err := s.Unlock(code, time.Minute)
+	if err != nil {
+		t.Fatalf("Unlock: %v", err)
+	}
+	if !st.Active || st.SecondsLeft <= 0 {
+		t.Fatalf("unlock status = %+v, want active", st)
+	}
+
+	if st, err := s.Lock(); err != nil || st.Active {
+		t.Fatalf("Lock: %+v err=%v", st, err)
+	}
+	st, err = s.Status()
+	if err != nil {
+		t.Fatalf("Status: %v", err)
+	}
+	if st.Active || st.SecondsLeft != 0 {
+		t.Fatalf("after Lock status = %+v, want inactive", st)
+	}
+}
+
+func TestUnlockDurationBounds(t *testing.T) {
+	s := mustStoreOpen(t, filepath.Join(t.TempDir(), "admin.json"))
+	code, err := s.Code()
+	if err != nil {
+		t.Fatalf("Code: %v", err)
+	}
+	// ttl <= 0 means DefaultTTL, not an error.
+	st, err := s.Unlock(code, 0)
+	if err != nil || !st.Active {
+		t.Fatalf("Unlock(0) = %+v err=%v, want active with DefaultTTL", st, err)
+	}
+	if _, err := s.Lock(); err != nil {
+		t.Fatalf("Lock: %v", err)
+	}
+	st, err = s.Unlock(code, -time.Second)
+	if err != nil || !st.Active {
+		t.Fatalf("Unlock(-1s) = %+v err=%v, want active with DefaultTTL", st, err)
+	}
+	// Over MaxTTL is clamped, not rejected.
+	if _, err := s.Lock(); err != nil {
+		t.Fatalf("Lock: %v", err)
+	}
+	st, err = s.Unlock(code, MaxTTL+time.Second)
+	if err != nil || !st.Active {
+		t.Fatalf("Unlock(MaxTTL+1s) = %+v err=%v, want active clamped", st, err)
+	}
+	if st.ExpiresAt.After(time.Now().Add(MaxTTL + 2*time.Second)) {
+		t.Fatalf("ExpiresAt %v exceeds MaxTTL clamp", st.ExpiresAt)
+	}
+}
