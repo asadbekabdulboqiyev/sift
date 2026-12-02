@@ -1027,6 +1027,9 @@ func ValidateStartRequest(req StartRequest, demoStoreURL string, adminBypass boo
 	if target == "" {
 		return "", 0, "", fmt.Errorf("target_url is required")
 	}
+	if len(target) > 2048 {
+		return "", 0, "", fmt.Errorf("target_url is too long (max 2048 characters)")
+	}
 	if !strings.Contains(target, "://") {
 		target = "http://" + target
 	}

@@ -563,3 +563,11 @@ func TestComputeAssessment_PartialTimeoutAndZeroSamples(t *testing.T) {
 		t.Fatal("expected explanatory notes")
 	}
 }
+
+func TestValidateStartRequest_RejectsOverlongTarget(t *testing.T) {
+	long := "https://example.com/" + strings.Repeat("a", 2050)
+	_, _, _, err := ValidateStartRequest(StartRequest{TargetURL: long, Mode: ModePassive}, "http://127.0.0.1:8090", false)
+	if err == nil || !strings.Contains(err.Error(), "too long") {
+		t.Fatalf("err=%v, want too long", err)
+	}
+}
