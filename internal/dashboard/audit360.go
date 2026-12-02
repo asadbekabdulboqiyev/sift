@@ -247,11 +247,11 @@ func writeAudit360JSON(w http.ResponseWriter, status int, v any) {
 func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeAudit360JSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		writeAudit360JSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	jobID := strings.TrimSpace(r.URL.Query().Get("job_id"))
