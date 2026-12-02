@@ -179,25 +179,25 @@ func (s *Server) handleAudit360Status(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAudit360Stream(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeAudit360JSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
 	jobID := strings.TrimSpace(r.URL.Query().Get("job_id"))
 	if jobID == "" {
-		http.Error(w, "job_id is required", http.StatusBadRequest)
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "job_id is required"})
 		return
 	}
 	mgr := s.ensureAudit360Manager()
 	ch, cancelSub, ok := mgr.Subscribe(jobID)
 	if !ok {
-		http.Error(w, "job not found", http.StatusNotFound)
+		writeAudit360JSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "job not found"})
 		return
 	}
 	defer cancelSub()
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		writeAudit360JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "streaming unsupported"})
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
