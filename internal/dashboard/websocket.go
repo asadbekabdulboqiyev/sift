@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
@@ -61,6 +62,11 @@ func (s *Server) handleWebSocketScan(w http.ResponseWriter, r *http.Request) {
 	var req WebSocketScanRequest
 	if err := dec.Decode(&req); err != nil {
 		owaspWriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	req.URL = strings.TrimSpace(req.URL)
+	if req.URL == "" {
+		owaspWriteError(w, http.StatusBadRequest, "target is required")
 		return
 	}
 	start := time.Now()
