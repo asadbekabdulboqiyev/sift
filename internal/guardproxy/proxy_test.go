@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -271,4 +272,73 @@ func TestClosePropagatesListenerError(t *testing.T) {
 	if got := p.Close(); got != nil {
 		t.Fatalf("second close = %v, want nil", got)
 	}
+}
+
+func TestProxyClosedAndUnwrap(t *testing.T) {
+	p, err := New(Options{Control: allowAll})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Closed() {
+		t.Fatal("new proxy must not be closed")
+	}
+	if err := p.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if !p.Closed() {
+		t.Fatal("proxy must report closed after Close")
+	}
+
+	inner := errors.New("boom")
+	de := &destinationError{status: http.StatusBadGateway, err: inner}
+	if !errors.Is(de, inner) {
+		t.Fatal("destinationError must unwrap inner error")
+	}
+	if got := proxyErrorStatus(de); got != http.StatusBadGateway {
+		t.Fatalf("proxyErrorStatus = %d, want 502", got)
+	}
+	if got := proxyErrorStatus(inner); got != http.StatusForbidden {
+		t.Fatalf("proxyErrorStatus(default) = %d, want 403", got)
+	}
+}
+
+func TestSplitAuthority(t *testing.T) {
+	tests := []struct {
+		name    string
+		req     *http.Request
+		host    string
+		port    string
+		wantErr bool
+	}{
+		{name: "connect", req: &http.Request{Method: http.MethodConnect, Host: "example.com:443"}, host: "example.com", port: "443"},
+		{name: "absolute url default http", req: &http.Request{Method: http.MethodGet, URL: mustURL("http://example.com/path")}, host: "example.com", port: "80"},
+		{name: "host fallback default http", req: &http.Request{Method: http.MethodGet, Host: "example.com", URL: &url.URL{}}, host: "example.com", port: "80"},
+		{name: "absolute url default https", req: &http.Request{Method: http.MethodGet, URL: mustURL("https://example.com/path")}, host: "example.com", port: "443"},
+		{name: "missing", req: &http.Request{Method: http.MethodGet, URL: &url.URL{}}, wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h, p2, err := SplitAuthority(tc.req)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("expected error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("SplitAuthority: %v", err)
+			}
+			if h != tc.host || p2 != tc.port {
+				t.Fatalf("got (%q,%q), want (%q,%q)", h, p2, tc.host, tc.port)
+			}
+		})
+	}
+}
+
+func mustURL(raw string) *url.URL {
+	u, err := url.Parse(raw)
+	if err != nil {
+		panic(err)
+	}
+	return u
 }
