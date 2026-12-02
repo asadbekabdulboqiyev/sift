@@ -469,9 +469,9 @@
     if (!lastReport) return;
     var jobId = (lastStatus && (lastStatus.job_id || lastStatus.jobId)) || currentJobId || '';
     if (!jobId) {
-      // fallback: client-side JSON
-      if (format === 'json') {
-        var payload = { job: null, report: lastReport || null };
+      // fallback: client-side JSON only when we actually have a report
+      if (format === 'json' && lastReport) {
+        var payload = { job: null, report: lastReport };
         var blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' });
         var url = URL.createObjectURL(blob);
         var a = document.createElement('a');
@@ -482,7 +482,9 @@
         return;
       }
       if (typeof toast === 'function') {
-        toast('This result has no server-side job, so no ' + String(format).toUpperCase() + ' file is available. Run the audit again to download it.', 'error');
+        toast('No completed 360° report is available for download. Run the audit again.', 'error');
+      } else {
+        setError('No completed 360° report is available for download. Run the audit again.');
       }
       return;
     }
