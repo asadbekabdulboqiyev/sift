@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -67,6 +68,11 @@ func (s *Server) handleWebSocketScan(w http.ResponseWriter, r *http.Request) {
 	req.URL = strings.TrimSpace(req.URL)
 	if req.URL == "" {
 		owaspWriteError(w, http.StatusBadRequest, "target is required")
+		return
+	}
+	u, err := url.Parse(req.URL)
+	if err != nil || u.Host == "" || (u.Scheme != "ws" && u.Scheme != "wss" && u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+		owaspWriteError(w, http.StatusBadRequest, "url must be a valid ws(s)/http(s) URL without credentials")
 		return
 	}
 	start := time.Now()
