@@ -496,7 +496,7 @@
         if (!r.ok) {
           return r.json().catch(function () { return {}; }).then(function (j) {
             if (format === 'json' && lastReport && r.status === 404 && j && j.error === 'job not found') {
-              var payload = { job: { job_id: jobId, state: 'unavailable' }, report: lastReport };
+              var payload = { job_id: jobId, state: 'unavailable', report: lastReport };
               var blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' });
               return { blob: blob, name: fallbackName.replace(/\.json$/, '') + '.json' };
             }
