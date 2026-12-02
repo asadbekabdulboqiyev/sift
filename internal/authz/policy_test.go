@@ -445,3 +445,26 @@ func TestLoadPolicyOrDefault(t *testing.T) {
 		}
 	})
 }
+
+func TestIsReplayOperation(t *testing.T) {
+	if !IsReplayOperation(OpReplay) {
+		t.Error("OpReplay must be recognized")
+	}
+	for _, op := range []Operation{OpLoadTest, OpScan, OpPentest, Operation(99)} {
+		if IsReplayOperation(op) {
+			t.Errorf("operation %v must not be replay", op)
+		}
+	}
+}
+
+func TestModeString(t *testing.T) {
+	if got := ModePermissive.String(); got != "permissive" {
+		t.Fatalf("ModePermissive.String()=%q", got)
+	}
+	if got := ModeStrict.String(); got != "strict" {
+		t.Fatalf("ModeStrict.String()=%q", got)
+	}
+	if got := Mode(99).String(); got == "" {
+		t.Fatal("unknown mode String must be non-empty")
+	}
+}

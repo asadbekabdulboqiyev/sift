@@ -102,3 +102,36 @@ func TestClassifyHostPort(t *testing.T) {
 		t.Fatalf("host/port = %q/%q", tgt.Host, tgt.Port)
 	}
 }
+
+func TestWorst(t *testing.T) {
+	if got := Worst(ClassPublic, ClassLoopback); got != ClassLoopback {
+		t.Fatalf("Worst(public,loopback)=%v", got)
+	}
+	if got := Worst(ClassMetadata, ClassPublic); got != ClassMetadata {
+		t.Fatalf("Worst(metadata,public)=%v", got)
+	}
+	if got := Worst(ClassPrivate, ClassPrivate); got != ClassPrivate {
+		t.Fatalf("Worst(private,private)=%v", got)
+	}
+}
+
+func TestClassString(t *testing.T) {
+	cases := map[Class]string{
+		ClassPublic:    "public",
+		ClassLoopback:  "loopback",
+		ClassPrivate:   "private",
+		ClassLinkLocal: "link-local",
+		ClassMulticast: "multicast",
+		ClassCGNAT:     "cgnat",
+		ClassMetadata:  "metadata",
+		ClassReserved:  "reserved",
+	}
+	for c, want := range cases {
+		if got := c.String(); got != want {
+			t.Errorf("%v.String()=%q want %q", c, got, want)
+		}
+	}
+	if got := Class(99).String(); got == "" {
+		t.Error("unknown class String must be non-empty")
+	}
+}
