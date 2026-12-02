@@ -15,6 +15,7 @@
    ========================================================================== */
 setInterval(function() {
   if (S.locked) return;
+  if (document.hidden) return; // no point polling a tab nobody is looking at
   if (!S.connected && S.run && S.run.status === 'running') {
     fetch(API + '/api/snapshot').then(function(r) {
       if (guardStatus(r)) return null;
@@ -29,7 +30,7 @@ setInterval(function() {
       pushHist('latP99Hist', d.p99_latency_ms || 0);
       pushHist('errHist', d.error_rate || 0);
       pushHist('userHist', d.active_users || 0);
-      try { render(); } catch (e) { logRenderError(e); }
+      scheduleRender();
     }).catch(function() {});
   }
 }, 1000);

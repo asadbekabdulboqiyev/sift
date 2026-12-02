@@ -32,12 +32,6 @@ FROM golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aae
 # pulling a different compiler behind the build's back.
 ENV GOTOOLCHAIN=local
 
-# VERSION is stamped by CI (docker/metadata-action). Never hardcode it here.
-ARG VERSION=dev
-ARG REVISION=""
-ARG TARGETOS
-ARG TARGETARCH
-
 WORKDIR /src
 
 # Dependencies first so source edits don't invalidate the module cache.
@@ -45,6 +39,15 @@ COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 
 COPY . .
+
+# VERSION is stamped by CI (docker/metadata-action). Never hardcode it here.
+# Declared immediately before the build step: ARG values affect RUN cache keys
+# implicitly, so keeping them after mod download prevents a version-only bump
+# from invalidating the dependency layer.
+ARG VERSION=dev
+ARG REVISION=""
+ARG TARGETOS
+ARG TARGETARCH
 
 # All 6 binaries, pure Go. The previous image built replay with
 # CGO_ENABLED=1 against libpcap and shipped libpcap in the runtime layer —

@@ -92,16 +92,17 @@ func HandleFlagError(w io.Writer, o Options) int {
 		name := trimFlagName(strings.TrimPrefix(msg, "flag provided but not defined:"))
 		errorf(w, "Unknown flag --%s.", name)
 		if suggs := Suggestions(name, names, 3); len(suggs) > 0 {
-			_, _ = fmt.Fprintf(w, "Did you mean --%s?\n", strings.Join(suggs, " or --"))
+			_, _ = fmt.Fprintf(w, "Did you mean %s?\n", formatSuggestions(suggs))
 		}
-	case strings.HasPrefix(msg, "invalid value"):
-		name, val := parseInvalidValue(msg)
+	case strings.HasPrefix(msg, "invalid value"), strings.HasPrefix(msg, "invalid boolean value"):
+		name, val, reason := parseInvalidValue(msg)
 		errorf(w, "Invalid value %s for flag --%s.", displayValue(val), name)
-		if t := typeHint(o.FlagSet, name); t != "" {
-			_, _ = fmt.Fprintf(w, "          (expects %s)\n", t)
+		if hint := invalidValueHint(o.FlagSet, name, reason); hint != "" {
+			_, _ = fmt.Fprintf(w, "          (%s)\n", hint)
 		}
 	case strings.HasPrefix(msg, "bad flag syntax"):
-		errorf(w, "%s.", strings.TrimSpace(msg))
+		raw := strings.TrimSpace(strings.TrimPrefix(msg, "bad flag syntax:"))
+		errorf(w, "Malformed flag %q: use a flag name with one or two leading dashes, for example --url.", raw)
 	default:
 		errorf(w, "%s", strings.TrimSpace(msg))
 	}
@@ -137,23 +138,47 @@ func trimFlagName(s string) string {
 	return strings.TrimLeft(strings.TrimSpace(s), "-")
 }
 
-// parseInvalidValue parses: invalid value "abc" for flag -users: parse error
-func parseInvalidValue(msg string) (name, val string) {
-	rest := strings.TrimPrefix(msg, "invalid value")
-	rest = strings.TrimSpace(rest)
-	if idx := strings.Index(rest, `"`); idx >= 0 {
-		rest = rest[idx+1:]
+// parseInvalidValue extracts the flag name, the offending value and the reason
+// suffix from the two shapes the flag package produces:
+//
+//	invalid value "abc" for flag -users: parse error
+//	invalid boolean value "maybe" for -quiet: parse error
+func parseInvalidValue(msg string) (name, val, reason string) {
+	rest := msg
+	if i := strings.Index(rest, `"`); i >= 0 {
+		rest = rest[i+1:]
 		if v, after, found := strings.Cut(rest, `"`); found {
 			val, rest = v, after
 		}
 	}
-	if i := strings.Index(rest, "for flag -"); i >= 0 {
-		rest = rest[i+len("for flag -"):]
-		if j := strings.Index(rest, ":"); j >= 0 {
-			name = strings.TrimSpace(rest[:j])
+	if i := strings.LastIndex(rest, ":"); i >= 0 {
+		reason = strings.TrimSpace(rest[i+1:])
+		rest = rest[:i]
+	}
+	for _, marker := range []string{"for flag -", "for -"} {
+		if i := strings.Index(rest, marker); i >= 0 {
+			name = strings.TrimSpace(rest[i+len(marker):])
+			break
 		}
 	}
-	return name, val
+	return name, val, reason
+}
+
+// invalidValueHint explains what the flag expected, and why the value was
+// rejected when the parser reported a range problem.
+func invalidValueHint(fs *flag.FlagSet, name, reason string) string {
+	hint := typeHint(fs, name)
+	outOfRange := reason == "value out of range"
+	switch {
+	case hint == "" && outOfRange:
+		return "value is out of range"
+	case hint == "":
+		return ""
+	case outOfRange:
+		return "expects " + hint + "; this value is out of range"
+	default:
+		return "expects " + hint
+	}
 }
 
 func displayValue(v string) string {
@@ -175,8 +200,10 @@ func typeHint(fs *flag.FlagSet, name string) string {
 	switch flagTypeName(f) {
 	case "string":
 		return "a string"
-	case "int", "uint":
+	case "int":
 		return "an integer"
+	case "uint":
+		return "a non-negative integer"
 	case "float":
 		return "a number"
 	case "bool":
@@ -220,12 +247,15 @@ func Levenshtein(a, b string) int {
 }
 
 // Suggestions returns up to max candidates closest to input, ordered by
-// edit distance then name. A candidate qualifies when its edit distance is
-// <= 2 or it is a prefix match (input length >= 2).
+// edit distance then name. Matching is case-insensitive so "--URL" still
+// suggests "--url". A candidate qualifies when its edit distance is <= 2 or
+// it is a prefix match (input length >= 2).
 func Suggestions(input string, candidates []string, max int) []string {
 	if input == "" || max <= 0 {
 		return nil
 	}
+	lowerInput := strings.ToLower(input)
+	inputLen := len([]rune(lowerInput))
 	type scored struct {
 		cand string
 		d    int
@@ -237,8 +267,9 @@ func Suggestions(input string, candidates []string, max int) []string {
 			continue
 		}
 		seen[c] = true
-		d := Levenshtein(input, c)
-		if d <= 2 || (len(input) >= 2 && strings.HasPrefix(c, input)) {
+		lower := strings.ToLower(c)
+		d := Levenshtein(lowerInput, lower)
+		if d <= 2 || (inputLen >= 2 && strings.HasPrefix(lower, lowerInput)) {
 			out = append(out, scored{c, d})
 		}
 	}
@@ -256,6 +287,25 @@ func Suggestions(input string, candidates []string, max int) []string {
 		res = append(res, s.cand)
 	}
 	return res
+}
+
+// formatSuggestions renders flag suggestions as "--a", "--a or --b" or
+// "--a, --b or --c" so long lists stay readable.
+func formatSuggestions(suggs []string) string {
+	parts := make([]string, 0, len(suggs))
+	for _, s := range suggs {
+		parts = append(parts, "--"+s)
+	}
+	switch len(parts) {
+	case 0:
+		return ""
+	case 1:
+		return parts[0]
+	case 2:
+		return parts[0] + " or " + parts[1]
+	default:
+		return strings.Join(parts[:len(parts)-1], ", ") + " or " + parts[len(parts)-1]
+	}
 }
 
 // FlagNames returns the registered flag names of fs in lexicographic order.

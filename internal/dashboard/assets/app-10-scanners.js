@@ -850,6 +850,7 @@ function renderAttestation(d) {
 }
 
 function refreshAttestation() {
+  if (document.hidden) return; // background tabs do not need a 2s poll
   fetchAttestation();
 }
 
