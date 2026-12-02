@@ -90,7 +90,7 @@ func (s *Server) handleAudit360Start(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(msg, "mode must be"):
 			code = http.StatusBadRequest
-		case strings.Contains(msg, "target_url") && (strings.Contains(msg, "required") || strings.Contains(msg, "valid") || strings.Contains(msg, "credentials")):
+		case strings.Contains(msg, "target_url") && (strings.Contains(msg, "required") || strings.Contains(msg, "valid") || strings.Contains(msg, "credentials") || strings.Contains(msg, "too long")):
 			code = http.StatusBadRequest
 		case strings.Contains(msg, "admin mode is not permitted") || strings.Contains(msg, "authorized confirmation"):
 			code = http.StatusForbidden

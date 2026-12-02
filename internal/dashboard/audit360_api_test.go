@@ -60,6 +60,16 @@ func TestAudit360StartRejectsInvalidAndUnauthorizedRequests(t *testing.T) {
 		t.Fatalf("invalid mode status = %d, want %d (body=%s)", w.Code, http.StatusBadRequest, w.Body.String())
 	}
 
+	// Overlong target_url -> validation error (400, not 403).
+	long := "https://example.com/" + strings.Repeat("a", 2100)
+	req = httptest.NewRequest(http.MethodPost, "/api/audit-360", strings.NewReader(`{"target_url":"`+long+`","mode":"passive"}`))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	s.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("overlong target status = %d, want %d (body=%s)", w.Code, http.StatusBadRequest, w.Body.String())
+	}
+
 	// Standard mode requires explicit authorization confirmation.
 	req = httptest.NewRequest(http.MethodPost, "/api/audit-360", strings.NewReader(`{"target_url":"http://127.0.0.1:8090","mode":"standard","authorized":false}`))
 	req.Header.Set("Content-Type", "application/json")
