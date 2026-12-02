@@ -263,6 +263,12 @@ func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) 
 	if format == "" {
 		format = "json"
 	}
+	switch format {
+	case "json", "signed-json", "html", "pdf":
+	default:
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unsupported format (use json, html, or pdf)"})
+		return
+	}
 	mgr := s.ensureAudit360Manager()
 	st, ok := mgr.Get(jobID)
 	if !ok {
