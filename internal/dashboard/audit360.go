@@ -159,7 +159,7 @@ func (s *Server) handleAudit360Start(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAudit360Status(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeAudit360JSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
 	if !sameOrigin(r) {
