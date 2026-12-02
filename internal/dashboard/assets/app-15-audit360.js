@@ -481,11 +481,11 @@
         setTimeout(function(){ URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 0);
         return;
       }
-      if (typeof toast === 'function') {
-        toast('No completed 360° report is available for download. Run the audit again.', 'error');
-      } else {
-        setError('No completed 360° report is available for download. Run the audit again.');
-      }
+      var msg = lastReport
+        ? 'This result has no server-side job, so ' + String(format).toUpperCase() + ' cannot be downloaded. JSON is available; run the audit again for HTML/PDF.'
+        : 'No completed 360° report is available for download. Run the audit again.';
+      if (typeof toast === 'function') toast(msg, 'error');
+      else setError(msg);
       return;
     }
 
