@@ -141,3 +141,24 @@ func TestDialControlStopsTheConnectionBeforeItIsMade(t *testing.T) {
 		t.Fatalf("refusal took %s — the hook did not run before the connect", elapsed)
 	}
 }
+
+func TestApprovedPeersControl(t *testing.T) {
+	approved := net.ParseIP("93.184.216.34")
+	control := ApprovedPeersControl(approved)
+
+	if err := control("tcp", "93.184.216.34:443", nil); err != nil {
+		t.Fatalf("approved peer refused: %v", err)
+	}
+	if err := control("tcp", "93.184.216.35:443", nil); err == nil {
+		t.Fatal("unapproved public peer allowed")
+	}
+	if err := control("tcp", "169.254.169.254:80", nil); err == nil || !strings.Contains(err.Error(), "never approved") {
+		t.Fatalf("metadata peer must be refused, got: %v", err)
+	}
+	if err := control("tcp", "127.0.0.1:80", nil); err == nil {
+		t.Fatal("loopback peer outside approved set allowed")
+	}
+	if err := control("tcp", "not-an-address", nil); err == nil || !strings.Contains(err.Error(), "cannot determine") {
+		t.Fatalf("unparseable peer must fail closed, got: %v", err)
+	}
+}
