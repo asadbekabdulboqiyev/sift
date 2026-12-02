@@ -596,6 +596,8 @@
     })
     .catch(function (err) {
       show(runningEl, false);
+      show(progressEl, false);
+      resetStages();
       setBusy(false);
       setError(err && err.message ? err.message : 'Failed to start Sift 360° audit.');
     });
