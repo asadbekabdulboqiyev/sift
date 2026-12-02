@@ -471,11 +471,11 @@
     if (!jobId) {
       // fallback: client-side JSON
       if (format === 'json') {
-        var payload = { job: null, report: lastReport };
+        var payload = { job: null, report: lastReport || null };
         var blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' });
         var url = URL.createObjectURL(blob);
         var a = document.createElement('a');
-        var cert = String(lastReport.certificate_id || 'report').replace(/[^a-zA-Z0-9._-]/g, '_');
+        var cert = String((lastReport && lastReport.certificate_id) || 'report').replace(/[^a-zA-Z0-9._-]/g, '_');
         a.href = url; a.download = 'sift-audit360-signed-' + cert + '.json';
         document.body.appendChild(a); a.click();
         setTimeout(function(){ URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 0);
