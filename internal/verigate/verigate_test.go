@@ -675,3 +675,13 @@ func TestBlockExpiry(t *testing.T) {
 		t.Fatalf("BlockedIPs=%d want 0 after expiry", len(g.BlockedIPs()))
 	}
 }
+
+func TestAdaptiveDiagnosticsWhenDisabled(t *testing.T) {
+	g := newTestGate(t, nil)
+	if up, down := g.DifficultySteps(); up != 0 || down != 0 {
+		t.Fatalf("DifficultySteps = (%d,%d), want (0,0)", up, down)
+	}
+	if got := g.AdaptiveRateRPS(); got != 0 {
+		t.Fatalf("AdaptiveRateRPS = %v, want 0", got)
+	}
+}
