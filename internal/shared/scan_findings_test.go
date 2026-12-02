@@ -62,6 +62,10 @@ func TestCalculateRiskScoreClampsAndDeducts(t *testing.T) {
 		{"clean", &core.ScanResult{}, 100},
 		{"nil", nil, 100},
 		{"insecure TLS", &core.ScanResult{TLS: &core.TLSInfo{}}, 80},
+		{"expired cert", &core.ScanResult{TLS: &core.TLSInfo{IsSecure: true, Certificate: &core.CertInfo{IsExpired: true}}}, 70},
+		{"self-signed cert", &core.ScanResult{TLS: &core.TLSInfo{IsSecure: true, Certificate: &core.CertInfo{IsSelfSigned: true}}}, 85},
+		{"tls 1.1 deprecated", &core.ScanResult{TLS: &core.TLSInfo{IsSecure: true, Version: "TLS 1.1"}}, 85},
+		{"severity deductions", &core.ScanResult{Vulns: []core.Vuln{{Severity: "critical"}, {Severity: "high"}, {Severity: "medium"}, {Severity: "low"}, {Severity: "info"}}}, 49},
 		{"clamped at zero", richResult(), 0},
 		{"capped at 100", &core.ScanResult{Security: &core.SecurityInfo{Score: 200}}, 100},
 	}
