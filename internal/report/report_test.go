@@ -2,6 +2,7 @@ package report
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -785,5 +786,59 @@ func TestIsTerminalStatError(t *testing.T) {
 	var sb strings.Builder
 	if isTerminal(&sb) {
 		t.Error("strings.Builder should not be terminal")
+	}
+}
+
+func TestLoadReportLimitedInvalidLimit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "r.json")
+	if err := os.WriteFile(path, []byte(`{"name":"x"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, lim := range []int64{0, -1, math.MaxInt64} {
+		_, err := LoadReportLimited(path, lim)
+		if err == nil || !strings.Contains(err.Error(), "invalid byte limit") {
+			t.Fatalf("limit %d: err=%v, want invalid byte limit", lim, err)
+		}
+	}
+}
+
+func TestLoadReportLimitedInvalidJSON(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bad.json")
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := LoadReportLimited(path, 1024)
+	if err == nil || !strings.Contains(err.Error(), "parse report") {
+		t.Fatalf("err=%v, want parse report", err)
+	}
+}
+
+func TestValidateTimestamps(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name    string
+		r       Report
+		wantErr string
+	}{
+		{name: "zero all ok", r: Report{}, wantErr: ""},
+		{name: "negative duration", r: Report{Duration: -time.Second}, wantErr: "duration must be non-negative"},
+		{name: "duration without timestamps", r: Report{Duration: time.Second}, wantErr: "started_at and ended_at must be set"},
+		{name: "ended before started", r: Report{StartedAt: now, EndedAt: now.Add(-time.Second), Duration: time.Second}, wantErr: "is before started_at"},
+		{name: "delta too large", r: Report{StartedAt: now, EndedAt: now.Add(5 * time.Second), Duration: time.Second}, wantErr: "timestamp inconsistency"},
+		{name: "consistent", r: Report{StartedAt: now, EndedAt: now.Add(time.Second + time.Millisecond), Duration: time.Second}, wantErr: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.r.ValidateTimestamps()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected err: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err=%v, want contains %q", err, tc.wantErr)
+			}
+		})
 	}
 }
