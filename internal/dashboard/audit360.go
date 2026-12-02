@@ -60,11 +60,11 @@ func audit360Audit(e authz.Entry) error {
 func (s *Server) handleAudit360Start(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeAudit360JSON(w, http.StatusMethodNotAllowed, audit360.StartResponse{OK: false, Error: "method not allowed"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		writeAudit360JSON(w, http.StatusForbidden, audit360.StartResponse{OK: false, Error: "cross-origin requests are not allowed"})
 		return
 	}
 
