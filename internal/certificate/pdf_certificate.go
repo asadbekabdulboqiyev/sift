@@ -371,24 +371,25 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 	p.SetFillRGB(muted[0], muted[1], muted[2])
 	p.TextAt("F1", 7, M+20, y-44, "GRADE")
 
-	// Verdict text
+	// Verdict text (left column, constrained to avoid overlap with meta)
+	leftMax := 34
 	p.SetFillRGB(navy[0], navy[1], navy[2])
-	p.TextAt("F2", 16, M+90, y-10, verdict)
+	p.TextAt("F2", 16, M+90, y-10, truncatePDF(verdict, leftMax))
 	p.SetFillRGB(muted[0], muted[1], muted[2])
 	p.TextAt("F1", 9, M+90, y-28, fmt.Sprintf("Risk score: %d / 100", a.RiskScore))
 	total := a.Counts.Critical + a.Counts.High + a.Counts.Medium + a.Counts.Low + a.Counts.Info
-	p.TextAt("F1", 9, M+90, y-42, fmt.Sprintf("Findings: %d (critical %d, high %d, medium %d, low %d, info %d)", total, a.Counts.Critical, a.Counts.High, a.Counts.Medium, a.Counts.Low, a.Counts.Info))
+	p.TextAt("F1", 9, M+90, y-42, truncatePDF(fmt.Sprintf("Findings: %d  (C%d H%d M%d L%d I%d)", total, a.Counts.Critical, a.Counts.High, a.Counts.Medium, a.Counts.Low, a.Counts.Info), leftMax))
 
 	// Meta facts right side
-	fx := W - M - 220
+	fx := W - M - 190
 	p.SetFillRGB(muted[0], muted[1], muted[2])
 	p.TextAt("F1", 8, fx, y-10, "TARGET")
 	p.SetFillRGB(ink[0], ink[1], ink[2])
-	p.TextAt("F2", 9, fx, y-22, truncatePDF(pdfTextOrDash(a.Target), 38))
+	p.TextAt("F2", 9, fx, y-22, truncatePDF(pdfTextOrDash(a.Target), 30))
 	p.SetFillRGB(muted[0], muted[1], muted[2])
 	p.TextAt("F1", 8, fx, y-38, "ISSUER")
 	p.SetFillRGB(ink[0], ink[1], ink[2])
-	p.TextAt("F2", 9, fx, y-50, truncatePDF(pdfTextOrDash(a.Issuer), 38))
+	p.TextAt("F2", 9, fx, y-50, truncatePDF(pdfTextOrDash(a.Issuer), 30))
 
 	// Severity boxes
 	y -= 85
