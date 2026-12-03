@@ -167,12 +167,21 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 
 ## What's Included in 0.18.3
 
-**360/pentest reliability and certificate PDF parity**
+**Dashboard accuracy, certificate UX, and clearer validation**
+
+- **360 audit unassessable targets**: unreachable/non-assessable targets now report `overall: 0` and risk `Unassessable` instead of a misleading score; the dashboard renders the state distinctly.
+- **Certificate PDF overlap fix**: styled pentest certificate PDF grade label no longer overlaps the grade letter.
+- **Digital Twin report compatibility**: Twin fit/compare accept dashboard Run History report JSON (converting `result.*_latency` ms and history timing into `report.Report` shape). Pasting a `sift.twin/*` model into the report field returns a clear, actionable error.
+- **Dashboard API validation**: invalid or unresolvable scan targets return HTTP **400** with a clear message (DNS/parse failures) instead of a generic 500 "authorization policy error"; policy/internal/authz failures keep appropriate status codes.
+- **Certificate dashboard tabs**: Verify/History tabs were hidden by a `hidden` class overriding the active panel; tab switching now toggles visibility correctly.
+
+**Included from 0.18.2**
 
 - **Styled 360 audit PDF**: A4 layout matches the HTML report (hero, meta cards, score bars, capacity, findings, cryptographic seal, notes).
 - **Styled pentest certificate PDF**: A4 design matches HTML (masthead, grade/verdict, severity counts, details, findings, compliance, seal). Legacy simple-text cert PDFs still verify.
 - **Certificate PDF verify fix**: WinAnsi octal decode in styled digest extraction fixed (smart quotes/dash/euro no longer break verification).
 - **Dashboard hardening**: certificate/attestation download+verify flows hardened (fetch+blob, JSON/content-type checks, same-origin/method guards); 360 start/status/stream/download JSON error handling fixed; 500 internal error leaks replaced with generic messages.
+- **`sift baseline`**: Ed25519-signed golden-run baselines with CI drift gate (hard limits + advisory `report.Compare` grade, `--strict`, signer pinning, fail-closed tamper handling).
 
 **Included from 0.18.1**
 
