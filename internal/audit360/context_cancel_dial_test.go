@@ -25,7 +25,7 @@ func TestRunSecurityScanHonorsCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, _, _ = runSecurityScan(ctx, target, c.control)
+	_, _, _, _ = runSecurityScan(ctx, target, c.control)
 
 	if n := c.count(); n != 0 {
 		t.Fatalf("runSecurityScan attempted %d dial(s) after ctx was cancelled, want 0", n)

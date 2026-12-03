@@ -72,7 +72,7 @@ func TestRunSecurityScanUsesDialControl(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, _, _ = runSecurityScan(ctx, target, c.control)
+	_, _, _, _ = runSecurityScan(ctx, target, c.control)
 
 	if n := c.count(); n == 0 {
 		t.Fatal("runSecurityScan never invoked the dial control")

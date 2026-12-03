@@ -249,7 +249,10 @@
     if (riskEl) {
       riskEl.textContent = risk || '—';
       var r = String(risk || '').toLowerCase();
-      riskEl.style.color = r.indexOf('low') >= 0 ? '#86efac' : (r.indexOf('moderate') >= 0 ? '#fcd34d' : '#fca5a5');
+      if (r.indexOf('unassessable') >= 0) riskEl.style.color = '#94a3b8';
+      else if (r.indexOf('low') >= 0) riskEl.style.color = '#86efac';
+      else if (r.indexOf('moderate') >= 0) riskEl.style.color = '#fcd34d';
+      else riskEl.style.color = '#fca5a5';
     }
   }
 
