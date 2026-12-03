@@ -107,7 +107,8 @@ func (s *Server) handleAudit360Start(w http.ResponseWriter, r *http.Request) {
 	// hash-chained audit trail as CLI and OWASP scans, allowed or denied.
 	decision, gerr := audit360Gate(target)
 	if gerr != nil {
-		writeAudit360JSON(w, http.StatusInternalServerError, audit360.StartResponse{OK: false, Error: "authorization policy error"})
+		code, msg := gateHTTPError(gerr)
+		writeAudit360JSON(w, code, audit360.StartResponse{OK: false, Error: msg})
 		return
 	}
 	auditErr := audit360Audit(authz.Entry{

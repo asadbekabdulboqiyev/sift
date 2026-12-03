@@ -79,7 +79,8 @@ func (s *Server) handleWebSocketScan(w http.ResponseWriter, r *http.Request) {
 
 	decision, err := websocketGate(req.URL)
 	if err != nil {
-		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error")
+		code, msg := gateHTTPError(err)
+		owaspWriteError(w, code, msg)
 		return
 	}
 	auditErr := websocketAudit(authz.Entry{Action: authz.OpScan.String(), Targets: []string{req.URL}, Actor: auditActor(r.Context()), IPs: decision.IPs, Class: decision.Class, Allowed: decision.Allowed, Rule: decision.Rule, Reason: decision.Reason, Argv: []string{"Sift dashboard", "POST /api/websocket/scan"}})
