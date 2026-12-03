@@ -75,7 +75,7 @@ func (s *Server) handleGraphQLScan(w http.ResponseWriter, r *http.Request) {
 
 	decision, err := graphqlGate(parsed.String(), req.Authorized)
 	if err != nil {
-		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error: "+err.Error())
+		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error")
 		return
 	}
 	auditErr := graphqlAudit(authz.Entry{Action: authz.OpScan.String(), Targets: []string{req.Endpoint}, Actor: auditActor(r.Context()), IPs: decision.IPs, Class: decision.Class, Allowed: decision.Allowed, Rule: decision.Rule, Reason: decision.Reason, Argv: []string{"Sift dashboard", "POST /api/graphql/scan"}})

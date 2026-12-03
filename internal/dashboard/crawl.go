@@ -227,7 +227,7 @@ func (s *Server) handleCrawlScan(w http.ResponseWriter, r *http.Request) {
 
 	decision, err := crawlGate(target, req.Authorized)
 	if err != nil {
-		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error: "+err.Error())
+		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error")
 		return
 	}
 	auditErr := crawlAudit(authz.Entry{

@@ -107,7 +107,7 @@ func (s *Server) handleAudit360Start(w http.ResponseWriter, r *http.Request) {
 	// hash-chained audit trail as CLI and OWASP scans, allowed or denied.
 	decision, gerr := audit360Gate(target)
 	if gerr != nil {
-		writeAudit360JSON(w, http.StatusInternalServerError, audit360.StartResponse{OK: false, Error: "authorization policy error: " + gerr.Error()})
+		writeAudit360JSON(w, http.StatusInternalServerError, audit360.StartResponse{OK: false, Error: "authorization policy error"})
 		return
 	}
 	auditErr := audit360Audit(authz.Entry{
@@ -145,7 +145,7 @@ func (s *Server) handleAudit360Start(w http.ResponseWriter, r *http.Request) {
 	// OWASP dials must carry the same class boundary the gate approved.
 	jobID, err := mgr.StartWithControl(context.Background(), target, maxDur, demoURL, mode, authz.DialControl(decision.ClassValue))
 	if err != nil {
-		writeAudit360JSON(w, http.StatusInternalServerError, audit360.StartResponse{OK: false, Error: err.Error()})
+		writeAudit360JSON(w, http.StatusInternalServerError, audit360.StartResponse{OK: false, Error: "failed to start audit"})
 		return
 	}
 	writeAudit360JSON(w, http.StatusAccepted, audit360.StartResponse{
@@ -326,7 +326,7 @@ func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) 
 	case "pdf":
 		b, err := audit360.RenderPDF(report)
 		if err != nil {
-			writeAudit360JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to render pdf: " + err.Error()})
+			writeAudit360JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to render pdf"})
 			return
 		}
 		w.Header().Set("Content-Type", "application/pdf")

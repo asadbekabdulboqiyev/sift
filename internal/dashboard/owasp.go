@@ -528,7 +528,7 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 	}
 	decision, err := owaspGate(op, target, req.Authorized)
 	if err != nil {
-		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error: "+err.Error())
+		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error")
 		return
 	}
 	auditErr := owaspAudit(authz.Entry{

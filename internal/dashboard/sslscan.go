@@ -80,7 +80,7 @@ func (s *Server) handleSSLScan(w http.ResponseWriter, r *http.Request) {
 
 	decision, err := sslscanGate(target, req.Authorized)
 	if err != nil {
-		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error: "+err.Error())
+		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error")
 		return
 	}
 	auditErr := sslscanAudit(authz.Entry{Action: authz.OpScan.String(), Targets: []string{target}, Actor: auditActor(r.Context()), IPs: decision.IPs, Class: decision.Class, Allowed: decision.Allowed, Rule: decision.Rule, Reason: decision.Reason, Argv: []string{"Sift dashboard", "POST /api/sslscan"}})
