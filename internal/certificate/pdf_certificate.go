@@ -367,9 +367,9 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 	p.SetStrokeRGB(gold[0], gold[1], gold[2]).StrokeRect(M, y-55, 70, 70, 1.5)
 	p.SetFillRGB(1, 0.992, 0.965).FillRect(M+1, y-54, 68, 68)
 	p.SetFillRGB(navy[0], navy[1], navy[2])
-	p.TextAt("F2", 30, M+22, y-26, grade)
+	p.TextAt("F2", 30, M+22, y-24, grade)
 	p.SetFillRGB(muted[0], muted[1], muted[2])
-	p.TextAt("F1", 7, M+20, y-48, "GRADE")
+	p.TextAt("F1", 7, M+20, y-50, "GRADE")
 
 	// Verdict text (left column, constrained to avoid overlap with meta)
 	leftMax := 34
