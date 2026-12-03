@@ -812,5 +812,3 @@ fetch(API + '/healthz').then(function(r) {
   var ops = document.getElementById('opsLinks');
   if (ops) ops.classList.remove('hidden');
 }).catch(function() {});
-
-
