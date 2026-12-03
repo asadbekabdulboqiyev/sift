@@ -842,10 +842,36 @@ function renderAttestation(d) {
   var pc = document.getElementById('attestPercentiles');
   if (pc) pc.textContent = d.coCorrected ? 'coordinated-omission corrected' : 'raw (uncorrected)';
   if (st) { st.textContent = '—'; st.className = 'attest-status'; }
+  function downloadAttestation(type) {
+    var url = API + '/api/attestation/download?type=' + encodeURIComponent(type);
+    fetch(url, { credentials: 'same-origin' }).then(function(r) {
+      if (typeof guardStatus === 'function' && guardStatus(r)) return null;
+      if (!r.ok) {
+        return r.text().catch(function() { return ''; }).then(function(t) {
+          var msg = '';
+          try { var j = JSON.parse(t); msg = j.error || j.reason || j.message || ''; } catch (_) { msg = t; }
+          throw new Error(msg || ('HTTP ' + r.status));
+        });
+      }
+      return r.blob();
+    }).then(function(blob) {
+      if (!blob) return;
+      var a = document.createElement('a');
+      var href = URL.createObjectURL(blob);
+      a.href = href;
+      a.download = type === 'samples' ? 'samples.jsonl' : 'attestation-bundle.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function() { URL.revokeObjectURL(href); }, 2000);
+    }).catch(function(err) {
+      if (typeof toast === 'function') toast('Attestation download failed: ' + (err && err.message ? err.message : 'unknown error'), 'error');
+    });
+  }
   var b = document.getElementById('btnAttestDownloadBundle');
   var sbtn = document.getElementById('btnAttestDownloadSamples');
-  if (b) { b.disabled = false; b.onclick = function() { window.location = API + '/api/attestation/download?type=bundle'; }; }
-  if (sbtn) { sbtn.disabled = false; sbtn.onclick = function() { window.location = API + '/api/attestation/download?type=samples'; }; }
+  if (b) { b.disabled = false; b.onclick = function() { downloadAttestation('bundle'); }; }
+  if (sbtn) { sbtn.disabled = false; sbtn.onclick = function() { downloadAttestation('samples'); }; }
   if (typeof renderHistory === 'function') { try { renderHistory(); } catch (e) {} }
 }
 
@@ -865,11 +891,22 @@ if (_btnAttestVerify) {
       body: JSON.stringify({})
     }).then(function(r) {
       if (guardStatus && guardStatus(r)) return null;
-      return r.json();
-    }).then(function(res) {
-      if (!res) return;
+      return r.text().then(function(t) {
+        var body = null;
+        try { body = JSON.parse(t); } catch (_) {}
+        return { ok: r.ok, status: r.status, body: body, text: t };
+      });
+    }).then(function(resWrap) {
+      if (!resWrap) return;
       var st = document.getElementById('attestVerifyStatus');
       if (!st) return;
+      var res = resWrap.body || {};
+      if (!resWrap.ok && res.valid !== false) {
+        var msg = res.reason || res.error || res.message || resWrap.text || ('HTTP ' + resWrap.status);
+        st.textContent = 'verify error: ' + msg;
+        st.className = 'attest-status attest-bad';
+        return;
+      }
       if (res.valid) {
         // F-03: valid=true only means the bundle is self-consistent. The
         // backend has no trust store on this endpoint, so issuerTrusted=false
@@ -883,13 +920,13 @@ if (_btnAttestVerify) {
           st.className = 'attest-status attest-ok';
         }
       } else {
-        var reason = res.reason || 'invalid';
+        var reason = res.reason || res.error || 'invalid';
         st.textContent = 'invalid: ' + reason;
         st.className = 'attest-status attest-bad';
       }
-    }).catch(function() {
+    }).catch(function(err) {
       var st = document.getElementById('attestVerifyStatus');
-      if (st) { st.textContent = 'verify error'; st.className = 'attest-status attest-bad'; }
+      if (st) { st.textContent = 'verify error: ' + (err && err.message ? err.message : 'unknown'); st.className = 'attest-status attest-bad'; }
     });
   });
 }
