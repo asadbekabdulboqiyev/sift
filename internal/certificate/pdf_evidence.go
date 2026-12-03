@@ -277,9 +277,10 @@ func VerifyPDF(data []byte, store *attest.TrustStore, requireAnchor bool) (*PDFV
 		(legacyExp != "" && got == legacyExp && res.SealRenderedSHA256 == legacyExp)
 	if !res.RenderingMatchesCertificate {
 		// prefer the one that matches got for error reporting
-		if got == styledExp {
+		switch got {
+		case styledExp:
 			res.ExpectedRenderedSHA256 = styledExp
-		} else if got == legacyExp {
+		case legacyExp:
 			res.ExpectedRenderedSHA256 = legacyExp
 		}
 	}

@@ -69,7 +69,6 @@ type PDF struct {
 	// styled mode bypasses the simple line layout and uses raw drawing commands.
 	styled      bool
 	styledPages [][]string // commands per page
-	styledFonts []string   // extra font resource names, e.g. "/F2 <<...>>"
 }
 
 // NewPDF starts a PDF document with one blank page.
@@ -111,23 +110,35 @@ func (p *PDF) styledCur() *[]string {
 	return &p.styledPages[len(p.styledPages)-1]
 }
 
+// AddCmd appends a raw PDF content-stream command to the current styled page.
 func (p *PDF) AddCmd(cmd string) *PDF { c := p.styledCur(); *c = append(*c, cmd); return p }
 
+// SetFillRGB sets the non-stroking RGB color.
 func (p *PDF) SetFillRGB(r, g, b float64) *PDF {
 	return p.AddCmd(fmt.Sprintf("%.3f %.3f %.3f rg", r, g, b))
 }
+
+// SetStrokeRGB sets the stroking RGB color.
 func (p *PDF) SetStrokeRGB(r, g, b float64) *PDF {
 	return p.AddCmd(fmt.Sprintf("%.3f %.3f %.3f RG", r, g, b))
 }
+
+// FillRect draws a filled rectangle.
 func (p *PDF) FillRect(x, y, w, h float64) *PDF {
 	return p.AddCmd(fmt.Sprintf("%.2f %.2f %.2f %.2f re f", x, y, w, h))
 }
+
+// StrokeRect draws a stroked rectangle.
 func (p *PDF) StrokeRect(x, y, w, h, lw float64) *PDF {
 	return p.AddCmd(fmt.Sprintf("%.2f w %.2f %.2f %.2f %.2f re S", lw, x, y, w, h))
 }
+
+// Line draws a stroked line.
 func (p *PDF) Line(x1, y1, x2, y2, lw float64) *PDF {
 	return p.AddCmd(fmt.Sprintf("%.2f w %.2f %.2f m %.2f %.2f l S", lw, x1, y1, x2, y2))
 }
+
+// TextAt draws a text string at (x,y) using the given font and size.
 func (p *PDF) TextAt(font string, size, x, y float64, s string) *PDF {
 	return p.AddCmd(fmt.Sprintf("BT /%s %.1f Tf %.2f %.2f Td (%s) Tj ET", font, size, x, y, pdfEncode(s)))
 }

@@ -128,26 +128,6 @@ func RenderPDF(c *Certificate) ([]byte, error) {
 	return renderStyledCertPDF(c)
 }
 
-func renderLegacyCertPDF(c *Certificate) ([]byte, error) {
-	if c == nil {
-		return nil, fmt.Errorf("certificate: no certificate to render")
-	}
-	p := NewPDF()
-	for _, line := range PDFLines(c.Assessment, c) {
-		p.Text(line)
-	}
-	raw, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return nil, fmt.Errorf("certificate: marshal for seal: %w", err)
-	}
-	p.Seal(raw)
-	doc, err := p.Bytes()
-	if err != nil {
-		return nil, fmt.Errorf("certificate: render pdf: %w", err)
-	}
-	return doc, nil
-}
-
 // ExpectedPDFRenderedSHA256 is the digest a certificate PDF must carry, derived
 // from the certificate alone. It tries the styled renderer first, then falls
 // back to the legacy renderer for backward compatibility.
@@ -198,14 +178,6 @@ func pdfTextList(items []string) string {
 		return "-"
 	}
 	return strings.Join(items, ", ")
-}
-
-func expectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
-	// Try styled renderer first, then legacy for backward compatibility.
-	if out, ev, err := styledExpectedPDFObjects(c); err == nil {
-		return out, ev, nil
-	}
-	return legacyExpectedPDFObjects(c)
 }
 
 func legacyExpectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
@@ -367,7 +339,7 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 	p.SetStrokeRGB(gold[0], gold[1], gold[2]).Line(M, y-28, W-M, y-28, 0.5)
 
 	// Title
-	y = y - 62
+	y -= 62
 	p.SetFillRGB(navy[0], navy[1], navy[2])
 	p.TextAt("F2", 20, M+60, y, "SECURITY ASSESSMENT CERTIFICATE")
 	y -= 18

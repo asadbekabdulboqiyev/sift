@@ -694,7 +694,7 @@ func (d *a360PDF) scoreTable(rows [][]string) {
 		d.text(x+w-120, y-13, 9.5, "F2", colInk, r[1])
 		// bar
 		score := 0
-		fmt.Sscanf(r[1], "%d", &score)
+		_, _ = fmt.Sscanf(r[1], "%d", &score)
 		barW := 90.0
 		barX := x + w - 100
 		d.rect(barX, y-14, barW, 6, rgb{0.886, 0.91, 0.941})
@@ -785,7 +785,7 @@ func (d *a360PDF) findingsTable(findings []Finding) {
 	}
 	y -= 18
 	for _, f := range findings {
-		rowH := 30.0
+		var rowH float64
 		lines := d.wrap(displayDash(f.Title), 8.5, colW[1]-10)
 		linesI := d.wrap(displayDash(f.ImpactSummary), 8.5, colW[2]-10)
 		linesR := d.wrap(displayDash(f.Remediation), 8.5, colW[3]-10)
@@ -814,9 +814,10 @@ func (d *a360PDF) findingsTable(findings []Finding) {
 		d.strokeRect(x, y-rowH, wTotal, rowH, colLine, 0.3)
 		sev := strings.ToLower(strings.TrimSpace(f.Severity))
 		tone := "warn"
-		if sev == "critical" || sev == "high" {
+		switch sev {
+		case "critical", "high":
 			tone = "bad"
-		} else if sev == "low" || sev == "info" {
+		case "low", "info":
 			tone = "ok"
 		}
 		d.badge(x+6, y-13, strings.ToUpper(displayDash(f.Severity)), tone)

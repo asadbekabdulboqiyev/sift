@@ -286,7 +286,7 @@ func writeJSONStringContent(b *strings.Builder, s string) {
 				b.WriteString(s[start:i])
 			}
 			b.WriteString(`\u202`)
-			b.WriteByte('8' + byte(r-'\u2028'))
+			b.WriteByte('8' + byte(r-'\u2028')) //nolint:gosec // G115: r is U+2028 or U+2029, result is 0 or 1
 			i += size
 			start = i
 			continue
