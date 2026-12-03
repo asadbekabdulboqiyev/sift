@@ -167,6 +167,25 @@ func TestCertificateDownloadUnknownIDNotFound(t *testing.T) {
 	}
 }
 
+func TestCertificateDownloadInvalidFormat(t *testing.T) {
+	resetCertStoreForTest(t)
+	t.Setenv("SIFT_HOME", t.TempDir())
+	w := issueCertificateRequest(t, pentestReportJSON())
+	if w.Code != http.StatusOK {
+		t.Fatalf("issue = %d: %s", w.Code, w.Body.String())
+	}
+	var cert certificate.Certificate
+	if err := json.Unmarshal(w.Body.Bytes(), &cert); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/certificate/download/"+cert.CertificateID+"?format=exe", nil)
+	w = httptest.NewRecorder()
+	(&Server{}).handleCertificateDownload(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("invalid format = %d, want 400: %s", w.Code, w.Body.String())
+	}
+}
+
 func TestCertificateDownloadFormats(t *testing.T) {
 	resetCertStoreForTest(t)
 	t.Setenv("SIFT_HOME", t.TempDir())
@@ -182,7 +201,7 @@ func TestCertificateDownloadFormats(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/certificate/download/"+cert.CertificateID+"?format=html", nil)
 	w = httptest.NewRecorder()
 	(&Server{}).handleCertificateDownload(w, req)
-	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "text/html" {
+	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
 		t.Fatalf("html = %d %s", w.Code, w.Header().Get("Content-Type"))
 	}
 	body := w.Body.String()
