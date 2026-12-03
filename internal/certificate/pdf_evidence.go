@@ -267,10 +267,22 @@ func VerifyPDF(data []byte, store *attest.TrustStore, requireAnchor bool) (*PDFV
 		return res, verifyErr
 	}
 
-	res.ExpectedRenderedSHA256 = ExpectedPDFRenderedSHA256(c)
-	res.RenderingMatchesCertificate = res.ExpectedRenderedSHA256 != "" &&
-		got == res.ExpectedRenderedSHA256 &&
-		res.SealRenderedSHA256 == res.ExpectedRenderedSHA256
+	styledExp := styledCertPDFRenderedSHA256(c)
+	legacyExp := legacyExpectedPDFRenderedSHA256(c)
+	res.ExpectedRenderedSHA256 = styledExp
+	if res.ExpectedRenderedSHA256 == "" {
+		res.ExpectedRenderedSHA256 = legacyExp
+	}
+	res.RenderingMatchesCertificate = (styledExp != "" && got == styledExp && res.SealRenderedSHA256 == styledExp) ||
+		(legacyExp != "" && got == legacyExp && res.SealRenderedSHA256 == legacyExp)
+	if !res.RenderingMatchesCertificate {
+		// prefer the one that matches got for error reporting
+		if got == styledExp {
+			res.ExpectedRenderedSHA256 = styledExp
+		} else if got == legacyExp {
+			res.ExpectedRenderedSHA256 = legacyExp
+		}
+	}
 
 	if !res.RenderedMatch {
 		return res, fmt.Errorf("certificate: the visible text of this PDF does not match the sealed rendering (page %s, seal %s) — the printed copy was altered after signing", shortDigest(got), shortDigest(res.SealRenderedSHA256))
@@ -318,47 +330,49 @@ func VerifyPDF(data []byte, store *attest.TrustStore, requireAnchor bool) (*PDFV
 // digest stored in the file it describes. The evidence object is the one object
 // excluded: it holds the seal, and a seal cannot cover itself.
 func documentObjectsMatch(data []byte, c *Certificate) (bool, int, string, error) {
-	want, evObj, err := expectedPDFObjects(c)
-	if err != nil {
-		return false, 0, "", err
-	}
 	doc, err := parsePDFDoc(data)
 	if err != nil {
 		return false, 0, "", err
 	}
-
-	// The catalog must be object 1. Otherwise a reader and this verifier could
-	// be looking at different page trees: the objects below could all match while
-	// the trailer points the viewer somewhere else.
 	if doc.root != 1 {
 		return false, 0, fmt.Sprintf("the PDF trailer points at object %d as its catalog, not object 1", doc.root), nil
 	}
 
-	for n := 1; n < evObj; n++ {
-		got, err := doc.object(n)
-		if err != nil {
-			return false, 0, fmt.Sprintf("object %d cannot be read: %v", n, err), nil
+	tryMatch := func(want map[int][]byte, evObj int) (bool, string) {
+		for n := 1; n < evObj; n++ {
+			got, err := doc.object(n)
+			if err != nil {
+				return false, fmt.Sprintf("object %d cannot be read: %v", n, err)
+			}
+			if !bytes.Equal(got, want[n]) {
+				return false, fmt.Sprintf("object %d is not the object this certificate renders", n)
+			}
 		}
-		if !bytes.Equal(got, want[n]) {
-			return false, 0, fmt.Sprintf("object %d is not the object this certificate renders", n), nil
+		for _, m := range reObjHeader.FindAllSubmatchIndex(data, -1) {
+			num := string(data[m[2]:m[3]])
+			gen := string(data[m[4]:m[5]])
+			n, err := strconv.Atoi(num)
+			if err != nil || gen != "0" || doc.offsets[n] != m[0] {
+				return false, fmt.Sprintf("the file defines object %s %s at byte %d, which the cross-reference table does not name", num, gen, m[0])
+			}
 		}
+		return true, ""
 	}
 
-	// Every object definition in the file must be the one the table names. A
-	// second definition — appended after the last object, wedged into the gap
-	// before the table, or written after %%EOF — is invisible to a reader that
-	// follows the cross-reference table and visible to one that takes the last
-	// definition it finds. Either way two readers would disagree about the page,
-	// so a file with two definitions is refused rather than judged by one of them.
-	for _, m := range reObjHeader.FindAllSubmatchIndex(data, -1) {
-		num := string(data[m[2]:m[3]])
-		gen := string(data[m[4]:m[5]])
-		n, err := strconv.Atoi(num)
-		if err != nil || gen != "0" || doc.offsets[n] != m[0] {
-			return false, 0, fmt.Sprintf("the file defines object %s %s at byte %d, which the cross-reference table does not name", num, gen, m[0]), nil
+	// Try styled layout, then legacy for backward compatibility.
+	if want, evObj, err := styledExpectedPDFObjects(c); err == nil {
+		if ok, _ := tryMatch(want, evObj); ok {
+			return true, evObj - 1, "", nil
 		}
 	}
-	return true, evObj - 1, "", nil
+	if want, evObj, err := legacyExpectedPDFObjects(c); err == nil {
+		if ok, reason := tryMatch(want, evObj); ok {
+			return true, evObj - 1, "", nil
+		} else {
+			return false, 0, reason, nil
+		}
+	}
+	return false, 0, "could not render expected certificate objects", nil
 }
 
 func shortDigest(s string) string {

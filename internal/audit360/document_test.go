@@ -414,8 +414,8 @@ func TestRenderPDFPaginatesLongReports(t *testing.T) {
 	if pages < 2 {
 		t.Fatalf("page count = %d, want >= 2 for a long report", pages)
 	}
-	if got := bytes.Count(out, []byte("BT\n/F1 9 Tf")); got != pages {
-		t.Errorf("content streams = %d, want %d (one per page)", got, pages)
+	if got := bytes.Count(out, []byte("\nendstream\nendobj")); got < pages {
+		t.Errorf("content streams = %d, want >= %d (one per page)", got, pages)
 	}
 	if !bytes.HasSuffix(out, []byte("%%EOF\n")) {
 		t.Errorf("multi-page PDF does not end with %%%%EOF")

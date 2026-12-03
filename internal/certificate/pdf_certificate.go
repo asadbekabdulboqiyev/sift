@@ -118,18 +118,17 @@ func PDFLines(a Assessment, cert *Certificate) []string {
 
 // RenderPDF returns the sealed printable copy of a certificate.
 //
-// It is the one printer: the CLI, the dashboard download and any other caller
-// go through here, so a file handed to a reader is always the document the
-// verifier recomputes. Two renderers would drift, and the drift shows up as a
-// PDF that carries a valid certificate but fails verification — which is
-// exactly the bug this replaced: the dashboard used to draw its own lines and
-// never embedded the certificate, so `sift certificate` answered
-// "no envelope".
-//
-// The page text comes from PDFLines and the seal is the ss-cert/v1 JSON of the
-// certificate itself, so `VerifyPDF` can re-render the expected objects and
-// compare them byte for byte.
+// It uses the styled v2 renderer for a professional layout (matching the HTML
+// design language). Verification accepts both the styled layout and the legacy
+// simple-text layout for backward compatibility with previously issued PDFs.
 func RenderPDF(c *Certificate) ([]byte, error) {
+	if c == nil {
+		return nil, fmt.Errorf("certificate: no certificate to render")
+	}
+	return renderStyledCertPDF(c)
+}
+
+func renderLegacyCertPDF(c *Certificate) ([]byte, error) {
 	if c == nil {
 		return nil, fmt.Errorf("certificate: no certificate to render")
 	}
@@ -150,12 +149,19 @@ func RenderPDF(c *Certificate) ([]byte, error) {
 }
 
 // ExpectedPDFRenderedSHA256 is the digest a certificate PDF must carry, derived
-// from the certificate alone.
-//
-// It runs the same writer the printer ran — same wrapping, same page breaks,
-// same WinAnsi substitution — so the value is not a second implementation that
-// can drift from the first.
+// from the certificate alone. It tries the styled renderer first, then falls
+// back to the legacy renderer for backward compatibility.
 func ExpectedPDFRenderedSHA256(c *Certificate) string {
+	if c == nil {
+		return ""
+	}
+	if h := styledCertPDFRenderedSHA256(c); h != "" {
+		return h
+	}
+	return legacyExpectedPDFRenderedSHA256(c)
+}
+
+func legacyExpectedPDFRenderedSHA256(c *Certificate) string {
 	if c == nil {
 		return ""
 	}
@@ -194,19 +200,15 @@ func pdfTextList(items []string) string {
 	return strings.Join(items, ", ")
 }
 
-// expectedPDFObjects rebuilds the document the certificate should print and
-// returns its objects by number, plus the number the evidence object takes.
-//
-// The writer is deterministic — same lines, same wrapping, same object numbers —
-// so "the PDF this certificate produces" is a value a verifier can compute, not
-// a description it has to approximate. Comparing those objects byte for byte is
-// what makes the printed copy the certificate: a digest over the text alone
-// leaves everything that is not a "(...)" string outside the check.
-//
-// A placeholder seal is used so the writer assigns the evidence object its real
-// number and writes the catalog reference to it. The evidence object itself is
-// excluded by the caller: it carries the seal, and the seal cannot cover itself.
 func expectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
+	// Try styled renderer first, then legacy for backward compatibility.
+	if out, ev, err := styledExpectedPDFObjects(c); err == nil {
+		return out, ev, nil
+	}
+	return legacyExpectedPDFObjects(c)
+}
+
+func legacyExpectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
 	if c == nil {
 		return nil, 0, fmt.Errorf("certificate: no certificate to render")
 	}
@@ -215,7 +217,6 @@ func expectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
 		p.Text(line)
 	}
 	p.Seal([]byte("{}"))
-
 	doc, err := p.Bytes()
 	if err != nil {
 		return nil, 0, fmt.Errorf("certificate: re-render: %w", err)
@@ -228,7 +229,6 @@ func expectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
 	if err != nil {
 		return nil, 0, fmt.Errorf("certificate: re-render: %w", err)
 	}
-
 	evObj := 3 + 3*len(pages)
 	out := make(map[int][]byte, evObj-1)
 	for n := 1; n < evObj; n++ {
@@ -239,4 +239,333 @@ func expectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
 		out[n] = body
 	}
 	return out, evObj, nil
+}
+
+func styledExpectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
+	if c == nil {
+		return nil, 0, fmt.Errorf("certificate: no certificate to render")
+	}
+	p, err := buildStyledCertPDF(c, []byte("{}"))
+	if err != nil {
+		return nil, 0, err
+	}
+	doc, err := p.Bytes()
+	if err != nil {
+		return nil, 0, fmt.Errorf("certificate: re-render: %w", err)
+	}
+	d, err := parsePDFDoc(doc)
+	if err != nil {
+		return nil, 0, fmt.Errorf("certificate: re-render: %w", err)
+	}
+	pages, err := d.pageContentObjects()
+	if err != nil {
+		return nil, 0, fmt.Errorf("certificate: re-render: %w", err)
+	}
+	// styled: bold font object at 3+3*nPages, evidence at 3+3*nPages+1
+	nPages := len(pages)
+	evObj := 3 + 3*nPages + 1
+	out := make(map[int][]byte, evObj-1)
+	for n := 1; n < evObj; n++ {
+		body, err := d.object(n)
+		if err != nil {
+			return nil, 0, fmt.Errorf("certificate: re-render: %w", err)
+		}
+		out[n] = body
+	}
+	return out, evObj, nil
+}
+
+func styledCertPDFRenderedSHA256(c *Certificate) string {
+	if c == nil {
+		return ""
+	}
+	p, err := buildStyledCertPDF(c, nil)
+	if err != nil {
+		return ""
+	}
+	// build pages for digest as Bytes() does
+	nPages := len(p.styledPages)
+	pages := make([][]string, nPages)
+	for i, cmds := range p.styledPages {
+		for _, cmd := range cmds {
+			if txt, ok := extractTjText(cmd); ok {
+				pages[i] = append(pages[i], txt)
+			}
+		}
+	}
+	return pdfRenderedDigest(pages)
+}
+
+func renderStyledCertPDF(c *Certificate) ([]byte, error) {
+	raw, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("certificate: marshal for seal: %w", err)
+	}
+	p, err := buildStyledCertPDF(c, raw)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := p.Bytes()
+	if err != nil {
+		return nil, fmt.Errorf("certificate: render pdf: %w", err)
+	}
+	return doc, nil
+}
+
+func certSevColor(sev string) (float64, float64, float64) {
+	switch strings.ToLower(strings.TrimSpace(sev)) {
+	case "critical":
+		return 0.60, 0.11, 0.11
+	case "high":
+		return 0.80, 0.20, 0.10
+	case "medium":
+		return 0.57, 0.25, 0.05
+	case "low":
+		return 0.09, 0.40, 0.20
+	default:
+		return 0.28, 0.33, 0.41
+	}
+}
+
+func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
+	if c == nil {
+		return nil, fmt.Errorf("certificate: no certificate to render")
+	}
+	a := c.Assessment
+	p := NewPDF().EnableStyled()
+	if seal != nil {
+		p.Seal(seal)
+	}
+	// A4
+	W, H := pdfPageWidth, pdfPageHeight
+	M := 40.0
+	navy := [3]float64{0.043, 0.231, 0.400}
+	gold := [3]float64{0.702, 0.537, 0.231}
+	ink := [3]float64{0.110, 0.165, 0.200}
+	muted := [3]float64{0.420, 0.467, 0.522}
+	line := [3]float64{0.859, 0.890, 0.933}
+	bg := [3]float64{0.992, 0.988, 0.973}
+
+	// Background
+	p.SetFillRGB(bg[0], bg[1], bg[2]).FillRect(0, 0, W, H)
+	// Outer frame
+	p.SetStrokeRGB(navy[0], navy[1], navy[2]).StrokeRect(20, 20, W-40, H-40, 2)
+	p.SetStrokeRGB(gold[0], gold[1], gold[2]).StrokeRect(25, 25, W-50, H-50, 0.7)
+
+	// Masthead
+	y := H - 55
+	p.SetFillRGB(navy[0], navy[1], navy[2])
+	p.TextAt("F2", 22, M, y, "SIFT")
+	p.SetFillRGB(muted[0], muted[1], muted[2])
+	p.TextAt("F1", 8, M, y-14, "SECURITY ASSESSMENT CERTIFICATE")
+	p.SetFillRGB(muted[0], muted[1], muted[2])
+	p.TextAt("F1", 8, W-M-200, y, "ISSUED: "+pdfTextTime(a.SignedAt))
+	p.TextAt("F1", 8, W-M-200, y-14, "FORMAT: "+strings.TrimSpace(c.Version))
+	// Rule
+	p.SetStrokeRGB(navy[0], navy[1], navy[2]).Line(M, y-24, W-M, y-24, 1.5)
+	p.SetStrokeRGB(gold[0], gold[1], gold[2]).Line(M, y-28, W-M, y-28, 0.5)
+
+	// Title
+	y = y - 62
+	p.SetFillRGB(navy[0], navy[1], navy[2])
+	p.TextAt("F2", 20, M+60, y, "SECURITY ASSESSMENT CERTIFICATE")
+	y -= 18
+	p.SetFillRGB(muted[0], muted[1], muted[2])
+	p.TextAt("F1", 9, M+90, y, "This document records the signed result of a defined assessment.")
+	y -= 20
+	certID := strings.TrimSpace(c.CertificateID)
+	if certID == "" {
+		certID = "assigned on signing"
+	}
+	p.SetFillRGB(navy[0], navy[1], navy[2])
+	p.TextAt("F2", 9, M+130, y, "CERTIFICATE ID: "+certID)
+
+	// Verdict + grade block
+	y -= 45
+	grade := strings.TrimSpace(a.Grade)
+	if grade == "" {
+		grade = "-"
+	}
+	verdict := strings.TrimSpace(a.Verdict)
+	if verdict == "" {
+		verdict = "-"
+	}
+	// Grade box
+	p.SetStrokeRGB(gold[0], gold[1], gold[2]).StrokeRect(M, y-55, 70, 70, 1.5)
+	p.SetFillRGB(1, 0.992, 0.965).FillRect(M+1, y-54, 68, 68)
+	p.SetFillRGB(navy[0], navy[1], navy[2])
+	p.TextAt("F2", 30, M+22, y-28, grade)
+	p.SetFillRGB(muted[0], muted[1], muted[2])
+	p.TextAt("F1", 7, M+20, y-44, "GRADE")
+
+	// Verdict text
+	p.SetFillRGB(navy[0], navy[1], navy[2])
+	p.TextAt("F2", 16, M+90, y-10, verdict)
+	p.SetFillRGB(muted[0], muted[1], muted[2])
+	p.TextAt("F1", 9, M+90, y-28, fmt.Sprintf("Risk score: %d / 100", a.RiskScore))
+	total := a.Counts.Critical + a.Counts.High + a.Counts.Medium + a.Counts.Low + a.Counts.Info
+	p.TextAt("F1", 9, M+90, y-42, fmt.Sprintf("Findings: %d (critical %d, high %d, medium %d, low %d, info %d)", total, a.Counts.Critical, a.Counts.High, a.Counts.Medium, a.Counts.Low, a.Counts.Info))
+
+	// Meta facts right side
+	fx := W - M - 220
+	p.SetFillRGB(muted[0], muted[1], muted[2])
+	p.TextAt("F1", 8, fx, y-10, "TARGET")
+	p.SetFillRGB(ink[0], ink[1], ink[2])
+	p.TextAt("F2", 9, fx, y-22, truncatePDF(pdfTextOrDash(a.Target), 38))
+	p.SetFillRGB(muted[0], muted[1], muted[2])
+	p.TextAt("F1", 8, fx, y-38, "ISSUER")
+	p.SetFillRGB(ink[0], ink[1], ink[2])
+	p.TextAt("F2", 9, fx, y-50, truncatePDF(pdfTextOrDash(a.Issuer), 38))
+
+	// Severity boxes
+	y -= 85
+	boxW := (W - 2*M - 20) / 5
+	sevLabels := []string{"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"}
+	sevVals := []int{a.Counts.Critical, a.Counts.High, a.Counts.Medium, a.Counts.Low, a.Counts.Info}
+	sevCols := [][3]float64{{0.60, 0.11, 0.11}, {0.80, 0.20, 0.10}, {0.57, 0.25, 0.05}, {0.09, 0.40, 0.20}, {0.28, 0.33, 0.41}}
+	for i, lab := range sevLabels {
+		bx := M + float64(i)*(boxW+5)
+		p.SetFillRGB(0.97, 0.97, 0.97).FillRect(bx, y-38, boxW, 38)
+		p.SetStrokeRGB(line[0], line[1], line[2]).StrokeRect(bx, y-38, boxW, 38, 0.5)
+		p.SetFillRGB(sevCols[i][0], sevCols[i][1], sevCols[i][2])
+		p.TextAt("F2", 16, bx+boxW/2-6, y-18, fmt.Sprintf("%d", sevVals[i]))
+		p.SetFillRGB(muted[0], muted[1], muted[2])
+		p.TextAt("F1", 6.5, bx+6, y-32, lab)
+	}
+
+	// Details section
+	y -= 60
+	p.SetFillRGB(navy[0], navy[1], navy[2])
+	p.TextAt("F2", 10, M, y, "ASSESSMENT DETAILS")
+	p.SetStrokeRGB(line[0], line[1], line[2]).Line(M, y-4, W-M, y-4, 0.5)
+	y -= 20
+	details := [][2]string{
+		{"Scope", pdfTextOrDash(a.Scope)},
+		{"Started", pdfTextTime(a.Started)},
+		{"Ended", pdfTextTime(a.Ended)},
+		{"Duration", pdfTextOrDash(a.Duration)},
+		{"Tool", pdfTextOrDash(strings.TrimSpace(a.Tool + " " + a.ToolVersion))},
+		{"Coverage", pdfTextList(a.Covered)},
+		{"Validity", pdfTextOrDash(c.ValidityPeriod)},
+	}
+	for i, d := range details {
+		dy := y - float64(i)*16
+		p.SetFillRGB(muted[0], muted[1], muted[2])
+		p.TextAt("F1", 8, M, dy, strings.ToUpper(d[0]))
+		p.SetFillRGB(ink[0], ink[1], ink[2])
+		p.TextAt("F1", 9, M+120, dy, truncatePDF(d[1], 70))
+	}
+	y -= float64(len(details))*16 + 10
+
+	// Findings
+	if len(a.Findings) > 0 && y > 120 {
+		p.SetFillRGB(navy[0], navy[1], navy[2])
+		p.TextAt("F2", 10, M, y, "FINDINGS")
+		p.SetStrokeRGB(line[0], line[1], line[2]).Line(M, y-4, W-M, y-4, 0.5)
+		y -= 20
+		for _, f := range a.Findings {
+			if y < 80 {
+				p.Page()
+				y = H - 60
+			}
+			r, g, bcol := certSevColor(f.Severity)
+			p.SetFillRGB(r, g, bcol)
+			p.TextAt("F2", 8, M, y, strings.ToUpper(pdfTextOrDash(f.Severity)))
+			p.SetFillRGB(ink[0], ink[1], ink[2])
+			p.TextAt("F1", 9, M+55, y, truncatePDF(pdfTextOrDash(f.Title), 75))
+			p.SetFillRGB(muted[0], muted[1], muted[2])
+			p.TextAt("F1", 7.5, M+55, y-11, truncatePDF(pdfTextOrDash(f.Evidence), 90))
+			y -= 28
+		}
+		y -= 6
+	}
+
+	// Compliance
+	if len(a.Compliance) > 0 && y > 100 {
+		p.SetFillRGB(navy[0], navy[1], navy[2])
+		p.TextAt("F2", 10, M, y, "COMPLIANCE MAPPING")
+		p.SetStrokeRGB(line[0], line[1], line[2]).Line(M, y-4, W-M, y-4, 0.5)
+		y -= 20
+		for _, comp := range a.Compliance {
+			if y < 80 {
+				p.Page()
+				y = H - 60
+			}
+			p.SetFillRGB(ink[0], ink[1], ink[2])
+			p.TextAt("F1", 8.5, M, y, truncatePDF("["+strings.ToUpper(pdfTextOrDash(comp.Status))+"] "+pdfTextOrDash(comp.Framework)+" "+pdfTextOrDash(comp.ID)+" - "+pdfTextOrDash(comp.Title), 95))
+			y -= 14
+		}
+		y -= 6
+	}
+
+	// Seal block
+	if y < 130 {
+		p.Page()
+		y = H - 60
+	}
+	p.SetFillRGB(navy[0], navy[1], navy[2])
+	p.TextAt("F2", 10, M, y, "CRYPTOGRAPHIC SEAL")
+	p.SetStrokeRGB(line[0], line[1], line[2]).Line(M, y-4, W-M, y-4, 0.5)
+	y -= 22
+	sealLines := [][2]string{
+		{"Document SHA-256", pdfTextOrDash(a.DocumentSHA)},
+		{"Signer public key", pdfTextOrDash(c.PublicKey)},
+	}
+	for _, sl := range sealLines {
+		p.SetFillRGB(muted[0], muted[1], muted[2])
+		p.TextAt("F1", 8, M, y, strings.ToUpper(sl[0]))
+		p.SetFillRGB(ink[0], ink[1], ink[2])
+		p.TextAt("F1", 7.5, M+130, y, truncatePDF(sl[1], 80))
+		y -= 16
+	}
+	p.SetFillRGB(muted[0], muted[1], muted[2])
+	p.TextAt("F1", 8, M, y, "SIGNATURE (ED25519)")
+	y -= 14
+	sig := pdfTextOrDash(c.Signature)
+	for _, chunk := range chunkString(sig, 88) {
+		if y < 50 {
+			p.Page()
+			y = H - 60
+		}
+		p.SetFillRGB(ink[0], ink[1], ink[2])
+		p.TextAt("F1", 7, M, y, chunk)
+		y -= 11
+	}
+	y -= 8
+	p.SetFillRGB(muted[0], muted[1], muted[2])
+	p.TextAt("F1", 7.5, M, y, "This document is tamper-evident, not a warranty. Verify with: sift certificate cert.pdf")
+
+	// Footer on last page
+	p.SetStrokeRGB(line[0], line[1], line[2]).Line(M, 35, W-M, 35, 0.5)
+	p.SetFillRGB(muted[0], muted[1], muted[2])
+	p.TextAt("F1", 7, M, 25, "Sift Security Assessment Certificate · "+certID)
+
+	return p, nil
+}
+
+func truncatePDF(s string, n int) string {
+	s = strings.TrimSpace(strings.ReplaceAll(s, "\n", " "))
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	if n <= 1 {
+		return string(r[:n])
+	}
+	return string(r[:n-1]) + "…"
+}
+
+func chunkString(s string, n int) []string {
+	if n <= 0 || len(s) <= n {
+		return []string{s}
+	}
+	var out []string
+	for len(s) > n {
+		out = append(out, s[:n])
+		s = s[n:]
+	}
+	if s != "" {
+		out = append(out, s)
+	}
+	return out
 }
