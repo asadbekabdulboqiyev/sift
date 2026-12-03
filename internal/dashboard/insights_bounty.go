@@ -23,11 +23,11 @@ type bountyStatusRequest struct {
 func (s *Server) handleInsightsBountyValidate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		insightsJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		insightsJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, insightsMaxBody)
@@ -109,11 +109,11 @@ func (s *Server) handleInsightsBountyValidate(w http.ResponseWriter, r *http.Req
 func (s *Server) handleInsightsBountyStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		insightsJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		insightsJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, triageMaxBody)
@@ -286,11 +286,11 @@ func detectBundleAndSamples(arts []bounty.Artifact, saved map[string]string, opt
 func (s *Server) handleInsightsBountyVerifyUpload(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		insightsJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		insightsJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	// Allow manifest + artifact files + optional bundle/samples. Limits align with bounty package constraints.

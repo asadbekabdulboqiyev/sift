@@ -39,11 +39,12 @@ func subdomainAudit(e authz.Entry) error { return owaspAudit(e) }
 
 func (s *Server) handleSubdomainScan(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodPost)
+		owaspWriteError(w, http.StatusMethodNotAllowed, "POST required")
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		owaspWriteError(w, http.StatusForbidden, "cross-origin requests are not allowed")
 		return
 	}
 	select {
