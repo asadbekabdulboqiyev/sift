@@ -96,14 +96,17 @@ func (s *Server) handleInsightsTwinFit(w http.ResponseWriter, r *http.Request) {
 	if repRaw, ok := raw["report"]; ok {
 		var probe struct {
 			SchemaVersion string `json:"schema_version"`
-			Workload      any    `json:"workload"`
-			Service       any    `json:"service"`
 		}
 		if json.Unmarshal(repRaw, &probe) == nil && strings.HasPrefix(probe.SchemaVersion, "sift.twin/") {
 			insightsJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "this looks like a Digital Twin model, not a load-test report. Paste a Sift run report JSON (from reports/*.json or a completed run)."})
 			return
 		}
-		_ = probe
+		// Accept dashboard history entries (Reports section export) by converting
+		// to report.Report shape. These have result.{total_requests,p50_latency,...}
+		// instead of top-level report fields.
+		if converted, ok := convertDashboardHistoryToReport(repRaw); ok {
+			raw["report"] = converted
+		}
 	}
 	// Re-marshal to decode typed request (keeps validation behavior).
 	body, err := json.Marshal(raw)
@@ -708,4 +711,113 @@ func (s *Server) handleInsightsTwinBacktest(w http.ResponseWriter, r *http.Reque
 		resp["verification"] = verification
 	}
 	insightsJSON(w, http.StatusOK, resp)
+}
+
+// convertDashboardHistoryToReport converts a dashboard HistoryEntry JSON
+// (Reports section export) into a report.Report-shaped JSON. Dashboard history
+// uses result.p50_latency (ms) and duration as a string, while report.Report
+// uses top-level p50/p95/p99 (time.Duration ns) and numeric duration.
+func convertDashboardHistoryToReport(raw json.RawMessage) (json.RawMessage, bool) {
+	var entry struct {
+		ID        string          `json:"id"`
+		Timestamp string          `json:"timestamp"`
+		Duration  string          `json:"duration"`
+		Config    json.RawMessage `json:"config"`
+		Result    json.RawMessage `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &entry); err != nil || len(entry.Result) == 0 {
+		return nil, false
+	}
+	var res struct {
+		TotalRequests uint64         `json:"total_requests"`
+		TotalErrors   uint64         `json:"total_errors"`
+		RPS           float64        `json:"rps"`
+		P50Latency    float64        `json:"p50_latency"`
+		P95Latency    float64        `json:"p95_latency"`
+		P99Latency    float64        `json:"p99_latency"`
+		AvgLatency    float64        `json:"avg_latency"`
+		MaxLatency    float64        `json:"max_latency"`
+		StatusCodes   map[string]any `json:"status_codes"`
+	}
+	if err := json.Unmarshal(entry.Result, &res); err != nil {
+		return nil, false
+	}
+	// Only convert if it looks like a dashboard history entry (has result stats
+	// but report-level fields are missing).
+	var top struct {
+		TotalRequests uint64 `json:"total_requests"`
+		P50           any    `json:"p50"`
+	}
+	_ = json.Unmarshal(raw, &top)
+	if top.TotalRequests > 0 || top.P50 != nil {
+		return nil, false
+	}
+	if res.TotalRequests == 0 && res.P50Latency == 0 && res.RPS == 0 {
+		return nil, false
+	}
+
+	msToNs := func(ms float64) int64 {
+		if ms < 0 || math.IsNaN(ms) || math.IsInf(ms, 0) {
+			return 0
+		}
+		return int64(ms * float64(time.Millisecond))
+	}
+	dur := time.Duration(0)
+	if entry.Duration != "" {
+		if d, err := time.ParseDuration(entry.Duration); err == nil {
+			dur = d
+		}
+	}
+	var cfg struct {
+		DurationSeconds int `json:"duration_seconds"`
+	}
+	if len(entry.Config) > 0 {
+		_ = json.Unmarshal(entry.Config, &cfg)
+	}
+	if dur == 0 && cfg.DurationSeconds > 0 {
+		dur = time.Duration(cfg.DurationSeconds) * time.Second
+	}
+
+	start := time.Time{}
+	if entry.Timestamp != "" {
+		if t, err := time.Parse(time.RFC3339Nano, entry.Timestamp); err == nil {
+			start = t
+		} else if t, err := time.Parse(time.RFC3339, entry.Timestamp); err == nil {
+			start = t
+		}
+	}
+	end := start
+	if !start.IsZero() && dur > 0 {
+		end = start.Add(dur)
+	}
+
+	rep := map[string]any{
+		"total_requests": res.TotalRequests,
+		"total_errors":   res.TotalErrors,
+		"rps":            res.RPS,
+		"duration":       int64(dur),
+		"overall": map[string]any{
+			"requests":     res.TotalRequests,
+			"errors":       res.TotalErrors,
+			"p50":          msToNs(res.P50Latency),
+			"p95":          msToNs(res.P95Latency),
+			"p99":          msToNs(res.P99Latency),
+			"avg":          msToNs(res.AvgLatency),
+			"max":          msToNs(res.MaxLatency),
+			"min":          msToNs(res.P50Latency), // best-effort; history does not carry min
+			"status_codes": res.StatusCodes,
+		},
+	}
+	if res.StatusCodes != nil {
+		rep["status_codes"] = res.StatusCodes
+	}
+	if !start.IsZero() {
+		rep["started_at"] = start
+		rep["ended_at"] = end
+	}
+	b, err := json.Marshal(rep)
+	if err != nil {
+		return nil, false
+	}
+	return b, true
 }
