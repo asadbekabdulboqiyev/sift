@@ -346,11 +346,12 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 	line := [3]float64{0.859, 0.890, 0.933}
 	bg := [3]float64{0.992, 0.988, 0.973}
 
-	// Background
-	p.SetFillRGB(bg[0], bg[1], bg[2]).FillRect(0, 0, W, H)
-	// Outer frame
-	p.SetStrokeRGB(navy[0], navy[1], navy[2]).StrokeRect(20, 20, W-40, H-40, 2)
-	p.SetStrokeRGB(gold[0], gold[1], gold[2]).StrokeRect(25, 25, W-50, H-50, 0.7)
+	drawPageChrome := func() {
+		p.SetFillRGB(bg[0], bg[1], bg[2]).FillRect(0, 0, W, H)
+		p.SetStrokeRGB(navy[0], navy[1], navy[2]).StrokeRect(20, 20, W-40, H-40, 2)
+		p.SetStrokeRGB(gold[0], gold[1], gold[2]).StrokeRect(25, 25, W-50, H-50, 0.7)
+	}
+	drawPageChrome()
 
 	// Masthead
 	y := H - 55
@@ -466,6 +467,7 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 		for _, f := range a.Findings {
 			if y < 80 {
 				p.Page()
+				drawPageChrome()
 				y = H - 60
 			}
 			r, g, bcol := certSevColor(f.Severity)
@@ -489,6 +491,7 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 		for _, comp := range a.Compliance {
 			if y < 80 {
 				p.Page()
+				drawPageChrome()
 				y = H - 60
 			}
 			p.SetFillRGB(ink[0], ink[1], ink[2])
@@ -501,6 +504,7 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 	// Seal block
 	if y < 130 {
 		p.Page()
+		drawPageChrome()
 		y = H - 60
 	}
 	p.SetFillRGB(navy[0], navy[1], navy[2])
@@ -508,10 +512,18 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 	p.SetStrokeRGB(line[0], line[1], line[2]).Line(M, y-4, W-M, y-4, 0.5)
 	y -= 22
 	sealLines := [][2]string{
+		{"Certificate ID", pdfTextOrDash(c.CertificateID)},
 		{"Document SHA-256", pdfTextOrDash(a.DocumentSHA)},
 		{"Signer public key", pdfTextOrDash(c.PublicKey)},
+		{"Validity period", pdfTextOrDash(c.ValidityPeriod)},
+		{"Previous cert hash", pdfTextOrDash(c.PreviousCertificateHash)},
 	}
 	for _, sl := range sealLines {
+		if y < 60 {
+			p.Page()
+			drawPageChrome()
+			y = H - 60
+		}
 		p.SetFillRGB(muted[0], muted[1], muted[2])
 		p.TextAt("F1", 8, M, y, strings.ToUpper(sl[0]))
 		p.SetFillRGB(ink[0], ink[1], ink[2])
