@@ -23,11 +23,11 @@ type bountyStatusRequest struct {
 func (s *Server) handleInsightsBountyValidate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		insightsJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		insightsJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, insightsMaxBody)
@@ -109,11 +109,11 @@ func (s *Server) handleInsightsBountyValidate(w http.ResponseWriter, r *http.Req
 func (s *Server) handleInsightsBountyStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		insightsJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		insightsJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, triageMaxBody)
@@ -152,35 +152,35 @@ func writeBountyVerifyManifest(tmpDir string, m bounty.Manifest) (int, string) {
 	manifestPath := filepath.Join(tmpDir, "bounty-package.json")
 	mb, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
-		return http.StatusBadRequest, "failed to encode manifest: " + err.Error()
+		return http.StatusBadRequest, "failed to encode manifest"
 	}
 	tmpManifest, err := os.CreateTemp(tmpDir, "bounty-package.*.tmp")
 	if err != nil {
-		return http.StatusInternalServerError, "failed to create manifest temp: " + err.Error()
+		return http.StatusInternalServerError, "failed to create manifest temp"
 	}
 	tmpManifestName := tmpManifest.Name()
 	if err := tmpManifest.Chmod(0o600); err != nil {
 		_ = tmpManifest.Close()
 		_ = os.Remove(tmpManifestName)
-		return http.StatusInternalServerError, "failed to prepare manifest: " + err.Error()
+		return http.StatusInternalServerError, "failed to prepare manifest"
 	}
 	if _, err := tmpManifest.Write(mb); err != nil {
 		_ = tmpManifest.Close()
 		_ = os.Remove(tmpManifestName)
-		return http.StatusInternalServerError, "failed to write manifest: " + err.Error()
+		return http.StatusInternalServerError, "failed to write manifest"
 	}
 	if err := tmpManifest.Sync(); err != nil {
 		_ = tmpManifest.Close()
 		_ = os.Remove(tmpManifestName)
-		return http.StatusInternalServerError, "failed to sync manifest: " + err.Error()
+		return http.StatusInternalServerError, "failed to sync manifest"
 	}
 	if err := tmpManifest.Close(); err != nil {
 		_ = os.Remove(tmpManifestName)
-		return http.StatusInternalServerError, "failed to close manifest: " + err.Error()
+		return http.StatusInternalServerError, "failed to close manifest"
 	}
 	if err := os.Rename(tmpManifestName, manifestPath); err != nil {
 		_ = os.Remove(tmpManifestName)
-		return http.StatusInternalServerError, "failed to finalize manifest: " + err.Error()
+		return http.StatusInternalServerError, "failed to finalize manifest"
 	}
 	return 0, ""
 }
@@ -286,11 +286,11 @@ func detectBundleAndSamples(arts []bounty.Artifact, saved map[string]string, opt
 func (s *Server) handleInsightsBountyVerifyUpload(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		insightsJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		insightsJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	// Allow manifest + artifact files + optional bundle/samples. Limits align with bounty package constraints.

@@ -25,9 +25,10 @@ const (
 
 // Risk levels for the executive report.
 const (
-	RiskLow      = "Low Risk"
-	RiskModerate = "Moderate Risk"
-	RiskCritical = "Critical Risk"
+	RiskLow          = "Low Risk"
+	RiskModerate     = "Moderate Risk"
+	RiskCritical     = "Critical Risk"
+	RiskUnassessable = "Unassessable"
 )
 
 // StageProgress describes one pipeline stage for UI/polling.

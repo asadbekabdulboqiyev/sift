@@ -41,11 +41,12 @@ func graphqlAudit(e authz.Entry) error { return owaspAudit(e) }
 
 func (s *Server) handleGraphQLScan(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodPost)
+		owaspWriteError(w, http.StatusMethodNotAllowed, "POST required")
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		owaspWriteError(w, http.StatusForbidden, "cross-origin requests are not allowed")
 		return
 	}
 	select {
@@ -74,7 +75,7 @@ func (s *Server) handleGraphQLScan(w http.ResponseWriter, r *http.Request) {
 
 	decision, err := graphqlGate(parsed.String(), req.Authorized)
 	if err != nil {
-		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error: "+err.Error())
+		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error")
 		return
 	}
 	auditErr := graphqlAudit(authz.Entry{Action: authz.OpScan.String(), Targets: []string{req.Endpoint}, Actor: auditActor(r.Context()), IPs: decision.IPs, Class: decision.Class, Allowed: decision.Allowed, Rule: decision.Rule, Reason: decision.Reason, Argv: []string{"Sift dashboard", "POST /api/graphql/scan"}})

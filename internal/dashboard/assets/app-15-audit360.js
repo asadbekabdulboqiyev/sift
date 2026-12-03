@@ -168,9 +168,15 @@
       .then(function (res) {
         if (!res) return;
         if (!res.ok || !res.json) {
-          // A vanished or restarted job answers 404 {"ok":false,...}; stop
-          // hammering it and let the operator retry instead of staying busy.
           var detail = (res.json && res.json.error) ? res.json.error : '';
+          // A vanished/restarted job is terminal; fail fast instead of retrying.
+          if (res.status === 404) {
+            stopTracking();
+            show(runningEl, false);
+            setBusy(false);
+            setError(detail || 'Audit job not found. It may have expired or the dashboard restarted.');
+            return;
+          }
           statusFailure(jobId, detail);
           return;
         }
@@ -243,7 +249,10 @@
     if (riskEl) {
       riskEl.textContent = risk || '—';
       var r = String(risk || '').toLowerCase();
-      riskEl.style.color = r.indexOf('low') >= 0 ? '#86efac' : (r.indexOf('moderate') >= 0 ? '#fcd34d' : '#fca5a5');
+      if (r.indexOf('unassessable') >= 0) riskEl.style.color = '#94a3b8';
+      else if (r.indexOf('low') >= 0) riskEl.style.color = '#86efac';
+      else if (r.indexOf('moderate') >= 0) riskEl.style.color = '#fcd34d';
+      else riskEl.style.color = '#fca5a5';
     }
   }
 
@@ -336,7 +345,10 @@
         capSub.textContent = 'Active load testing was not run in Passive mode; only non-intrusive checks were performed.';
       } else if (report.capacity_blocked) {
         var blockedShare = Number(report.blocked_share_pct || 0);
-        capMain.textContent = 'Capacity not measurable: target refused load (HTTP ' + Number(report.blocked_status || 0) + ')';
+        var blockedStatus = Number(report.blocked_status || 0);
+        capMain.textContent = blockedStatus > 0
+          ? 'Capacity not measurable: target refused load (HTTP ' + blockedStatus + ')'
+          : 'Capacity not measurable: target refused load traffic';
         capSub.textContent = (blockedShare > 0 ? (blockedShare.toFixed(0) + '% of audit requests were rejected. ') : '') +
           'The access gate answered instead of the service, so no breaking point is claimed. Allowlist the load generator or use a staging target and re-run.';
       } else if (report.load_test_available && report.breaking_point_reached) {
@@ -469,21 +481,23 @@
     if (!lastReport) return;
     var jobId = (lastStatus && (lastStatus.job_id || lastStatus.jobId)) || currentJobId || '';
     if (!jobId) {
-      // fallback: client-side JSON
-      if (format === 'json') {
+      // fallback: client-side JSON only when we actually have a report
+      if (format === 'json' && lastReport) {
         var payload = { job: null, report: lastReport };
         var blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' });
         var url = URL.createObjectURL(blob);
         var a = document.createElement('a');
-        var cert = String(lastReport.certificate_id || 'report').replace(/[^a-zA-Z0-9._-]/g, '_');
+        var cert = String((lastReport && lastReport.certificate_id) || 'report').replace(/[^a-zA-Z0-9._-]/g, '_');
         a.href = url; a.download = 'sift-audit360-signed-' + cert + '.json';
         document.body.appendChild(a); a.click();
         setTimeout(function(){ URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 0);
         return;
       }
-      if (typeof toast === 'function') {
-        toast('This result has no server-side job, so no ' + String(format).toUpperCase() + ' file is available. Run the audit again to download it.', 'error');
-      }
+      var msg = lastReport
+        ? 'This result has no server-side job, so ' + String(format).toUpperCase() + ' cannot be downloaded. JSON is available; run the audit again for HTML/PDF.'
+        : 'No completed 360° report is available for download. Run the audit again.';
+      if (typeof toast === 'function') toast(msg, 'error');
+      else setError(msg);
       return;
     }
 
@@ -493,6 +507,11 @@
       .then(function (r) {
         if (!r.ok) {
           return r.json().catch(function () { return {}; }).then(function (j) {
+            if (format === 'json' && lastReport && r.status === 404 && j && j.error === 'job not found') {
+              var payload = { job_id: jobId, state: 'unavailable', report: lastReport };
+              var blob = new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' });
+              return { blob: blob, name: fallbackName.replace(/\.json$/, '') + '.json' };
+            }
             var msg = (j && (j.error || j.reason)) || ('Download failed (HTTP ' + r.status + ')');
             throw new Error(msg);
           });
@@ -596,6 +615,8 @@
     })
     .catch(function (err) {
       show(runningEl, false);
+      show(progressEl, false);
+      resetStages();
       setBusy(false);
       setError(err && err.message ? err.message : 'Failed to start Sift 360° audit.');
     });

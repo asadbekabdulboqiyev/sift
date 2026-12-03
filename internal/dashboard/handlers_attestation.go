@@ -104,7 +104,8 @@ func verifyAttestation(bundlePath, samplesPath string) map[string]interface{} {
 
 func (s *Server) handleAttestationGet(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "GET required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodGet)
+		writeAttestationJSONError(w, http.StatusMethodNotAllowed, "GET required")
 		return
 	}
 	s.attestMu.RLock()
@@ -114,9 +115,20 @@ func (s *Server) handleAttestationGet(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(info)
 }
 
+func writeAttestationJSONError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": msg})
+}
+
 func (s *Server) handleAttestationDownload(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "GET required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodGet)
+		writeAttestationJSONError(w, http.StatusMethodNotAllowed, "GET required")
+		return
+	}
+	if !sameOrigin(r) {
+		writeAttestationJSONError(w, http.StatusForbidden, "cross-origin requests are not allowed")
 		return
 	}
 	typ := r.URL.Query().Get("type")
@@ -124,7 +136,7 @@ func (s *Server) handleAttestationDownload(w http.ResponseWriter, r *http.Reques
 	info := s.attestInfo
 	s.attestMu.RUnlock()
 	if !info.Exists {
-		http.NotFound(w, r)
+		writeAttestationJSONError(w, http.StatusNotFound, "attestation not found")
 		return
 	}
 	var path string
@@ -134,11 +146,11 @@ func (s *Server) handleAttestationDownload(w http.ResponseWriter, r *http.Reques
 	case "samples":
 		path = info.SamplesPath
 	default:
-		http.Error(w, "type must be bundle|samples", http.StatusBadRequest)
+		writeAttestationJSONError(w, http.StatusBadRequest, "type must be bundle|samples")
 		return
 	}
 	if path == "" {
-		http.NotFound(w, r)
+		writeAttestationJSONError(w, http.StatusNotFound, "attestation file not found")
 		return
 	}
 	http.ServeFile(w, r, path)
@@ -146,11 +158,12 @@ func (s *Server) handleAttestationDownload(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleAttestationVerify(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodPost)
+		writeAttestationJSONError(w, http.StatusMethodNotAllowed, "POST required")
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		writeAttestationJSONError(w, http.StatusForbidden, "cross-origin requests are not allowed")
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxAPIRequestBody)
@@ -161,14 +174,14 @@ func (s *Server) handleAttestationVerify(w http.ResponseWriter, r *http.Request)
 	dec.DisallowUnknownFields()
 	var req AttestationVerifyRequest
 	if err := dec.Decode(&req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeAttestationJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	s.attestMu.RLock()
 	info := s.attestInfo
 	s.attestMu.RUnlock()
 	if !info.Exists || info.BundlePath == "" {
-		http.Error(w, "no attestation available to verify", http.StatusBadRequest)
+		writeAttestationJSONError(w, http.StatusBadRequest, "no attestation available to verify")
 		return
 	}
 	res := verifyAttestation(info.BundlePath, info.SamplesPath)
@@ -186,18 +199,19 @@ func (s *Server) handleAttestationVerify(w http.ResponseWriter, r *http.Request)
 // a lone bundle can prove.
 func (s *Server) handleAttestationVerifyUpload(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodPost)
+		writeAttestationJSONError(w, http.StatusMethodNotAllowed, "POST required")
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		writeAttestationJSONError(w, http.StatusForbidden, "cross-origin requests are not allowed")
 		return
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxAPIRequestBody)
 	raw, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "request body too large or unreadable", http.StatusRequestEntityTooLarge)
+		writeAttestationJSONError(w, http.StatusRequestEntityTooLarge, "request body too large or unreadable")
 		return
 	}
 

@@ -61,28 +61,29 @@ func loadDashboardSealingKey() (*attest.Keypair, bool, error) {
 // Response: the certificate JSON (ss-cert/v2), including its printable HTML.
 func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodPost)
+		writeCertificateJSONError(w, http.StatusMethodNotAllowed, "POST required")
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		writeCertificateJSONError(w, http.StatusForbidden, "cross-origin requests are not allowed")
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxCertificateBody)
 	raw, err := io.ReadAll(r.Body)
 	if err != nil {
 		log.Printf("dashboard: read certificate issue body: %v", err)
-		http.Error(w, "unable to read report body", http.StatusBadRequest)
+		writeCertificateJSONError(w, http.StatusBadRequest, "unable to read report body")
 		return
 	}
 	if len(strings.TrimSpace(string(raw))) == 0 {
-		http.Error(w, "empty body — drop a pentest report JSON", http.StatusBadRequest)
+		writeCertificateJSONError(w, http.StatusBadRequest, "empty body — drop a pentest report JSON")
 		return
 	}
 
 	var req certificateIssueRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
-		http.Error(w, "invalid JSON body", http.StatusBadRequest)
+		writeCertificateJSONError(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
 	reportRaw := req.Report
@@ -108,13 +109,13 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 
 	if err := certStoreEnsure(); err != nil {
 		log.Printf("dashboard: certificate store unavailable: %v", err)
-		http.Error(w, "certificate store unavailable", http.StatusInternalServerError)
+		writeCertificateJSONError(w, http.StatusInternalServerError, "certificate store unavailable")
 		return
 	}
 	kp, created, err := loadDashboardSealingKey()
 	if err != nil {
 		log.Printf("dashboard: load certificate sealing key: %v", err)
-		http.Error(w, "unable to load sealing key", http.StatusInternalServerError)
+		writeCertificateJSONError(w, http.StatusInternalServerError, "unable to load sealing key")
 		return
 	}
 
@@ -124,7 +125,7 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 	cert, err := certificate.Issue(kp, a, "", experimentRef)
 	if err != nil {
 		log.Printf("dashboard: sign certificate: %v", err)
-		http.Error(w, "unable to sign certificate", http.StatusInternalServerError)
+		writeCertificateJSONError(w, http.StatusInternalServerError, "unable to sign certificate")
 		return
 	}
 
@@ -133,7 +134,7 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 	storedCert, _, err := certStoreIssue(*cert)
 	if err != nil {
 		log.Printf("dashboard: store certificate: %v", err)
-		http.Error(w, "unable to store certificate", http.StatusInternalServerError)
+		writeCertificateJSONError(w, http.StatusInternalServerError, "unable to store certificate")
 		return
 	}
 	cert = storedCert
@@ -143,41 +144,50 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("X-Certificate-ID", cert.CertificateID)
 	if err := json.NewEncoder(w).Encode(cert); err != nil {
 		log.Printf("dashboard: encode certificate response: %v", err)
-		http.Error(w, "encode certificate response failed", http.StatusInternalServerError)
 	}
+}
+
+func writeCertificateJSONError(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": msg})
 }
 
 // handleCertificateDownload returns a stored certificate in the requested
 // format: json (default), html or pdf.
 func (s *Server) handleCertificateDownload(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "GET required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodGet)
+		writeCertificateJSONError(w, http.StatusMethodNotAllowed, "GET required")
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		writeCertificateJSONError(w, http.StatusForbidden, "cross-origin requests are not allowed")
 		return
 	}
 	id := strings.TrimPrefix(r.URL.Path, "/api/certificate/download/")
 	if id == "" || id == r.URL.Path {
-		http.Error(w, "certificate id required", http.StatusBadRequest)
+		writeCertificateJSONError(w, http.StatusBadRequest, "certificate id required")
 		return
 	}
 	if err := certStoreEnsure(); err != nil {
 		log.Printf("dashboard: certificate store unavailable: %v", err)
-		http.Error(w, "certificate store unavailable", http.StatusInternalServerError)
+		writeCertificateJSONError(w, http.StatusInternalServerError, "certificate store unavailable")
 		return
 	}
 	cert, ok := certStoreGet(id)
 	if !ok {
-		http.Error(w, "certificate not found", http.StatusNotFound)
+		writeCertificateJSONError(w, http.StatusNotFound, "certificate not found")
 		return
 	}
 
-	format := r.URL.Query().Get("format")
+	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
+	if format == "" {
+		format = "json"
+	}
 	switch format {
 	case "html":
-		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+cert.CertificateID+`.html"`)
 		_, _ = w.Write([]byte(cert.HTML))
 		return
@@ -185,17 +195,19 @@ func (s *Server) handleCertificateDownload(w http.ResponseWriter, r *http.Reques
 		pdf, err := certToPDF(&cert)
 		if err != nil {
 			log.Printf("dashboard: render certificate PDF: %v", err)
-			http.Error(w, "unable to render certificate PDF", http.StatusInternalServerError)
+			writeCertificateJSONError(w, http.StatusInternalServerError, "unable to render certificate PDF")
 			return
 		}
 		w.Header().Set("Content-Type", "application/pdf")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+cert.CertificateID+`.pdf"`)
 		_, _ = w.Write(pdf)
 		return
-	default: // json
+	case "json":
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+cert.CertificateID+`.json"`)
 		_ = json.NewEncoder(w).Encode(cert)
+	default:
+		writeCertificateJSONError(w, http.StatusBadRequest, "format must be json, html, or pdf")
 	}
 }
 
@@ -203,22 +215,23 @@ func (s *Server) handleCertificateDownload(w http.ResponseWriter, r *http.Reques
 // verification result plus chain-integrity information.
 func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodPost)
+		writeCertificateJSONError(w, http.StatusMethodNotAllowed, "POST required")
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		writeCertificateJSONError(w, http.StatusForbidden, "cross-origin requests are not allowed")
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxCertificateBody)
 	raw, err := io.ReadAll(r.Body)
 	if err != nil {
 		log.Printf("dashboard: read certificate verify body: %v", err)
-		http.Error(w, "unable to read request body", http.StatusBadRequest)
+		writeCertificateJSONError(w, http.StatusBadRequest, "unable to read request body")
 		return
 	}
 	if len(strings.TrimSpace(string(raw))) == 0 {
-		http.Error(w, "empty body — paste certificate JSON", http.StatusBadRequest)
+		writeCertificateJSONError(w, http.StatusBadRequest, "empty body — paste certificate JSON")
 		return
 	}
 
@@ -235,7 +248,7 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 
 	if err := certStoreEnsure(); err != nil {
 		log.Printf("dashboard: certificate store unavailable: %v", err)
-		http.Error(w, "certificate store unavailable", http.StatusInternalServerError)
+		writeCertificateJSONError(w, http.StatusInternalServerError, "certificate store unavailable")
 		return
 	}
 	chainBreak := certStoreVerifyChain()
@@ -265,16 +278,17 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 // first) as lightweight summaries.
 func (s *Server) handleCertificateHistory(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		http.Error(w, "GET required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodGet)
+		writeCertificateJSONError(w, http.StatusMethodNotAllowed, "GET required")
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		writeCertificateJSONError(w, http.StatusForbidden, "cross-origin requests are not allowed")
 		return
 	}
 	if err := certStoreEnsure(); err != nil {
 		log.Printf("dashboard: certificate store unavailable: %v", err)
-		http.Error(w, "certificate store unavailable", http.StatusInternalServerError)
+		writeCertificateJSONError(w, http.StatusInternalServerError, "certificate store unavailable")
 		return
 	}
 	summaries := certStoreSummaries()

@@ -65,6 +65,10 @@ type PDF struct {
 	// seal, when set, is the signed certificate JSON embedded in the PDF and
 	// bound to the rendered text. See pdf_evidence.go.
 	seal []byte
+
+	// styled mode bypasses the simple line layout and uses raw drawing commands.
+	styled      bool
+	styledPages [][]string // commands per page
 }
 
 // NewPDF starts a PDF document with one blank page.
@@ -74,6 +78,10 @@ func NewPDF() *PDF {
 
 // Page starts a new page.
 func (p *PDF) Page() *PDF {
+	if p.styled {
+		p.styledPages = append(p.styledPages, []string{})
+		return p
+	}
 	p.pages = append(p.pages, []string{})
 	return p
 }
@@ -86,26 +94,95 @@ func (p *PDF) Text(s string) *PDF {
 	return p
 }
 
+// EnableStyled switches to styled/raw-command mode. Call before adding content.
+func (p *PDF) EnableStyled() *PDF {
+	p.styled = true
+	if len(p.styledPages) == 0 {
+		p.styledPages = [][]string{{}}
+	}
+	return p
+}
+
+func (p *PDF) styledCur() *[]string {
+	if len(p.styledPages) == 0 {
+		p.styledPages = [][]string{{}}
+	}
+	return &p.styledPages[len(p.styledPages)-1]
+}
+
+// AddCmd appends a raw PDF content-stream command to the current styled page.
+func (p *PDF) AddCmd(cmd string) *PDF { c := p.styledCur(); *c = append(*c, cmd); return p }
+
+// SetFillRGB sets the non-stroking RGB color.
+func (p *PDF) SetFillRGB(r, g, b float64) *PDF {
+	return p.AddCmd(fmt.Sprintf("%.3f %.3f %.3f rg", r, g, b))
+}
+
+// SetStrokeRGB sets the stroking RGB color.
+func (p *PDF) SetStrokeRGB(r, g, b float64) *PDF {
+	return p.AddCmd(fmt.Sprintf("%.3f %.3f %.3f RG", r, g, b))
+}
+
+// FillRect draws a filled rectangle.
+func (p *PDF) FillRect(x, y, w, h float64) *PDF {
+	return p.AddCmd(fmt.Sprintf("%.2f %.2f %.2f %.2f re f", x, y, w, h))
+}
+
+// StrokeRect draws a stroked rectangle.
+func (p *PDF) StrokeRect(x, y, w, h, lw float64) *PDF {
+	return p.AddCmd(fmt.Sprintf("%.2f w %.2f %.2f %.2f %.2f re S", lw, x, y, w, h))
+}
+
+// Line draws a stroked line.
+func (p *PDF) Line(x1, y1, x2, y2, lw float64) *PDF {
+	return p.AddCmd(fmt.Sprintf("%.2f w %.2f %.2f m %.2f %.2f l S", lw, x1, y1, x2, y2))
+}
+
+// TextAt draws a text string at (x,y) using the given font and size.
+func (p *PDF) TextAt(font string, size, x, y float64, s string) *PDF {
+	return p.AddCmd(fmt.Sprintf("BT /%s %.1f Tf %.2f %.2f Td (%s) Tj ET", font, size, x, y, pdfEncode(s)))
+}
+
 // Bytes finalizes and returns the PDF bytes.
 //
 // The returned document may hold more pages than Page() was called, because a
 // page that overflows spills onto the next one.
 func (p *PDF) Bytes() ([]byte, error) {
-	pages := p.layout()
+	var pages [][]string
+	var styledCmds [][]string
+	if p.styled {
+		styledCmds = p.styledPages
+		if len(styledCmds) == 0 {
+			styledCmds = [][]string{{}}
+		}
+		pages = make([][]string, len(styledCmds))
+		for i, cmds := range styledCmds {
+			for _, cmd := range cmds {
+				if txt, ok := extractTjText(cmd); ok {
+					pages[i] = append(pages[i], txt)
+				}
+			}
+		}
+	} else {
+		pages = p.layout()
+	}
 
-	// The evidence object sits after the last page's content stream, so object
-	// numbers stay contiguous: pages are 3+3i, fonts 4+3i, contents 5+3i, and
-	// the seal is 3+3*pages.
+	nPages := len(pages)
+	boldObj := 0
+	if p.styled {
+		boldObj = 3 + 3*nPages
+	}
 	evObj := 0
 	if p.seal != nil {
-		evObj = 3 + 3*len(pages)
+		evObj = 3 + 3*nPages
+		if p.styled {
+			evObj++
+		}
 	}
 
 	var b bytes.Buffer
 	b.WriteString("%PDF-1.4\n")
 
-	// offsets[n] is the byte offset of object n. Index 0 is unused, as in the
-	// xref table.
 	offsets := []int{0}
 	writeObj := func(n int, body string) {
 		for len(offsets) <= n {
@@ -126,31 +203,40 @@ func (p *PDF) Bytes() ([]byte, error) {
 		b.WriteString("\nendstream\nendobj\n")
 	}
 
-	// 1: catalog
 	catalog := "<< /Type /Catalog /Pages 2 0 R"
 	if evObj != 0 {
 		catalog += fmt.Sprintf(" /SiftEvidence %d 0 R", evObj)
 	}
 	writeObj(1, catalog+" >>\n")
 
-	// 2: page tree. Object numbers are assigned deterministically: page i is
-	// 3+3i, its font 4+3i, its content 5+3i. Nothing is allocated by a counter
-	// that can drift from what the dictionaries name — that drift is exactly
-	// what made every certificate PDF blank.
 	var kids strings.Builder
-	for i := range pages {
+	for i := 0; i < nPages; i++ {
 		fmt.Fprintf(&kids, "%d 0 R ", 3+3*i)
 	}
 	writeObj(2, fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d /MediaBox [0 0 %.2f %.2f] >>\n",
-		strings.TrimSpace(kids.String()), len(pages), pdfPageWidth, pdfPageHeight))
+		strings.TrimSpace(kids.String()), nPages, pdfPageWidth, pdfPageHeight))
 
-	for i, lines := range pages {
+	for i := 0; i < nPages; i++ {
 		pageObj, fontObj, contentObj := 3+3*i, 4+3*i, 5+3*i
-		writeObj(pageObj, fmt.Sprintf(
-			"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 %d 0 R >> >> /Contents %d 0 R >>\n",
-			fontObj, contentObj))
+		if p.styled {
+			writeObj(pageObj, fmt.Sprintf(
+				"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> /Contents %d 0 R >>\n",
+				fontObj, boldObj, contentObj))
+		} else {
+			writeObj(pageObj, fmt.Sprintf(
+				"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 %d 0 R >> >> /Contents %d 0 R >>\n",
+				fontObj, contentObj))
+		}
 		writeObj(fontObj, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\n")
-		writeStream(contentObj, buildContent(lines))
+		if p.styled {
+			writeStream(contentObj, buildStyledContent(styledCmds[i]))
+		} else {
+			writeStream(contentObj, buildContent(pages[i]))
+		}
+	}
+
+	if p.styled {
+		writeObj(boldObj, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\n")
 	}
 
 	if evObj != 0 {
@@ -168,7 +254,6 @@ func (p *PDF) Bytes() ([]byte, error) {
 	b.WriteString("0000000000 65535 f \n")
 	for n := 1; n <= numObjs; n++ {
 		if offsets[n] == 0 {
-			// A gap would make the xref table lie; refuse rather than emit it.
 			return nil, fmt.Errorf("pdf: object %d was never written", n)
 		}
 		fmt.Fprintf(&b, "%010d 00000 n \n", offsets[n])
@@ -180,6 +265,69 @@ func (p *PDF) Bytes() ([]byte, error) {
 	b.WriteString("%%EOF\n")
 
 	return b.Bytes(), nil
+}
+
+func extractTjText(cmd string) (string, bool) {
+	i := strings.Index(cmd, "(")
+	j := strings.LastIndex(cmd, ") Tj")
+	if i < 0 || j < 0 || j <= i {
+		return "", false
+	}
+	raw := cmd[i+1 : j]
+	var out []rune
+	for k := 0; k < len(raw); k++ {
+		if raw[k] == '\\' && k+1 < len(raw) {
+			n := raw[k+1]
+			switch n {
+			case '(', ')', '\\':
+				out = append(out, rune(n))
+				k++
+				continue
+			case 'n':
+				out = append(out, '\n')
+				k++
+				continue
+			case 'r':
+				out = append(out, '\r')
+				k++
+				continue
+			case 't':
+				out = append(out, '\t')
+				k++
+				continue
+			case 'b', 'f':
+				k++
+				continue
+			}
+			if n >= '0' && n <= '7' {
+				digits := 0
+				val := 0
+				for digits < 3 && k+1+digits < len(raw) {
+					d := raw[k+1+digits]
+					if d < '0' || d > '7' {
+						break
+					}
+					val = val*8 + int(d-'0')
+					digits++
+				}
+				if digits > 0 {
+					out = append(out, winAnsiToRune(byte(val)))
+					k += digits // loop will k++
+					continue
+				}
+			}
+			// Unknown escape: keep the char after backslash.
+			out = append(out, rune(n))
+			k++
+			continue
+		}
+		out = append(out, rune(raw[k]))
+	}
+	return string(out), true
+}
+
+func buildStyledContent(cmds []string) []byte {
+	return []byte(strings.Join(cmds, "\n") + "\n")
 }
 
 // layout wraps every line and splits each requested page into as many physical
@@ -303,6 +451,41 @@ func winAnsi(r rune) (byte, bool) {
 		return byte(r), true
 	}
 	return 0, false
+}
+
+// winAnsiToRune reverses winAnsi for bytes that appear in PDF literal strings.
+// It lets digest extraction recover the original Unicode text from octal escapes.
+func winAnsiToRune(b byte) rune {
+	switch b {
+	case 0x80:
+		return '\u20ac'
+	case 0x85:
+		return '\u2026'
+	case 0x91:
+		return '\u2018'
+	case 0x92:
+		return '\u2019'
+	case 0x93:
+		return '\u201c'
+	case 0x94:
+		return '\u201d'
+	case 0x95:
+		return '\u2022'
+	case 0x96:
+		return '\u2013'
+	case 0x97:
+		return '\u2014'
+	}
+	if b >= 160 {
+		return rune(b)
+	}
+	if b >= 32 && b <= 126 {
+		return rune(b)
+	}
+	if b == '\t' || b == '\n' || b == '\r' {
+		return ' '
+	}
+	return '?'
 }
 
 // helveticaWidths[i] is the advance width of ASCII 32+i in 1/1000 em for

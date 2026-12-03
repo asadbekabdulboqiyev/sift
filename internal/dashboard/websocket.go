@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
@@ -63,11 +65,21 @@ func (s *Server) handleWebSocketScan(w http.ResponseWriter, r *http.Request) {
 		owaspWriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	req.URL = strings.TrimSpace(req.URL)
+	if req.URL == "" {
+		owaspWriteError(w, http.StatusBadRequest, "target is required")
+		return
+	}
+	u, err := url.Parse(req.URL)
+	if err != nil || u.Host == "" || (u.Scheme != "ws" && u.Scheme != "wss" && u.Scheme != "http" && u.Scheme != "https") || u.User != nil {
+		owaspWriteError(w, http.StatusBadRequest, "url must be a valid ws(s)/http(s) URL without credentials")
+		return
+	}
 	start := time.Now()
 
 	decision, err := websocketGate(req.URL)
 	if err != nil {
-		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error: "+err.Error())
+		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error")
 		return
 	}
 	auditErr := websocketAudit(authz.Entry{Action: authz.OpScan.String(), Targets: []string{req.URL}, Actor: auditActor(r.Context()), IPs: decision.IPs, Class: decision.Class, Allowed: decision.Allowed, Rule: decision.Rule, Reason: decision.Reason, Argv: []string{"Sift dashboard", "POST /api/websocket/scan"}})

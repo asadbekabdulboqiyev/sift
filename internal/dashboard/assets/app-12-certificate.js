@@ -209,22 +209,37 @@ function certVerify(raw, obj) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: raw
-  }).then(function(r) { return r.json(); }).then(function(res) {
+  }).then(function(r) {
+    if (typeof guardStatus === 'function' && guardStatus(r)) return null;
+    return r.json().catch(function() { return null; }).then(function(j) {
+      return { ok: r.ok, status: r.status, body: j };
+    });
+  }).then(function(resWrap) {
+    if (!resWrap) return;
+    var res = resWrap.body;
+    if (!res) {
+      certStatus('Verify failed' + (resWrap.status ? ' (HTTP ' + resWrap.status + ')' : '') + ': unexpected server response.', 'bad');
+      return;
+    }
     certState.cert = obj;
     certState.html = obj.html || '';
     certState.certId = res.certificate_id || obj.certificate_id || '';
     certState.inStore = false; // uploaded/external unless we know otherwise
-    if (String(res.valid) === 'true') {
+    if (res.valid === true || String(res.valid) === 'true') {
       certStatus('Valid certificate.', 'ok');
       certShowResult('verify-valid', obj);
       toast('Certificate is valid', 'ok');
+    } else if (!resWrap.ok && res.valid !== false) {
+      var msg = res.error || res.reason || res.detail || ('HTTP ' + resWrap.status);
+      certStatus('Verify failed: ' + msg, 'bad');
+      toast('Certificate verify failed: ' + msg, 'error');
     } else {
       certState.reason = res.reason || res.detail || 'verification failed';
       certStatus('Invalid: ' + certState.reason, 'bad');
       certShowResult('verify-invalid', obj);
     }
-  }).catch(function() {
-    certStatus('Could not reach the dashboard API.', 'bad');
+  }).catch(function(err) {
+    certStatus('Could not reach the dashboard API.' + (err && err.message ? ' (' + err.message + ')' : ''), 'bad');
   });
 }
 
@@ -239,14 +254,18 @@ function certVerifyAttestation(raw) {
     headers: { 'Content-Type': 'application/json' },
     body: raw
   }).then(function(r) {
-    return r.json().then(function(body) {
-      if (!r.ok) throw body;
-      return body;
+    if (typeof guardStatus === 'function' && guardStatus(r)) return null;
+    return r.text().then(function(t) {
+      var body = null;
+      try { body = JSON.parse(t); } catch (_) {}
+      if (!r.ok) throw (body || { reason: t || ('HTTP ' + r.status) });
+      return body || {};
     });
   }).then(function(res) {
+    if (!res) return;
     certShowAttestation(res);
   }).catch(function(err) {
-    certStatus((err && err.reason) || 'Could not verify this bundle.', 'bad');
+    certStatus((err && (err.reason || err.error || err.message)) || 'Could not verify this bundle.', 'bad');
   });
 }
 
@@ -626,12 +645,9 @@ function certIssueApi(raw, issuer, experimentRef) {
     var actions = document.getElementById('certActions');
     if (actions) actions.classList.remove('hidden');
 
-    // Auto-download certificate files
-    if (certState.certId) {
-      certDownloadApi(certState.certId, 'json');
-      certDownloadApi(certState.certId, 'html');
-      certDownloadApi(certState.certId, 'pdf');
-    }
+    // Do not auto-trigger multiple downloads: browsers block them and users
+    // report "download error". The issued certificate is shown with explicit
+    // download buttons.
   }).catch(function() {
     certStatus('Could not reach the dashboard API.', 'bad');
   });
@@ -678,13 +694,33 @@ function certDownloadClient(cert, format) {
 
 /* ---- Download: GET /api/certificate/download/:id?format=json|html|pdf ---- */
 function certDownloadApi(id, format) {
-  var url = API + '/api/certificate/download/' + encodeURIComponent(id) + '?format=' + format;
-  var a = document.createElement('a');
-  a.href = url;
-  a.download = id + '.' + format;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+  var url = API + '/api/certificate/download/' + encodeURIComponent(id) + '?format=' + encodeURIComponent(format);
+  fetch(url, { credentials: 'same-origin' })
+    .then(function(r) {
+      if (typeof guardStatus === 'function' && guardStatus(r)) return null;
+      if (!r.ok) {
+        return r.text().catch(function() { return ''; }).then(function(t) {
+          var msg = '';
+          try { var j = JSON.parse(t); msg = j.error || j.reason || j.message || ''; } catch (_) { msg = t; }
+          throw new Error(msg || ('HTTP ' + r.status));
+        });
+      }
+      return r.blob();
+    })
+    .then(function(blob) {
+      if (!blob) return;
+      var a = document.createElement('a');
+      var href = URL.createObjectURL(blob);
+      a.href = href;
+      a.download = id + '.' + format;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function() { URL.revokeObjectURL(href); }, 2000);
+    })
+    .catch(function(err) {
+      if (typeof toast === 'function') toast('Certificate download failed: ' + (err && err.message ? err.message : 'unknown error'), 'error');
+    });
 }
 
 /* ---- Verify: POST /api/certificate/verify ---- */
@@ -704,9 +740,16 @@ function certVerifyFile(file) {
       body: raw
     }).then(function(r) {
       if (typeof guardStatus === 'function' && guardStatus(r)) return null;
-      return r.json().catch(function() { return null; });
-    }).then(function(res) {
-      if (!res) return;
+      return r.json().catch(function() { return null; }).then(function(j) {
+        return { ok: r.ok, status: r.status, body: j };
+      });
+    }).then(function(resWrap) {
+      if (!resWrap) return;
+      var res = resWrap.body;
+      if (!res) {
+        certVerifyStatusMsg('Verify failed' + (resWrap.status ? ' (HTTP ' + resWrap.status + ')' : '') + ': unexpected server response.', 'bad');
+        return;
+      }
       var wrap = document.getElementById('certVerifyResult');
       var verdict = document.getElementById('certVerifyVerdict');
       var facts = document.getElementById('certVerifyFacts');
@@ -742,6 +785,12 @@ function certVerifyFile(file) {
         certDrawQr('certVerifyQr', 'certVerifyQrHint', qrCert);
         certVerifyStatusMsg('Certificate is valid.', 'ok');
         toast('Certificate verified — VALID', 'ok');
+      } else if (!resWrap.ok && res.valid !== false) {
+        var msg = res.error || res.reason || res.message || ('HTTP ' + resWrap.status);
+        verdict.className = 'cert-verdict bad';
+        verdict.textContent = 'VERIFY ERROR — ' + msg;
+        certVerifyStatusMsg('Verify failed: ' + msg, 'bad');
+        toast('Certificate verify failed: ' + msg, 'error');
       } else {
         verdict.className = 'cert-verdict bad';
         verdict.textContent = 'INVALID — ' + (res.reason || 'verification failed.');

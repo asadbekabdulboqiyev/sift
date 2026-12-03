@@ -56,6 +56,23 @@ function lsSet(k, v) {
 }
 
 /* ==========================================================================
+   RENDER SCHEDULER
+   Live snapshots can arrive in bursts, and every render repaints nine
+   canvases. Coalesce them into one paint per animation frame instead of
+   rendering synchronously (and twice) per message.
+   ========================================================================== */
+var renderQueued = false;
+function scheduleRender() {
+  if (renderQueued) return;
+  renderQueued = true;
+  var raf = window.requestAnimationFrame || function(cb) { return setTimeout(cb, 16); };
+  raf(function() {
+    renderQueued = false;
+    try { render(); } catch (e) { logRenderError(e); }
+  });
+}
+
+/* ==========================================================================
    WEBSOCKET
    ========================================================================== */
 var wsRetryTimer = null;
@@ -92,7 +109,6 @@ function connect() {
       pushHist('latP99Hist', d.p99_latency_ms || 0);
       pushHist('errHist', d.error_rate || 0);
       pushHist('userHist', d.active_users || 0);
-      try { render(); } catch (e) { logRenderError(e); }
     } else if (msg.type === 'run_state') {
       var prev = S.run.status;
       var st = (msg.data && msg.data.status) || '';
@@ -128,7 +144,7 @@ function connect() {
         fetchAttestation();
       }
     }
-    try { render(); } catch (e) { logRenderError(e); }
+    scheduleRender();
   };
   ws.onclose = function() {
     S.connected = false;

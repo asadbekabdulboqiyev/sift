@@ -60,11 +60,11 @@ func audit360Audit(e authz.Entry) error {
 func (s *Server) handleAudit360Start(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeAudit360JSON(w, http.StatusMethodNotAllowed, audit360.StartResponse{OK: false, Error: "method not allowed"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		writeAudit360JSON(w, http.StatusForbidden, audit360.StartResponse{OK: false, Error: "cross-origin requests are not allowed"})
 		return
 	}
 
@@ -90,7 +90,7 @@ func (s *Server) handleAudit360Start(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(msg, "mode must be"):
 			code = http.StatusBadRequest
-		case strings.Contains(msg, "target_url") && (strings.Contains(msg, "required") || strings.Contains(msg, "valid") || strings.Contains(msg, "credentials")):
+		case strings.Contains(msg, "target_url") && (strings.Contains(msg, "required") || strings.Contains(msg, "valid") || strings.Contains(msg, "credentials") || strings.Contains(msg, "too long")):
 			code = http.StatusBadRequest
 		case strings.Contains(msg, "admin mode is not permitted") || strings.Contains(msg, "authorized confirmation"):
 			code = http.StatusForbidden
@@ -107,7 +107,7 @@ func (s *Server) handleAudit360Start(w http.ResponseWriter, r *http.Request) {
 	// hash-chained audit trail as CLI and OWASP scans, allowed or denied.
 	decision, gerr := audit360Gate(target)
 	if gerr != nil {
-		writeAudit360JSON(w, http.StatusInternalServerError, audit360.StartResponse{OK: false, Error: "authorization policy error: " + gerr.Error()})
+		writeAudit360JSON(w, http.StatusInternalServerError, audit360.StartResponse{OK: false, Error: "authorization policy error"})
 		return
 	}
 	auditErr := audit360Audit(authz.Entry{
@@ -145,7 +145,7 @@ func (s *Server) handleAudit360Start(w http.ResponseWriter, r *http.Request) {
 	// OWASP dials must carry the same class boundary the gate approved.
 	jobID, err := mgr.StartWithControl(context.Background(), target, maxDur, demoURL, mode, authz.DialControl(decision.ClassValue))
 	if err != nil {
-		writeAudit360JSON(w, http.StatusInternalServerError, audit360.StartResponse{OK: false, Error: err.Error()})
+		writeAudit360JSON(w, http.StatusInternalServerError, audit360.StartResponse{OK: false, Error: "failed to start audit"})
 		return
 	}
 	writeAudit360JSON(w, http.StatusAccepted, audit360.StartResponse{
@@ -159,7 +159,11 @@ func (s *Server) handleAudit360Start(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAudit360Status(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeAudit360JSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
+		return
+	}
+	if !sameOrigin(r) {
+		writeAudit360JSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	jobID := strings.TrimSpace(r.URL.Query().Get("job_id"))
@@ -179,25 +183,29 @@ func (s *Server) handleAudit360Status(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleAudit360Stream(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeAudit360JSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
+		return
+	}
+	if !sameOrigin(r) {
+		writeAudit360JSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	jobID := strings.TrimSpace(r.URL.Query().Get("job_id"))
 	if jobID == "" {
-		http.Error(w, "job_id is required", http.StatusBadRequest)
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "job_id is required"})
 		return
 	}
 	mgr := s.ensureAudit360Manager()
 	ch, cancelSub, ok := mgr.Subscribe(jobID)
 	if !ok {
-		http.Error(w, "job not found", http.StatusNotFound)
+		writeAudit360JSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "job not found"})
 		return
 	}
 	defer cancelSub()
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		writeAudit360JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "streaming unsupported"})
 		return
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -247,11 +255,11 @@ func writeAudit360JSON(w http.ResponseWriter, status int, v any) {
 func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		writeAudit360JSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		writeAudit360JSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	jobID := strings.TrimSpace(r.URL.Query().Get("job_id"))
@@ -263,6 +271,12 @@ func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) 
 	if format == "" {
 		format = "json"
 	}
+	switch format {
+	case "json", "signed-json", "html", "pdf":
+	default:
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unsupported format (use json, html, or pdf)"})
+		return
+	}
 	mgr := s.ensureAudit360Manager()
 	st, ok := mgr.Get(jobID)
 	if !ok {
@@ -270,7 +284,11 @@ func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if st.Report == nil {
-		writeAudit360JSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "report is not available yet (job state: " + st.State + ")"})
+		msg := "report is not available yet (job state: " + st.State + ")"
+		if st.State == "failed" || st.State == "cancelled" {
+			msg = "report is not available (job state: " + st.State + ")"
+		}
+		writeAudit360JSON(w, http.StatusConflict, map[string]any{"ok": false, "error": msg})
 		return
 	}
 	report := st.Report
@@ -308,7 +326,7 @@ func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) 
 	case "pdf":
 		b, err := audit360.RenderPDF(report)
 		if err != nil {
-			writeAudit360JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to render pdf: " + err.Error()})
+			writeAudit360JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to render pdf"})
 			return
 		}
 		w.Header().Set("Content-Type", "application/pdf")

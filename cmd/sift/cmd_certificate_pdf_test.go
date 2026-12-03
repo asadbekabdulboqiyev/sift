@@ -69,10 +69,10 @@ func TestRenderPDFCarriesFindingsAndCompliance(t *testing.T) {
 
 	got := string(renderPDF(cert.Assessment, cert))
 	for _, want := range []string{
-		"(Target: https://school12.example.uz) Tj",
+		"https://school12.example.uz",
 		"Missing HSTS header",
 		"Security Misconfiguration",
-		`Signature \(Ed25519, over canonical assessment JSON\):`,
+		"SIGNATURE \\(ED25519\\)",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("PDF is missing %q", want)
@@ -85,7 +85,7 @@ func TestRenderPDFCarriesFindingsAndCompliance(t *testing.T) {
 		t.Error("the signature was emitted as one unwrapped line")
 	}
 	// And it must still be fully present, split across lines.
-	if !strings.Contains(strings.ReplaceAll(got, "\\227", ""), cert.Signature[:64]) {
+	if !strings.Contains(got, cert.Signature[:64]) {
 		t.Errorf("the first half of the signature is missing from the PDF")
 	}
 }
@@ -171,11 +171,11 @@ func TestRenderedPDFDetectsEditedPage(t *testing.T) {
 	c, a := pdfTestCertificate(t)
 	doc := renderPDF(a, c)
 
-	needle := []byte("Grade: B")
+	needle := []byte("(REVIEW) Tj")
 	if !bytes.Contains(doc, needle) {
-		t.Fatal("test setup: the grade line is not in the content stream")
+		t.Fatal("test setup: the verdict line is not in the content stream")
 	}
-	edited := bytes.Replace(doc, needle, []byte("Grade: A"), 1)
+	edited := bytes.Replace(doc, needle, []byte("(REVIEX) Tj"), 1)
 
 	res, err := certificate.VerifyPDF(edited, nil, false)
 	if err == nil {

@@ -13,16 +13,33 @@
 /* ==========================================================================
    CANVAS CHARTS
    ========================================================================== */
+
+// Size a canvas backing store once per CSS-pixel change instead of on every
+// live update. Resizing a canvas resets its context and forces layout, so the
+// old per-render assignment made nine charts reflow the page on each snapshot.
+// setTransform is idempotent and keeps the DPR scale after a resize.
+function canvasSurface(canvas) {
+  var dpr = window.devicePixelRatio || 1;
+  var rect = canvas.getBoundingClientRect();
+  var w = rect.width, h = rect.height;
+  var pw = Math.max(1, Math.round(w * dpr));
+  var ph = Math.max(1, Math.round(h * dpr));
+  if (canvas.width !== pw || canvas.height !== ph) {
+    canvas.width = pw;
+    canvas.height = ph;
+  }
+  var ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx: ctx, w: w, h: h };
+}
+
 function drawSparkline(id, data, color) {
   var canvas = document.getElementById(id);
   if (!canvas) return;
-  var dpr = window.devicePixelRatio || 1;
-  var rect = canvas.getBoundingClientRect();
-  canvas.width = rect.width * dpr;
-  canvas.height = rect.height * dpr;
-  var ctx = canvas.getContext('2d');
-  ctx.scale(dpr, dpr);
-  var w = rect.width, h = rect.height;
+  var surface = canvasSurface(canvas);
+  if (!surface) return;
+  var ctx = surface.ctx, w = surface.w, h = surface.h;
   ctx.clearRect(0, 0, w, h);
   if (!data || data.length < 2) return;
   var max = Math.max.apply(null, data.concat([1]));
@@ -57,13 +74,9 @@ function drawSparkline(id, data, color) {
 function drawTimelineChart(id, series) {
   var canvas = document.getElementById(id);
   if (!canvas) return;
-  var dpr = window.devicePixelRatio || 1;
-  var rect = canvas.getBoundingClientRect();
-  canvas.width = rect.width * dpr;
-  canvas.height = rect.height * dpr;
-  var ctx = canvas.getContext('2d');
-  ctx.scale(dpr, dpr);
-  var w = rect.width, h = rect.height;
+  var surface = canvasSurface(canvas);
+  if (!surface) return;
+  var ctx = surface.ctx, w = surface.w, h = surface.h;
   var pad = { top: 10, right: 10, bottom: 24, left: 50 };
   var cw = w - pad.left - pad.right;
   var ch = h - pad.top - pad.bottom;
@@ -167,13 +180,9 @@ function drawTimelineChart(id, series) {
 function drawMiniLine(id, data, color) {
   var canvas = document.getElementById(id);
   if (!canvas) return;
-  var dpr = window.devicePixelRatio || 1;
-  var rect = canvas.getBoundingClientRect();
-  canvas.width = rect.width * dpr;
-  canvas.height = rect.height * dpr;
-  var ctx = canvas.getContext('2d');
-  ctx.scale(dpr, dpr);
-  var w = rect.width, h = rect.height;
+  var surface = canvasSurface(canvas);
+  if (!surface) return;
+  var ctx = surface.ctx, w = surface.w, h = surface.h;
   ctx.clearRect(0, 0, w, h);
   if (!data || data.length < 2) return;
   var max = Math.max.apply(null, data.concat([1]));

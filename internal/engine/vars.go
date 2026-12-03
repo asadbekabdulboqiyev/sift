@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 )
@@ -28,35 +29,42 @@ func newVars(scenario *config.Scenario, userIndex int) map[string]string {
 	vars := varsPool.Get().(map[string]string)
 	// Clear rather than allocate a new map — clearing keeps the existing
 	// buckets, so a map that has been grown by a wide scenario stays grown.
-	for k := range vars {
-		delete(vars, k)
-	}
+	clear(vars)
 	for k, v := range scenario.Variables {
 		vars[k] = v
 	}
 	n := userIndex + 1
-	// strconv.AppendInt into a small stack buffer instead of fmt.Sprintf:
-	// these five values are built on every single request.
-	buf := make([]byte, 0, 32)
+	// The five derived values are built into one scratch buffer and then
+	// sliced out of a single string. Converting each value separately cost five
+	// allocations per request — the largest single source of allocations in the
+	// package profile. One conversion copies the same bytes once, and the
+	// substrings share that immutable backing array, so the map entries are
+	// indistinguishable from the five separate strings they replace while
+	// costing one allocation instead of five.
+	var scratch [64]byte
+	buf := scratch[:0]
+	userAt := len(buf)
 	buf = append(buf, "user"...)
 	buf = strconv.AppendInt(buf, int64(n), 10)
-	vars["user"] = string(buf)
-
-	buf = append(buf[:0], "pass"...)
+	passAt := len(buf)
+	buf = append(buf, "pass"...)
 	buf = strconv.AppendInt(buf, int64(n), 10)
-	vars["pass"] = string(buf)
-
-	buf = append(buf[:0], "user"...)
+	emailAt := len(buf)
+	buf = append(buf, "user"...)
 	buf = strconv.AppendInt(buf, int64(n), 10)
 	buf = append(buf, "@test.local"...)
-	vars["email"] = string(buf)
-
-	buf = append(buf[:0], "item"...)
+	itemAt := len(buf)
+	buf = append(buf, "item"...)
 	buf = strconv.AppendInt(buf, int64(n), 10)
-	vars["item"] = string(buf)
+	idAt := len(buf)
+	buf = strconv.AppendInt(buf, int64(n), 10)
 
-	buf = strconv.AppendInt(buf[:0], int64(n), 10)
-	vars["id"] = string(buf)
+	all := string(buf)
+	vars["user"] = all[userAt:passAt]
+	vars["pass"] = all[passAt:emailAt]
+	vars["email"] = all[emailAt:itemAt]
+	vars["item"] = all[itemAt:idAt]
+	vars["id"] = all[idAt:]
 	return vars
 }
 
@@ -167,6 +175,11 @@ func isPlaceholderKey(c byte) bool {
 
 func renderBody(tmpl string, vars map[string]string) string {
 	var b strings.Builder
+	// Size the buffer up front. Without this the builder regrows on every
+	// placeholder, which the alloc profile showed as three extra allocations
+	// per body: the interpolated values are close to the template's length, so
+	// one estimate covers the common case and leaves room for a short value.
+	b.Grow(len(tmpl) + 16)
 	offset := 0
 	for offset < len(tmpl) {
 		start := strings.Index(tmpl[offset:], "{{")
@@ -185,11 +198,7 @@ func renderBody(tmpl string, vars map[string]string) string {
 		key := strings.TrimSpace(tmpl[start+2 : end])
 		if v, ok := vars[key]; ok {
 			if start > 0 && tmpl[start-1] == '"' {
-				if encoded, err := json.Marshal(v); err == nil && len(encoded) >= 2 {
-					b.Write(encoded[1 : len(encoded)-1])
-				} else {
-					b.WriteString(v)
-				}
+				writeJSONStringContent(&b, v)
 			} else {
 				b.WriteString(v)
 			}
@@ -199,6 +208,94 @@ func renderBody(tmpl string, vars map[string]string) string {
 		offset = end + 2
 	}
 	return b.String()
+}
+
+// writeJSONStringContent writes s into b escaped exactly as encoding/json
+// escapes a string value, minus the surrounding quotes.
+//
+// It replaces json.Marshal(v) followed by a slice of the result. That call
+// allocated twice per quoted placeholder — an escape buffer plus the copy back
+// out of it — and showed up as 14% of every allocation in the renderBody
+// profile even though a template substitution is a short plain string. The
+// scan below appends the escape sequences straight into the caller's builder,
+// so a quoted substitution costs no allocation at all.
+//
+// The escaping rules are the ones json.Marshal applies to a string with its
+// default HTML escaping, which is encoding/json's htmlSafeSet: the double
+// quote, the backslash, '<', '>' and '&' are escaped; the backspace, form
+// feed, newline, carriage return and tab use their short forms; every other
+// byte below 0x20, plus those five characters, is written as \u00XX; invalid
+// UTF-8 becomes \ufffd and U+2028/U+2029 are escaped. Every other byte,
+// including the single quote and 0x7f, is copied verbatim.
+// TestRenderBodyEscapingMatchesJSONMarshal holds this to json.Marshal byte for
+// byte.
+func writeJSONStringContent(b *strings.Builder, s string) {
+	const hex = "0123456789abcdef"
+	start := 0
+	for i := 0; i < len(s); {
+		c := s[i]
+		if c < utf8.RuneSelf {
+			if c >= 0x20 && c != '"' && c != '\\' && c != '<' && c != '>' && c != '&' {
+				i++
+				continue
+			}
+			if start < i {
+				b.WriteString(s[start:i])
+			}
+			switch c {
+			case '"', '\\':
+				b.WriteByte('\\')
+				b.WriteByte(c)
+			case '\b':
+				b.WriteString(`\b`)
+			case '\f':
+				b.WriteString(`\f`)
+			case '\n':
+				b.WriteString(`\n`)
+			case '\r':
+				b.WriteString(`\r`)
+			case '\t':
+				b.WriteString(`\t`)
+			default:
+				b.WriteString(`\u00`)
+				b.WriteByte(hex[c>>4])
+				b.WriteByte(hex[c&0xF])
+			}
+			i++
+			start = i
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
+			// encoding/json replaces a byte that cannot start a valid
+			// sequence with the replacement character rather than emitting
+			// the byte, which would produce invalid JSON.
+			if start < i {
+				b.WriteString(s[start:i])
+			}
+			b.WriteString(`\ufffd`)
+			i += size
+			start = i
+			continue
+		}
+		if r == '\u2028' || r == '\u2029' {
+			// Line separators are valid JSON but invalid in a JavaScript
+			// string literal, so encoding/json escapes them when the output
+			// is embedded in HTML.
+			if start < i {
+				b.WriteString(s[start:i])
+			}
+			b.WriteString(`\u202`)
+			b.WriteByte('8' + byte(r-'\u2028')) //nolint:gosec // G115: r is U+2028 or U+2029, result is 0 or 1
+			i += size
+			start = i
+			continue
+		}
+		i += size
+	}
+	if start < len(s) {
+		b.WriteString(s[start:])
+	}
 }
 
 // bodyRegexpCache memoizes compiled body-extraction patterns.

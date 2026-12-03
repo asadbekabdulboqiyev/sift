@@ -1,6 +1,7 @@
 package fsutil
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -41,8 +42,16 @@ func TestIsIgnorableDirSyncError(t *testing.T) {
 		t.Error("a nil error is not an ignorable directory sync failure")
 	}
 	if runtime.GOOS != "windows" {
-		if !IsIgnorableDirSyncError(os.ErrInvalid) {
-			t.Error("os.ErrInvalid must be ignorable")
+		for _, err := range []error{
+			os.ErrInvalid,
+			errors.New("invalid argument"),
+			errors.New("operation not supported"),
+			errors.New("inappropriate ioctl for device"),
+			errors.New("not supported by this filesystem"),
+		} {
+			if !IsIgnorableDirSyncError(err) {
+				t.Errorf("error %q must be ignorable", err)
+			}
 		}
 		if IsIgnorableDirSyncError(os.ErrPermission) {
 			t.Error("a permission error must not be ignorable")

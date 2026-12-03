@@ -3,7 +3,7 @@
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-0.18.1-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.18.1)
+[![Version](https://img.shields.io/badge/Version-0.18.2-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.18.2)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -25,7 +25,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 - [Start here](#start-here)
 - [Overview](#overview)
 - [Key Capabilities](#key-capabilities)
-- [What's Included in 0.18.1](#whats-included-in-0181)
+- [What's Included in 0.18.2](#whats-included-in-0182)
 - [Comparison with Paid Alternatives](#comparison-with-paid-alternatives)
 - [System Requirements](#system-requirements)
 - [Installation](#installation)
@@ -165,9 +165,16 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 
 ---
 
-## What's Included in 0.18.1
+## What's Included in 0.18.2
 
-**Canonical finding model, code decomposition, and reliability**
+**360/pentest reliability and certificate PDF parity**
+
+- **Styled 360 audit PDF**: A4 layout matches the HTML report (hero, meta cards, score bars, capacity, findings, cryptographic seal, notes).
+- **Styled pentest certificate PDF**: A4 design matches HTML (masthead, grade/verdict, severity counts, details, findings, compliance, seal). Legacy simple-text cert PDFs still verify.
+- **Certificate PDF verify fix**: WinAnsi octal decode in styled digest extraction fixed (smart quotes/dash/euro no longer break verification).
+- **Dashboard hardening**: certificate/attestation download+verify flows hardened (fetch+blob, JSON/content-type checks, same-origin/method guards); 360 start/status/stream/download JSON error handling fixed; 500 internal error leaks replaced with generic messages.
+
+**Included from 0.18.1**
 
 - **One canonical finding type (`internal/finding`):** certificate and audit360 paths now emit through adapters into a single model with a `confidence` enum (`verified`, `heuristic`, `unchecked`). The legacy JSON shape is unchanged.
 - **Source split without behavior change:** `vuln_scanner.go` went from 1468 to 305 lines across 4 new check files; `dashboard/server.go` went from 1441 to 429 lines across 8 new files. Race tests pass.
@@ -271,7 +278,7 @@ Sift can be installed in multiple ways depending on your environment and operati
 ```bash
 git clone https://github.com/asadbekabdulboqiyev/sift.git
 cd sift
-./scripts/install-local.sh 0.18.1
+./scripts/install-local.sh 0.18.2
 # or: make install
 ```
 This builds all binaries, installs them to `$(go env GOBIN)` (or `$SIFT_INSTALL_DIR`), and performs macOS signing/launch checks.
@@ -288,9 +295,9 @@ sift version
 
 #### Option C: Release installer script (review before running)
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v0.18.1/scripts/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v0.18.2/scripts/install.sh
 less install.sh
-./install.sh v0.18.1
+./install.sh v0.18.2
 ```
 Notes:
 - The script downloads release archives, verifies checksums (and can verify signatures if `cosign` is installed), installs binaries, and performs macOS signature/launch validation.
@@ -300,7 +307,7 @@ Notes:
 ```bash
 git clone https://github.com/asadbekabdulboqiyev/sift.git
 cd sift
-./scripts/build-all.sh 0.18.1
+./scripts/build-all.sh 0.18.2
 # binaries in ./bin
 ```
 
@@ -310,7 +317,7 @@ cd sift
 ```bash
 git clone https://github.com/asadbekabdulboqiyev/sift.git
 cd sift
-./scripts/install-local.sh 0.18.1
+./scripts/install-local.sh 0.18.2
 # or: make build && copy ./bin/* to a PATH directory
 ```
 
@@ -325,9 +332,9 @@ All six binaries are required for the `replay`, `scan`, `dashboard`, `master` an
 
 #### Option C: Release installer script
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v0.18.1/scripts/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v0.18.2/scripts/install.sh
 less install.sh
-./install.sh v0.18.1
+./install.sh v0.18.2
 ```
 
 #### Option D: Release archives (manual)
@@ -368,12 +375,12 @@ git clone https://github.com/asadbekabdulboqiyev/sift.git
 cd sift
 
 # Build all binaries for current platform
-./scripts/build-all.sh 0.18.1
+./scripts/build-all.sh 0.18.2
 # or
 make build
 
 # Optional: install locally (with macOS signing/launch checks on Darwin)
-./scripts/install-local.sh 0.18.1
+./scripts/install-local.sh 0.18.2
 ```
 
 Produced binaries (local build): `Sift`, `Sift-dashboard`, `Sift-master`, `Sift-worker`, `Sift-replay`, `Sift-scan` (canonical names). Build/install scripts also create lowercase aliases: `sift`, `sift-dashboard`, `sift-master`, `sift-worker`, `sift-replay`, `sift-scan` for cross-platform CLI usage.
@@ -415,20 +422,20 @@ Always download from the official repository release page and verify integrity b
 #### Build images from source
 ```bash
 # Main/all-in-one image (per Dockerfile)
-docker build -t sift:0.18.1 .
+docker build -t sift:0.18.2 .
 
 # Distributed images
-docker build -f Dockerfile.master -t sift-master:0.18.1 .
-docker build -f Dockerfile.worker -t sift-worker:0.18.1 .
+docker build -f Dockerfile.master -t sift-master:0.18.2 .
+docker build -f Dockerfile.worker -t sift-worker:0.18.2 .
 ```
 
 #### Run examples
 ```bash
 # CLI help
-docker run --rm sift:0.18.1 --help
+docker run --rm sift:0.18.2 --help
 
 # Dashboard (bind to localhost on host)
-docker run --rm -p 127.0.0.1:8888:8888 sift:0.18.1 dashboard -listen 0.0.0.0:8888 --insecure
+docker run --rm -p 127.0.0.1:8888:8888 sift:0.18.2 dashboard -listen 0.0.0.0:8888 --insecure
 ```
 
 > Container defaults, entrypoints, and exposed ports may differ by image. Review the corresponding `Dockerfile`/compose configuration before production use.
@@ -524,9 +531,9 @@ sift --help | rg "simulate|xray|bounty"
 # 2) Rebuild and install latest local build (from repo root)
 cd /path/to/sift
 git pull
-./scripts/build-all.sh 0.18.1
-SIFT_INSTALL_DIR="$HOME/.local/bin" ./scripts/install-local.sh 0.18.1
-./scripts/install-local.sh 0.18.1
+./scripts/build-all.sh 0.18.2
+SIFT_INSTALL_DIR="$HOME/.local/bin" ./scripts/install-local.sh 0.18.2
+./scripts/install-local.sh 0.18.2
 
 # 3) Verify again
 sift version
@@ -818,7 +825,7 @@ The dashboard features **Sift 360° — 1-Click Full Audit** with a large target
 - **Passive** — non-intrusive checks only (no active load/breaking-point test); safe for passive assessment, capacity reported as skipped/not measured.
 - **Standard** — requires explicit authorization confirmation and may run an active load/breaking-point test.
 
-On start, an animated 4-stage progress tracker runs: **1. Scanning Security → 2. Testing Load Limit → 3. Calculating Resilience → 4. Sealing VPMP Certificate** (load stage is skipped in Passive). The Executive Audit Scorecard shows evidence-based split scores (including coverage), a resilience gauge (Green/Yellow/Red), breaking point/capacity in plain language (when measured), and **every detected weakness as an individual detailed finding** with source, evidence, business impact, and fix instructions, plus **prioritized recommended action notes** (included in sealed reports), **Print / Export Verified Report**, and a verifiable VPMP badge/QR preview.
+On start, an animated 4-stage progress tracker runs: **1. Scanning Security → 2. Testing Load Limit → 3. Calculating Resilience → 4. Sealing VPMP Certificate** (load stage is skipped in Passive). The Executive Audit Scorecard shows evidence-based split scores (including coverage), a resilience gauge (Green/Yellow/Red), breaking point/capacity in plain language (when measured), and **every detected weakness as an individual detailed finding** with source, evidence, business impact, and fix instructions, plus **prioritized recommended action notes** (included in sealed reports), **Download Signed JSON/HTML/PDF**, **Print / Export Verified Report**, and a verifiable VPMP badge/QR preview.
 
 Quick actions: **Use VoltStore demo** (`http://127.0.0.1:8090`) and **Test 100-point demo site** (`http://127.0.0.1:8095`) to prefill/run a standard authorized audit against the local 100-point example target (start it first; see `examples/perfect_demo_site/`). Visual step-by-step guide (real screenshots): `http://127.0.0.1:8095/guide`.
 
@@ -1400,7 +1407,7 @@ See `docs/DEPLOYMENT-HARDENING.md` for detailed checklists and examples.
 ### Build
 ```bash
 make build
-./scripts/build-all.sh 0.18.1
+./scripts/build-all.sh 0.18.2
 ```
 
 ### Test and Validation
@@ -1441,7 +1448,7 @@ make verifier
 
 ### Latest version or new features not visible (macOS/CLI/dashboard)
 - Check installed binaries and version: `which -a sift && sift version`.
-- Rebuild/reinstall: `./scripts/build-all.sh 0.18.1 && ./scripts/install-local.sh 0.18.1`.
+- Rebuild/reinstall: `./scripts/build-all.sh 0.18.2 && ./scripts/install-local.sh 0.18.2`.
 - If another copy is earlier in `PATH` (e.g. `~/go/bin` vs `~/.local/bin`), update/remove the stale one or adjust `PATH`.
 - For dashboard UI, restart the dashboard process and hard refresh the browser (`Cmd+Shift+R`).
 - Confirm the running dashboard serves latest APIs: `curl -sS http://127.0.0.1:8888/api/version`.

@@ -3,6 +3,7 @@ package cliux
 import (
 	"bytes"
 	"flag"
+	"io"
 	"strings"
 	"testing"
 )
@@ -126,6 +127,133 @@ func TestHandleFlagErrorInvalidValue(t *testing.T) {
 		if !strings.Contains(out, "expects an integer") {
 			t.Errorf("type hint missing: %q", out)
 		}
+	}
+}
+
+func TestSuggestionsCaseInsensitive(t *testing.T) {
+	cands := []string{"url", "users", "quiet"}
+	for input, want := range map[string]string{
+		"URL":    "url",
+		"Users":  "users",
+		"QUIETT": "quiet",
+		"zzz":    "",
+	} {
+		got := Suggestions(input, cands, 3)
+		if want == "" {
+			if len(got) != 0 {
+				t.Errorf("Suggestions(%q) = %v, want no close match", input, got)
+			}
+			continue
+		}
+		if len(got) == 0 || got[0] != want {
+			t.Errorf("Suggestions(%q) = %v, want %q first", input, got, want)
+		}
+	}
+}
+
+func TestHandleFlagErrorInvalidBooleanValue(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.Bool("quiet", false, "disable live progress")
+	err := fs.Parse([]string{"--quiet=maybe"})
+	if err == nil {
+		t.Fatal("expected parse error for --quiet=maybe")
+	}
+	var buf bytes.Buffer
+	HandleFlagError(&buf, Options{Command: "run", FlagSet: fs, Err: err})
+	out := buf.String()
+	if !strings.Contains(out, `Invalid value "maybe" for flag --quiet`) {
+		t.Errorf("friendly boolean message missing: %q", out)
+	}
+	if !strings.Contains(out, "expects true or false") {
+		t.Errorf("boolean type hint missing: %q", out)
+	}
+	if strings.Contains(out, "invalid boolean value") {
+		t.Errorf("raw Go noise leaked: %q", out)
+	}
+}
+
+func TestHandleFlagErrorOutOfRange(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.Int("users", 10, "virtual users")
+	err := fs.Parse([]string{"--users", "999999999999999999999999"})
+	if err == nil {
+		t.Fatal("expected range error")
+	}
+	var buf bytes.Buffer
+	HandleFlagError(&buf, Options{Command: "run", FlagSet: fs, Err: err})
+	out := buf.String()
+	if !strings.Contains(out, "out of range") {
+		t.Errorf("range explanation missing: %q", out)
+	}
+	if !strings.Contains(out, "expects an integer") {
+		t.Errorf("integer hint missing: %q", out)
+	}
+}
+
+func TestHandleFlagErrorNegativeUint(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.Uint("port", 443, "target port")
+	err := fs.Parse([]string{"--port", "-1"})
+	if err == nil {
+		t.Fatal("expected parse error for negative uint")
+	}
+	var buf bytes.Buffer
+	HandleFlagError(&buf, Options{Command: "scan", FlagSet: fs, Err: err})
+	if out := buf.String(); !strings.Contains(out, "expects a non-negative integer") {
+		t.Errorf("uint hint should explain negativity: %q", out)
+	}
+}
+
+func TestHandleFlagErrorMalformedFlagSyntax(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.String("url", "", "target URL")
+	err := fs.Parse([]string{"---url", "x"})
+	if err == nil {
+		t.Fatal("expected bad flag syntax error")
+	}
+	var buf bytes.Buffer
+	HandleFlagError(&buf, Options{Command: "run", FlagSet: fs, Err: err})
+	out := buf.String()
+	if !strings.Contains(out, `Malformed flag "---url"`) {
+		t.Errorf("malformed flag message missing: %q", out)
+	}
+	if !strings.Contains(out, "one or two leading dashes") {
+		t.Errorf("malformed flag hint missing: %q", out)
+	}
+}
+
+func TestHandleFlagErrorMultipleSuggestions(t *testing.T) {
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.Bool("scan", false, "TLS/WAF deep scanner")
+	fs.Bool("run", false, "load test")
+	fs.String("url", "", "target URL")
+	err := fs.Parse([]string{"--scn"})
+	if err == nil {
+		t.Fatal("expected unknown flag error")
+	}
+	var buf bytes.Buffer
+	HandleFlagError(&buf, Options{Command: "run", FlagSet: fs, Err: err})
+	out := buf.String()
+	if !strings.Contains(out, "Did you mean --scan or --run?") {
+		t.Errorf("multi-suggestion phrasing off: %q", out)
+	}
+}
+
+func TestHandleFlagErrorUnknownFlagCaseInsensitive(t *testing.T) {
+	fs, _, _ := newTestFlagSet()
+	err := fs.Parse([]string{"--URL", "https://x"})
+	if err == nil {
+		t.Fatal("expected unknown flag error")
+	}
+	var buf bytes.Buffer
+	HandleFlagError(&buf, Options{Command: "run", FlagSet: fs, Err: err})
+	if out := buf.String(); !strings.Contains(out, "Did you mean --url?") {
+		t.Errorf("case-insensitive suggestion missing: %q", out)
 	}
 }
 

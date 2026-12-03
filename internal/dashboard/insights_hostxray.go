@@ -38,7 +38,7 @@ type resourceAssessmentRequest struct {
 func (s *Server) handleInsightsXRayCapabilities(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		insightsJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
 	caps := hostxray.DetectCapabilities()
@@ -52,11 +52,11 @@ func (s *Server) handleInsightsXRayCapabilities(w http.ResponseWriter, r *http.R
 func (s *Server) handleInsightsXRayCorrelate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		insightsJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		insightsJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, insightsMaxBody)
@@ -167,11 +167,11 @@ func resourceEvidenceToTwin(derived hostxray.DerivedResourceEvidence, source str
 func (s *Server) handleInsightsResourceAssessment(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", "POST")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		insightsJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		insightsJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, insightsMaxBody)

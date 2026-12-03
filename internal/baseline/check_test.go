@@ -101,6 +101,30 @@ func TestCheckRPSDropFails(t *testing.T) {
 	}
 }
 
+// TestCheckP99RegressionFails locks the p99 hard gate. Before this test the
+// only uncovered threshold branch in Check was p99: the metric row was
+// rendered but nothing proved a >20% tail-latency drift actually fails CI.
+func TestCheckP99RegressionFails(t *testing.T) {
+	// Arrange: baseline p99 is 45ms; 60ms is a +33.3% increase.
+	base := syntheticReport()
+	current := *base
+	current.Overall.P99 = 60 * time.Millisecond
+
+	// Act
+	v := Check(&current, signReport(t, base), DefaultThresholds())
+
+	// Assert
+	if v.Status != StatusFail {
+		t.Fatalf("Status = %s, want FAIL; reasons: %s", v.Status, reasonsText(v))
+	}
+	if text := reasonsText(v); !strings.Contains(text, "p99 +33.3% exceeds 20.0% limit") {
+		t.Errorf("reason lacks exact p99 numbers: %s", text)
+	}
+	if out := RenderVerdict(v); !strings.Contains(out, "p99 latency") {
+		t.Errorf("rendered verdict omits the p99 row:\n%s", out)
+	}
+}
+
 func TestCheckRequestDropFails(t *testing.T) {
 	base := syntheticReport()
 	current := *base
@@ -187,6 +211,15 @@ func TestCheckInvalidSignatureFails(t *testing.T) {
 	}
 	if !strings.Contains(reasonsText(v), "baseline signature invalid") {
 		t.Errorf("unexpected reasons: %s", reasonsText(v))
+	}
+	// The rendered verdict must blame the signature itself (INVALID), not fall
+	// through to a generic NOT CHECKED or an unverified line.
+	out := RenderVerdict(v)
+	if !strings.Contains(out, "signature=INVALID") {
+		t.Errorf("verdict does not label the signature INVALID:\n%s", out)
+	}
+	if strings.Contains(out, "\x1b[") {
+		t.Error("RenderVerdict emitted ANSI escapes to a non-terminal writer")
 	}
 }
 
@@ -385,6 +418,9 @@ func TestCheckMalformedEnvelopeUsesSharedClassifier(t *testing.T) {
 	}
 	if !strings.Contains(reasonsText(v), "baseline integrity check failed") {
 		t.Errorf("unexpected reasons: %s", reasonsText(v))
+	}
+	if out := RenderVerdict(v); !strings.Contains(out, "signature=MALFORMED") {
+		t.Errorf("verdict does not label a wire-format failure MALFORMED:\n%s", out)
 	}
 
 	if IntegrityLabel(fmt.Errorf("wrapped: %w", ErrMalformedBaseline)) != LabelMalformed ||

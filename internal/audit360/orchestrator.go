@@ -96,7 +96,7 @@ func Run(ctx context.Context, opt Options, sink progressSink) (*Audit360Report, 
 	// Stage 1: Security scan (lightweight, time-bounded)
 	emit(StageScan, StatusRunning, "Scanning headers, TLS/SSL, and OWASP surface...", "")
 	secCtx, secCancel := stageContext(budgetCtx, deadline, 8*time.Second, 3*time.Second)
-	secFindings, secPartial, secNotes := runSecurityScan(secCtx, opt.TargetURL, opt.DialControl)
+	secFindings, secPartial, secNotes, secUnassessable := runSecurityScan(secCtx, opt.TargetURL, opt.DialControl)
 	// Capture the context error before cancel(): after secCancel() the error is
 	// always context.Canceled, which would falsely report a timeout.
 	secErr := secCtx.Err()
@@ -156,6 +156,11 @@ func Run(ctx context.Context, opt Options, sink progressSink) (*Audit360Report, 
 	emit(StageResilience, StatusRunning, "Calculating security, resilience, capacity, and evidence quality scores...", "")
 	breakdown, risk, findings, scoreNotes := ComputeAssessment(secFindings, secPartial, load)
 	notes = append(notes, scoreNotes...)
+	if secUnassessable {
+		breakdown.Overall = 0
+		risk = RiskUnassessable
+		notes = append(notes, "Target was unassessable: no observable security/load evidence could be collected, so no resilience score is reported.")
+	}
 	emit(StageResilience, StatusCompleted, fmt.Sprintf("Scores calculated (overall %d/100, security %d, resilience %d, capacity %d, evidence %d, %s).", breakdown.Overall, breakdown.Security, breakdown.Resilience, breakdown.Capacity, breakdown.EvidenceQuality, risk), "")
 
 	// Stage 4: VPMP sealing
@@ -321,7 +326,7 @@ func stageContext(parent context.Context, globalDeadline time.Time, want, min ti
 	return context.WithTimeout(parent, want)
 }
 
-func runSecurityScan(ctx context.Context, targetURL string, control func(network, address string, c syscall.RawConn) error) ([]Finding, bool, []string) {
+func runSecurityScan(ctx context.Context, targetURL string, control func(network, address string, c syscall.RawConn) error) ([]Finding, bool, []string, bool) {
 	var findings []Finding
 	var notes []string
 	partial := false
@@ -335,7 +340,7 @@ func runSecurityScan(ctx context.Context, targetURL string, control func(network
 			Remediation:   "Provide a valid http:// or https:// URL (for example the local demo store).",
 			Evidence:      "Target parsing failed for provided URL: " + err.Error(),
 			Source:        "security_scan",
-		}}, true, []string{"Security scan skipped: invalid target URL."}
+		}}, true, []string{"Security scan skipped: invalid target URL."}, true
 	}
 
 	// Cancellation means the caller no longer wants this run (retention eviction,
@@ -344,7 +349,7 @@ func runSecurityScan(ctx context.Context, targetURL string, control func(network
 	// packets the caller already withdrew consent for. Run() rejects a cancelled
 	// run before it can be scored or sealed.
 	if err := ctx.Err(); err != nil {
-		return nil, true, []string{"Security scan skipped: run context was cancelled before any traffic was sent."}
+		return nil, true, []string{"Security scan skipped: run context was cancelled before any traffic was sent."}, true
 	}
 
 	// 1) Core scan (TLS/HTTP/WAF/security headers) - reuse existing scanner.
@@ -441,7 +446,8 @@ func runSecurityScan(ctx context.Context, targetURL string, control func(network
 	// "no issues found by executed checks" outcome; nothing to add.
 
 	findings = dedupeFindings(findings)
-	return findings, partial, notes
+	unassessable := !hasObservableSecurityEvidence
+	return findings, partial, notes, unassessable
 }
 
 func findingsFromScanResult(res *scanner.ScanResult, scheme string) []Finding {
@@ -1026,6 +1032,9 @@ func ValidateStartRequest(req StartRequest, demoStoreURL string, adminBypass boo
 	target = strings.TrimSpace(req.TargetURL)
 	if target == "" {
 		return "", 0, "", fmt.Errorf("target_url is required")
+	}
+	if len(target) > 2048 {
+		return "", 0, "", fmt.Errorf("target_url is too long (max 2048 characters)")
 	}
 	if !strings.Contains(target, "://") {
 		target = "http://" + target

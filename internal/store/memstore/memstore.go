@@ -32,6 +32,17 @@ type Store struct {
 	audits  []store.AuditEvent
 }
 
+// Compile-time interface assertions. These keep the in-memory implementation
+// aligned with the storage-agnostic contracts, matching the postgres package.
+var (
+	_ store.Store       = (*Store)(nil)
+	_ store.TenantStore = (*tenantStore)(nil)
+	_ store.UserStore   = (*userStore)(nil)
+	_ store.RoleStore   = (*roleStore)(nil)
+	_ store.APIKeyStore = (*keyStore)(nil)
+	_ store.AuditStore  = (*auditStore)(nil)
+)
+
 // New creates an empty Store with initialised maps.
 func New() *Store {
 	return &Store{

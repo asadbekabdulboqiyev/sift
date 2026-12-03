@@ -60,6 +60,16 @@ func TestAudit360StartRejectsInvalidAndUnauthorizedRequests(t *testing.T) {
 		t.Fatalf("invalid mode status = %d, want %d (body=%s)", w.Code, http.StatusBadRequest, w.Body.String())
 	}
 
+	// Overlong target_url -> validation error (400, not 403).
+	long := "https://example.com/" + strings.Repeat("a", 2100)
+	req = httptest.NewRequest(http.MethodPost, "/api/audit-360", strings.NewReader(`{"target_url":"`+long+`","mode":"passive"}`))
+	req.Header.Set("Content-Type", "application/json")
+	w = httptest.NewRecorder()
+	s.ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("overlong target status = %d, want %d (body=%s)", w.Code, http.StatusBadRequest, w.Body.String())
+	}
+
 	// Standard mode requires explicit authorization confirmation.
 	req = httptest.NewRequest(http.MethodPost, "/api/audit-360", strings.NewReader(`{"target_url":"http://127.0.0.1:8090","mode":"standard","authorized":false}`))
 	req.Header.Set("Content-Type", "application/json")
@@ -147,12 +157,12 @@ func TestAudit360DownloadGuards(t *testing.T) {
 		t.Fatalf("missing job_id download = %d, want %d", w.Code, http.StatusBadRequest)
 	}
 
-	// Missing/unknown job is reported before format-specific rendering.
+	// Unsupported format is rejected before job lookup.
 	req = httptest.NewRequest(http.MethodGet, "/api/audit-360/download?job_id=missing&format=xml", nil)
 	w = httptest.NewRecorder()
 	s.ServeHTTP(w, req)
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("missing job (any format) download = %d, want %d", w.Code, http.StatusNotFound)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("unsupported format download = %d, want %d", w.Code, http.StatusBadRequest)
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/api/audit-360/download?job_id=missing&format=json", nil)

@@ -531,7 +531,7 @@ permission to look, and the decision to act all remain yours.
 
 ## Static analysis
 
-`internal/scanner/checks_passive.go` and `internal/scanner/intrusive.go` hold
+`internal/scanner/passive_scanner.go` and `internal/scanner/intrusive.go` hold
 long string literals whose whole purpose is to be long: OWASP / WSTG / MDN / RFC
 reference URLs, check identifiers, OWASP category labels, the
 `ss-canary.invalid` Host-header canary, and the `root:x:0:0:` signature that
@@ -551,9 +551,9 @@ bash scripts/gosec-ratchet.sh
 rm gosec.sarif
 ```
 
-The ratchet fails on any error-level finding that is **not** in the baseline, so
-a genuinely new credential still fails the build. Nothing in this scanner uses
-`#nosec`.
+The ratchet allowlists `G204` (subprocess) and `G304` (file inclusion), which
+this tool uses by design, and fails on any other error-level finding that is not
+in the baseline, so a genuinely new credential still fails the build.
 
 ## References
 

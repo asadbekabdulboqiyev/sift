@@ -469,11 +469,12 @@ func owaspAudit(e authz.Entry) error {
 // recorded whether it allows or denies.
 func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodPost)
+		owaspWriteError(w, http.StatusMethodNotAllowed, "POST required")
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		owaspWriteError(w, http.StatusForbidden, "cross-origin requests are not allowed")
 		return
 	}
 
@@ -527,7 +528,7 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 	}
 	decision, err := owaspGate(op, target, req.Authorized)
 	if err != nil {
-		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error: "+err.Error())
+		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error")
 		return
 	}
 	auditErr := owaspAudit(authz.Entry{
