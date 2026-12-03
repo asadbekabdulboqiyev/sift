@@ -407,8 +407,23 @@ func (s *Server) handleInsightsTwinCompare(w http.ResponseWriter, r *http.Reques
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, insightsMaxBody)
 	defer func() { _ = r.Body.Close() }()
+	var raw map[string]json.RawMessage
+	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+		insightsJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid JSON: " + err.Error()})
+		return
+	}
+	if actualRaw, ok := raw["actual"]; ok {
+		if converted, ok := convertDashboardHistoryToReport(actualRaw); ok {
+			raw["actual"] = converted
+		}
+	}
+	body, err := json.Marshal(raw)
+	if err != nil {
+		insightsJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid request"})
+		return
+	}
 	var req twinCompareRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.Unmarshal(body, &req); err != nil {
 		insightsJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid JSON: " + err.Error()})
 		return
 	}
