@@ -284,7 +284,11 @@ func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if st.Report == nil {
-		writeAudit360JSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "report is not available yet (job state: " + st.State + ")"})
+		msg := "report is not available yet (job state: " + st.State + ")"
+		if st.State == "failed" || st.State == "cancelled" {
+			msg = "report is not available (job state: " + st.State + ")"
+		}
+		writeAudit360JSON(w, http.StatusConflict, map[string]any{"ok": false, "error": msg})
 		return
 	}
 	report := st.Report
