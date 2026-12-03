@@ -86,9 +86,33 @@ func (s *Server) handleInsightsTwinFit(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, insightsMaxBody)
 	defer func() { _ = r.Body.Close() }()
 
-	var req twinFitRequest
+	var raw map[string]json.RawMessage
 	dec := json.NewDecoder(r.Body)
-	if err := dec.Decode(&req); err != nil {
+	if err := dec.Decode(&raw); err != nil {
+		insightsJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid JSON: " + err.Error()})
+		return
+	}
+	// Helpful error when a digital twin model is pasted into the report field.
+	if repRaw, ok := raw["report"]; ok {
+		var probe struct {
+			SchemaVersion string `json:"schema_version"`
+			Workload      any    `json:"workload"`
+			Service       any    `json:"service"`
+		}
+		if json.Unmarshal(repRaw, &probe) == nil && strings.HasPrefix(probe.SchemaVersion, "sift.twin/") {
+			insightsJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "this looks like a Digital Twin model, not a load-test report. Paste a Sift run report JSON (from reports/*.json or a completed run)."})
+			return
+		}
+		_ = probe
+	}
+	// Re-marshal to decode typed request (keeps validation behavior).
+	body, err := json.Marshal(raw)
+	if err != nil {
+		insightsJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid request"})
+		return
+	}
+	var req twinFitRequest
+	if err := json.Unmarshal(body, &req); err != nil {
 		insightsJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid JSON: " + err.Error()})
 		return
 	}
