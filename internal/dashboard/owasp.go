@@ -371,6 +371,19 @@ func newBoundOWASPChecker(base string, gate *scanner.Guard) *scanner.OWASPChecke
 // owaspGate runs the authorization decision the CLI runs before it scans. The
 // web path is not a bypass: an offensive (intrusive) scan needs an approval
 // entry AND the ticket naming it, exactly like `Sift pentest`.
+func gateHTTPError(err error) (int, string) {
+	if err == nil {
+		return http.StatusBadRequest, "invalid target"
+	}
+	msg := err.Error()
+	// Target parse/resolve errors are client errors; policy/internal errors are not.
+	lower := strings.ToLower(msg)
+	if strings.Contains(lower, "resolve") || strings.Contains(lower, "cannot parse host") || strings.Contains(lower, "empty target") || strings.Contains(lower, "no addresses") || strings.Contains(lower, "invalid target") {
+		return http.StatusBadRequest, "invalid or unresolvable target: " + msg
+	}
+	return http.StatusInternalServerError, "authorization policy error"
+}
+
 func owaspGate(op authz.Operation, target, ticket string) (owaspGateOutcome, error) {
 	pol, err := authz.LoadPolicyOrDefault(authz.DefaultPolicyPath())
 	if err != nil {
@@ -528,7 +541,8 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 	}
 	decision, err := owaspGate(op, target, req.Authorized)
 	if err != nil {
-		owaspWriteError(w, http.StatusInternalServerError, "authorization policy error")
+		code, msg := gateHTTPError(err)
+		owaspWriteError(w, code, msg)
 		return
 	}
 	auditErr := owaspAudit(authz.Entry{
