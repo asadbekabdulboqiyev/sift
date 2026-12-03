@@ -144,7 +144,7 @@ func (s *Server) handleAdminUnlock(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxAdminBody)
 	var req adminUnlockRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "invalid JSON body", http.StatusBadRequest)
+		writeAdminError(w, http.StatusBadRequest, "invalid JSON body")
 		return
 	}
 	if req.Minutes <= 0 {

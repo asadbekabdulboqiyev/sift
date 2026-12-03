@@ -37,38 +37,53 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodPost)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "POST required"})
 		return
 	}
 	// Simple-request CSRF defense: a browser cross-origin POST carries an
 	// Origin header that will not match r.Host; non-browser clients (curl,
 	// CLI tooling) send no Origin and stay allowed.
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxAPIRequestBody)
 	var runCfg RunConfig
 	if err := json.NewDecoder(r.Body).Decode(&runCfg); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
 	// Server-side validation (not just frontend): an empty/invalid target
 	// must never silently start a run against a default URL.
 	if strings.TrimSpace(runCfg.TargetURL) == "" {
-		http.Error(w, "target_url is required", http.StatusBadRequest)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "target_url is required"})
 		return
 	}
 	if u, err := url.Parse(runCfg.TargetURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		http.Error(w, "target_url must be an http(s) URL", http.StatusBadRequest)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "target_url must be an http(s) URL"})
 		return
 	}
 	if runCfg.Users < 0 || runCfg.DurationSeconds < 0 || runCfg.RateLimit < 0 {
-		http.Error(w, "users, duration_seconds, and rate_limit must be non-negative", http.StatusBadRequest)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "users, duration_seconds, and rate_limit must be non-negative"})
 		return
 	}
 	if runCfg.Users > config.MaxUsers || runCfg.DurationSeconds > config.MaxDurationSeconds || runCfg.RateLimit > config.MaxRPS {
-		http.Error(w, "users, duration_seconds, or rate_limit exceeds allowed maximum", http.StatusBadRequest)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "users, duration_seconds, or rate_limit exceeds allowed maximum"})
 		return
 	}
 	// The browser is not a back door around the CLI's authorization layer. The
@@ -81,7 +96,9 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 	decision, err := authorizeRunTarget(runCfg.TargetURL, runCfg.Authorized, "POST /api/run/start", actor)
 	if err != nil {
 		// A failed check or an incomplete audit trail fails closed.
-		http.Error(w, "authorization check failed or audit unavailable: "+err.Error(), http.StatusInternalServerError)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "authorization check failed or audit unavailable"})
 		return
 	}
 	if !decision.Allowed {
@@ -171,12 +188,17 @@ func RunTargetClass(raw string) authz.Class {
 
 func (s *Server) handleStopRun(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodPost)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "POST required"})
 		return
 	}
 	// Same CSRF defense as start: cross-origin browser POSTs are rejected.
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxAPIRequestBody)
@@ -202,11 +224,16 @@ func (s *Server) handleDemoStoreStatus(w http.ResponseWriter, r *http.Request) {
 // rejected like every other mutating endpoint.
 func (s *Server) handleDemoStoreStart(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodPost)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "POST required"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	url, alreadyRunning, err := s.store.Start()
@@ -229,11 +256,16 @@ func (s *Server) handleDemoStoreStart(w http.ResponseWriter, r *http.Request) {
 // spawned it (a user-managed store is left running).
 func (s *Server) handleDemoStoreStop(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		w.Header().Set("Allow", http.MethodPost)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "POST required"})
 		return
 	}
 	if !sameOrigin(r) {
-		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
 		return
 	}
 	if err := s.store.Stop(); err != nil {

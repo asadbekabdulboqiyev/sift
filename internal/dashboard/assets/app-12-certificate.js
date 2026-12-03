@@ -645,12 +645,9 @@ function certIssueApi(raw, issuer, experimentRef) {
     var actions = document.getElementById('certActions');
     if (actions) actions.classList.remove('hidden');
 
-    // Auto-download certificate files
-    if (certState.certId) {
-      certDownloadApi(certState.certId, 'json');
-      certDownloadApi(certState.certId, 'html');
-      certDownloadApi(certState.certId, 'pdf');
-    }
+    // Do not auto-trigger multiple downloads: browsers block them and users
+    // report "download error". The issued certificate is shown with explicit
+    // download buttons.
   }).catch(function() {
     certStatus('Could not reach the dashboard API.', 'bad');
   });
