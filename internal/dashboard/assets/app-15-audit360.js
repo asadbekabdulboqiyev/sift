@@ -168,9 +168,15 @@
       .then(function (res) {
         if (!res) return;
         if (!res.ok || !res.json) {
-          // A vanished or restarted job answers 404 {"ok":false,...}; stop
-          // hammering it and let the operator retry instead of staying busy.
           var detail = (res.json && res.json.error) ? res.json.error : '';
+          // A vanished/restarted job is terminal; fail fast instead of retrying.
+          if (res.status === 404) {
+            stopTracking();
+            show(runningEl, false);
+            setBusy(false);
+            setError(detail || 'Audit job not found. It may have expired or the dashboard restarted.');
+            return;
+          }
           statusFailure(jobId, detail);
           return;
         }
