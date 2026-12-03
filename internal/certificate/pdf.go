@@ -267,19 +267,45 @@ func extractTjText(cmd string) (string, bool) {
 	for k := 0; k < len(raw); k++ {
 		if raw[k] == '\\' && k+1 < len(raw) {
 			n := raw[k+1]
-			if n == '(' || n == ')' || n == '\\' {
+			switch n {
+			case '(', ')', '\\':
 				out = append(out, rune(n))
+				k++
+				continue
+			case 'n':
+				out = append(out, '\n')
+				k++
+				continue
+			case 'r':
+				out = append(out, '\r')
+				k++
+				continue
+			case 't':
+				out = append(out, '\t')
+				k++
+				continue
+			case 'b', 'f':
 				k++
 				continue
 			}
 			if n >= '0' && n <= '7' {
-				oct := string(raw[k+1 : min(k+4, len(raw))])
-				var v int
-				fmt.Sscanf(oct, "%o", &v)
-				out = append(out, rune(v))
-				k += len(oct)
-				continue
+				digits := 0
+				val := 0
+				for digits < 3 && k+1+digits < len(raw) {
+					d := raw[k+1+digits]
+					if d < '0' || d > '7' {
+						break
+					}
+					val = val*8 + int(d-'0')
+					digits++
+				}
+				if digits > 0 {
+					out = append(out, winAnsiToRune(byte(val)))
+					k += digits // loop will k++
+					continue
+				}
 			}
+			// Unknown escape: keep the char after backslash.
 			out = append(out, rune(n))
 			k++
 			continue
@@ -414,6 +440,41 @@ func winAnsi(r rune) (byte, bool) {
 		return byte(r), true
 	}
 	return 0, false
+}
+
+// winAnsiToRune reverses winAnsi for bytes that appear in PDF literal strings.
+// It lets digest extraction recover the original Unicode text from octal escapes.
+func winAnsiToRune(b byte) rune {
+	switch b {
+	case 0x80:
+		return '\u20ac'
+	case 0x85:
+		return '\u2026'
+	case 0x91:
+		return '\u2018'
+	case 0x92:
+		return '\u2019'
+	case 0x93:
+		return '\u201c'
+	case 0x94:
+		return '\u201d'
+	case 0x95:
+		return '\u2022'
+	case 0x96:
+		return '\u2013'
+	case 0x97:
+		return '\u2014'
+	}
+	if b >= 160 {
+		return rune(b)
+	}
+	if b >= 32 && b <= 126 {
+		return rune(b)
+	}
+	if b == '\t' || b == '\n' || b == '\r' {
+		return ' '
+	}
+	return '?'
 }
 
 // helveticaWidths[i] is the advance width of ASCII 32+i in 1/1000 em for
