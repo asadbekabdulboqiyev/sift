@@ -9,6 +9,18 @@ a promise of future work.
 
 No unreleased changes yet.
 
+## [0.18.3] - 2026-12-03
+
+Patch release focused on dashboard accuracy, twin/report format compatibility, and clearer API errors.
+
+### Fixed
+
+- **360 audit (unassessable targets)**: when a target is unreachable/unassessable (no observable security/load evidence), the report now returns `overall: 0` and risk `Unassessable` instead of a misleading score (e.g. 66). Dashboard UI renders Unassessable distinctly.
+- **Certificate PDF**: fixed grade label overlapping the grade letter in styled pentest certificate PDFs.
+- **Digital Twin / Insights**: twin **fit** and **compare** now accept dashboard **Run History** report JSON (converting `result.*_latency` ms and history timing into `report.Report` format). Pasting a `sift.twin/*` model JSON into the fit report field now returns a clear, actionable error.
+- **Dashboard API validation**: invalid or unresolvable scan targets return HTTP **400** with a clear message (e.g. DNS/parse failures) instead of generic 500 “authorization policy error”; policy/load/authz failures still return appropriate server/forbidden responses.
+- **Certificate dashboard tabs**: Verify/History tabs were not visible after clicking because the `hidden` class overrode the active panel; tab switching now correctly toggles panel visibility.
+
 ## [0.18.2] - 2026-12-03
 
 Patch release focused on dashboard/360/pentest reliability and certificate PDF parity.
