@@ -7,8 +7,19 @@ a promise of future work.
 
 ## [Unreleased]
 
-Repository-quality follow-up to v0.18.1. No release tag is assigned to these
-changes yet.
+No unreleased changes yet.
+
+## [0.18.2] - 2026-12-03
+
+Patch release focused on dashboard/360/pentest reliability and certificate PDF parity.
+
+### Fixed
+
+- **360 audit PDF**: replaced plain-text PDF with styled A4 layout matching the HTML report (hero, meta, score bars, capacity, findings, seal, notes).
+- **Pentest certificate PDF**: replaced plain-text PDF with styled A4 design matching HTML (masthead, grade/verdict, severity counts, details, findings, compliance, cryptographic seal).
+- **Certificate PDF verification**: accept styled and legacy simple-text layouts for backward compatibility; fixed WinAnsi octal escape decoding in styled digest extraction (smart quotes/dash/euro no longer break digest verification).
+- **Dashboard downloads/flows**: hardened certificate and attestation download/verify flows (fetch+blob, JSON/content-type checks, same-origin/method guards, no auto-download), fixed 360 download/start/status/stream JSON error handling and 360 client-side fallback behavior.
+- **Internal error leaks**: dashboard 500 responses now return generic messages instead of leaking `err.Error()` in audit360/pentest/scanner/insights policy and manifest paths.
 
 ### Added
 
