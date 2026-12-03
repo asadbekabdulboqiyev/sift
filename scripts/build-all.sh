@@ -29,7 +29,7 @@
 #   RELEASE=1 VERSION=1.0.0 ./scripts/build-all.sh
 #
 # Environment overrides:
-#   VERSION    release version injected via ldflags (default 0.18.1)
+#   VERSION    release version injected via ldflags (default: VERSION file)
 #   RELEASE    set to 1 for cross-platform release builds with archives
 #   DIST_DIR   alternative dist/ root (default: <repo>/dist)
 
@@ -37,7 +37,8 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-VERSION="${1:-${VERSION:-0.18.1}}"
+DEFAULT_VERSION="$(cat "${REPO_ROOT}/VERSION" 2>/dev/null || echo 0.18.3)"
+VERSION="${1:-${VERSION:-$DEFAULT_VERSION}}"
 LDFLAGS="-s -w -X github.com/asadbekabdulboqiyev/sift/internal/version.Version=${VERSION}"
 
 if ! command -v go >/dev/null 2>&1; then

@@ -559,7 +559,9 @@ function wireCertificate() {
       t.classList.toggle('active', t.id === 'tabCert' + name);
     });
     panels.forEach(function(p) {
-      p.classList.toggle('active', p.id === 'panelCert' + name);
+      var on = p.id === 'panelCert' + name;
+      p.classList.toggle('active', on);
+      p.classList.toggle('hidden', !on);
     });
     if (name === 'History') certLoadHistory();
   }
