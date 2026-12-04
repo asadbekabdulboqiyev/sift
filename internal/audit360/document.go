@@ -120,6 +120,11 @@ li{margin:4px 0}
 .kv{display:grid;grid-template-columns:220px 1fr;gap:8px 12px}
 .kv .k{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
 .kv .v{font-weight:600;word-break:break-word}
+.seal-grid{display:grid;grid-template-columns:minmax(0,1fr) 180px;gap:16px;align-items:start}
+@media (max-width: 700px){
+  .kv{grid-template-columns:1fr}
+  .seal-grid{grid-template-columns:1fr}
+}
 .footer{padding:14px 30px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;background:#fbfdff}
 @media print{
   body{background:#fff}
@@ -289,21 +294,28 @@ func RenderPDF(r *Audit360Report) ([]byte, error) {
 	qrPayload := audit360QRPayload(r)
 	qrSize := 84.0
 	d.kvGrid([][2]string{
-		{"Certificate ID", certID},
+		{"Certificate ID", truncatePDF(certID, 52)},
 		{"Signature status", map[bool]string{true: "Present (VPMP Ed25519 seal)", false: "Unavailable"}[sigPresent]},
-		{"Signer public key", truncatePDF(displayDash(pubKey), 72)},
+		{"Signer public key", truncatePDF(displayDash(pubKey), 52)},
 	})
-	// draw QR on right if space
+	// Draw QR as a reserved block below the seal grid to avoid overlap with metadata.
+	d.ensure(qrSize + 34)
 	qrX := d.pageW - d.margin - qrSize
-	qrY := d.y + 44
-	if qrY-qrSize > 50 {
-		d.qrCode(qrX, qrY, qrSize, qrPayload)
-		d.text(qrX, qrY-qrSize-10, 7, "F1", colMuted, "QR: ID+evidence hash")
-		d.text(qrX, qrY-qrSize-19, 7, "F1", colMuted, "Reference only")
+	qrY := d.y - 2
+	textW := qrX - d.margin - 14
+	d.text(d.margin, qrY-10, 8, "F2", colInk, "QR verification reference")
+	for i, line := range d.wrap("Scannable reference contains certificate/report ID and raw evidence hash. It is not a cryptographic signature.", textW, 8) {
+		if i >= 3 {
+			break
+		}
+		d.text(d.margin, qrY-24-float64(i)*10, 8, "F1", colMuted, line)
 	}
+	d.qrCode(qrX, qrY, qrSize, qrPayload)
+	d.text(qrX, qrY-qrSize-10, 7, "F1", colMuted, "QR: ID+evidence hash")
+	d.text(qrX, qrY-qrSize-19, 7, "F1", colMuted, "Reference only")
+	d.y = qrY - qrSize - 28
 	d.label("VPMP signature (hex, Ed25519 over canonical sealed payload digest):")
 	d.monoBlock(displayDash(r.VPMPSignature))
-	d.mutedCard("QR is a verification reference (cert ID + raw evidence hash), not a cryptographic signature.")
 
 	d.section("Notes & transparency")
 	if len(r.Notes) == 0 {

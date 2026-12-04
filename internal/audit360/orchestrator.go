@@ -975,7 +975,9 @@ func detectClientLimited(tel interface {
 	StatusCodes() map[int]uint64
 	TotalErrors() uint64
 }, totalReq uint64, errPct float64) (bool, float64) {
-	if tel == nil || totalReq < 20 || errPct < 5.0 {
+	// Keep the sample gate aligned with breach detection (>=10) so short
+	// timeout/connection storms are not mislabeled as target-side breaches.
+	if tel == nil || totalReq < 10 || errPct < 5.0 {
 		return false, 0
 	}
 	errs := tel.Errors()
@@ -1141,6 +1143,7 @@ func normalizeLoadOutcome(s LoadOutcome) LoadOutcome {
 	s.PeakErrorRatePct = nonNegFinite(s.PeakErrorRatePct)
 	s.PeakP99MS = nonNegFinite(s.PeakP99MS)
 	s.RejectSharePct = nonNegFinite(s.RejectSharePct)
+	s.ClientLimitSharePct = nonNegFinite(s.ClientLimitSharePct)
 	if s.BreakingPointUsers < 0 {
 		s.BreakingPointUsers = 0
 	}

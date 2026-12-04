@@ -78,7 +78,13 @@ func (p poly) len() int      { return len(p.num) }
 func (p poly) mul(e poly) poly {
 	num := make([]int, p.len()+e.len()-1)
 	for i := 0; i < p.len(); i++ {
+		if p.get(i) == 0 {
+			continue
+		}
 		for j := 0; j < e.len(); j++ {
+			if e.get(j) == 0 {
+				continue
+			}
 			num[i+j] ^= gexp(glog(p.get(i)) + glog(e.get(j)))
 		}
 	}
@@ -88,15 +94,28 @@ func (p poly) mod(e poly) poly {
 	if p.len()-e.len() < 0 {
 		return p
 	}
+	if p.get(0) == 0 || e.get(0) == 0 {
+		// Leading zeros should be trimmed by newPoly; guard to avoid glog(0) panic.
+		num := make([]int, p.len())
+		copy(num, p.num)
+		if p.get(0) == 0 {
+			return newPoly(num[1:], 0).mod(e)
+		}
+		return p
+	}
 	ratio := glog(p.get(0)) - glog(e.get(0))
 	num := make([]int, p.len())
 	copy(num, p.num)
 	for i := 0; i < e.len(); i++ {
+		if e.get(i) == 0 {
+			continue
+		}
 		num[i] ^= gexp(glog(e.get(i)) + ratio)
 	}
 	return newPoly(num, 0).mod(e)
 }
 
+// rsBlockTable is ordered per version as: L, M, Q, H.
 var rsBlockTable = [][]int{
 	{1, 26, 19}, {1, 26, 16}, {1, 26, 13}, {1, 26, 9},
 	{1, 44, 34}, {1, 44, 28}, {1, 44, 22}, {1, 44, 16},
@@ -112,8 +131,28 @@ var rsBlockTable = [][]int{
 
 type rsBlock struct{ totalCount, dataCount int }
 
+func rsBlockIndex(ec ECLevel) (int, error) {
+	// QR format bits: M=0, L=1, H=2, Q=3. rsBlockTable order: L,M,Q,H.
+	switch ec {
+	case ECL:
+		return 0, nil
+	case ECM:
+		return 1, nil
+	case ECQ:
+		return 2, nil
+	case ECH:
+		return 3, nil
+	default:
+		return 0, fmt.Errorf("unknown ec level: %d", ec)
+	}
+}
+
 func getRSBlocks(typeNumber int, ec ECLevel) ([]rsBlock, error) {
-	idx := (typeNumber-1)*4 + int(ec)
+	ecIdx, err := rsBlockIndex(ec)
+	if err != nil {
+		return nil, err
+	}
+	idx := (typeNumber-1)*4 + ecIdx
 	if idx < 0 || idx >= len(rsBlockTable) {
 		return nil, errors.New("bad rs block")
 	}
