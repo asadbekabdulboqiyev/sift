@@ -540,9 +540,9 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 		p.SetFillRGB(muted[0], muted[1], muted[2])
 		p.TextAt("F1", 8, M, y, strings.ToUpper(sl[0]))
 		p.SetFillRGB(ink[0], ink[1], ink[2])
-		maxChars := 62
-		if sl[0] == "Signer public key" || sl[0] == "Document SHA-256" || sl[0] == "Previous cert hash" {
-			maxChars = 52
+		maxChars := 40
+		if sl[0] == "Certificate ID" || sl[0] == "Validity period" {
+			maxChars = 44
 		}
 		p.TextAt("F1", 7.5, M+130, y, truncatePDF(sl[1], maxChars))
 		y -= 16

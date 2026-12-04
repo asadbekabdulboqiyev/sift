@@ -3400,7 +3400,8 @@ html {
   #audit360Result, #audit360Result * { visibility: visible !important; }
   #audit360Result { position: absolute; left: 0; top: 0; width: 100%; margin: 0; border: none; background: #fff; color: #111; }
   #audit360Result .a360-gauge-card, #audit360Result .a360-capacity-card, #audit360Result .a360-vpmp-card, #audit360Result .a360-findings-card, #audit360Result .a360-finding { background:#fff; color:#111; border-color:#ddd; }
-  #audit360Result .a360-result-sub, #audit360Result .a360-capacity-sub, #audit360Result .a360-notes, #audit360Result .a360-finding p, #audit360Result .a360-risk-note, #audit360Result .a360-qr-hint { color:#333; }
-  #a360PrintBtn { display:none !important; }
+  #audit360Result .a360-result-sub, #audit360Result .a360-capacity-sub, #audit360Result .a360-notes, #audit360Result .a360-finding p, #audit360Result .a360-risk-note, #audit360Result .a360-qr-hint, #audit360Result .a360-vpmp-id, #audit360Result .a360-vpmp-sig, #audit360Result .a360-capacity-main, #audit360Result .a360-card-title, #audit360Result .a360-finding-title, #audit360Result .a360-gauge-score, #audit360Result .a360-risk, #audit360Result .a360-risk-meta, #audit360Result .a360-gauge-label, #audit360Result .a360-gauge-scale { color:#111 !important; }
+  #audit360Result .a360-sev { border-color:#999 !important; background:#f5f5f5 !important; color:#111 !important; }
+  #a360PrintBtn, #audit360Result .a360-result-actions, #audit360Result .a360-export { display:none !important; }
 }
 

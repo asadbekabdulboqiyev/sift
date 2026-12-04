@@ -351,6 +351,12 @@
           : 'Capacity not measurable: target refused load traffic';
         capSub.textContent = (blockedShare > 0 ? (blockedShare.toFixed(0) + '% of audit requests were rejected. ') : '') +
           'The access gate answered instead of the service, so no breaking point is claimed. Allowlist the load generator or use a staging target and re-run.';
+      } else if (report.capacity_measurement_limited) {
+        var peakErr = Number(report.peak_error_rate_pct || 0);
+        capMain.textContent = 'Capacity not reliably measurable (client/network limited)';
+        capSub.textContent = 'Measurement was dominated by client/network transport errors; target-attributed breach/capacity was not claimed. Re-run from a stable runner/network.' +
+          (peakErr > 0 ? (' Peak observed error rate: ' + peakErr.toFixed(1) + '%.') : '') +
+          (report.breach_reason ? (' Reason: ' + report.breach_reason + '.') : '');
       } else if (report.load_test_available && report.breaking_point_reached) {
         var bpUsers = Number(report.breaking_point_users || 0);
         capMain.textContent = bpUsers > 0

@@ -3,7 +3,7 @@
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-0.18.4-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.18.4)
+[![Version](https://img.shields.io/badge/Version-0.18.5-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.18.5)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -25,6 +25,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 - [Start here](#start-here)
 - [Overview](#overview)
 - [Key Capabilities](#key-capabilities)
+- [What's Included in 0.18.5](#whats-included-in-0185)
 - [What's Included in 0.18.4](#whats-included-in-0184)
 - [Comparison with Paid Alternatives](#comparison-with-paid-alternatives)
 - [System Requirements](#system-requirements)
@@ -164,6 +165,24 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 - **Modules:** `go mod tidy` reports no changes.
 
 ---
+
+## What's Included in 0.18.5
+
+**QR / certificate verification fixes (real-scan fix)**
+
+- **QR decode fix**: fixed QR EC-level -> RS-block mapping so generated certificate/audit QR references decode correctly in standard scanners (previous mapping could produce invalid QR codes).
+- **QR safety**: guarded QR GF multiplication/modulo against zero-coefficient panic edge cases; added regression tests.
+- **QR meaning unchanged**: QR remains a reference-only pointer (certificate/report ID + evidence/document hash). Cryptographic truth remains `sift audit360 verify` / `sift certificate`.
+
+**360° audit scoring & reporting clarity**
+
+- **Client-limited measurement (fairness)**: timeout/transport-dominated runner-side failures are reported as **not reliably measurable** (no false target-attributed breach/capacity claim). Connection-refused/overload signals are not mislabeled as client-limited.
+- **Signed transparency fields**: `capacity_measurement_limited`, `peak_error_rate_pct`, `peak_p99_ms`, and `breach_reason` are included in the canonical audit360 seal payload (omitempty keeps legacy signed reports verifiable).
+- **Dashboard/report UX**: dashboard shows client/network-limited capacity state clearly; audit360 HTML/PDF and pentest certificate PDF seal/QR layout tightened to reduce overlap.
+
+**Release/readiness**
+
+- **Patch release**: includes post-0.18.4 fixes merged to `main` (PR #27, PR #28).
 
 ## What's Included in 0.18.4
 
