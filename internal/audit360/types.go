@@ -131,13 +131,14 @@ type Audit360Report struct {
 
 	// CapacityBlocked is true when the target refused the audit traffic itself
 	// (dominant 401/403/407/429), so no capacity number is claimed.
-	CapacityBlocked  bool    `json:"capacity_blocked,omitempty"`
-	BlockedStatus    int     `json:"blocked_status,omitempty"`
-	BlockedSharePct  float64 `json:"blocked_share_pct,omitempty"`
-	MaxObservedUsers int     `json:"max_observed_users,omitempty"` // observed concurrent users during test (measured)
-	PeakErrorRatePct float64 `json:"peak_error_rate_pct,omitempty"`
-	PeakP99MS        float64 `json:"peak_p99_ms,omitempty"`
-	BreachReason     string  `json:"breach_reason,omitempty"`
+	CapacityBlocked            bool    `json:"capacity_blocked,omitempty"`
+	BlockedStatus              int     `json:"blocked_status,omitempty"`
+	BlockedSharePct            float64 `json:"blocked_share_pct,omitempty"`
+	CapacityMeasurementLimited bool    `json:"capacity_measurement_limited,omitempty"`
+	MaxObservedUsers           int     `json:"max_observed_users,omitempty"` // observed concurrent users during test (measured)
+	PeakErrorRatePct           float64 `json:"peak_error_rate_pct,omitempty"`
+	PeakP99MS                  float64 `json:"peak_p99_ms,omitempty"`
+	BreachReason               string  `json:"breach_reason,omitempty"`
 	// LoadTestSkipped is true when active load/breaking-point testing was not run
 	// intentionally (e.g. passive mode).
 	LoadTestSkipped bool `json:"load_test_skipped,omitempty"`
