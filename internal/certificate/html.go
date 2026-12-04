@@ -521,11 +521,9 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 // HTML renders the full certificate page from a sealed Certificate, including
 // its signature seal and certificate id.
 func HTML(c *Certificate) string {
-	// Embed the signed certificate JSON for web verification. Omit HTML to avoid
-	// circular self-embedding (HTML contains this JSON block).
-	embed := *c
-	embed.HTML = ""
-	b, _ := json.Marshal(embed)
+	// Embed the signed certificate JSON for web verification. Include HTML so
+	// VerifyBytes can validate the document hash. Base64 prevents text collisions.
+	b, _ := json.Marshal(c)
 	return RenderHTMLMeta(c.Assessment, DocumentMeta{
 		Signature:               c.Signature,
 		PublicKey:               c.PublicKey,
