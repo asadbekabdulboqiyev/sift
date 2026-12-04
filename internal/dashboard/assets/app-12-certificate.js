@@ -733,31 +733,14 @@ function certVerifyFile(file) {
   var isHTML = name.endsWith('.html') || name.endsWith('.htm') || file.type === 'text/html';
   var reader = new FileReader();
   reader.onload = function() {
-    var raw = reader.result;
-    var contentType = 'application/json';
-    var body = raw;
-    if (isPDF) {
-      contentType = 'application/pdf';
-      body = raw; // ArrayBuffer
-    } else {
-      var text = String(raw || '');
-      var trimmed = text.trim();
-      if (isHTML || trimmed.charAt(0) === '<') {
-        contentType = 'text/html';
-        body = text;
-      } else {
-        try { JSON.parse(text); } catch (e) {
-          certVerifyStatusMsg('Unsupported file. Upload signed certificate JSON, PDF, or Sift HTML.', 'bad');
-          return;
-        }
-        body = text;
-      }
+    var raw = reader.result, contentType = 'application/json', body = raw;
+    if (isPDF) { contentType = 'application/pdf'; }
+    else {
+      var text = String(raw || ''), trimmed = text.trim();
+      if (isHTML || trimmed.charAt(0) === '<') { contentType = 'text/html'; body = text; }
+      else { try { JSON.parse(text); } catch (e) { certVerifyStatusMsg('Unsupported file. Upload signed certificate JSON, PDF, or Sift HTML.', 'bad'); return; } body = text; }
     }
-    fetch(API + '/api/certificate/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': contentType },
-      body: body
-    }).then(function(r) {
+    fetch(API + '/api/certificate/verify', { method: 'POST', headers: { 'Content-Type': contentType }, body: body }).then(function(r) {
       if (typeof guardStatus === 'function' && guardStatus(r)) return null;
       return r.json().catch(function() { return null; }).then(function(j) {
         return { ok: r.ok, status: r.status, body: j };
