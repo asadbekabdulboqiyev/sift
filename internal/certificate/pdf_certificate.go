@@ -32,8 +32,9 @@ package certificate
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
 	"strings"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
 )
 
 // PDFLines returns the text a certificate PDF draws, in order.

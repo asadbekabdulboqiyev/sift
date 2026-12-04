@@ -7,8 +7,10 @@ import (
 	"fmt"
 )
 
+// ECLevel is a QR error-correction level.
 type ECLevel int
 
+// QR error-correction levels.
 const (
 	ECM ECLevel = 0
 	ECL ECLevel = 1
@@ -16,6 +18,7 @@ const (
 	ECH ECLevel = 2
 )
 
+// ParseECLevel parses a QR error-correction level string.
 func ParseECLevel(s string) ECLevel {
 	switch s {
 	case "L", "l":
@@ -282,18 +285,20 @@ func (q *qrModel) setupTypeInfo(test bool, maskPattern int) {
 	bits := bchTypeInfo(data)
 	for i := 0; i < 15; i++ {
 		mod := !test && ((bits>>uint(i))&1) == 1
-		if i < 6 {
+		switch {
+		case i < 6:
 			q.modules[i][8] = bval(mod)
-		} else if i < 8 {
+		case i < 8:
 			q.modules[i+1][8] = bval(mod)
-		} else {
+		default:
 			q.modules[q.moduleCount-15+i][8] = bval(mod)
 		}
-		if i < 8 {
+		switch {
+		case i < 8:
 			q.modules[8][q.moduleCount-i-1] = bval(mod)
-		} else if i < 9 {
+		case i < 9:
 			q.modules[8][15-i-1+1] = bval(mod)
-		} else {
+		default:
 			q.modules[8][15-i-1] = bval(mod)
 		}
 	}
@@ -359,10 +364,7 @@ func createData(typeNumber int, ecLevel ECLevel, dataBytes []byte) ([]byte, erro
 	for buffer.length%8 != 0 {
 		buffer.putBit(false)
 	}
-	for {
-		if buffer.length >= totalDataCount*8 {
-			break
-		}
+	for buffer.length < totalDataCount*8 {
 		buffer.put(0xEC, 8)
 		if buffer.length >= totalDataCount*8 {
 			break
@@ -404,14 +406,14 @@ func createData(typeNumber int, ecLevel ECLevel, dataBytes []byte) ([]byte, erro
 	for i := 0; i < maxDc; i++ {
 		for r := range rsBlocks {
 			if i < len(dcdata[r]) {
-				out = append(out, byte(dcdata[r][i]))
+				out = append(out, byte(dcdata[r][i]&0xff)) // #nosec G115 -- QR data byte
 			}
 		}
 	}
 	for i := 0; i < maxEc; i++ {
 		for r := range rsBlocks {
 			if i < len(ecdata[r]) {
-				out = append(out, byte(ecdata[r][i]))
+				out = append(out, byte(ecdata[r][i]&0xff)) // #nosec G115 -- QR error correction byte
 			}
 		}
 	}

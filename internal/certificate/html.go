@@ -3,9 +3,10 @@ package certificate
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
 	"html"
 	"strings"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
 )
 
 // html.go — the printable certificate.
@@ -79,9 +80,6 @@ func RenderHTML(a Assessment, signature, publicKey, signedAt, version string) st
 	})
 }
 
-// RenderHTMLMeta renders the certificate with the full post-signing metadata.
-// The seal block it produces is excluded from the document hash, so calling it
-// a second time with a certificate id cannot invalidate a signature.
 func certHTMLQRBlock(m DocumentMeta, a Assessment) string {
 	uri, err := sealqr.DataURI(certQRPayloadMeta(m, a), sealqr.ECM, 4)
 	if err != nil || uri == "" {
@@ -100,6 +98,9 @@ func certQRPayloadMeta(cMeta DocumentMeta, a Assessment) string {
 	return string(b)
 }
 
+// RenderHTMLMeta renders the certificate with the full post-signing metadata.
+// The seal block it produces is excluded from the document hash, so calling it
+// a second time with a certificate id cannot invalidate a signature.
 func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 	version := strings.TrimSpace(m.Version)
 	if version == "" {

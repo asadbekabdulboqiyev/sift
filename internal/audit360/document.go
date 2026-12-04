@@ -4,17 +4,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
 	"html"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
 )
 
-// RenderHTML returns a self-contained, professional, print-ready HTML document
-// for a sealed Sift 360° audit report. It includes integrity/signature fields
-// (certificate id, VPMP signature, evidence hash, signer public key when
-// present in notes) so the document can be shared as a signed report artifact.
 func audit360QRPayload(r *Audit360Report) string {
 	if r == nil {
 		return ""
@@ -28,6 +25,10 @@ func audit360QRPayload(r *Audit360Report) string {
 	return string(b)
 }
 
+// RenderHTML returns a self-contained, professional, print-ready HTML document
+// for a sealed Sift 360° audit report. It includes integrity/signature fields
+// (certificate id, VPMP signature, evidence hash, signer public key when
+// present in notes) so the document can be shared as a signed report artifact.
 func RenderHTML(r *Audit360Report) string {
 	if r == nil {
 		return "<!doctype html><html><body><p>No audit360 report.</p></body></html>"
