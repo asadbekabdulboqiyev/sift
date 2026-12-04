@@ -598,16 +598,18 @@ func approxWidth(s string, fontSize float64) float64 {
 
 func (d *a360PDF) hero(title, kicker, certID, risk string) {
 	// top hero bar - spaced to avoid text overlap
-	d.rect(0, d.pageH-132, d.pageW, 132, colNavy)
-	d.rect(0, d.pageH-132, d.pageW, 6, colTeal)
+	d.rect(0, d.pageH-148, d.pageW, 148, colNavy)
+	d.rect(0, d.pageH-148, d.pageW, 6, colTeal)
 	d.text(d.margin, d.pageH-30, 8.5, "F2", rgb{0.75, 0.86, 0.93}, kicker)
 	// Main title on its own line, wrapped if needed.
 	titleLines := d.wrap(title, 20, d.pageW-2*d.margin-230)
 	for i, ln := range titleLines {
-		if i > 1 { break }
-		d.text(d.margin, d.pageH-62-float64(i)*62, 20, "F2", colWhite, ln)
+		if i > 1 {
+			break
+		}
+		d.text(d.margin, d.pageH-60-float64(i)*34, 20, "F2", colWhite, ln)
 	}
-	d.text(d.margin, d.pageH-160, 10, "F1", rgb{0.82, 0.89, 0.95}, "Professional security and capacity diagnostics with cryptographic seal metadata")
+	d.text(d.margin, d.pageH-132, 9.5, "F1", rgb{0.82, 0.89, 0.95}, "Professional security and capacity diagnostics with cryptographic seal metadata")
 	if certID != "" {
 		boxX := d.pageW - d.margin - 210
 		d.rect(boxX, d.pageH-86, 210, 34, rgb{0.07, 0.30, 0.48})
@@ -658,8 +660,16 @@ func (d *a360PDF) summaryCards(score int, risk, riskTone string, sig bool, scori
 		d.text(x+10, y-12, 7.5, "F1", colMuted, c.label)
 		d.text(x+10, y-64, 20, "F2", colInk, truncatePDF(c.val, 14))
 		subCol := colMuted
-		if i == 0 { subCol = toneColor(riskTone) }
-		if i == 1 { if sig { subCol = colOk } else { subCol = colWarn } }
+		if i == 0 {
+			subCol = toneColor(riskTone)
+		}
+		if i == 1 {
+			if sig {
+				subCol = colOk
+			} else {
+				subCol = colWarn
+			}
+		}
 		d.text(x+10, y-86, 9, "F1", subCol, truncatePDF(c.sub, 24))
 	}
 	d.y -= 106
@@ -732,12 +742,22 @@ func (d *a360PDF) capacityBlock(r *Audit360Report) {
 	}
 	detailLines := d.wrap(detail, 9.5, d.pageW-2*d.margin-24)
 	extraCount := 0
-	if r.MaxSafeRPS > 0 { extraCount++ }
-	if r.MaxObservedRPS > 0 { extraCount++ }
-	if r.MaxObservedUsers > 0 { extraCount++ }
+	if r.MaxSafeRPS > 0 {
+		extraCount++
+	}
+	if r.MaxObservedRPS > 0 {
+		extraCount++
+	}
+	if r.MaxObservedUsers > 0 {
+		extraCount++
+	}
 	boxH := 30.0 + float64(len(detailLines))*12 + 10
-	if extraCount > 0 { boxH += 16 }
-	if boxH < 58 { boxH = 58 }
+	if extraCount > 0 {
+		boxH += 16
+	}
+	if boxH < 58 {
+		boxH = 58
+	}
 	d.ensure(boxH + 10)
 	d.rect(d.margin, d.y-boxH, d.pageW-2*d.margin, boxH, colWhite)
 	d.strokeRect(d.margin, d.y-boxH, d.pageW-2*d.margin, boxH, colLine, 0.6)
