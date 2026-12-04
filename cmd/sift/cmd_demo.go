@@ -16,9 +16,8 @@ import (
 )
 
 // cmdDemoStore launches the bundled VoltStore demo target straight from the
-// Sift CLI. VeriGate protection is ON by default — the whole point
-// of the demo — and can be disabled with -protect=false. The store runs in
-// the foreground, like any server command, until Ctrl+C (SIGINT/SIGTERM).
+// Sift CLI. The store runs in the foreground until Ctrl+C (SIGINT/SIGTERM).
+// Optional protection can be enabled with -protect (off by default).
 //
 // It reuses the same launcher as the web dashboard (internal/demostore), so
 // the CLI and the dashboard agree on where the binary lives and how the
@@ -48,7 +47,7 @@ func cmdDemoStore() {
 	fs.Usage = func() {}     // usage dumps are handled explicitly below
 
 	addr := fs.String("addr", "", `listen address (default "127.0.0.1:8090")`)
-	protect := fs.Bool("protect", true, "enable VeriGate protection at startup (rate limit + proof-of-work + IP blocking)")
+	protect := fs.Bool("protect", false, "enable VeriGate protection at startup (rate limit + proof-of-work + IP blocking)")
 
 	// Friendly flag errors, consistent help, exit 2 on usage errors.
 	cliux.Parse(fs, os.Args[2:], func() { printDemoStoreHelp(fs) }, cliux.Options{
@@ -120,7 +119,7 @@ func cmdDemoStore() {
 		fmt.Println()
 		fmt.Println("  Press Ctrl+C to stop this command (the store stays up).")
 	} else {
-		fmt.Printf("  VeriGate:   %s\n", protectLabel(*protect))
+		fmt.Printf("  Protection: %s\n", protectLabel(*protect))
 		fmt.Printf("  Admin:      GET/POST %s/admin/protect  (live toggle)\n", startedURL)
 		if *protect {
 			fmt.Println()
@@ -246,12 +245,12 @@ func demoListenURL(listen string) string {
 	return "http://" + net.JoinHostPort(host, port)
 }
 
-// protectLabel renders the VeriGate banner state.
+// protectLabel renders the optional protection banner state.
 func protectLabel(on bool) string {
 	if on {
 		return "ON  (rate limit + proof-of-work challenge + IP blocking)"
 	}
-	return "OFF (open target — enable with -protect)"
+	return "OFF (open target)"
 }
 
 // printDemoStoreHelp renders the demo-store command's flag help.
@@ -259,23 +258,21 @@ func printDemoStoreHelp(fs *flag.FlagSet) {
 	fmt.Fprintf(os.Stderr, `
 Sift demo-store — launch the bundled VoltStore demo target
 
- Launches the realistic e-commerce demo site (VoltStore) with VeriGate
- protection, exactly like the one-click button in the web dashboard.
+ Launches the realistic e-commerce demo site (VoltStore).
  The store runs in the foreground until Ctrl+C.
 
  Examples:
-   # Protected demo (default)
+   # Demo store (default)
    Sift demo-store
 
-   # Open target, custom port, attackable immediately
-   Sift demo-store -protect=false -addr 127.0.0.1:9090
+   # Custom port
+   Sift demo-store -addr 127.0.0.1:9090
 
  Flags:
 `)
 	cliux.PrintFlagList(os.Stderr, fs)
 	fmt.Fprintf(os.Stderr, `
- The VeriGate admin plane lives at <store-url>/admin — toggle protection
- live, watch rate-limit/challenge counters, or reset blocks.
+ Optional protection can be enabled with -protect.
 
  Build the store binary with:  make build   (bin/demo-store)
 `)
