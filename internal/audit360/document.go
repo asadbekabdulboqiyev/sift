@@ -597,17 +597,25 @@ func approxWidth(s string, fontSize float64) float64 {
 }
 
 func (d *a360PDF) hero(title, kicker, certID, risk string) {
-	// top hero bar
-	d.rect(0, d.pageH-120, d.pageW, 120, colNavy)
-	d.rect(0, d.pageH-120, d.pageW, 6, colTeal)
-	d.text(d.margin, d.pageH-55, 9, "F2", rgb{0.75, 0.86, 0.93}, kicker)
-	d.text(d.margin, d.pageH-78, 24, "F2", colWhite, title)
-	d.text(d.margin, d.pageH-98, 10, "F1", rgb{0.82, 0.89, 0.95}, "Professional security and capacity diagnostics with cryptographic seal metadata")
-	if certID != "" {
-		d.text(d.pageW-d.margin-220, d.pageH-60, 8, "F1", rgb{0.75, 0.86, 0.93}, "CERTIFICATE ID")
-		d.text(d.pageW-d.margin-220, d.pageH-74, 10, "F2", colWhite, truncatePDF(certID, 28))
+	// top hero bar - spaced to avoid text overlap
+	d.rect(0, d.pageH-132, d.pageW, 132, colNavy)
+	d.rect(0, d.pageH-132, d.pageW, 6, colTeal)
+	d.text(d.margin, d.pageH-30, 8.5, "F2", rgb{0.75, 0.86, 0.93}, kicker)
+	// Main title on its own line, wrapped if needed.
+	titleLines := d.wrap(title, 20, d.pageW-2*d.margin-230)
+	for i, ln := range titleLines {
+		if i > 1 { break }
+		d.text(d.margin, d.pageH-62-float64(i)*62, 20, "F2", colWhite, ln)
 	}
-	d.y = d.pageH - 140
+	d.text(d.margin, d.pageH-160, 10, "F1", rgb{0.82, 0.89, 0.95}, "Professional security and capacity diagnostics with cryptographic seal metadata")
+	if certID != "" {
+		boxX := d.pageW - d.margin - 210
+		d.rect(boxX, d.pageH-86, 210, 34, rgb{0.07, 0.30, 0.48})
+		d.strokeRect(boxX, d.pageH-86, 210, 34, rgb{0.20, 0.45, 0.62}, 0.4)
+		d.text(boxX+8, d.pageH-64, 7.5, "F1", rgb{0.75, 0.86, 0.93}, "CERTIFICATE ID")
+		d.text(boxX+8, d.pageH-78, 9.5, "F2", colWhite, truncatePDF(certID, 30))
+	}
+	d.y = d.pageH - 160
 }
 
 func (d *a360PDF) metaRow(items [][2]string) {
@@ -634,7 +642,7 @@ func (d *a360PDF) section(title string) {
 }
 
 func (d *a360PDF) summaryCards(score int, risk, riskTone string, sig bool, scoring string, durMS int64) {
-	d.ensure(72)
+	d.ensure(104)
 	gap := 10.0
 	w := (d.pageW - 2*d.margin - 2*gap) / 3
 	y := d.y
@@ -645,24 +653,16 @@ func (d *a360PDF) summaryCards(score int, risk, riskTone string, sig bool, scori
 	}
 	for i, c := range cards {
 		x := d.margin + float64(i)*(w+gap)
-		d.rect(x, y-62, w, 62, colWhite)
-		d.strokeRect(x, y-62, w, 62, colLine, 0.6)
-		d.text(x+10, y-16, 7.5, "F1", colMuted, c.label)
-		d.text(x+10, y-36, 20, "F2", colInk, truncatePDF(c.val, 14))
+		d.rect(x, y-94, w, 94, colWhite)
+		d.strokeRect(x, y-94, w, 94, colLine, 0.6)
+		d.text(x+10, y-12, 7.5, "F1", colMuted, c.label)
+		d.text(x+10, y-64, 20, "F2", colInk, truncatePDF(c.val, 14))
 		subCol := colMuted
-		if i == 0 {
-			subCol = toneColor(riskTone)
-		}
-		if i == 1 {
-			if sig {
-				subCol = colOk
-			} else {
-				subCol = colWarn
-			}
-		}
-		d.text(x+10, y-52, 9, "F1", subCol, truncatePDF(c.sub, 24))
+		if i == 0 { subCol = toneColor(riskTone) }
+		if i == 1 { if sig { subCol = colOk } else { subCol = colWarn } }
+		d.text(x+10, y-86, 9, "F1", subCol, truncatePDF(c.sub, 24))
 	}
-	d.y -= 74
+	d.y -= 106
 }
 
 func toneColor(t string) rgb {
@@ -730,28 +730,36 @@ func (d *a360PDF) capacityBlock(r *Audit360Report) {
 		}
 		tone = "ok"
 	}
-	boxH := 58.0
-	if r.MaxSafeRPS > 0 || r.MaxObservedRPS > 0 || r.MaxObservedUsers > 0 {
-		boxH = 74.0
-	}
+	detailLines := d.wrap(detail, 9.5, d.pageW-2*d.margin-24)
+	extraCount := 0
+	if r.MaxSafeRPS > 0 { extraCount++ }
+	if r.MaxObservedRPS > 0 { extraCount++ }
+	if r.MaxObservedUsers > 0 { extraCount++ }
+	boxH := 30.0 + float64(len(detailLines))*12 + 10
+	if extraCount > 0 { boxH += 16 }
+	if boxH < 58 { boxH = 58 }
+	d.ensure(boxH + 10)
 	d.rect(d.margin, d.y-boxH, d.pageW-2*d.margin, boxH, colWhite)
 	d.strokeRect(d.margin, d.y-boxH, d.pageW-2*d.margin, boxH, colLine, 0.6)
 	d.badge(d.margin+10, d.y-18, status, tone)
-	for i, ln := range d.wrap(detail, 9.5, d.pageW-2*d.margin-24) {
-		d.text(d.margin+10, d.y-34-float64(i)*12, 9.5, "F1", colInk, ln)
+	textY := d.y - 36
+	for i, ln := range detailLines {
+		d.text(d.margin+10, textY-float64(i)*12, 9.5, "F1", colInk, ln)
 	}
-	extraY := d.y - boxH + 14
-	extraX := d.margin + 10
-	if r.MaxSafeRPS > 0 {
-		d.text(extraX, extraY, 8.5, "F1", colMuted, fmt.Sprintf("Max safe RPS: %.2f", r.MaxSafeRPS))
-		extraX += 150
-	}
-	if r.MaxObservedRPS > 0 {
-		d.text(extraX, extraY, 8.5, "F1", colMuted, fmt.Sprintf("Max observed RPS: %.2f", r.MaxObservedRPS))
-		extraX += 170
-	}
-	if r.MaxObservedUsers > 0 {
-		d.text(extraX, extraY, 8.5, "F1", colMuted, fmt.Sprintf("Max observed users: %d", r.MaxObservedUsers))
+	if extraCount > 0 {
+		extraY := d.y - boxH + 14
+		extraX := d.margin + 10
+		if r.MaxSafeRPS > 0 {
+			d.text(extraX, extraY, 8.5, "F1", colMuted, fmt.Sprintf("Max safe RPS: %.2f", r.MaxSafeRPS))
+			extraX += 150
+		}
+		if r.MaxObservedRPS > 0 {
+			d.text(extraX, extraY, 8.5, "F1", colMuted, fmt.Sprintf("Max observed RPS: %.2f", r.MaxObservedRPS))
+			extraX += 170
+		}
+		if r.MaxObservedUsers > 0 {
+			d.text(extraX, extraY, 8.5, "F1", colMuted, fmt.Sprintf("Max observed users: %d", r.MaxObservedUsers))
+		}
 	}
 	d.y -= boxH + 10
 }
