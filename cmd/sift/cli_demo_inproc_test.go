@@ -83,7 +83,7 @@ func TestInprocProtectLabel(t *testing.T) {
 	if got := protectLabel(true); got != "ON  (rate limit + proof-of-work challenge + IP blocking)" {
 		t.Errorf("protectLabel(true) = %q", got)
 	}
-	if got := protectLabel(false); got != "OFF (open target — enable with -protect)" {
+	if got := protectLabel(false); got != "OFF (open target)" {
 		t.Errorf("protectLabel(false) = %q", got)
 	}
 }
