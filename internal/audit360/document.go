@@ -455,6 +455,9 @@ func renderCapacity(r *Audit360Report) string {
 	case r.CapacityBlocked:
 		status = `<span class="badge warn">Capacity not measurable</span>`
 		detail = fmt.Sprintf("Target refused audit traffic (HTTP %d, %.1f%% blocked). No breaking point claimed.", r.BlockedStatus, r.BlockedSharePct)
+	case r.CapacityMeasurementLimited:
+		status = `<span class="badge warn">Capacity not reliably measurable</span>`
+		detail = "Measurement was dominated by client/network transport errors; target-attributed breach/capacity was not claimed. Re-run from a stable runner/network."
 	case r.LoadTestAvailable && r.BreakingPointReached:
 		status = `<span class="badge bad">Breaking point reached</span>`
 		if r.BreakingPointUsers > 0 {
@@ -770,6 +773,8 @@ func (d *a360PDF) capacityBlock(r *Audit360Report) {
 		status, detail, tone = "Load test skipped", "Active load/breaking-point testing was not run (e.g. Passive mode).", "warn"
 	case r.CapacityBlocked:
 		status, detail, tone = "Capacity not measurable", fmt.Sprintf("Target refused audit traffic (HTTP %d, %.1f%% blocked). No breaking point claimed.", r.BlockedStatus, r.BlockedSharePct), "warn"
+	case r.CapacityMeasurementLimited:
+		status, detail, tone = "Capacity not reliably measurable", "Measurement was dominated by client/network transport errors; target-attributed breach/capacity was not claimed. Re-run from a stable runner/network.", "warn"
 	case r.LoadTestAvailable && r.BreakingPointReached:
 		status = "Breaking point reached"
 		if r.BreakingPointUsers > 0 {
