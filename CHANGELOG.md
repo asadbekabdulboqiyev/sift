@@ -9,6 +9,16 @@ a promise of future work.
 
 No unreleased changes yet.
 
+## [0.18.4] - 2026-12-04
+
+Patch release fixing PDF layout overlaps in 360° audit and pentest certificates.
+
+### Fixed
+
+- **360° audit PDF**: fixed hero title/subtitle and summary-card label/value spacing so text no longer overlaps in generated reports.
+- **Pentest certificate PDF**: fixed verdict/meta column layout so long verdict text no longer overlaps the target metadata block.
+- **Rendered artifacts**: regenerated desktop 360° audit HTML/PDF and pentest certificate PDF from the fixed renderer.
+
 ## [0.18.3] - 2026-12-03
 
 Patch release focused on dashboard accuracy, twin/report format compatibility, and clearer API errors.
