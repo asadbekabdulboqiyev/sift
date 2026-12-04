@@ -27,3 +27,12 @@ func TestDetectClientLimited_Target5xxNotClientLimited(t *testing.T) {
 		t.Fatal("5xx-dominant responses should not be classified as client-limited")
 	}
 }
+
+func TestDetectClientLimited_ConnectionErrorsAreNotClientLimited(t *testing.T) {
+	// Connection refused/reset under load is often target overload, not a runner/network limit.
+	tel := fakeTel{errors: map[string]uint64{"connection_error": 90, "timeout": 10}, codes: map[int]uint64{200: 10}, total: 100}
+	limited, _ := detectClientLimited(tel, 110, 90)
+	if limited {
+		t.Fatal("connection-error-dominant failures should not be classified as client-limited")
+	}
+}

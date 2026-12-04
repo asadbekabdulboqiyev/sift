@@ -928,7 +928,7 @@ func runLoadTest(ctx context.Context, targetURL string, budget time.Duration, co
 			out.PeakP99MS = 0
 			out.BreachReason = ""
 			out.Notes = append(out.Notes, fmt.Sprintf(
-				"Capacity not reliably measurable: %.0f%% of errors were client/network transport failures (timeout/connection). Target-attributed breach/capacity suppressed.",
+				"Capacity not reliably measurable: %.0f%% of observed errors were runner/network-side timeout/transport failures with no reliable target-side capacity signal. Target-attributed breach/capacity suppressed.",
 				clientLimitShare))
 			return out
 		}
@@ -976,7 +976,7 @@ func detectClientLimited(tel interface {
 	TotalErrors() uint64
 }, totalReq uint64, errPct float64) (bool, float64) {
 	// Keep the sample gate aligned with breach detection (>=10) so short
-	// timeout/connection storms are not mislabeled as target-side breaches.
+	// timeout storms are not mislabeled as target-side breaches.
 	if tel == nil || totalReq < 10 || errPct < 5.0 {
 		return false, 0
 	}
@@ -985,19 +985,38 @@ func detectClientLimited(tel interface {
 	if totalErrs == 0 {
 		return false, 0
 	}
-	transport := errs["timeout"] + errs["connection_error"] + errs["error"]
-	share := float64(transport) / float64(totalErrs) * 100
+	// Prefer timeout-dominant classification. Connection refused/reset can be a
+	// real target overload symptom; classifying it as client-limited hides
+	// breakage. Timeouts are the clearest runner/network measurement limit.
+	timeouts := errs["timeout"]
+	share := float64(timeouts) / float64(totalErrs) * 100
 	if share < 70.0 {
-		return false, 0
+		// Fallback: generic transport "error" (no response object) with no 5xx and
+		// no successful status evidence can also indicate runner-side failure.
+		generic := errs["error"]
+		genericShare := float64(generic) / float64(totalErrs) * 100
+		if genericShare < 90.0 {
+			return false, 0
+		}
+		share = genericShare
 	}
 	// If server 5xx responses are significant, this looks target-side, not client-limited.
 	var fiveXX uint64
+	var successful uint64
 	for code, n := range tel.StatusCodes() {
 		if code >= 500 && code <= 599 {
 			fiveXX += n
 		}
+		if code >= 200 && code <= 399 {
+			successful += n
+		}
 	}
 	if totalReq > 0 && float64(fiveXX)/float64(totalReq)*100 >= 20.0 {
+		return false, 0
+	}
+	// If we saw sustained successful responses but also transport failures, treat
+	// as target-side degradation/overload, not client measurement limit.
+	if totalReq > 0 && float64(successful)/float64(totalReq)*100 >= 20.0 {
 		return false, 0
 	}
 	return true, share
