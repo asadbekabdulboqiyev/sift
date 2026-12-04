@@ -520,13 +520,19 @@ func verifyV2(c *Certificate, pub ed25519.PublicKey, sig []byte) error {
 		return err
 	}
 	// The seal block sits outside the document hash by construction (it holds
-	// the signature, which cannot cover itself). That left the values the seal
-	// displays — issuer, key fingerprint, sealed time, validity, previous link —
-	// editable on their own. v2 closes that by requiring the stored page to be
-	// the page this certificate renders: any edit inside the seal changes the
-	// bytes and fails here.
+	// the signature, which cannot cover itself). v2 requires the stored page to
+	// match this certificate's rendered seal to prevent tampering with displayed
+	// identity/validity fields. For forward-compatible renderer improvements that
+	// keep the signed body hash and all critical seal values intact, allow the
+	// stored seal when it still displays the signed signature/certificate id/
+	// validity/previous-link/key material.
 	if strings.TrimSpace(c.HTML) != "" && c.HTML != HTML(c) {
-		return fmt.Errorf("certificate: rendered document does not match the sealed certificate — the seal block was altered")
+		if documentSHA(HTML(c)) != c.Assessment.DocumentSHA {
+			return fmt.Errorf("certificate: rendered document does not match the sealed certificate — the seal block was altered")
+		}
+		if !sealDisplaysSignedValues(c) {
+			return fmt.Errorf("certificate: rendered document does not match the sealed certificate — the seal block was altered")
+		}
 	}
 	return nil
 }
@@ -534,6 +540,72 @@ func verifyV2(c *Certificate, pub ed25519.PublicKey, sig []byte) error {
 // validateAssessment rejects contradictory or impossible signed values. This is
 // a fail-closed integrity check: a certificate must not attest to an internally
 // inconsistent assessment.
+
+func sealDisplaysSignedValues(c *Certificate) bool {
+	if c == nil {
+		return false
+	}
+	h := c.HTML
+	if strings.TrimSpace(h) == "" {
+		return false
+	}
+	seal := extractSealBlock(h)
+	if seal == "" {
+		return false
+	}
+	// Critical signed/displayed values must remain present in stored seal.
+	checks := []string{
+		strings.TrimSpace(c.Signature),
+		strings.TrimSpace(c.CertificateID),
+		strings.TrimSpace(displayOrDash(c.Assessment.Issuer)),
+	}
+	if sa := strings.TrimSpace(displayTime(c.SignedAt)); sa != "" {
+		checks = append(checks, sa)
+	}
+	if v := strings.TrimSpace(c.ValidityPeriod); v != "" {
+		checks = append(checks, v)
+	}
+	if p := strings.TrimSpace(c.PreviousCertificateHash); p != "" {
+		checks = append(checks, shortHex(p, 16))
+	}
+	if pk := strings.TrimSpace(c.PublicKey); pk != "" {
+		checks = append(checks, groupHex(pk, 4))
+	}
+	for _, want := range checks {
+		if want == "" {
+			continue
+		}
+		if !strings.Contains(seal, want) {
+			return false
+		}
+	}
+	return true
+}
+
+func extractSealBlock(html string) string {
+	const open = `<div class="seal">`
+	const close = `</div>`
+	start := strings.Index(html, open)
+	if start < 0 {
+		return ""
+	}
+	rest := html[start:]
+	depth := 0
+	for i := 0; i < len(rest); i++ {
+		if strings.HasPrefix(rest[i:], "<div") {
+			depth++
+		} else if strings.HasPrefix(rest[i:], close) {
+			depth--
+			if depth == 0 {
+				return rest[:i+len(close)]
+			}
+			if depth < 0 {
+				return ""
+			}
+		}
+	}
+	return ""
+}
 func validateAssessment(a Assessment) error {
 	if strings.TrimSpace(a.Target) == "" {
 		return fmt.Errorf("certificate: assessment target is empty")

@@ -2,12 +2,28 @@ package audit360
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"html"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
 )
+
+func audit360QRPayload(r *Audit360Report) string {
+	if r == nil {
+		return ""
+	}
+	payload := map[string]any{"v": 1, "type": "sift.audit360.report", "id": strings.TrimSpace(r.CertificateID), "sha256": strings.TrimSpace(r.RawEvidenceHash), "target": strings.TrimSpace(r.TargetURL), "ts": strings.TrimSpace(r.Timestamp), "score": r.ResilienceScore, "risk": strings.TrimSpace(r.RiskLevel)}
+	b, _ := json.Marshal(payload)
+	if len(b) > 280 {
+		payload = map[string]any{"v": 1, "type": "sift.audit360.report", "id": strings.TrimSpace(r.CertificateID), "sha256": strings.TrimSpace(r.RawEvidenceHash)}
+		b, _ = json.Marshal(payload)
+	}
+	return string(b)
+}
 
 // RenderHTML returns a self-contained, professional, print-ready HTML document
 // for a sealed Sift 360° audit report. It includes integrity/signature fields
@@ -29,6 +45,11 @@ func RenderHTML(r *Audit360Report) string {
 	if sig != "" {
 		sigState = "Present (VPMP Ed25519 seal)"
 		sigClass = "ok"
+	}
+	qrURI, _ := sealqr.DataURI(audit360QRPayload(r), sealqr.ECM, 4)
+	qrBlock := ""
+	if qrURI != "" {
+		qrBlock = `<div style="text-align:center"><div class="muted" style="font-size:11px;margin-bottom:6px">Verification QR</div><img src="` + qrURI + `" alt="QR" width="132" height="132" style="border:1px solid #e5e7eb;border-radius:8px;background:#fff"/><div class="muted" style="font-size:11px;margin-top:6px">Reference: ID + raw_evidence_hash<br>Verify: <code>sift audit360 verify</code></div></div>`
 	}
 
 	target := displayDash(strings.TrimSpace(r.TargetURL))
@@ -163,6 +184,8 @@ li{margin:4px 0}
 
   <div class="section seal">
     <h2>Cryptographic seal (signature)</h2>
+    <div style="display:grid;grid-template-columns:1fr 180px;gap:16px;align-items:start">
+    <div>
     <div class="kv" style="margin-bottom:12px">
       <div class="k">Certificate ID</div><div class="v"><code>` + html.EscapeString(certID) + `</code></div>
       <div class="k">Signature status</div><div class="v"><span class="badge ` + sigClass + `">` + html.EscapeString(sigState) + `</span></div>
@@ -170,7 +193,10 @@ li{margin:4px 0}
     </div>
     <div class="muted" style="margin-bottom:6px">VPMP signature (hex, Ed25519 over canonical sealed payload digest):</div>
     <pre>` + html.EscapeString(displayDash(sig)) + `</pre>
-    <p class="muted" style="margin:10px 0 0">This document presents the sealed audit360 report fields. Verification is performed against the canonical sealed payload (certificate ID bound to payload digest) using the signer public key and signature. If signature/public key is unavailable, the report is not cryptographically verifiable as signed.</p>
+    <p class="muted" style="margin:10px 0 0">This document presents the sealed audit360 report fields. Verification is performed against the canonical sealed payload (certificate ID bound to payload digest) using the signer public key and signature. QR is reference only.</p>
+    </div>
+    ` + qrBlock + `
+    </div>
   </div>
 
   <div class="section">
@@ -260,13 +286,24 @@ func RenderPDF(r *Audit360Report) ([]byte, error) {
 	})
 
 	d.section("Cryptographic seal (signature)")
+	qrPayload := audit360QRPayload(r)
+	qrSize := 84.0
 	d.kvGrid([][2]string{
 		{"Certificate ID", certID},
 		{"Signature status", map[bool]string{true: "Present (VPMP Ed25519 seal)", false: "Unavailable"}[sigPresent]},
-		{"Signer public key", displayDash(pubKey)},
+		{"Signer public key", truncatePDF(displayDash(pubKey), 72)},
 	})
+	// draw QR on right if space
+	qrX := d.pageW - d.margin - qrSize
+	qrY := d.y + 44
+	if qrY-qrSize > 50 {
+		d.qrCode(qrX, qrY, qrSize, qrPayload)
+		d.text(qrX, qrY-qrSize-10, 7, "F1", colMuted, "QR: ID+evidence hash")
+		d.text(qrX, qrY-qrSize-19, 7, "F1", colMuted, "Reference only")
+	}
 	d.label("VPMP signature (hex, Ed25519 over canonical sealed payload digest):")
 	d.monoBlock(displayDash(r.VPMPSignature))
+	d.mutedCard("QR is a verification reference (cert ID + raw evidence hash), not a cryptographic signature.")
 
 	d.section("Notes & transparency")
 	if len(r.Notes) == 0 {
@@ -446,6 +483,15 @@ func renderCapacity(r *Audit360Report) string {
 	if r.MaxObservedUsers > 0 {
 		extra = append(extra, fmt.Sprintf(`<div class="k">Max observed users</div><div class="v">%d</div>`, r.MaxObservedUsers))
 	}
+	if r.PeakErrorRatePct > 0 {
+		extra = append(extra, fmt.Sprintf(`<div class="k">Peak error rate</div><div class="v">%.2f%%</div>`, r.PeakErrorRatePct))
+	}
+	if r.PeakP99MS > 0 {
+		extra = append(extra, fmt.Sprintf(`<div class="k">Peak p99</div><div class="v">%.0f ms</div>`, r.PeakP99MS))
+	}
+	if strings.TrimSpace(r.BreachReason) != "" {
+		extra = append(extra, fmt.Sprintf(`<div class="k">Breach reason</div><div class="v">%s</div>`, html.EscapeString(r.BreachReason)))
+	}
 	extraHTML := ""
 	if len(extra) > 0 {
 		extraHTML = `<div class="kv" style="margin-top:12px">` + strings.Join(extra, "") + `</div>`
@@ -597,17 +643,27 @@ func approxWidth(s string, fontSize float64) float64 {
 }
 
 func (d *a360PDF) hero(title, kicker, certID, risk string) {
-	// top hero bar
-	d.rect(0, d.pageH-120, d.pageW, 120, colNavy)
-	d.rect(0, d.pageH-120, d.pageW, 6, colTeal)
-	d.text(d.margin, d.pageH-55, 9, "F2", rgb{0.75, 0.86, 0.93}, kicker)
-	d.text(d.margin, d.pageH-78, 24, "F2", colWhite, title)
-	d.text(d.margin, d.pageH-98, 10, "F1", rgb{0.82, 0.89, 0.95}, "Professional security and capacity diagnostics with cryptographic seal metadata")
-	if certID != "" {
-		d.text(d.pageW-d.margin-220, d.pageH-60, 8, "F1", rgb{0.75, 0.86, 0.93}, "CERTIFICATE ID")
-		d.text(d.pageW-d.margin-220, d.pageH-74, 10, "F2", colWhite, truncatePDF(certID, 28))
+	// top hero bar - spaced to avoid text overlap
+	d.rect(0, d.pageH-148, d.pageW, 148, colNavy)
+	d.rect(0, d.pageH-148, d.pageW, 6, colTeal)
+	d.text(d.margin, d.pageH-30, 8.5, "F2", rgb{0.75, 0.86, 0.93}, kicker)
+	// Main title on its own line, wrapped if needed.
+	titleLines := d.wrap(title, 20, d.pageW-2*d.margin-230)
+	for i, ln := range titleLines {
+		if i > 1 {
+			break
+		}
+		d.text(d.margin, d.pageH-60-float64(i)*34, 20, "F2", colWhite, ln)
 	}
-	d.y = d.pageH - 140
+	d.text(d.margin, d.pageH-132, 9.5, "F1", rgb{0.82, 0.89, 0.95}, "Professional security and capacity diagnostics with cryptographic seal metadata")
+	if certID != "" {
+		boxX := d.pageW - d.margin - 210
+		d.rect(boxX, d.pageH-86, 210, 34, rgb{0.07, 0.30, 0.48})
+		d.strokeRect(boxX, d.pageH-86, 210, 34, rgb{0.20, 0.45, 0.62}, 0.4)
+		d.text(boxX+8, d.pageH-64, 7.5, "F1", rgb{0.75, 0.86, 0.93}, "CERTIFICATE ID")
+		d.text(boxX+8, d.pageH-78, 9.5, "F2", colWhite, truncatePDF(certID, 30))
+	}
+	d.y = d.pageH - 160
 }
 
 func (d *a360PDF) metaRow(items [][2]string) {
@@ -634,7 +690,7 @@ func (d *a360PDF) section(title string) {
 }
 
 func (d *a360PDF) summaryCards(score int, risk, riskTone string, sig bool, scoring string, durMS int64) {
-	d.ensure(72)
+	d.ensure(104)
 	gap := 10.0
 	w := (d.pageW - 2*d.margin - 2*gap) / 3
 	y := d.y
@@ -645,10 +701,11 @@ func (d *a360PDF) summaryCards(score int, risk, riskTone string, sig bool, scori
 	}
 	for i, c := range cards {
 		x := d.margin + float64(i)*(w+gap)
-		d.rect(x, y-62, w, 62, colWhite)
-		d.strokeRect(x, y-62, w, 62, colLine, 0.6)
-		d.text(x+10, y-16, 7.5, "F1", colMuted, c.label)
-		d.text(x+10, y-36, 20, "F2", colInk, truncatePDF(c.val, 14))
+		d.rect(x, y-94, w, 94, colWhite)
+		d.strokeRect(x, y-94, w, 94, colLine, 0.6)
+		d.text(x+10, y-12, 7.5, "F1", colMuted, c.label)
+		// Lowered value baseline to avoid overlap with label on some renderers.
+		d.text(x+10, y-60, 20, "F2", colInk, truncatePDF(c.val, 14))
 		subCol := colMuted
 		if i == 0 {
 			subCol = toneColor(riskTone)
@@ -660,9 +717,9 @@ func (d *a360PDF) summaryCards(score int, risk, riskTone string, sig bool, scori
 				subCol = colWarn
 			}
 		}
-		d.text(x+10, y-52, 9, "F1", subCol, truncatePDF(c.sub, 24))
+		d.text(x+10, y-84, 9, "F1", subCol, truncatePDF(c.sub, 24))
 	}
-	d.y -= 74
+	d.y -= 106
 }
 
 func toneColor(t string) rgb {
@@ -730,28 +787,46 @@ func (d *a360PDF) capacityBlock(r *Audit360Report) {
 		}
 		tone = "ok"
 	}
-	boxH := 58.0
-	if r.MaxSafeRPS > 0 || r.MaxObservedRPS > 0 || r.MaxObservedUsers > 0 {
-		boxH = 74.0
+	detailLines := d.wrap(detail, 9.5, d.pageW-2*d.margin-24)
+	extraCount := 0
+	if r.MaxSafeRPS > 0 {
+		extraCount++
 	}
+	if r.MaxObservedRPS > 0 {
+		extraCount++
+	}
+	if r.MaxObservedUsers > 0 {
+		extraCount++
+	}
+	boxH := 30.0 + float64(len(detailLines))*12 + 10
+	if extraCount > 0 {
+		boxH += 16
+	}
+	if boxH < 58 {
+		boxH = 58
+	}
+	d.ensure(boxH + 10)
 	d.rect(d.margin, d.y-boxH, d.pageW-2*d.margin, boxH, colWhite)
 	d.strokeRect(d.margin, d.y-boxH, d.pageW-2*d.margin, boxH, colLine, 0.6)
 	d.badge(d.margin+10, d.y-18, status, tone)
-	for i, ln := range d.wrap(detail, 9.5, d.pageW-2*d.margin-24) {
-		d.text(d.margin+10, d.y-34-float64(i)*12, 9.5, "F1", colInk, ln)
+	textY := d.y - 36
+	for i, ln := range detailLines {
+		d.text(d.margin+10, textY-float64(i)*12, 9.5, "F1", colInk, ln)
 	}
-	extraY := d.y - boxH + 14
-	extraX := d.margin + 10
-	if r.MaxSafeRPS > 0 {
-		d.text(extraX, extraY, 8.5, "F1", colMuted, fmt.Sprintf("Max safe RPS: %.2f", r.MaxSafeRPS))
-		extraX += 150
-	}
-	if r.MaxObservedRPS > 0 {
-		d.text(extraX, extraY, 8.5, "F1", colMuted, fmt.Sprintf("Max observed RPS: %.2f", r.MaxObservedRPS))
-		extraX += 170
-	}
-	if r.MaxObservedUsers > 0 {
-		d.text(extraX, extraY, 8.5, "F1", colMuted, fmt.Sprintf("Max observed users: %d", r.MaxObservedUsers))
+	if extraCount > 0 {
+		extraY := d.y - boxH + 14
+		extraX := d.margin + 10
+		if r.MaxSafeRPS > 0 {
+			d.text(extraX, extraY, 8.5, "F1", colMuted, fmt.Sprintf("Max safe RPS: %.2f", r.MaxSafeRPS))
+			extraX += 150
+		}
+		if r.MaxObservedRPS > 0 {
+			d.text(extraX, extraY, 8.5, "F1", colMuted, fmt.Sprintf("Max observed RPS: %.2f", r.MaxObservedRPS))
+			extraX += 170
+		}
+		if r.MaxObservedUsers > 0 {
+			d.text(extraX, extraY, 8.5, "F1", colMuted, fmt.Sprintf("Max observed users: %d", r.MaxObservedUsers))
+		}
 	}
 	d.y -= boxH + 10
 }
@@ -768,6 +843,29 @@ func (d *a360PDF) badge(x, y float64, text, tone string) {
 	d.rect(x, y-10, w, 14, bg)
 	d.strokeRect(x, y-10, w, 14, fg, 0.3)
 	d.text(x+7, y-7, 8, "F2", fg, text)
+}
+
+func (d *a360PDF) qrCode(x, y, size float64, payload string) {
+	if strings.TrimSpace(payload) == "" {
+		return
+	}
+	mod, err := sealqr.Encode(payload, sealqr.ECM)
+	if err != nil || len(mod) == 0 {
+		return
+	}
+	n := len(mod)
+	cell := size / float64(n)
+	d.rect(x, y-size, size, size, colWhite)
+	d.strokeRect(x, y-size, size, size, colLine, 0.4)
+	for r := 0; r < n; r++ {
+		for c := 0; c < n; c++ {
+			if mod[r][c] {
+				px := x + float64(c)*cell
+				py := y - float64(r)*cell - cell
+				d.rect(px, py, cell+0.2, cell+0.2, colInk)
+			}
+		}
+	}
 }
 
 func (d *a360PDF) findingsTable(findings []Finding) {
