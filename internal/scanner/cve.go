@@ -783,7 +783,9 @@ var cveDatabase = []cveSignature{
 		CVSS: 9.8, CWE: "CWE-119", Product: "OpenSSL", Version: "1.0.1-1.0.1f", FixedIn: "1.0.1g",
 		Impact: "Memory disclosure via TLS heartbeat extension", Remediation: "Update OpenSSL, revoke and reissue SSL certificates",
 		References: []string{"https://nvd.nist.gov/vuln/detail/CVE-2014-0160"},
-		Patterns:   []cvePattern{{Type: "header", Match: `(?i).*`}},
+		// Match an OpenSSL 1.0.1 banner only. A catch-all header pattern (.*)
+		// false-positives on every HTTP response.
+		Patterns: []cvePattern{{Type: "header", Match: `(?i)(server|x-powered-by):[^\r\n]*openssl/1\.0\.1[a-f]?`}},
 		PoCTemplate: ExploitPoC{Type: "script", Description: "Heartbleed memory leak test",
 			Steps:  []string{"Use heartbleed testing tools to extract server memory"},
 			Script: "python heartbleed.py TARGET", Conditions: "OpenSSL 1.0.1-1.0.1f with heartbeat extension"},
