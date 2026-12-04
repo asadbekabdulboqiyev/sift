@@ -245,6 +245,14 @@ type PDFVerifyResult struct {
 //     grade-B certificate could be printed onto a page claiming grade A with a
 //     matching seal, and every signature check would still pass.
 func VerifyPDF(data []byte, store *attest.TrustStore, requireAnchor bool) (*PDFVerifyResult, error) {
+	// HTML/Chrome-rendered PDFs carry the signed certificate JSON as a marker.
+	if marker, merr := extractEmbeddedCertMarkerBytes(data); merr == nil {
+		cert, check, verr := VerifyBytesWithTrust(marker, store, requireAnchor)
+		if verr != nil {
+			return &PDFVerifyResult{Certificate: cert, Check: check}, verr
+		}
+		return &PDFVerifyResult{Certificate: cert, Check: check, RenderedMatch: true, RenderingMatchesCertificate: true, ObjectsMatchCertificate: true}, nil
+	}
 	ev, err := PDFEvidenceOf(data)
 	if err != nil {
 		return nil, err

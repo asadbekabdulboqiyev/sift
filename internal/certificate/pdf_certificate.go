@@ -118,18 +118,6 @@ func PDFLines(a Assessment, cert *Certificate) []string {
 	return lines
 }
 
-// RenderPDF returns the sealed printable copy of a certificate.
-//
-// It uses the styled v2 renderer for a professional layout (matching the HTML
-// design language). Verification accepts both the styled layout and the legacy
-// simple-text layout for backward compatibility with previously issued PDFs.
-func RenderPDF(c *Certificate) ([]byte, error) {
-	if c == nil {
-		return nil, fmt.Errorf("certificate: no certificate to render")
-	}
-	return renderStyledCertPDF(c)
-}
-
 // ExpectedPDFRenderedSHA256 is the digest a certificate PDF must carry, derived
 // from the certificate alone. It tries the styled renderer first, then falls
 // back to the legacy renderer for backward compatibility.
