@@ -32,6 +32,7 @@ package certificate
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
 	"strings"
 )
 
@@ -284,6 +285,20 @@ func renderStyledCertPDF(c *Certificate) ([]byte, error) {
 	return doc, nil
 }
 
+func certQRPayload(c *Certificate) string {
+	if c == nil {
+		return ""
+	}
+	a := c.Assessment
+	payload := map[string]any{"v": 1, "type": "sift.certificate", "id": strings.TrimSpace(c.CertificateID), "sha": strings.TrimSpace(a.DocumentSHA), "ver": strings.TrimSpace(c.Version), "target": strings.TrimSpace(a.Target)}
+	b, _ := json.Marshal(payload)
+	if len(b) > 280 {
+		payload = map[string]any{"v": 1, "type": "sift.certificate", "id": strings.TrimSpace(c.CertificateID), "sha": strings.TrimSpace(a.DocumentSHA)}
+		b, _ = json.Marshal(payload)
+	}
+	return string(b)
+}
+
 func certSevColor(sev string) (float64, float64, float64) {
 	switch strings.ToLower(strings.TrimSpace(sev)) {
 	case "critical":
@@ -483,6 +498,30 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 	p.SetFillRGB(navy[0], navy[1], navy[2])
 	p.TextAt("F2", 10, M, y, "CRYPTOGRAPHIC SEAL")
 	p.SetStrokeRGB(line[0], line[1], line[2]).Line(M, y-4, W-M, y-4, 0.5)
+	// QR reference (cert ID + document hash)
+	qrPayload := certQRPayload(c)
+	if qrM, err := sealqr.Encode(qrPayload, sealqr.ECM); err == nil && len(qrM) > 0 {
+		qrSize := 70.0
+		qrX := W - M - qrSize
+		qrYTop := y - 10
+		cell := qrSize / float64(len(qrM))
+		p.SetFillRGB(1, 1, 1)
+		p.FillRect(qrX-2, qrYTop-qrSize-2, qrSize+4, qrSize+4)
+		p.SetStrokeRGB(line[0], line[1], line[2])
+		p.StrokeRect(qrX-2, qrYTop-qrSize-2, qrSize+4, qrSize+4, 0.4)
+		for rr, row := range qrM {
+			for cc, dark := range row {
+				if dark {
+					px := qrX + float64(cc)*cell
+					py := qrYTop - float64(rr)*cell - cell
+					p.SetFillRGB(0.07, 0.09, 0.15)
+					p.FillRect(px, py, cell+0.2, cell+0.2)
+				}
+			}
+		}
+		p.SetFillRGB(muted[0], muted[1], muted[2])
+		p.TextAt("F1", 6.5, qrX-2, qrYTop-qrSize-12, "QR: reference only")
+	}
 	y -= 22
 	sealLines := [][2]string{
 		{"Certificate ID", pdfTextOrDash(c.CertificateID)},
@@ -500,7 +539,11 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 		p.SetFillRGB(muted[0], muted[1], muted[2])
 		p.TextAt("F1", 8, M, y, strings.ToUpper(sl[0]))
 		p.SetFillRGB(ink[0], ink[1], ink[2])
-		p.TextAt("F1", 7.5, M+130, y, truncatePDF(sl[1], 80))
+		maxChars := 62
+		if sl[0] == "Signer public key" || sl[0] == "Document SHA-256" || sl[0] == "Previous cert hash" {
+			maxChars = 52
+		}
+		p.TextAt("F1", 7.5, M+130, y, truncatePDF(sl[1], maxChars))
 		y -= 16
 	}
 	p.SetFillRGB(muted[0], muted[1], muted[2])

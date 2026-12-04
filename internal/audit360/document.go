@@ -2,7 +2,9 @@ package audit360
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
 	"html"
 	"sort"
 	"strings"
@@ -13,6 +15,19 @@ import (
 // for a sealed Sift 360° audit report. It includes integrity/signature fields
 // (certificate id, VPMP signature, evidence hash, signer public key when
 // present in notes) so the document can be shared as a signed report artifact.
+func audit360QRPayload(r *Audit360Report) string {
+	if r == nil {
+		return ""
+	}
+	payload := map[string]any{"v": 1, "type": "sift.audit360.report", "id": strings.TrimSpace(r.CertificateID), "sha256": strings.TrimSpace(r.RawEvidenceHash), "target": strings.TrimSpace(r.TargetURL), "ts": strings.TrimSpace(r.Timestamp), "score": r.ResilienceScore, "risk": strings.TrimSpace(r.RiskLevel)}
+	b, _ := json.Marshal(payload)
+	if len(b) > 280 {
+		payload = map[string]any{"v": 1, "type": "sift.audit360.report", "id": strings.TrimSpace(r.CertificateID), "sha256": strings.TrimSpace(r.RawEvidenceHash)}
+		b, _ = json.Marshal(payload)
+	}
+	return string(b)
+}
+
 func RenderHTML(r *Audit360Report) string {
 	if r == nil {
 		return "<!doctype html><html><body><p>No audit360 report.</p></body></html>"
@@ -29,6 +44,11 @@ func RenderHTML(r *Audit360Report) string {
 	if sig != "" {
 		sigState = "Present (VPMP Ed25519 seal)"
 		sigClass = "ok"
+	}
+	qrURI, _ := sealqr.DataURI(audit360QRPayload(r), sealqr.ECM, 4)
+	qrBlock := ""
+	if qrURI != "" {
+		qrBlock = `<div style="text-align:center"><div class="muted" style="font-size:11px;margin-bottom:6px">Verification QR</div><img src="` + qrURI + `" alt="QR" width="132" height="132" style="border:1px solid #e5e7eb;border-radius:8px;background:#fff"/><div class="muted" style="font-size:11px;margin-top:6px">Reference: ID + raw_evidence_hash<br>Verify: <code>sift audit360 verify</code></div></div>`
 	}
 
 	target := displayDash(strings.TrimSpace(r.TargetURL))
@@ -163,6 +183,8 @@ li{margin:4px 0}
 
   <div class="section seal">
     <h2>Cryptographic seal (signature)</h2>
+    <div style="display:grid;grid-template-columns:1fr 180px;gap:16px;align-items:start">
+    <div>
     <div class="kv" style="margin-bottom:12px">
       <div class="k">Certificate ID</div><div class="v"><code>` + html.EscapeString(certID) + `</code></div>
       <div class="k">Signature status</div><div class="v"><span class="badge ` + sigClass + `">` + html.EscapeString(sigState) + `</span></div>
@@ -170,7 +192,10 @@ li{margin:4px 0}
     </div>
     <div class="muted" style="margin-bottom:6px">VPMP signature (hex, Ed25519 over canonical sealed payload digest):</div>
     <pre>` + html.EscapeString(displayDash(sig)) + `</pre>
-    <p class="muted" style="margin:10px 0 0">This document presents the sealed audit360 report fields. Verification is performed against the canonical sealed payload (certificate ID bound to payload digest) using the signer public key and signature. If signature/public key is unavailable, the report is not cryptographically verifiable as signed.</p>
+    <p class="muted" style="margin:10px 0 0">This document presents the sealed audit360 report fields. Verification is performed against the canonical sealed payload (certificate ID bound to payload digest) using the signer public key and signature. QR is reference only.</p>
+    </div>
+    ` + qrBlock + `
+    </div>
   </div>
 
   <div class="section">
@@ -260,13 +285,24 @@ func RenderPDF(r *Audit360Report) ([]byte, error) {
 	})
 
 	d.section("Cryptographic seal (signature)")
+	qrPayload := audit360QRPayload(r)
+	qrSize := 84.0
 	d.kvGrid([][2]string{
 		{"Certificate ID", certID},
 		{"Signature status", map[bool]string{true: "Present (VPMP Ed25519 seal)", false: "Unavailable"}[sigPresent]},
-		{"Signer public key", displayDash(pubKey)},
+		{"Signer public key", truncatePDF(displayDash(pubKey), 72)},
 	})
+	// draw QR on right if space
+	qrX := d.pageW - d.margin - qrSize
+	qrY := d.y + 44
+	if qrY-qrSize > 50 {
+		d.qrCode(qrX, qrY, qrSize, qrPayload)
+		d.text(qrX, qrY-qrSize-10, 7, "F1", colMuted, "QR: ID+evidence hash")
+		d.text(qrX, qrY-qrSize-19, 7, "F1", colMuted, "Reference only")
+	}
 	d.label("VPMP signature (hex, Ed25519 over canonical sealed payload digest):")
 	d.monoBlock(displayDash(r.VPMPSignature))
+	d.mutedCard("QR is a verification reference (cert ID + raw evidence hash), not a cryptographic signature.")
 
 	d.section("Notes & transparency")
 	if len(r.Notes) == 0 {
@@ -445,6 +481,15 @@ func renderCapacity(r *Audit360Report) string {
 	}
 	if r.MaxObservedUsers > 0 {
 		extra = append(extra, fmt.Sprintf(`<div class="k">Max observed users</div><div class="v">%d</div>`, r.MaxObservedUsers))
+	}
+	if r.PeakErrorRatePct > 0 {
+		extra = append(extra, fmt.Sprintf(`<div class="k">Peak error rate</div><div class="v">%.2f%%</div>`, r.PeakErrorRatePct))
+	}
+	if r.PeakP99MS > 0 {
+		extra = append(extra, fmt.Sprintf(`<div class="k">Peak p99</div><div class="v">%.0f ms</div>`, r.PeakP99MS))
+	}
+	if strings.TrimSpace(r.BreachReason) != "" {
+		extra = append(extra, fmt.Sprintf(`<div class="k">Breach reason</div><div class="v">%s</div>`, html.EscapeString(r.BreachReason)))
 	}
 	extraHTML := ""
 	if len(extra) > 0 {
@@ -658,7 +703,8 @@ func (d *a360PDF) summaryCards(score int, risk, riskTone string, sig bool, scori
 		d.rect(x, y-94, w, 94, colWhite)
 		d.strokeRect(x, y-94, w, 94, colLine, 0.6)
 		d.text(x+10, y-12, 7.5, "F1", colMuted, c.label)
-		d.text(x+10, y-64, 20, "F2", colInk, truncatePDF(c.val, 14))
+		// Lowered value baseline to avoid overlap with label on some renderers.
+		d.text(x+10, y-60, 20, "F2", colInk, truncatePDF(c.val, 14))
 		subCol := colMuted
 		if i == 0 {
 			subCol = toneColor(riskTone)
@@ -670,7 +716,7 @@ func (d *a360PDF) summaryCards(score int, risk, riskTone string, sig bool, scori
 				subCol = colWarn
 			}
 		}
-		d.text(x+10, y-86, 9, "F1", subCol, truncatePDF(c.sub, 24))
+		d.text(x+10, y-84, 9, "F1", subCol, truncatePDF(c.sub, 24))
 	}
 	d.y -= 106
 }
@@ -796,6 +842,29 @@ func (d *a360PDF) badge(x, y float64, text, tone string) {
 	d.rect(x, y-10, w, 14, bg)
 	d.strokeRect(x, y-10, w, 14, fg, 0.3)
 	d.text(x+7, y-7, 8, "F2", fg, text)
+}
+
+func (d *a360PDF) qrCode(x, y, size float64, payload string) {
+	if strings.TrimSpace(payload) == "" {
+		return
+	}
+	mod, err := sealqr.Encode(payload, sealqr.ECM)
+	if err != nil || len(mod) == 0 {
+		return
+	}
+	n := len(mod)
+	cell := size / float64(n)
+	d.rect(x, y-size, size, size, colWhite)
+	d.strokeRect(x, y-size, size, size, colLine, 0.4)
+	for r := 0; r < n; r++ {
+		for c := 0; c < n; c++ {
+			if mod[r][c] {
+				px := x + float64(c)*cell
+				py := y - float64(r)*cell - cell
+				d.rect(px, py, cell+0.2, cell+0.2, colInk)
+			}
+		}
+	}
 }
 
 func (d *a360PDF) findingsTable(findings []Finding) {

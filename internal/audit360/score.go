@@ -238,6 +238,21 @@ func ComputeAssessment(secFindings []Finding, securityPartial bool, load LoadOut
 		notes = append(notes, fmt.Sprintf("Capacity not measurable: target answered %s to %.0f%% of requests during the ramp (access gate, not service capacity).", label, load.RejectSharePct))
 		notes = append(notes, "Observed throughput/capacity figures suppressed because the target refused load traffic (access gate, not service capacity).")
 		notes = append(notes, "Capacity and resilience-under-load were not measured due to target refusal; capacity score reflects no adverse measured capacity evidence in this run.")
+	case load.ClientLimited:
+		coveredUnits += 0.35
+		capacityScore -= 20
+		resilienceScore -= 10
+		evidenceScore -= 20
+		findings = append(findings, Finding{
+			Title:         "Capacity not reliably measurable (client/network limited)",
+			Severity:      "medium",
+			ImpactSummary: "Most load-test errors were client/network transport failures, so the audit cannot confidently attribute breach behavior to the target service.",
+			Remediation:   "Re-run the load test from a stable, sufficiently provisioned network/runner closer to the target, or use a distributed/approved load environment. Treat this as inconclusive capacity evidence.",
+			Evidence:      fmt.Sprintf("Client/network transport errors dominated observed failures (%.0f%% of errors). No target-attributed breach/capacity figure is reported.", load.ClientLimitSharePct),
+			Source:        "evidence_quality",
+		})
+		notes = append(notes, fmt.Sprintf("Capacity not reliably measurable: client/network transport errors dominated (%.0f%% of errors); target-attributed breach/capacity suppressed.", load.ClientLimitSharePct))
+		notes = append(notes, "Re-run from a stable runner/network for attributable capacity evidence.")
 	case load.Skipped:
 		// Intentionally not executed (e.g. passive mode): no capacity measurement, not a failure.
 		coveredUnits += 0.15
@@ -394,6 +409,11 @@ type LoadOutcome struct {
 	RejectedByTarget bool
 	RejectStatusCode int
 	RejectSharePct   float64
+	// ClientLimited is set when measurement was dominated by client/network
+	// transport errors (timeouts/connection errors) rather than target HTTP
+	// responses, so capacity/breach cannot be attributed to the target.
+	ClientLimited       bool
+	ClientLimitSharePct float64
 	// Skipped indicates the load stage was intentionally not executed
 	// (e.g. passive mode). No capacity penalty or fabricated measurement applies.
 	Skipped bool

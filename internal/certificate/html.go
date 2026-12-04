@@ -1,7 +1,9 @@
 package certificate
 
 import (
+	"encoding/json"
 	"fmt"
+	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
 	"html"
 	"strings"
 )
@@ -80,6 +82,24 @@ func RenderHTML(a Assessment, signature, publicKey, signedAt, version string) st
 // RenderHTMLMeta renders the certificate with the full post-signing metadata.
 // The seal block it produces is excluded from the document hash, so calling it
 // a second time with a certificate id cannot invalidate a signature.
+func certHTMLQRBlock(m DocumentMeta, a Assessment) string {
+	uri, err := sealqr.DataURI(certQRPayloadMeta(m, a), sealqr.ECM, 4)
+	if err != nil || uri == "" {
+		return ""
+	}
+	return `<p style="margin:8px 0 0;text-align:center"><img src="` + uri + `" alt="Verification QR" width="112" height="112" style="border:1px solid #d8e0e8;border-radius:6px;background:#fff"><br><span style="font-size:6px;letter-spacing:.08em;text-transform:uppercase;color:#6b7785">QR: reference only · ID + SHA256</span></p>`
+}
+
+func certQRPayloadMeta(cMeta DocumentMeta, a Assessment) string {
+	payload := map[string]any{"v": 1, "type": "sift.certificate", "id": strings.TrimSpace(cMeta.CertificateID), "sha": strings.TrimSpace(a.DocumentSHA), "target": strings.TrimSpace(a.Target)}
+	b, _ := json.Marshal(payload)
+	if len(b) > 280 {
+		payload = map[string]any{"v": 1, "type": "sift.certificate", "id": strings.TrimSpace(cMeta.CertificateID), "sha": strings.TrimSpace(a.DocumentSHA)}
+		b, _ = json.Marshal(payload)
+	}
+	return string(b)
+}
+
 func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 	version := strings.TrimSpace(m.Version)
 	if version == "" {
@@ -457,6 +477,7 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
           <div class="l">Signer key fingerprint (SHA-256)</div>
           ` + html.EscapeString(groupHex(m.PublicKey, 4)) + `
         </div>
+        ` + certHTMLQRBlock(m, a) + `
       </div>
     </div>
     <div class="footnote">

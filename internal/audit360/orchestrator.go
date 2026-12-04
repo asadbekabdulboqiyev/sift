@@ -232,6 +232,9 @@ func Run(ctx context.Context, opt Options, sink progressSink) (*Audit360Report, 
 		rep.BreakingPointReached = load.Breached
 		rep.MaxObservedRPS = nonNegFinite(load.MaxObservedRPS)
 		rep.MaxObservedUsers = max(0, load.MaxObservedUsers)
+		rep.PeakErrorRatePct = nonNegFinite(load.PeakErrorRatePct)
+		rep.PeakP99MS = nonNegFinite(load.PeakP99MS)
+		rep.BreachReason = strings.TrimSpace(load.BreachReason)
 		if load.Breached && load.BreakingPointUsers > 0 {
 			rep.BreakingPointUsers = load.BreakingPointUsers
 		}
@@ -792,18 +795,20 @@ func runLoadTest(ctx context.Context, targetURL string, budget time.Duration, co
 	defer ticker.Stop()
 
 	var (
-		lastSafeRPS   float64
-		breached      bool
-		breachUsers   int
-		breachReason  string
-		peakRPS       float64
-		peakUsers     int
-		peakErr       float64
-		peakP99       float64
-		haveTelemetry bool
-		rejected      bool
-		rejectCode    int
-		rejectShare   float64
+		lastSafeRPS      float64
+		breached         bool
+		breachUsers      int
+		breachReason     string
+		peakRPS          float64
+		peakUsers        int
+		peakErr          float64
+		peakP99          float64
+		haveTelemetry    bool
+		rejected         bool
+		rejectCode       int
+		rejectShare      float64
+		clientLimited    bool
+		clientLimitShare float64
 	)
 
 	capture := func(final bool) {
@@ -850,8 +855,12 @@ func runLoadTest(ctx context.Context, targetURL string, budget time.Duration, co
 			rejectCode = code
 			rejectShare = share
 		}
+		if cl, share := detectClientLimited(tel, total, errPct); cl {
+			clientLimited = true
+			clientLimitShare = share
+		}
 
-		if !rejected && !breached && total >= 10 && users >= 1 && (errPct > 5.0 || p99ms > 2000) {
+		if !rejected && !clientLimited && !breached && total >= 10 && users >= 1 && (errPct > 5.0 || p99ms > 2000) {
 			breached = true
 			breachUsers = users
 			reasons := []string{}
@@ -906,6 +915,22 @@ func runLoadTest(ctx context.Context, targetURL string, budget time.Duration, co
 				rejectionLabel(rejectCode), rejectShare))
 			return out
 		}
+		if clientLimited {
+			out.Breached = false
+			out.ClientLimited = true
+			out.ClientLimitSharePct = clientLimitShare
+			out.BreakingPointUsers = 0
+			out.MaxSafeRPS = 0
+			out.MaxObservedRPS = 0
+			out.MaxObservedUsers = 0
+			out.PeakErrorRatePct = 0
+			out.PeakP99MS = 0
+			out.BreachReason = ""
+			out.Notes = append(out.Notes, fmt.Sprintf(
+				"Capacity not reliably measurable: %.0f%% of errors were client/network transport failures (timeout/connection). Target-attributed breach/capacity suppressed.",
+				clientLimitShare))
+			return out
+		}
 		switch {
 		case !out.Available:
 			out.Notes = append(out.Notes, "Load test did not produce measurable telemetry.")
@@ -943,6 +968,37 @@ func runLoadTest(ctx context.Context, targetURL string, budget time.Duration, co
 // load. When one of them dominates the responses, the ramp measured an access
 // gate rather than service capacity.
 var rejectionStatuses = []int{403, 401, 407, 429}
+
+func detectClientLimited(tel interface {
+	Errors() map[string]uint64
+	StatusCodes() map[int]uint64
+	TotalErrors() uint64
+}, totalReq uint64, errPct float64) (bool, float64) {
+	if tel == nil || totalReq < 20 || errPct < 5.0 {
+		return false, 0
+	}
+	errs := tel.Errors()
+	totalErrs := tel.TotalErrors()
+	if totalErrs == 0 {
+		return false, 0
+	}
+	transport := errs["timeout"] + errs["connection_error"] + errs["error"]
+	share := float64(transport) / float64(totalErrs) * 100
+	if share < 70.0 {
+		return false, 0
+	}
+	// If server 5xx responses are significant, this looks target-side, not client-limited.
+	var fiveXX uint64
+	for code, n := range tel.StatusCodes() {
+		if code >= 500 && code <= 599 {
+			fiveXX += n
+		}
+	}
+	if totalReq > 0 && float64(fiveXX)/float64(totalReq)*100 >= 20.0 {
+		return false, 0
+	}
+	return true, share
+}
 
 // dominantRejection reports the dominant load-rejection status code and its
 // share of all recorded responses (in percent). It returns (0, 0) when no
