@@ -171,7 +171,13 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 
 - **360° audit PDF overlap fix**: hero title/subtitle and summary-card spacing adjusted so generated audit reports no longer render overlapping text.
 - **Pentest certificate PDF overlap fix**: verdict/meta column layout adjusted so long verdict text no longer overlaps target metadata.
-- **Artifacts regenerated**: 360° audit HTML/PDF and pentest certificate PDF regenerated with the fixed renderer; signed JSON verification remains valid.
+- **QR verification reference**: 360° audit and pentest certificate HTML/PDF now embed a scannable QR reference (certificate/report ID + evidence/document hash). QR is reference-only; cryptographic verification remains `sift audit360 verify` / `sift certificate`.
+- **Artifacts regenerated**: 360° audit HTML/PDF and pentest certificate HTML/PDF regenerated with the fixed renderer; signed JSON verification remains valid.
+
+**360° audit scoring transparency**
+
+- **Client/network-limited load measurement**: transport-dominated failures (timeout/connection) are no longer misattributed as target capacity breaches; report marks capacity as not reliably measurable.
+- **Additive transparency fields**: `peak_error_rate_pct`, `peak_p99_ms`, and `breach_reason` added to 360 audit report output.
 
 **Included from 0.18.3**
 
