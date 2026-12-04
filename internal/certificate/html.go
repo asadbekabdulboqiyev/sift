@@ -1,6 +1,7 @@
 package certificate
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -65,6 +66,10 @@ type DocumentMeta struct {
 	CertificateID           string
 	PreviousCertificateHash string
 	ValidityPeriod          string
+	// CertificateJSON embeds the signed certificate JSON inside the seal so the
+	// rendered HTML can be cryptographically verified by extracting it. The seal
+	// is excluded from the document hash, so embedding does not affect signing.
+	CertificateJSON string
 }
 
 // RenderHTML renders the certificate as a self-contained, printable A4
@@ -78,6 +83,16 @@ func RenderHTML(a Assessment, signature, publicKey, signedAt, version string) st
 		SignedAt:  signedAt,
 		Version:   version,
 	})
+}
+
+func certHTMLDataBlock(m DocumentMeta) string {
+	if strings.TrimSpace(m.CertificateJSON) == "" {
+		return ""
+	}
+	// Keep inside the seal (excluded from document hash). Base64 avoids plaintext
+	// collisions with document content and is safe for HTML embedding.
+	encoded := base64.StdEncoding.EncodeToString([]byte(m.CertificateJSON))
+	return `<script type="application/sift-certificate+json" id="sift-certificate" data-encoding="base64">` + encoded + `</script>`
 }
 
 func certHTMLQRBlock(m DocumentMeta, a Assessment) string {
@@ -481,6 +496,7 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
         ` + certHTMLQRBlock(m, a) + `
       </div>
     </div>
+    ` + certHTMLDataBlock(m) + `
     <div class="footnote">
       <span class="l">Ed25519 signature</span><br>
       ` + html.EscapeString(m.Signature) + `<br>
@@ -505,6 +521,11 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 // HTML renders the full certificate page from a sealed Certificate, including
 // its signature seal and certificate id.
 func HTML(c *Certificate) string {
+	// Embed the signed certificate JSON for web verification. Omit HTML to avoid
+	// circular self-embedding (HTML contains this JSON block).
+	embed := *c
+	embed.HTML = ""
+	b, _ := json.Marshal(embed)
 	return RenderHTMLMeta(c.Assessment, DocumentMeta{
 		Signature:               c.Signature,
 		PublicKey:               c.PublicKey,
@@ -513,6 +534,7 @@ func HTML(c *Certificate) string {
 		CertificateID:           c.CertificateID,
 		PreviousCertificateHash: c.PreviousCertificateHash,
 		ValidityPeriod:          c.ValidityPeriod,
+		CertificateJSON:         string(b),
 	})
 }
 

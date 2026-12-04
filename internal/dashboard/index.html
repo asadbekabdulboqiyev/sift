@@ -1001,12 +1001,12 @@
       <div class="panel">
         <div class="panel-title"><span class="dot dot-blue"></span> Verify certificate</div>
         <p class="cert-note">Upload a certificate JSON to check its Ed25519 signature and document hash. Any byte-level edit makes it INVALID.</p>
-        <div class="cert-drop" id="certVerifyDrop" tabindex="0" role="button" aria-label="Drop a certificate JSON to verify">
+        <div class="cert-drop" id="certVerifyDrop" tabindex="0" role="button" aria-label="Drop a certificate JSON or PDF to verify">
           <div class="cert-drop-icon" aria-hidden="true">🔍</div>
-          <p class="cert-drop-title">Drop certificate JSON here</p>
+          <p class="cert-drop-title">Drop certificate JSON or PDF here</p>
           <p class="cert-drop-sub">cert.json → VALID / INVALID result</p>
           <button class="btn btn-primary tip tp-58" id="btnCertVerifyPick" type="button" data-tip="Choose file">Choose file</button>
-          <input id="certVerifyFile" type="file" accept=".json,application/json" hidden>
+          <input id="certVerifyFile" type="file" accept=".json,.pdf,.html,application/json,application/pdf,text/html" hidden>
         </div>
         <div class="cert-status" id="certVerifyStatus" role="status" aria-live="polite"></div>
         <div class="cert-result-panel hidden" id="certVerifyResult">
