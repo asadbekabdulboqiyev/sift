@@ -389,9 +389,12 @@ func checkURLHTTP(ctx context.Context, u *url.URL) httpCheckResult {
 			pts = 25
 			detail = "URL redirects to an IP address host: " + finalHost
 			if isPrivateIP(ip) {
+				pts = 30
 				detail = "URL redirects to a private/local IP address: " + finalHost
+				out.recommendations = append(out.recommendations, "Redirecting to a private/local IP is highly suspicious (local network lure/SSRF-style target).")
+			} else {
+				out.recommendations = append(out.recommendations, "Redirecting to an IP address is a strong phishing/malware signal.")
 			}
-			out.recommendations = append(out.recommendations, "Redirecting to an IP address is a strong phishing/malware signal.")
 		}
 		out.checks = append(out.checks, Item{Name: "Redirect destination", Status: status, Detail: detail, Points: pts})
 		out.recommendations = append(out.recommendations, "Check the final destination domain after redirect.")

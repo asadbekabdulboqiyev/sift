@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 )
@@ -191,5 +192,43 @@ func TestCheckURLHTTP_HTTPSDowngradeDetected(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("expected HTTPS downgrade finding, got %+v", out.checks)
+	}
+}
+
+func TestCheckURLHTTP_RedirectToPrivateIPHost(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer target.Close()
+	targetURL, _ := url.Parse(target.URL)
+	privateURL := "http://127.0.0.1:" + targetURL.Port() + "/private"
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, privateURL, http.StatusFound)
+	}))
+	defer source.Close()
+	sourceURL, _ := url.Parse(source.URL)
+	sourceAsLocalhost := "http://localhost:" + sourceURL.Port() + "/start"
+	u, _ := url.Parse(sourceAsLocalhost)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out := checkURLHTTP(ctx, u)
+	found := false
+	for _, c := range out.checks {
+		if c.Name == "Redirect destination" {
+			found = true
+			if c.Status != "fail" {
+				t.Fatalf("expected fail, got %+v", c)
+			}
+			if c.Points < 30 {
+				t.Fatalf("expected >=30 for private IP redirect, got %+v", c)
+			}
+			if !strings.Contains(strings.ToLower(c.Detail), "private/local") {
+				t.Fatalf("expected private/local detail, got %+v", c)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("missing Redirect destination check: %+v", out.checks)
 	}
 }
