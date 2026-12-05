@@ -232,3 +232,26 @@ func TestCheckURLHTTP_RedirectToPrivateIPHost(t *testing.T) {
 		t.Fatalf("missing Redirect destination check: %+v", out.checks)
 	}
 }
+
+func TestCheckURLHTTP_CrossHostNoBrandLookalikeForLocalhost(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer target.Close()
+	targetURL, _ := url.Parse(target.URL)
+	localhostURL := "http://localhost:" + targetURL.Port() + "/landing"
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, localhostURL, http.StatusFound)
+	}))
+	defer ts.Close()
+	u, _ := url.Parse(ts.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out := checkURLHTTP(ctx, u)
+	for _, c := range out.checks {
+		if c.Name == "Redirect brand look-alike" {
+			t.Fatalf("unexpected brand lookalike for localhost redirect: %+v", c)
+		}
+	}
+}

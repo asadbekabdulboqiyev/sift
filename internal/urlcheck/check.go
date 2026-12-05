@@ -398,6 +398,10 @@ func checkURLHTTP(ctx context.Context, u *url.URL) httpCheckResult {
 		}
 		out.checks = append(out.checks, Item{Name: "Redirect destination", Status: status, Detail: detail, Points: pts})
 		out.recommendations = append(out.recommendations, "Check the final destination domain after redirect.")
+		if brand, legit, ok := detectBrandLookalike(finalHost); ok {
+			out.checks = append(out.checks, Item{Name: "Redirect brand look-alike", Status: "fail", Detail: fmt.Sprintf("Redirect lands on %s which looks like %s (%s).", finalHost, brand, legit), Points: 35})
+			out.recommendations = append(out.recommendations, "Redirect destination looks like "+brand+" but is not the official domain: "+legit)
+		}
 	} else {
 		out.checks = append(out.checks, Item{Name: "Redirect destination", Status: "pass", Detail: "No cross-host redirect detected.", Points: 0})
 	}
