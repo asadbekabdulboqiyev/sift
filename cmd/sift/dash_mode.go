@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"context"
 	"fmt"
 	"io"
@@ -155,6 +156,18 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 				running = false
 				mu.Unlock()
 				if runErr != nil {
+					// User-initiated stop cancels the context; keep partial results.
+					if bridge.IsStopped() || errors.Is(runErr, context.Canceled) {
+						bridge.PushSnapshot(snapshotFromTelemetry(e, sc))
+						bridge.RunComplete()
+						if telemetry != nil {
+							r := report.Build(telemetry, sc)
+							if _, err := r.SaveJSON(reportDir); err == nil {
+								_, _ = r.SaveTXT(reportDir)
+							}
+						}
+						return
+					}
 					bridge.RunFailed(runErr)
 					return
 				}

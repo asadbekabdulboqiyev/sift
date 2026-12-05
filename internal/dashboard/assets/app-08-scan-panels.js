@@ -46,7 +46,7 @@ function refreshDemoStore() {
     } else {
       _btnDemoLabel.textContent = 'Launch Demo Store';
       _btnDemoStore.classList.remove('demo-running');
-      _btnDemoStore.title = 'Launch the bundled VoltStore demo (VeriGate protection ON) and open it in a new tab.';
+      _btnDemoStore.title = 'Launch the bundled VoltStore demo (protection OFF by default; toggle in /admin) and open it in a new tab.';
     }
   }).catch(function() {});
 }

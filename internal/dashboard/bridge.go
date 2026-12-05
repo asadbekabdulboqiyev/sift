@@ -134,15 +134,18 @@ func (b *EngineBridge) PushSnapshot(snap *LiveSnapshot) {
 		return
 	}
 	b.mu.Lock()
-	if b.config == nil || b.stopped || b.finished {
+	if b.config == nil || b.finished {
 		b.mu.Unlock()
 		return
 	}
 	b.lastSnap = snap
+	stopped := b.stopped
 	b.mu.Unlock()
 
 	b.server.UpdateSnapshot(snap)
-	b.pushState("running")
+	if !stopped {
+		b.pushState("running")
+	}
 }
 
 // RecordRequest records a single request result (per-request counting path).
