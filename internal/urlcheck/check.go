@@ -296,11 +296,9 @@ type httpCheckResult struct {
 	finalURL        string
 }
 
-func checkURLHTTP(ctx context.Context, u *url.URL) httpCheckResult {
-	out := httpCheckResult{}
-	var hops []RedirectHop
+var newURLCheckHTTPClient = func(u *url.URL, hops *[]RedirectHop) *http.Client {
 	client := &http.Client{Timeout: 6 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		hops = append(hops, RedirectHop{URL: req.URL.String(), Host: req.URL.Hostname()})
+		*hops = append(*hops, RedirectHop{URL: req.URL.String(), Host: req.URL.Hostname()})
 		if len(via) >= 5 {
 			return errors.New("too many redirects")
 		}
@@ -309,6 +307,13 @@ func checkURLHTTP(ctx context.Context, u *url.URL) httpCheckResult {
 	if u.Scheme == "https" {
 		client.Transport = &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}
 	} //nolint:gosec // diagnostic inspection
+	return client
+}
+
+func checkURLHTTP(ctx context.Context, u *url.URL) httpCheckResult {
+	out := httpCheckResult{}
+	var hops []RedirectHop
+	client := newURLCheckHTTPClient(u, &hops)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		out.checks = append(out.checks, Item{Name: "HTTP check", Status: "warn", Detail: "Could not create HTTP request.", Points: 5})

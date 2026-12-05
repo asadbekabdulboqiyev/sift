@@ -2,6 +2,7 @@ package urlcheck
 
 import (
 	"context"
+	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -147,5 +148,48 @@ func TestCheckURLHTTP_NoFalseHTTPSDowngradeOnHTTP(t *testing.T) {
 		if c.Name == "HTTPS downgrade" {
 			t.Fatalf("unexpected HTTPS downgrade on plain HTTP flow: %+v", c)
 		}
+	}
+}
+
+func TestCheckURLHTTP_HTTPSDowngradeDetected(t *testing.T) {
+	// Target is plain HTTP.
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer target.Close()
+	// Source is HTTPS and redirects to plain HTTP (downgrade).
+	source := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/landing", http.StatusFound)
+	}))
+	defer source.Close()
+
+	orig := newURLCheckHTTPClient
+	newURLCheckHTTPClient = func(u *url.URL, hops *[]RedirectHop) *http.Client {
+		c := orig(u, hops)
+		if tr, ok := c.Transport.(*http.Transport); ok {
+			tr.TLSClientConfig.InsecureSkipVerify = true // test-only: local self-signed cert
+		} else {
+			c.Transport = &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}} //nolint:gosec
+		}
+		return c
+	}
+	defer func() { newURLCheckHTTPClient = orig }()
+
+	u, _ := url.Parse(source.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out := checkURLHTTP(ctx, u)
+	found := false
+	for _, c := range out.checks {
+		if c.Name == "HTTPS downgrade" {
+			found = true
+			if c.Status != "fail" || c.Points < 20 {
+				t.Fatalf("unexpected downgrade check: %+v", c)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("expected HTTPS downgrade finding, got %+v", out.checks)
 	}
 }
