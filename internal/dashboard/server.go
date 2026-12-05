@@ -120,10 +120,9 @@ func NewServer() *Server {
 		runState:     &RunState{Status: "idle"},
 		history:      make([]HistoryEntry, 0),
 		version:      "dev",
-		// The dashboard always launches the store with VeriGate protection
-		// ON: the whole point is to demo the WAF. Visitors can still flip it
-		// OFF from the store's own /admin control plane.
-		store: demostore.New(demostore.Options{ExtraArgs: []string{"-protect"}}),
+		// Demo store defaults to protection OFF for a smooth demo.
+		// Protection can be toggled from the store's /admin control plane.
+		store: demostore.New(demostore.Options{}),
 	}
 }
 

@@ -20,6 +20,7 @@ func coreRoutes() []appRoute {
 
 		{path: "/api/certificate/verify", handler: (*Server).handleCertificateVerify},
 		{path: "/api/certificate/issue", handler: (*Server).handleCertificateIssue},
+		{path: "/api/certificate/get", handler: (*Server).handleCertificateGet},
 		{prefix: "/api/certificate/download/", handler: (*Server).handleCertificateDownload},
 		{path: "/api/certificate/history", handler: (*Server).handleCertificateHistory},
 		{path: "/api/certificate/generate", handler: (*Server).handleCertificateIssue},

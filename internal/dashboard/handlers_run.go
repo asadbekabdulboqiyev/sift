@@ -218,10 +218,10 @@ func (s *Server) handleDemoStoreStatus(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(s.store.Status())
 }
 
-// handleDemoStoreStart launches the VoltStore demo (VeriGate protection ON)
-// if nothing is listening yet, then reports the URL. Non-browser clients
-// (curl) and same-origin browser POSTs are allowed; cross-origin POSTs are
-// rejected like every other mutating endpoint.
+// handleDemoStoreStart launches the VoltStore demo if nothing is listening yet,
+// then reports the URL. Protection is OFF by default (toggle in store /admin).
+// Non-browser clients (curl) and same-origin browser POSTs are allowed; cross-origin
+// POSTs are rejected like every other mutating endpoint.
 func (s *Server) handleDemoStoreStart(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -244,11 +244,12 @@ func (s *Server) handleDemoStoreStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	st := s.store.Status()
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":              true,
 		"url":             url,
 		"already_running": alreadyRunning,
-		"protection":      true,
+		"protection":      st["protection"],
 	})
 }
 

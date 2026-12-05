@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -253,6 +254,63 @@ func writeAudit360JSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+func (s *Server) handleAudit360Verify(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeAudit360JSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
+		return
+	}
+	if !sameOrigin(r) {
+		writeAudit360JSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, audit360MaxBody)
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unable to read body"})
+		return
+	}
+	var wrapped struct {
+		Report *audit360.Audit360Report `json:"report"`
+	}
+	var report *audit360.Audit360Report
+	if err := json.Unmarshal(raw, &wrapped); err == nil && wrapped.Report != nil && strings.TrimSpace(wrapped.Report.CertificateID) != "" {
+		report = wrapped.Report
+	} else {
+		var direct audit360.Audit360Report
+		if err := json.Unmarshal(raw, &direct); err == nil && strings.TrimSpace(direct.CertificateID) != "" {
+			report = &direct
+		}
+	}
+	if report == nil {
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid JSON body; expected {\"report\": <audit360 report>} or a raw audit360 report"})
+		return
+	}
+	check, err := audit360.VerifyReport(report, "")
+	resp := map[string]any{
+		"ok":               err == nil,
+		"valid":            err == nil,
+		"certificate_id":   report.CertificateID,
+		"target_url":       report.TargetURL,
+		"risk_level":       report.RiskLevel,
+		"resilience_score": report.ResilienceScore,
+		"timestamp":        report.Timestamp,
+		"raw_evidence_hash": report.RawEvidenceHash,
+	}
+	if check != nil {
+		resp["signer_key"] = check.SignerKey
+		resp["fingerprint"] = check.Fingerprint
+		resp["signed"] = check.Signed
+		resp["reason"] = check.Reason
+	}
+	if err != nil {
+		resp["error"] = err.Error()
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
 func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -273,9 +331,9 @@ func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) 
 		format = "json"
 	}
 	switch format {
-	case "json", "signed-json", "html", "pdf":
+	case "json", "signed-json", "html", "pdf", "zip", "evidence-pack", "pack":
 	default:
-		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unsupported format (use json, html, or pdf)"})
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unsupported format (use json, html, pdf, or zip)"})
 		return
 	}
 	mgr := s.ensureAudit360Manager()
@@ -339,8 +397,20 @@ func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) 
 		// HTML, no JavaScript), so this is a binary download, not a web response.
 		_, _ = w.Write(b)
 		return
+	case "zip", "evidence-pack", "pack":
+		b, err := buildAudit360EvidencePack(st.JobID, st.State, report)
+		if err != nil {
+			writeAudit360JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to build evidence pack"})
+			return
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-evidence-pack.zip"`, base))
+		_, _ = w.Write(b)
+		return
 	default:
-		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unsupported format (use json, html, or pdf)"})
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unsupported format (use json, html, pdf, or zip)"})
 		return
 	}
 }

@@ -735,8 +735,9 @@ func TestDemoStoreStartAlreadyRunning(t *testing.T) {
 	if out["ok"] != true || out["already_running"] != true {
 		t.Errorf("body = %+v, want ok+already_running", out)
 	}
-	if out["protection"] != true {
-		t.Errorf("protection = %v, want true", out["protection"])
+	// Demo store defaults to protection OFF (toggle in /admin control plane).
+	if out["protection"] != false {
+		t.Errorf("protection = %v, want false (default off)", out["protection"])
 	}
 	if out["url"] != upstream.URL {
 		t.Errorf("url = %v, want %q", out["url"], upstream.URL)

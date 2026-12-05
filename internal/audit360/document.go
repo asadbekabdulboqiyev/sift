@@ -49,7 +49,7 @@ func RenderHTML(r *Audit360Report) string {
 	qrURI, _ := sealqr.DataURI(audit360QRPayload(r), sealqr.ECM, 4)
 	qrBlock := ""
 	if qrURI != "" {
-		qrBlock = `<div style="text-align:center"><div class="muted" style="font-size:11px;margin-bottom:6px">Verification QR</div><img src="` + qrURI + `" alt="QR" width="132" height="132" style="border:1px solid #e5e7eb;border-radius:8px;background:#fff"/><div class="muted" style="font-size:11px;margin-top:6px">Reference: ID + raw_evidence_hash<br>Verify: <code>sift audit360 verify</code></div></div>`
+		qrBlock = `<div style="text-align:center"><div class="muted" style="font-size:11px;margin-bottom:6px">Verification QR</div><img src="` + qrURI + `" alt="QR" width="132" height="132" style="border:1px solid #e5e7eb;border-radius:8px;background:#fff"/><div class="muted" style="font-size:11px;margin-top:6px">Scan for reference (ID + evidence hash)<br>Verify file: <code>sift audit360 verify report.json</code><br>Or open dashboard <code>/verify</code> and upload this report.</div></div>`
 	}
 
 	target := displayDash(strings.TrimSpace(r.TargetURL))

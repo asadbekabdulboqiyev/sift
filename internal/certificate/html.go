@@ -1,6 +1,7 @@
 package certificate
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -65,6 +66,10 @@ type DocumentMeta struct {
 	CertificateID           string
 	PreviousCertificateHash string
 	ValidityPeriod          string
+	// CertificateJSON embeds the signed certificate JSON inside the seal so the
+	// rendered HTML can be cryptographically verified by extracting it. The seal
+	// is excluded from the document hash, so embedding does not affect signing.
+	CertificateJSON string
 }
 
 // RenderHTML renders the certificate as a self-contained, printable A4
@@ -78,6 +83,16 @@ func RenderHTML(a Assessment, signature, publicKey, signedAt, version string) st
 		SignedAt:  signedAt,
 		Version:   version,
 	})
+}
+
+func certHTMLDataBlock(m DocumentMeta) string {
+	if strings.TrimSpace(m.CertificateJSON) == "" {
+		return ""
+	}
+	// Keep inside the seal (excluded from document hash). Base64 avoids plaintext
+	// collisions with document content and is safe for HTML embedding.
+	encoded := base64.StdEncoding.EncodeToString([]byte(m.CertificateJSON))
+	return `<script type="application/sift-certificate+json" id="sift-certificate" data-encoding="base64">` + encoded + `</script>`
 }
 
 func certHTMLQRBlock(m DocumentMeta, a Assessment) string {
@@ -324,28 +339,28 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
   .spacer { flex: 1 1 auto; }
 
   /* ---- Seal: excluded from the signed document hash ---- */
-  .seal { margin-top: 4mm; border-top: 0.4mm solid #0d2b45; padding-top: 3.4mm; }
-  .seal .cols { display: flex; gap: 7mm; align-items: flex-start; }
-  .seal .notes { flex: 1 1 auto; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 7pt; line-height: 1.45; color: #45525c; }
+  .seal { margin-top: auto; border-top: 0.4mm solid #0d2b45; padding-top: 2.4mm; }
+  .seal .cols { display: flex; gap: 5mm; align-items: flex-start; }
+  .seal .notes { flex: 1 1 auto; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 6.3pt; line-height: 1.35; color: #45525c; }
   .seal .notes .h { font-size: 6.2pt; letter-spacing: .16em; text-transform: uppercase; color: #6b7785; margin-bottom: 1mm; }
   .seal .notes code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 6.6pt; color: #0d2b45; background: #f2efe4; padding: 0.2mm 0.9mm; }
   .seal .sign { flex: 0 0 58mm; text-align: center; }
   .seal .stamp {
-    width: 26mm; height: 26mm; margin: 0 auto 1.6mm; border-radius: 50%;
+    width: 22mm; height: 22mm; margin: 0 auto 1mm; border-radius: 50%;
     border: 0.7mm double #b3893b; color: #0d2b45; transform: rotate(-7deg);
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
     font-size: 5pt; letter-spacing: .12em; text-transform: uppercase; line-height: 1.25;
     background: #fffdf6;
   }
-  .seal .stamp .big { font-size: 7.4pt; letter-spacing: .22em; font-weight: 700; }
-  .seal .sigline { border-top: 0.2mm solid #1c2a33; margin-top: 1mm; padding-top: 1mm; font-size: 7.2pt; }
+  .seal .stamp .big { font-size: 6.4pt; letter-spacing: .22em; font-weight: 700; }
+  .seal .sigline { border-top: 0.2mm solid #1c2a33; margin-top: 0.8mm; padding-top: 0.8mm; font-size: 6.6pt; }
   .seal .sigline .role { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.8pt; letter-spacing: .12em; text-transform: uppercase; color: #6b7785; }
-  .seal .finger { margin-top: 2.4mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 6.2pt; line-height: 1.55; color: #0d2b45; word-break: break-all; }
-  .seal .finger .l, .footnote .l { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.8pt; letter-spacing: .13em; text-transform: uppercase; color: #6b7785; }
-  .footnote { margin-top: 3mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 6pt; line-height: 1.5; color: #45525c; word-break: break-all; }
+  .seal .finger { margin-top: 1.6mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.5pt; line-height: 1.35; color: #0d2b45; word-break: break-all; }
+  .seal .finger .l, .footnote .l { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.2pt; letter-spacing: .12em; text-transform: uppercase; color: #6b7785; }
+  .footnote { margin-top: 1.8mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.2pt; line-height: 1.3; color: #45525c; word-break: break-all; }
   .footnote .l { margin-right: 1mm; }
-  .pagefoot { margin-top: 2.4mm; display: flex; justify-content: space-between; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.8pt; letter-spacing: .12em; text-transform: uppercase; color: #8b949d; }
+  .pagefoot { margin-top: 1.4mm; display: flex; justify-content: space-between; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.2pt; letter-spacing: .12em; text-transform: uppercase; color: #8b949d; }
 
   .annexhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 8mm; }
   /* The annex footer closes the flowing block. margin-top:auto only resolves in
@@ -481,6 +496,7 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
         ` + certHTMLQRBlock(m, a) + `
       </div>
     </div>
+    ` + certHTMLDataBlock(m) + `
     <div class="footnote">
       <span class="l">Ed25519 signature</span><br>
       ` + html.EscapeString(m.Signature) + `<br>
@@ -505,6 +521,9 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 // HTML renders the full certificate page from a sealed Certificate, including
 // its signature seal and certificate id.
 func HTML(c *Certificate) string {
+	// Embed the signed certificate JSON for web verification. Include HTML so
+	// VerifyBytes can validate the document hash. Base64 prevents text collisions.
+	b, _ := json.Marshal(c)
 	return RenderHTMLMeta(c.Assessment, DocumentMeta{
 		Signature:               c.Signature,
 		PublicKey:               c.PublicKey,
@@ -513,6 +532,7 @@ func HTML(c *Certificate) string {
 		CertificateID:           c.CertificateID,
 		PreviousCertificateHash: c.PreviousCertificateHash,
 		ValidityPeriod:          c.ValidityPeriod,
+		CertificateJSON:         string(b),
 	})
 }
 

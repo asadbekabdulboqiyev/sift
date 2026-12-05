@@ -45,16 +45,20 @@ function certRefreshReset() {
 
 function certQrPayload(cert) {
   if (!cert) return '';
+  var id = String(cert.certificate_id || '');
+  if (id) {
+    return window.location.origin + '/verify?id=' + encodeURIComponent(id);
+  }
   var a = cert.assessment || {};
   var payload = JSON.stringify({
     v: 1,
     type: 'sift.certificate',
-    id: String(cert.certificate_id || ''),
+    id: id,
     sha: String(a.document_sha || ''),
     ver: String(cert.version || '')
   });
   if (payload.length > 240) {
-    payload = JSON.stringify({ v: 1, type: 'sift.certificate', id: String(cert.certificate_id || ''), sha: String(a.document_sha || '') });
+    payload = JSON.stringify({ v: 1, type: 'sift.certificate', id: id, sha: String(a.document_sha || '') });
   }
   return payload;
 }
@@ -72,11 +76,20 @@ function certDrawQr(canvasId, hintId, cert) {
     return;
   }
   if (wrap) wrap.classList.remove('hidden');
+  var verifyLink = document.getElementById('certVerifyLink');
+  if (verifyLink) {
+    var id = cert && cert.certificate_id ? String(cert.certificate_id) : '';
+    if (id) { verifyLink.href = window.location.origin + '/verify?id=' + encodeURIComponent(id); verifyLink.style.display='inline-flex'; }
+    else { verifyLink.style.display='none'; }
+  }
   try {
     if (window.SiftQRCode && typeof window.SiftQRCode.drawToCanvas === 'function') {
       var ok = window.SiftQRCode.drawToCanvas(canvas, payload, { ecLevel: 'M', margin: 4, dark: '#111827', light: '#ffffff' });
       if (ok) {
-        if (hint) hint.textContent = 'Scannable QR: certificate ID and bound document hash (verification reference, not a signature).';
+        if (hint) {
+          var isUrl = String(payload||'').indexOf('/verify?id=') >= 0;
+          hint.textContent = isUrl ? 'Scan to open live verify page (VERIFIED / NOT VERIFIED).' : 'Scannable QR: certificate ID and bound document hash (verification reference).';
+        }
         return;
       }
     }
@@ -728,19 +741,19 @@ function certDownloadApi(id, format) {
 /* ---- Verify: POST /api/certificate/verify ---- */
 function certVerifyFile(file) {
   if (!file) return;
+  var name = String(file.name || '').toLowerCase();
+  var isPDF = name.endsWith('.pdf') || file.type === 'application/pdf';
+  var isHTML = name.endsWith('.html') || name.endsWith('.htm') || file.type === 'text/html';
   var reader = new FileReader();
   reader.onload = function() {
-    var raw = String(reader.result || '');
-    var obj;
-    try { obj = JSON.parse(raw); } catch (e) {
-      certVerifyStatusMsg('That file is not JSON.', 'bad');
-      return;
+    var raw = reader.result, contentType = 'application/json', body = raw;
+    if (isPDF) { contentType = 'application/pdf'; }
+    else {
+      var text = String(raw || ''), trimmed = text.trim();
+      if (isHTML || trimmed.charAt(0) === '<') { contentType = 'text/html'; body = text; }
+      else { try { JSON.parse(text); } catch (e) { certVerifyStatusMsg('Unsupported file. Upload signed certificate JSON, PDF, or Sift HTML.', 'bad'); return; } body = text; }
     }
-    fetch(API + '/api/certificate/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: raw
-    }).then(function(r) {
+    fetch(API + '/api/certificate/verify', { method: 'POST', headers: { 'Content-Type': contentType }, body: body }).then(function(r) {
       if (typeof guardStatus === 'function' && guardStatus(r)) return null;
       return r.json().catch(function() { return null; }).then(function(j) {
         return { ok: r.ok, status: r.status, body: j };
@@ -783,7 +796,7 @@ function certVerifyFile(file) {
           chainEl.textContent = 'Local store hash chain: ' + (res.chain_intact ? 'INTACT' : 'BROKEN') + ' (global integrity of stored certificates)';
           chain.appendChild(chainEl);
         }
-        var qrCert = obj && obj.assessment ? obj : { certificate_id: res.certificate_id, version: res.version, assessment: { document_sha: res.document_sha } };
+        var qrCert = { certificate_id: res.certificate_id, version: res.version, assessment: { document_sha: res.document_sha } };
         certDrawQr('certVerifyQr', 'certVerifyQrHint', qrCert);
         certVerifyStatusMsg('Certificate is valid.', 'ok');
         toast('Certificate verified — VALID', 'ok');
@@ -803,7 +816,8 @@ function certVerifyFile(file) {
       certVerifyStatusMsg('Could not reach the dashboard API.', 'bad');
     });
   };
-  reader.readAsText(file);
+  if (isPDF) reader.readAsArrayBuffer(file);
+  else reader.readAsText(file);
 }
 
 function certVerifyStatusMsg(msg, cls) {

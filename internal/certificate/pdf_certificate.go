@@ -118,18 +118,6 @@ func PDFLines(a Assessment, cert *Certificate) []string {
 	return lines
 }
 
-// RenderPDF returns the sealed printable copy of a certificate.
-//
-// It uses the styled v2 renderer for a professional layout (matching the HTML
-// design language). Verification accepts both the styled layout and the legacy
-// simple-text layout for backward compatibility with previously issued PDFs.
-func RenderPDF(c *Certificate) ([]byte, error) {
-	if c == nil {
-		return nil, fmt.Errorf("certificate: no certificate to render")
-	}
-	return renderStyledCertPDF(c)
-}
-
 // ExpectedPDFRenderedSHA256 is the digest a certificate PDF must carry, derived
 // from the certificate alone. It tries the styled renderer first, then falls
 // back to the legacy renderer for backward compatibility.
@@ -216,10 +204,18 @@ func legacyExpectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
 }
 
 func styledExpectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
+	return styledExpectedPDFObjectsWithOptions(c, true)
+}
+
+func styledExpectedPDFObjectsCompatV1(c *Certificate) (map[int][]byte, int, error) {
+	return styledExpectedPDFObjectsWithOptions(c, false)
+}
+
+func styledExpectedPDFObjectsWithOptions(c *Certificate, fixSealPageBreaks bool) (map[int][]byte, int, error) {
 	if c == nil {
 		return nil, 0, fmt.Errorf("certificate: no certificate to render")
 	}
-	p, err := buildStyledCertPDF(c, []byte("{}"))
+	p, err := buildStyledCertPDFWithOptions(c, []byte("{}"), fixSealPageBreaks)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -250,10 +246,16 @@ func styledExpectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
 }
 
 func styledCertPDFRenderedSHA256(c *Certificate) string {
+	return styledCertPDFRenderedSHA256WithOptions(c, true)
+}
+func styledCertPDFRenderedSHA256CompatV1(c *Certificate) string {
+	return styledCertPDFRenderedSHA256WithOptions(c, false)
+}
+func styledCertPDFRenderedSHA256WithOptions(c *Certificate, fixSealPageBreaks bool) string {
 	if c == nil {
 		return ""
 	}
-	p, err := buildStyledCertPDF(c, nil)
+	p, err := buildStyledCertPDFWithOptions(c, nil, fixSealPageBreaks)
 	if err != nil {
 		return ""
 	}
@@ -316,6 +318,10 @@ func certSevColor(sev string) (float64, float64, float64) {
 }
 
 func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
+	return buildStyledCertPDFWithOptions(c, seal, true)
+}
+
+func buildStyledCertPDFWithOptions(c *Certificate, seal []byte, fixSealPageBreaks bool) (*PDF, error) {
 	if c == nil {
 		return nil, fmt.Errorf("certificate: no certificate to render")
 	}
@@ -552,8 +558,11 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 	y -= 14
 	sig := pdfTextOrDash(c.Signature)
 	for _, chunk := range chunkString(sig, 88) {
-		if y < 50 {
+		if y < 55 {
 			p.Page()
+			if fixSealPageBreaks {
+				drawPageChrome()
+			}
 			y = H - 60
 		}
 		p.SetFillRGB(ink[0], ink[1], ink[2])
@@ -561,6 +570,13 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 		y -= 11
 	}
 	y -= 8
+	if y < 50 {
+		p.Page()
+		if fixSealPageBreaks {
+			drawPageChrome()
+		}
+		y = H - 60
+	}
 	p.SetFillRGB(muted[0], muted[1], muted[2])
 	p.TextAt("F1", 7.5, M, y, "This document is tamper-evident, not a warranty. Verify with: sift certificate cert.pdf")
 
