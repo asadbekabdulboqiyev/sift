@@ -750,13 +750,13 @@
         var sum=r.result.summary||{}; var risk=sum.risk_level||sum.RiskLevel||'unknown';
         var breach=((sum.sla_probability_breach!=null?sum.sla_probability_breach:sum.SLABreachProbability)||0)*100;
         var sat=((sum.saturation_probability!=null?sum.saturation_probability:sum.SaturationProbability)||0)*100;
-        var label=r.name==='best'?'Eng yengil holat':(r.name==='likely'?'Kutilgan holat':'Eng og\'ir holat');
-        return label + ': risk=' + risk + ', SLA buzilish ehtimoli=' + pct(breach) + ', to\'yinish=' + pct(sat) + '.';
+        var label=r.name==='best'?'Best case':(r.name==='likely'?'Likely case':'Worst case');
+        return label + ': risk ' + risk + ', SLA breach probability ' + pct(breach) + ', saturation ' + pct(sat) + '.';
       }).join(' ');
       var html = '<div class="ins-subtitle">Best / Likely / Worst comparison (model-based estimate)</div>';
-      html += '<p class="ins-note"><strong>Oddiy xulosa:</strong> ' + esc(summary) + '</p>';
-      html += '<p class="ins-note">Deterministic seeded simulation (seed=42). Barcha qiymatlar model taxmini (kafolat emas).</p>';
-      html += '<table class="ins-table"><thead><tr><th>Stsenariy</th><th>Rejim</th><th>Maqsad yuklama</th><th>Javob vaqti p99 (o‘rtacha)</th><th>Javob vaqti p99 (yomon holat)</th><th>Xato % (yomon holat)</th><th>SLA buzilish ehtimoli</th><th>Tizim to‘yinish ehtimoli</th><th>Xavf</th></tr></thead><tbody>' + rows + '</tbody></table>';
+      html += '<p class="ins-note"><strong>Plain summary:</strong> ' + esc(summary) + '</p>';
+      html += '<p class="ins-note">Deterministic seeded simulation (seed=42). All values are model estimates, not guarantees.</p>';
+      html += '<table class="ins-table"><thead><tr><th>Scenario</th><th>Mode</th><th>Target load</th><th>Response time p99 (median)</th><th>Response time p99 (bad case)</th><th>Error % (bad case)</th><th>SLA breach probability</th><th>Saturation probability</th><th>Risk</th></tr></thead><tbody>' + rows + '</tbody></table>';
       html += '<details class="ins-details"><summary>Compare JSON</summary><pre>' + esc(JSON.stringify(results, null, 2)) + '</pre></details>';
       setOut('twinSimOut', html, 'ok');
     } catch (e) {
