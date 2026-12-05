@@ -376,7 +376,19 @@ func checkURLHTTP(ctx context.Context, u *url.URL) httpCheckResult {
 		if res.Request != nil && res.Request.URL != nil {
 			finalHost = res.Request.URL.Hostname()
 		}
-		out.checks = append(out.checks, Item{Name: "Redirect destination", Status: "warn", Detail: "URL redirects to a different host: " + finalHost, Points: 12})
+		status := "warn"
+		pts := 12
+		detail := "URL redirects to a different host: " + finalHost
+		if ip := net.ParseIP(finalHost); ip != nil {
+			status = "fail"
+			pts = 25
+			detail = "URL redirects to an IP address host: " + finalHost
+			if isPrivateIP(ip) {
+				detail = "URL redirects to a private/local IP address: " + finalHost
+			}
+			out.recommendations = append(out.recommendations, "Redirecting to an IP address is a strong phishing/malware signal.")
+		}
+		out.checks = append(out.checks, Item{Name: "Redirect destination", Status: status, Detail: detail, Points: pts})
 		out.recommendations = append(out.recommendations, "Check the final destination domain after redirect.")
 	} else {
 		out.checks = append(out.checks, Item{Name: "Redirect destination", Status: "pass", Detail: "No cross-host redirect detected.", Points: 0})

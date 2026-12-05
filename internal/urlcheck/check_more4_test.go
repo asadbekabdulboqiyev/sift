@@ -1,0 +1,134 @@
+package urlcheck
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+	"time"
+)
+
+func TestCheckURLHTTP_RedirectSameHost(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			http.Redirect(w, r, "/final", http.StatusFound)
+			return
+		}
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer ts.Close()
+	u, _ := url.Parse(ts.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out := checkURLHTTP(ctx, u)
+	found := false
+	for _, c := range out.checks {
+		if c.Name == "Redirect destination" {
+			found = true
+			if c.Status != "pass" {
+				t.Fatalf("expected pass for same-host redirect, got %+v", c)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("missing Redirect destination check: %+v", out.checks)
+	}
+}
+
+func TestCheckURLHTTP_HTTPStatusWarning(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(404)
+		_, _ = w.Write([]byte("not found"))
+	}))
+	defer ts.Close()
+	u, _ := url.Parse(ts.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out := checkURLHTTP(ctx, u)
+	found := false
+	for _, c := range out.checks {
+		if c.Name == "HTTP status" {
+			found = true
+			if c.Status != "warn" {
+				t.Fatalf("expected warn, got %+v", c)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("missing HTTP status check: %+v", out.checks)
+	}
+}
+
+func TestCheckURLHTTP_RedirectCrossHost(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer target.Close()
+	// redirect from 127.0.0.1 to localhost (different hostname) to simulate cross-host redirect
+	targetURL, _ := url.Parse(target.URL)
+	localhostURL := "http://localhost:" + targetURL.Port() + "/landing"
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, localhostURL, http.StatusFound)
+	}))
+	defer ts.Close()
+	u, _ := url.Parse(ts.URL)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out := checkURLHTTP(ctx, u)
+	found := false
+	for _, c := range out.checks {
+		if c.Name == "Redirect destination" {
+			found = true
+			if c.Status == "pass" {
+				t.Fatalf("expected cross-host redirect warning, got %+v", c)
+			}
+			if c.Points <= 0 {
+				t.Fatalf("expected points > 0 for cross-host redirect, got %+v", c)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("missing Redirect destination check: %+v", out.checks)
+	}
+}
+
+func TestCheckURLHTTP_RedirectToIPHost(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer target.Close()
+	// source uses localhost, redirect target is 127.0.0.1 (IP host) => stronger signal
+	targetURL, _ := url.Parse(target.URL)
+	ipURL := "http://127.0.0.1:" + targetURL.Port() + "/landing"
+	// start source on localhost by making request via localhost? httptest listens on 127.0.0.1;
+	// we'll call checkURLHTTP with a URL whose hostname is localhost but same port as source.
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, ipURL, http.StatusFound)
+	}))
+	defer source.Close()
+	sourceURL, _ := url.Parse(source.URL)
+	sourceAsLocalhost := "http://localhost:" + sourceURL.Port() + "/start"
+	u, _ := url.Parse(sourceAsLocalhost)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out := checkURLHTTP(ctx, u)
+	found := false
+	for _, c := range out.checks {
+		if c.Name == "Redirect destination" {
+			found = true
+			if c.Status != "fail" {
+				t.Fatalf("expected fail for redirect to IP host, got %+v", c)
+			}
+			if c.Points < 20 {
+				t.Fatalf("expected strong points for IP redirect, got %+v", c)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("missing Redirect destination check: %+v", out.checks)
+	}
+}
