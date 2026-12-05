@@ -3,6 +3,7 @@ package dashboard
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -15,21 +16,59 @@ import (
 var urlVerdictStoreMu sync.Mutex
 var urlVerdictStore = map[string]urlcheck.SignedVerdict{}
 
+func urlVerdictStorePath() string {
+	return filepath.Join(authz.ConfigHome(), "url-verdicts.json")
+}
+func loadSignedURLVerdictStoreLocked() {
+	if len(urlVerdictStore) > 0 {
+		return
+	}
+	b, err := os.ReadFile(urlVerdictStorePath())
+	if err != nil {
+		return
+	}
+	var items []urlcheck.SignedVerdict
+	if err := json.Unmarshal(b, &items); err != nil {
+		return
+	}
+	for _, v := range items {
+		if strings.TrimSpace(v.VerdictID) != "" {
+			urlVerdictStore[v.VerdictID] = v
+		}
+	}
+}
+func persistSignedURLVerdictStoreLocked() {
+	items := make([]urlcheck.SignedVerdict, 0, len(urlVerdictStore))
+	for _, v := range urlVerdictStore {
+		items = append(items, v)
+	}
+	if len(items) > 200 {
+		items = items[len(items)-200:]
+	}
+	b, err := json.MarshalIndent(items, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.MkdirAll(filepath.Dir(urlVerdictStorePath()), 0o700)
+	_ = os.WriteFile(urlVerdictStorePath(), b, 0o600)
+}
 func storeSignedURLVerdict(v urlcheck.SignedVerdict) {
 	urlVerdictStoreMu.Lock()
 	defer urlVerdictStoreMu.Unlock()
+	loadSignedURLVerdictStoreLocked()
 	urlVerdictStore[v.VerdictID] = v
-	// keep small
 	if len(urlVerdictStore) > 200 {
 		for k := range urlVerdictStore {
 			delete(urlVerdictStore, k)
 			break
 		}
 	}
+	persistSignedURLVerdictStoreLocked()
 }
 func getSignedURLVerdict(id string) (urlcheck.SignedVerdict, bool) {
 	urlVerdictStoreMu.Lock()
 	defer urlVerdictStoreMu.Unlock()
+	loadSignedURLVerdictStoreLocked()
 	v, ok := urlVerdictStore[id]
 	return v, ok
 }
@@ -118,7 +157,7 @@ func (s *Server) handleInsightsURLCheckVerdictGet(w http.ResponseWriter, r *http
 	}
 	v, ok := getSignedURLVerdict(id)
 	if !ok {
-		insightsJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "signed verdict not found on this dashboard session"})
+		insightsJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "signed verdict not found on this dashboard"})
 		return
 	}
 	insightsJSON(w, http.StatusOK, map[string]any{"ok": true, "signed_verdict": v})
