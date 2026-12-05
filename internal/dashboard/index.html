@@ -1056,7 +1056,7 @@
 
     <div class="ins-cols">
       <div class="card">
-        <div class="card-header"><div><div class="card-title">Digital Twin — fit model</div><div class="card-subtitle">Fit an evidence-driven capacity model from measured report data (estimate, not a guarantee).</div></div></div>
+        <div class="card-header"><div><div class="card-title">Digital Twin — fit model</div><div class="card-subtitle">Oddiy tilda: tizim nechta foydalanuvchi/yuklamani ko‘tara olishini taxmin qiladi. 1) Oxirgi testni yuklang 2) Model yarating. (Bu taxmin, kafolat emas.)</div></div></div>
         <label class="ins-label" for="twinReportJson">Report JSON</label>
         <textarea id="twinReportJson" class="ins-textarea" spellcheck="false" placeholder='Paste report JSON (e.g. reports/*.json)'></textarea>
         <div class="ins-row"><label class="ins-label" for="twinTargetP99">Target p99 hint (ms, optional)</label><input id="twinTargetP99" type="number" min="0" step="1" placeholder="0"></div>
@@ -1065,7 +1065,7 @@
       </div>
 
       <div class="card">
-        <div class="card-header"><div><div class="card-title">Digital Twin — scenario simulation</div><div class="card-subtitle">Deterministic, seeded model-based simulation. All outputs are estimates derived from evidence (not direct measurements).</div></div></div>
+        <div class="card-header"><div><div class="card-title">Digital Twin — scenario simulation</div><div class="card-subtitle">Oddiy tilda: “agar trafik 2x oshsa nima bo‘ladi?” degan savolga javob beradi. Model yaratilgandan keyin <b>Compare best/likely/worst</b> bosing.</div></div></div>
         <label class="ins-label" for="twinModelJson">Model JSON</label>
         <textarea id="twinModelJson" class="ins-textarea" spellcheck="false" placeholder='Paste twin-model.json'></textarea>
         <div class="ins-row ins-row-3">
@@ -1079,7 +1079,7 @@
           <div><label class="ins-label" for="twinErrThr">Max error %</label><input id="twinErrThr" type="number" min="0" step="0.1" placeholder="not configured"></div>
         </div>
         <div class="ins-row"><label class="ins-label" for="twinThrRps">Min throughput (RPS)</label><input id="twinThrRps" type="number" min="0" step="1" placeholder="not configured"></div>
-        <p class="ins-note">Breach probabilities require configured thresholds (per-iteration, with confidence intervals). If no thresholds are configured, status is NOT_CONFIGURED and risk is never LOW.</p>
+        <p class="ins-note">Oddiy tilda: SLA chegarasi qo‘ysangiz (masalan p99 500ms, error 5%), tizim chegaradan oshib ketish ehtimolini ko‘rsatadi. Chegara qo‘ymasa, risk “LOW” deb ko‘rsatilmaydi.</p>
         <div class="ins-actions"><button class="btn btn-primary btn-sm tip tp-58" id="btnTwinSim" type="button" data-tip="Simulate">Simulate</button><button class="btn btn-ghost btn-sm tip tp-58" id="btnTwinComparePresets" type="button" data-tip="Run best/likely/worst comparison">Compare best/likely/worst</button></div>
         <div id="twinSimOut" class="ins-out"></div>
       </div>

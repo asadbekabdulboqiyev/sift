@@ -746,9 +746,17 @@
           '<td>' + badge(risk, risk === 'high' ? 'bad' : (risk === 'elevated' ? 'warn' : (risk === 'low' ? 'good' : 'muted'))) + '</td>' +
         '</tr>';
       }).join('');
+      var summary = results.map(function(r){
+        var sum=r.result.summary||{}; var risk=sum.risk_level||sum.RiskLevel||'unknown';
+        var breach=((sum.sla_probability_breach!=null?sum.sla_probability_breach:sum.SLABreachProbability)||0)*100;
+        var sat=((sum.saturation_probability!=null?sum.saturation_probability:sum.SaturationProbability)||0)*100;
+        var label=r.name==='best'?'Eng yengil holat':(r.name==='likely'?'Kutilgan holat':'Eng og\'ir holat');
+        return label + ': risk=' + risk + ', SLA buzilish ehtimoli=' + pct(breach) + ', to\'yinish=' + pct(sat) + '.';
+      }).join(' ');
       var html = '<div class="ins-subtitle">Best / Likely / Worst comparison (model-based estimate)</div>';
-      html += '<p class="ins-note">Deterministic seeded simulation (seed=42). All values are model estimates, not guarantees.</p>';
-      html += '<table class="ins-table"><thead><tr><th>Scenario</th><th>Loop</th><th>Target</th><th>p99 (median)</th><th>p99 (p95)</th><th>Error % (p95)</th><th>Breach prob</th><th>Saturation</th><th>Risk</th></tr></thead><tbody>' + rows + '</tbody></table>';
+      html += '<p class="ins-note"><strong>Oddiy xulosa:</strong> ' + esc(summary) + '</p>';
+      html += '<p class="ins-note">Deterministic seeded simulation (seed=42). Barcha qiymatlar model taxmini (kafolat emas).</p>';
+      html += '<table class="ins-table"><thead><tr><th>Stsenariy</th><th>Rejim</th><th>Maqsad yuklama</th><th>Javob vaqti p99 (o‘rtacha)</th><th>Javob vaqti p99 (yomon holat)</th><th>Xato % (yomon holat)</th><th>SLA buzilish ehtimoli</th><th>Tizim to‘yinish ehtimoli</th><th>Xavf</th></tr></thead><tbody>' + rows + '</tbody></table>';
       html += '<details class="ins-details"><summary>Compare JSON</summary><pre>' + esc(JSON.stringify(results, null, 2)) + '</pre></details>';
       setOut('twinSimOut', html, 'ok');
     } catch (e) {
