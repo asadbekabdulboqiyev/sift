@@ -256,6 +256,8 @@
       setOut('twinFitOut', html, 'ok');
       window.__twinLastModel = m;
       window.__twinLastReport = report;
+      var modelTa = document.getElementById('twinModelJson');
+      if (modelTa && !String(modelTa.value || '').trim()) modelTa.value = JSON.stringify(m, null, 2);
     } catch (e) {
       if (e && e.message === 'locked') return;
       setText('twinFitOut', 'Error: ' + (e && e.message ? e.message : String(e)), 'err');
@@ -698,6 +700,63 @@
     }
   }
 
+  async function doTwinComparePresets() {
+    setOut('twinSimOut', 'Comparing best/likely/worst scenarios…');
+    try {
+      var model = null;
+      try { model = parseJSONFrom('twinModelJson'); } catch (_) { model = window.__twinLastModel || null; }
+      if (!model) throw new Error('Model JSON is required (fit a model first or paste twin-model.json)');
+      var names = ['best', 'likely', 'worst'];
+      var iterations = parseInt((document.getElementById('twinIters') || {}).value || '200', 10) || 200;
+      var p95t = parseFloat((document.getElementById('twinP95Thr') || {}).value || '0') || 0;
+      var p99t = parseFloat((document.getElementById('twinP99Thr') || {}).value || '0') || 0;
+      var errt = parseFloat((document.getElementById('twinErrThr') || {}).value || '0') || 0;
+      var thrt = parseFloat((document.getElementById('twinThrRps') || {}).value || '0') || 0;
+      var results = [];
+      for (var i = 0; i < names.length; i++) {
+        var payload = { model: model, scenario: names[i], iterations: iterations, seed: 42 };
+        if (p95t > 0) { payload.sla_p95_ms = p95t; payload.p95_ms = p95t; }
+        if (p99t > 0) { payload.sla_p99_ms = p99t; payload.p99_ms = p99t; }
+        if (errt > 0) payload.max_error_rate_pct = errt;
+        if (thrt > 0) payload.min_throughput_rps = thrt;
+        var d = await api('/api/insights/twin/simulate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!d || (d.ok === false && !d.result)) throw new Error((d && d.error) || ('simulation failed: ' + names[i]));
+        results.push({ name: names[i], result: d.result || {}, note: d.note || '' });
+      }
+      window.__twinLastPresetCompare = results;
+      var rows = results.map(function (r) {
+        var sum = r.result.summary || {};
+        var sc = r.result.scenario || {};
+        var achieved = sum.achieved_rps || sum.AchievedRPS || {};
+        var errBand = sum.error_rate_pct || sum.ErrorRatePct || {};
+        var p99Band = sum.p99_ms || sum.P99MS || {};
+        var risk = sum.risk_level || sum.RiskLevel || '—';
+        var sat = (sum.saturation_probability != null ? sum.saturation_probability : sum.SaturationProbability) || 0;
+        var breach = (sum.sla_probability_breach != null ? sum.sla_probability_breach : sum.SLABreachProbability) || 0;
+        var target = sc.target_rps ? (num(sc.target_rps) + ' rps') : (sc.target_users ? (num(sc.target_users) + ' users') : '—');
+        return '<tr>' +
+          '<td>' + esc(r.name) + '</td>' +
+          '<td>' + esc((sc.mode || sc.Mode || '—')) + '</td>' +
+          '<td>' + esc(target) + '</td>' +
+          '<td>' + num(p99Band.p50 != null ? p99Band.p50 : p99Band.P50) + ' ms</td>' +
+          '<td>' + num(p99Band.p95 != null ? p99Band.p95 : p99Band.P95) + ' ms</td>' +
+          '<td>' + pct((errBand.p95 != null ? errBand.p95 : errBand.P95) || 0) + '</td>' +
+          '<td>' + pct(breach * 100) + '</td>' +
+          '<td>' + pct(sat * 100) + '</td>' +
+          '<td>' + badge(risk, risk === 'high' ? 'bad' : (risk === 'elevated' ? 'warn' : (risk === 'low' ? 'good' : 'muted'))) + '</td>' +
+        '</tr>';
+      }).join('');
+      var html = '<div class="ins-subtitle">Best / Likely / Worst comparison (model-based estimate)</div>';
+      html += '<p class="ins-note">Deterministic seeded simulation (seed=42). All values are model estimates, not guarantees.</p>';
+      html += '<table class="ins-table"><thead><tr><th>Scenario</th><th>Loop</th><th>Target</th><th>p99 (median)</th><th>p99 (p95)</th><th>Error % (p95)</th><th>Breach prob</th><th>Saturation</th><th>Risk</th></tr></thead><tbody>' + rows + '</tbody></table>';
+      html += '<details class="ins-details"><summary>Compare JSON</summary><pre>' + esc(JSON.stringify(results, null, 2)) + '</pre></details>';
+      setOut('twinSimOut', html, 'ok');
+    } catch (e) {
+      if (e && e.message === 'locked') return;
+      setText('twinSimOut', 'Error: ' + (e && e.message ? e.message : String(e)), 'err');
+    }
+  }
+
   function bind(id, fn) {
     try {
       var b = document.getElementById(id);
@@ -712,6 +771,7 @@
     bind('btnTwinFit', doTwinFit);
     bind('btnTwinLoadLatest', doTwinLoadLatest);
     bind('btnTwinSim', doTwinSim);
+    bind('btnTwinComparePresets', doTwinComparePresets);
     bind('btnTwinCompare', doTwinCompare);
     bind('btnTwinSensitivity', doTwinSensitivity);
     bind('btnTwinBacktest', doTwinBacktest);
