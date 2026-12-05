@@ -1175,9 +1175,9 @@
         </div>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-        <div style="flex:1;min-width:260px">
+        <div style="flex:0 1 680px;min-width:260px;max-width:100%">
           <label class="ins-label" for="urlCheckInput">Website URL or message</label>
-          <input id="urlCheckInput" class="gate-input" style="width:100%" type="text" placeholder="Paste a link or a message like: Your account is blocked, open https://..." spellcheck="false">
+          <input id="urlCheckInput" class="gate-input" style="width:100%;max-width:680px" type="text" placeholder="Paste a link or a suspicious message..." spellcheck="false">
         </div>
         <button class="btn btn-primary btn-sm tip tp-58" id="btnUrlCheck" type="button" data-tip="Check URL safety signals">Check link</button>
         <button class="btn btn-ghost btn-sm" id="btnUrlCheckClear" type="button">Clear</button>
