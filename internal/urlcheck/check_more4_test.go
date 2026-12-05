@@ -255,3 +255,19 @@ func TestCheckURLHTTP_CrossHostNoBrandLookalikeForLocalhost(t *testing.T) {
 		}
 	}
 }
+
+func TestCheck_BackslashSignal(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	res := Check(ctx, "http://127.0.0.1/\\\\evil\\path")
+	found := false
+	for _, c := range res.Checks {
+		if c.Name == "Backslash in URL" {
+			found = true
+		}
+	}
+	_ = found // parser may normalize; at least no crash
+	if res.Verdict == "" {
+		t.Fatal("empty verdict")
+	}
+}

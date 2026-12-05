@@ -153,6 +153,9 @@ func Check(ctx context.Context, raw string) Result {
 	} else {
 		add("URL length", "pass", "URL length looks normal.", 0)
 	}
+	if strings.Contains(raw, "\\") {
+		add("Backslash in URL", "warn", "URL contains backslash characters. This can be used to confuse users/browsers.", 8)
+	}
 	labels := strings.Split(host, ".")
 	if len(labels) >= 5 {
 		add("Subdomain depth", "warn", fmt.Sprintf("Many subdomains (%d labels). This can be used to mimic real brands.", len(labels)), 10)
