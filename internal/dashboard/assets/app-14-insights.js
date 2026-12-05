@@ -872,17 +872,43 @@
           var host = (rep.host || 'url-check').replace(/[^a-z0-9.-]/gi,'_');
           var rows = (rep.checks||[]).map(function(c){ return '<tr><td>'+esc(c.name||'')+'</td><td>'+esc(c.status||'')+'</td><td>'+esc(c.detail||'')+'</td></tr>'; }).join('');
           var recs = (rep.recommendations||[]).map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('');
-          var html = '<!doctype html><html><head><meta charset="utf-8"><title>URL Safety Report</title>'+
-            '<style>body{font-family:Arial,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;color:#111} .muted{color:#555} table{border-collapse:collapse;width:100%} td,th{border:1px solid #ddd;padding:8px;vertical-align:top} th{background:#f5f5f5;text-align:left} .box{border:1px solid #ddd;border-radius:10px;padding:12px;margin:12px 0}</style></head><body>'+
-            '<h1>URL Safety Report</h1>'+
-            '<div class="box"><div><strong>Verdict:</strong> '+esc(rep.verdict||'')+' ('+esc(rep.risk_level||'')+', score '+esc(String(rep.risk_score||0))+'/100)</div>'+
-            '<div><strong>Checked URL:</strong> '+esc(rep.normalized_url||'')+'</div>'+
-            (rep.final_url?'<div><strong>Final URL:</strong> '+esc(rep.final_url)+'</div>':'')+
-            '<div><strong>Checked at:</strong> '+esc(rep.checked_at||'')+'</div>'+
-            '<p>'+esc(rep.summary||'')+'</p><p><strong>Simple explanation:</strong> '+esc(rep.simple_summary||'')+'</p></div>'+
-            '<h2>Checks</h2><table><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tbody>'+rows+'</tbody></table>'+
-            (recs?'<h2>Recommendations</h2><ul>'+recs+'</ul>':'')+
-            '<p class="muted">Local signal-based anti-phishing check. No guarantee of safety or maliciousness.</p>'+
+          var verdict = String(rep.verdict||'UNKNOWN');
+          var vcol = verdict==='RISKY' ? '#dc2626' : verdict==='CAUTION' ? '#d97706' : verdict==='SAFE' ? '#16a34a' : '#64748b';
+          var vbg = verdict==='RISKY' ? '#fef2f2' : verdict==='CAUTION' ? '#fffbeb' : verdict==='SAFE' ? '#f0fdf4' : '#f8fafc';
+          var html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
+            '<title>Sift URL Safety Report</title>'+
+            '<style>'+
+            'body{font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:980px;margin:0 auto;padding:24px;color:#0f172a;background:#f8fafc;line-height:1.55}'+
+            '.hero{background:linear-gradient(135deg,#0f172a,#1e293b);color:#fff;border-radius:18px;padding:24px 24px 20px;margin-bottom:18px;box-shadow:0 10px 30px rgba(15,23,42,.12)}'+
+            '.brand{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#93c5fd;font-weight:700}'+
+            'h1{margin:6px 0 6px;font-size:28px;line-height:1.2} .sub{color:#cbd5e1;font-size:14px}'+
+            '.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}'+
+            '.card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;box-shadow:0 1px 2px rgba(15,23,42,.04)}'+
+            '.k{font-size:11px;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;font-weight:700}'+
+            '.v{font-size:14px;font-weight:600;word-break:break-word}'+
+            '.verdict{display:inline-block;padding:6px 12px;border-radius:999px;font-weight:800;font-size:14px;background:'+vbg+';color:'+vcol+';border:1px solid '+vcol+'33}'+
+            '.box{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;margin:14px 0}'+
+            'h2{font-size:16px;margin:0 0 10px} table{border-collapse:collapse;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden}'+
+            'td,th{border-bottom:1px solid #e2e8f0;padding:10px 10px;vertical-align:top;font-size:13px} th{background:#f8fafc;text-align:left;color:#334155} tr:last-child td{border-bottom:none}'+
+            '.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700} .p-pass{background:#ecfdf5;color:#166534} .p-warn{background:#fffbeb;color:#92400e} .p-fail{background:#fef2f2;color:#991b1b} .p-info{background:#eff6ff;color:#1d4ed8}'+
+            'ul{margin:8px 0 0 18px;padding:0} li{margin:6px 0} .muted{color:#64748b;font-size:12px;margin-top:16px} code{background:#f1f5f9;padding:2px 6px;border-radius:6px}'+
+            '@media (max-width:800px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));}} @media (max-width:520px){.grid{grid-template-columns:1fr;} body{padding:14px;}}'+
+            '</style></head><body>'+
+            '<div class="hero"><div class="brand">Sift</div><h1>URL Safety Report</h1><div class="sub">Local signal-based anti-phishing check (not a guarantee).</div></div>'+
+            '<div class="grid">'+
+              '<div class="card"><div class="k">Verdict</div><div class="v"><span class="verdict">'+esc(verdict)+'</span></div></div>'+
+              '<div class="card"><div class="k">Risk score</div><div class="v">'+esc(String(rep.risk_score||0))+'/100 ('+esc(rep.risk_level||'')+')</div></div>'+
+              '<div class="card"><div class="k">Checked at</div><div class="v">'+esc(rep.checked_at||'')+'</div></div>'+
+              '<div class="card"><div class="k">Host</div><div class="v"><code>'+esc(rep.host||'')+'</code></div></div>'+
+            '</div>'+
+            '<div class="box"><h2>Checked URL</h2><div class="v"><code>'+esc(rep.normalized_url||'')+'</code></div>'+
+            (rep.final_url?'<div style="margin-top:8px"><span class="k">Final URL</span><div class="v"><code>'+esc(rep.final_url)+'</code></div></div>':'')+
+            '</div>'+
+            '<div class="box"><h2>Summary</h2><p style="margin:0 0 8px">'+esc(rep.summary||'')+'</p><p style="margin:0"><strong>Simple explanation:</strong> '+esc(rep.simple_summary||'')+'</p></div>'+
+            ((rep.impersonated_brand||rep.official_domain)?'<div class="box" style="border-color:#fde68a;background:#fffbeb"><h2>Possible impersonation</h2><p style="margin:0">This link may look related to <strong>'+esc(rep.impersonated_brand||'a known brand')+'</strong>.'+(rep.official_domain?' Official domain: <code>'+esc(rep.official_domain)+'</code>.':'')+' The checked domain is <code>'+esc(rep.host||'')+'</code>.</p></div>':'')+
+            '<div class="box"><h2>Checks</h2><table><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tbody>'+((rep.checks||[]).map(function(c){ var st=String(c.status||'').toLowerCase(); var cls=st==='pass'?'p-pass':st==='warn'?'p-warn':st==='fail'?'p-fail':'p-info'; return '<tr><td>'+esc(c.name||'')+'</td><td><span class="pill '+cls+'">'+esc(c.status||'')+'</span></td><td>'+esc(c.detail||'')+'</td></tr>'; }).join(''))+'</tbody></table></div>'+
+            (recs?'<div class="box"><h2>Recommendations</h2><ul>'+recs+'</ul></div>':'')+
+            '<p class="muted">Sift URL Safety Report • Local signal-based anti-phishing check. No guarantee of safety or maliciousness.</p>'+
             '</body></html>';
           var blob = new Blob([html], {type:'text/html'});
           var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'url-safety-'+host+'.html';
