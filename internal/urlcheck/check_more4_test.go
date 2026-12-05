@@ -132,3 +132,20 @@ func TestCheckURLHTTP_RedirectToIPHost(t *testing.T) {
 		t.Fatalf("missing Redirect destination check: %+v", out.checks)
 	}
 }
+
+func TestCheckURLHTTP_NoFalseHTTPSDowngradeOnHTTP(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer ts.Close()
+	u, _ := url.Parse(ts.URL) // http
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out := checkURLHTTP(ctx, u)
+	for _, c := range out.checks {
+		if c.Name == "HTTPS downgrade" {
+			t.Fatalf("unexpected HTTPS downgrade on plain HTTP flow: %+v", c)
+		}
+	}
+}

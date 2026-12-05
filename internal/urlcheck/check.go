@@ -396,6 +396,10 @@ func checkURLHTTP(ctx context.Context, u *url.URL) httpCheckResult {
 	if len(out.redirectChain) > 2 {
 		out.checks = append(out.checks, Item{Name: "Redirect count", Status: "warn", Detail: fmt.Sprintf("Multiple redirects detected (%d hops).", len(out.redirectChain)-1), Points: 6})
 	}
+	if u.Scheme == "https" && res.Request != nil && res.Request.URL != nil && strings.EqualFold(res.Request.URL.Scheme, "http") {
+		out.checks = append(out.checks, Item{Name: "HTTPS downgrade", Status: "fail", Detail: "Redirect downgrades HTTPS to HTTP.", Points: 20})
+		out.recommendations = append(out.recommendations, "Do not trust a secure URL that redirects to plain HTTP.")
+	}
 	if res.StatusCode >= 400 {
 		out.checks = append(out.checks, Item{Name: "HTTP status", Status: "warn", Detail: fmt.Sprintf("Returned HTTP %d.", res.StatusCode), Points: 5})
 	}
