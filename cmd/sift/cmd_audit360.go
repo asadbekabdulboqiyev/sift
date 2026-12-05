@@ -59,11 +59,18 @@ func cmdAudit360() {
 		printAudit360Guide()
 		return
 	case "verify":
+		cmdAudit360Verify(args[1:])
+		return
+	case "gate":
+		cmdAudit360Gate(args[1:])
+		return
 	default:
-		fmt.Fprintf(os.Stderr, "error: unknown audit360 subcommand %q (use: verify)\n", sub)
+		fmt.Fprintf(os.Stderr, "error: unknown audit360 subcommand %q (use: verify|gate)\n", sub)
 		exitProcess(2)
 	}
+}
 
+func cmdAudit360Verify(args []string) {
 	fs := flag.NewFlagSet("audit360 verify", flag.ContinueOnError)
 	var (
 		key    string
@@ -80,7 +87,7 @@ func cmdAudit360() {
 	// a verification command that ignores a flag is worse than one that rejects
 	// it.
 	var positional []string
-	rest := args[1:]
+	rest := args
 	for {
 		if err := fs.Parse(rest); err != nil {
 			exitProcess(2)
@@ -244,15 +251,23 @@ func audit360Display(s string) string {
 }
 
 func printAudit360Guide() {
-	fmt.Fprint(os.Stderr, `Sift audit360 — verify a sealed Sift 360° audit report
+	fmt.Fprint(os.Stderr, `Sift audit360 — verify or gate a sealed Sift 360° audit report
 
  USAGE
    Sift audit360 verify report.json [flags]
+   Sift audit360 gate   report.json [flags]
 
- FLAGS
+ VERIFY FLAGS
    --key <hex>   pin the signer public key the report must carry
    --json        machine-readable verdict
    --quiet       print nothing on success
+
+ GATE FLAGS (CI/CD quality gate)
+   --min-score N        fail if resilience score is below N
+   --max-risk LEVEL     fail if risk exceeds LEVEL (low|moderate|high|critical)
+   --key <hex>          pin signer public key
+   --json               machine-readable verdict
+   --quiet              print nothing on pass
 
  WHAT IS CHECKED
    The report is sealed with Ed25519 over a SHA-256 digest of a canonical

@@ -338,6 +338,36 @@ func extractEmbeddedCertJSON(htmlBytes []byte) []byte {
 	return []byte(payload)
 }
 
+func (s *Server) handleCertificateGet(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		writeCertificateJSONError(w, http.StatusMethodNotAllowed, "GET required")
+		return
+	}
+	if !sameOrigin(r) {
+		writeCertificateJSONError(w, http.StatusForbidden, "cross-origin requests are not allowed")
+		return
+	}
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	if id == "" {
+		writeCertificateJSONError(w, http.StatusBadRequest, "id is required")
+		return
+	}
+	if err := certStoreEnsure(); err != nil {
+		log.Printf("dashboard: certificate store unavailable: %v", err)
+		writeCertificateJSONError(w, http.StatusInternalServerError, "certificate store unavailable")
+		return
+	}
+	cert, ok := certStoreGet(id)
+	if !ok {
+		writeCertificateJSONError(w, http.StatusNotFound, "certificate not found")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(cert)
+}
+
 func (s *Server) handleCertificateHistory(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)

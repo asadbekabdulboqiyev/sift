@@ -11,6 +11,7 @@ func assetRoutes() []appRoute {
 	return []appRoute{
 		{path: "/style.css", handler: (*Server).serveStyleCSS},
 		{path: "/app.js", handler: (*Server).serveAppJS},
+		{path: "/verify", handler: (*Server).serveVerifyPage},
 	}
 }
 
@@ -76,3 +77,22 @@ func (s *Server) serveIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	s.serveIndexHTML(w)
 }
+
+func (s *Server) serveVerifyPage(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	// Standalone page uses a small inline script for the tamper-test demo.
+	// Keep policy tight (same-origin only) while allowing this page's script.
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	w.Header().Set("Pragma", "no-cache")
+	if r.Method == http.MethodHead {
+		return
+	}
+	_, _ = w.Write([]byte(verifyPageHTML))
+}
+

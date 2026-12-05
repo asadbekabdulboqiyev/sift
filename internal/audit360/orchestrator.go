@@ -1102,7 +1102,7 @@ func ValidateStartRequest(req StartRequest, demoStoreURL string, adminBypass boo
 		return "", 0, "", fmt.Errorf("admin mode is not permitted for this session")
 	}
 	if mode == ModeStandard && !req.Authorized {
-		return "", 0, "", fmt.Errorf("authorized confirmation is required")
+		return "", 0, "", fmt.Errorf("standard mode requires authorization confirmation: enable 'I am authorized to test this target' or switch to Passive mode")
 	}
 	// Passive mode performs non-intrusive checks only; explicit authorization is
 	// not required. Admin mode may run without the checkbox when permitted.

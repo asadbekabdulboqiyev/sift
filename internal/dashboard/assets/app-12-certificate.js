@@ -45,16 +45,20 @@ function certRefreshReset() {
 
 function certQrPayload(cert) {
   if (!cert) return '';
+  var id = String(cert.certificate_id || '');
+  if (id) {
+    return window.location.origin + '/verify?id=' + encodeURIComponent(id);
+  }
   var a = cert.assessment || {};
   var payload = JSON.stringify({
     v: 1,
     type: 'sift.certificate',
-    id: String(cert.certificate_id || ''),
+    id: id,
     sha: String(a.document_sha || ''),
     ver: String(cert.version || '')
   });
   if (payload.length > 240) {
-    payload = JSON.stringify({ v: 1, type: 'sift.certificate', id: String(cert.certificate_id || ''), sha: String(a.document_sha || '') });
+    payload = JSON.stringify({ v: 1, type: 'sift.certificate', id: id, sha: String(a.document_sha || '') });
   }
   return payload;
 }
@@ -72,11 +76,20 @@ function certDrawQr(canvasId, hintId, cert) {
     return;
   }
   if (wrap) wrap.classList.remove('hidden');
+  var verifyLink = document.getElementById('certVerifyLink');
+  if (verifyLink) {
+    var id = cert && cert.certificate_id ? String(cert.certificate_id) : '';
+    if (id) { verifyLink.href = window.location.origin + '/verify?id=' + encodeURIComponent(id); verifyLink.style.display='inline-flex'; }
+    else { verifyLink.style.display='none'; }
+  }
   try {
     if (window.SiftQRCode && typeof window.SiftQRCode.drawToCanvas === 'function') {
       var ok = window.SiftQRCode.drawToCanvas(canvas, payload, { ecLevel: 'M', margin: 4, dark: '#111827', light: '#ffffff' });
       if (ok) {
-        if (hint) hint.textContent = 'Scannable QR: certificate ID and bound document hash (verification reference, not a signature).';
+        if (hint) {
+          var isUrl = String(payload||'').indexOf('/verify?id=') >= 0;
+          hint.textContent = isUrl ? 'Scan to open live verify page (VERIFIED / NOT VERIFIED).' : 'Scannable QR: certificate ID and bound document hash (verification reference).';
+        }
         return;
       }
     }

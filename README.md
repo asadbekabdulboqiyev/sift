@@ -3,7 +3,7 @@
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-0.18.5-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.18.5)
+[![Version](https://img.shields.io/badge/Version-0.18.6-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.18.6)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -165,6 +165,27 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 - **Modules:** `go mod tidy` reports no changes.
 
 ---
+
+## What's Included in 0.18.6
+
+**URL Safety (Anti-Phishing) + Verifiable Verdict (SafeLink Shield)**
+
+- **URL Safety Check (dashboard + CLI):** paste a suspicious link or full message and get a simple `SAFE / CAUTION / RISKY` result with risk score, clear reasons, and "What to do now" guidance.
+- **Signal-based detection (honest, local-first):** HTTPS/HTTP, punycode/confusable characters, `@` userinfo trick, IP-host URLs, suspicious TLD/keywords, subdomain depth, brand look-alike/typosquat heuristic (e.g. Google official domain vs fake look-alike), redirect chain/cross-host redirect, reachability, DNS/private-IP resolution, TLS certificate checks, and RDAP domain-age signal (best-effort).
+- **Signed verifiable verdict:** URL check result can be signed (Ed25519 + SHA-256 checks digest) and verified via `/verify` link/QR or JSON upload. If someone tampers with the verdict (for example changes `RISKY` to `SAFE`), verification fails.
+- **SafeLink Shield demo flow:** suspicious link/message -> RISKY + impersonation warning -> copy warning message -> sign verdict -> QR/verify link -> VERIFIED -> tamper check -> NOT VERIFIED.
+- **New command:** `sift urlcheck <url> [--json] [--timeout]` for quick terminal checks.
+- **Demo readiness helpers:** dashboard "Demo readiness" system check, `scripts/demo-smoke.sh`, and `docs/DEMO-RUNBOOK.md`.
+
+Safety note: URL Safety is signal-based and does **not** guarantee a site is safe or malicious. Signed verdicts prove the Sift result was not modified after signing.
+
+![URL Safety RISKY check](docs/images/08-url-safety-risky.png)
+
+![Signed URL verdict](docs/images/09-url-safety-signed-verdict.png)
+
+![Verified URL verdict](docs/images/10-url-verdict-verified.png)
+
+![Tampered URL verdict detected](docs/images/11-url-verdict-tampered.png)
 
 ## What's Included in 0.18.5
 
@@ -704,6 +725,7 @@ sift <command> --help
 
 | Command | Description |
 |---|---|
+| `urlcheck` | Check a suspicious URL/message for phishing/scam signals (local heuristics + RDAP/TLS checks) |
 | `demo-store` | Launch/manage bundled VoltStore demo (subcommands may include `status`, `stop`) |
 | `admin` | Local admin controls (code/status/unlock/lock, depending on configuration) |
 | `help` | Show help |

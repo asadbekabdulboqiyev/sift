@@ -276,18 +276,22 @@ func VerifyPDF(data []byte, store *attest.TrustStore, requireAnchor bool) (*PDFV
 	}
 
 	styledExp := styledCertPDFRenderedSHA256(c)
+	styledCompatExp := styledCertPDFRenderedSHA256CompatV1(c)
 	legacyExp := legacyExpectedPDFRenderedSHA256(c)
 	res.ExpectedRenderedSHA256 = styledExp
 	if res.ExpectedRenderedSHA256 == "" {
 		res.ExpectedRenderedSHA256 = legacyExp
 	}
 	res.RenderingMatchesCertificate = (styledExp != "" && got == styledExp && res.SealRenderedSHA256 == styledExp) ||
+		(styledCompatExp != "" && got == styledCompatExp && res.SealRenderedSHA256 == styledCompatExp) ||
 		(legacyExp != "" && got == legacyExp && res.SealRenderedSHA256 == legacyExp)
 	if !res.RenderingMatchesCertificate {
 		// prefer the one that matches got for error reporting
 		switch got {
 		case styledExp:
 			res.ExpectedRenderedSHA256 = styledExp
+		case styledCompatExp:
+			res.ExpectedRenderedSHA256 = styledCompatExp
 		case legacyExp:
 			res.ExpectedRenderedSHA256 = legacyExp
 		}
@@ -368,8 +372,13 @@ func documentObjectsMatch(data []byte, c *Certificate) (bool, int, string, error
 		return true, ""
 	}
 
-	// Try styled layout, then legacy for backward compatibility.
+	// Try styled layout (current), then styled compat (older pagination), then legacy.
 	if want, evObj, err := styledExpectedPDFObjects(c); err == nil {
+		if ok, _ := tryMatch(want, evObj); ok {
+			return true, evObj - 1, "", nil
+		}
+	}
+	if want, evObj, err := styledExpectedPDFObjectsCompatV1(c); err == nil {
 		if ok, _ := tryMatch(want, evObj); ok {
 			return true, evObj - 1, "", nil
 		}
