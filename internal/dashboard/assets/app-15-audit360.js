@@ -641,7 +641,12 @@
   var openTwin = document.getElementById('a360OpenTwin');
   if (openTwin) openTwin.addEventListener('click', function(){
     try { if (lastReport) window.__audit360LastReport = lastReport; } catch(_){}
-    if (typeof showView === 'function') { showView('viewInsights'); setTimeout(function(){ var b=document.getElementById('btnTwinUse360'); if(b) b.click(); }, 150); }
+    // The manual twin form is gone; the capacity prediction is the automatic
+    // breaking-point card, so open that instead of a button that no longer exists.
+    if (typeof showView === 'function') {
+      showView('viewInsights');
+      setTimeout(function(){ var el = document.getElementById('bpOut'); if (el) el.scrollIntoView({behavior:'smooth', block:'start'}); }, 150);
+    }
   });
 
   form.addEventListener('submit', function (e) {

@@ -578,6 +578,10 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(function(){ copyLinkBtn.textContent='Copied'; setTimeout(function(){ copyLinkBtn.textContent='Copy verify link'; },1200); }); }
     else { $('details').textContent = txt + '\n\n' + $('details').textContent; }
   });
+  // The proof helpers below are defined outside this closure, so the status
+  // surface they report through is exposed explicitly instead of relying on
+  // scope they do not have.
+  window.__siftVerify = { setStatus: setStatus };
   load().catch(function(e){ setStatus('bad','Error', String(e)); $('details').textContent=String(e); });
 })();
 
@@ -738,6 +742,8 @@ function renderEmbeddedRevocation(cert) {
   var rev = cert && cert.revocation;
   if (!rev || !rev.statement) return;
   var st = rev.statement;
+  var ui = window.__siftVerify || {};
+  var setStatus = ui.setStatus || function(){};
   verifyRevocationProofJS(rev, cert).then(function(r) {
     var msg = 'Revocation: signature ' + (r.signature ? 'OK' : 'FAIL') +
       ', ' + (r.matches ? 'matches this artifact' : 'DOES NOT match this artifact') +

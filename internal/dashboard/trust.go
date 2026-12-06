@@ -9,6 +9,7 @@ package dashboard
 //   POST /api/trust/sync     follow a newer statement for a pinned issuer
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -98,14 +99,37 @@ func (s *Server) handleTrustPin(w http.ResponseWriter, r *http.Request, requireE
 		http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
 		return
 	}
-	if err := json.Unmarshal(body, &req); err != nil || strings.TrimSpace(req.Statement) == "" {
-		http.Error(w, "statement is required", http.StatusBadRequest)
-		return
+	if len(bytes.TrimSpace(body)) > 0 {
+		if err := json.Unmarshal(body, &req); err != nil {
+			http.Error(w, "invalid JSON body", http.StatusBadRequest)
+			return
+		}
 	}
-	chain, err := parseStatementChain([]byte(req.Statement))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
+	var chain []issuer.Statement
+	if strings.TrimSpace(req.Statement) == "" {
+		// Sync without a pasted chain means "follow this dashboard's own
+		// published issuer": the full chain lives in the issuer history, and a
+		// single head statement cannot be verified on its own.
+		if !requireExisting {
+			http.Error(w, "statement is required", http.StatusBadRequest)
+			return
+		}
+		published, perr := loadIssuerChain()
+		if perr != nil {
+			http.Error(w, perr.Error(), http.StatusInternalServerError)
+			return
+		}
+		if len(published) == 0 {
+			http.Error(w, "no issuer statement is published yet", http.StatusConflict)
+			return
+		}
+		chain = published
+	} else {
+		chain, err = parseStatementChain([]byte(req.Statement))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 	}
 	if err := issuer.VerifyChain(chain); err != nil {
 		http.Error(w, "invalid statement chain: "+err.Error(), http.StatusUnprocessableEntity)

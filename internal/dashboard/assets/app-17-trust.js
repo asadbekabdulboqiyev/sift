@@ -46,14 +46,16 @@ var trustBusy = false;
 function trustPost(path) {
   if (trustBusy) return;
   var box = document.getElementById('trustStatement');
+  // Sync follows the server's published chain, so it needs no pasted text.
+  var isSync = path.indexOf('sync') >= 0;
   var statement = box ? String(box.value || '').trim() : '';
-  if (!statement) { trustStatus('Paste an issuer statement first.', 'bad'); return; }
+  if (!statement && !isSync) { trustStatus('Paste an issuer statement first.', 'bad'); return; }
   trustBusy = true;
   trustStatus(path.indexOf('sync') >= 0 ? 'Following the rotation…' : 'Verifying and pinning…', 'busy');
   fetch(API + path, {
     method: 'POST', credentials: 'same-origin',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({statement: statement})
+    body: JSON.stringify(statement ? {statement: statement} : {})
   }).then(function(r) {
     return r.json().catch(function() { return {}; }).then(function(b) {
       if (!r.ok) throw new Error(b.error || ('HTTP ' + r.status));
