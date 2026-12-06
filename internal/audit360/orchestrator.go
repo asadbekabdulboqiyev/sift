@@ -251,6 +251,7 @@ func Run(ctx context.Context, opt Options, sink progressSink) (*Audit360Report, 
 		rep.MaxObservedUsers = 0
 	}
 
+	rep.CapacitySummary = buildCapacitySummary(*rep)
 	// Normalize timing/duration before sealing so attested payload is consistent.
 	rep.DurationMS = opt.Now().Sub(start).Milliseconds()
 	if rep.DurationMS < 0 {
@@ -1167,4 +1168,31 @@ func normalizeLoadOutcome(s LoadOutcome) LoadOutcome {
 		s.BreakingPointUsers = 0
 	}
 	return s
+}
+
+func buildCapacitySummary(rep Audit360Report) string {
+	switch {
+	case rep.CapacityBlocked:
+		return fmt.Sprintf("Capacity could not be measured: target blocked audit traffic (HTTP %d, %.1f%% blocked). No freeze/crash threshold claimed.", rep.BlockedStatus, rep.BlockedSharePct)
+	case rep.LoadTestSkipped:
+		return "Capacity prediction/measurement not run (load stage skipped). Run a load test or full 360 audit to estimate safe RPS and freeze/overload point."
+	case !rep.LoadTestAvailable:
+		return "Capacity measurement unavailable. Run a load test to estimate safe RPS and when the system may slow down, freeze, or return errors."
+	case rep.CapacityMeasurementLimited:
+		if rep.MaxObservedRPS > 0 {
+			return fmt.Sprintf("Capacity measurement limited (no breaking point confirmed). Peak observed: %.0f RPS, %d users, p99 %.0f ms, errors %.2f%%. System may freeze/overload beyond observed range.", rep.MaxObservedRPS, rep.MaxObservedUsers, rep.PeakP99MS, rep.PeakErrorRatePct)
+		}
+		return "Capacity measurement limited. No reliable freeze/overload threshold confirmed."
+	case rep.BreakingPointReached && rep.BreakingPointUsers > 0:
+		if rep.MaxSafeRPS > 0 {
+			return fmt.Sprintf("Breaking point reached around %d users. Estimated safe capacity: %.0f RPS. Above this range the system may slow down, freeze, or return errors.", rep.BreakingPointUsers, rep.MaxSafeRPS)
+		}
+		return fmt.Sprintf("Breaking point reached around %d users. Above this range the system may slow down, freeze, or return errors.", rep.BreakingPointUsers)
+	case rep.MaxSafeRPS > 0:
+		return fmt.Sprintf("Breaking point not reached within test limits. Estimated safe capacity: %.0f RPS (observed peak %.0f RPS).", rep.MaxSafeRPS, rep.MaxObservedRPS)
+	case rep.MaxObservedRPS > 0:
+		return fmt.Sprintf("Breaking point not reached within test limits. Observed peak: %.0f RPS at %d users (p99 %.0f ms, errors %.2f%%).", rep.MaxObservedRPS, rep.MaxObservedUsers, rep.PeakP99MS, rep.PeakErrorRatePct)
+	default:
+		return "Capacity summary unavailable."
+	}
 }

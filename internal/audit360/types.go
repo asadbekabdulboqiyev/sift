@@ -149,6 +149,7 @@ type Audit360Report struct {
 	TestConfiguration *TestConfiguration `json:"test_configuration,omitempty"`
 	RawEvidenceHash   string             `json:"raw_evidence_hash,omitempty"`
 	RawEvidenceFormat string             `json:"raw_evidence_format,omitempty"`
+	CapacitySummary   string             `json:"capacity_summary,omitempty"`
 }
 
 // JobStatus is returned by polling/SSE status endpoint.

@@ -336,7 +336,8 @@
       else if (report.load_test_available) capText = 'No break in window';
       var findingsCount = (report.findings || []).length;
       var recCount = (report.recommendations || []).length;
-      if (simpleText) simpleText.textContent = 'Risk: ' + risk + '. Overall score: ' + score + '/100. Findings: ' + findingsCount + '.';
+      var capLine = report.capacity_summary ? (' ' + report.capacity_summary) : '';
+      if (simpleText) simpleText.textContent = 'Risk: ' + risk + '. Overall score: ' + score + '/100. Findings: ' + findingsCount + '.' + capLine;
       if (simpleFacts) {
         var facts = [
           {k:'Overall score', v: score + '/100'},
