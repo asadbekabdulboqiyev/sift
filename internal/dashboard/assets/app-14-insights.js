@@ -1374,17 +1374,21 @@
       var verifyCmd = a360 && a360.certificate_id ? ('sift audit360 verify report.json') : '';
       var snap = { generated_at: new Date().toISOString(), tool:'sift', evidence_level: level, evidence_level_max: 20, summary: summary.join(' '), sources: { audit360: a360 ? {target:a360.target_url,risk:a360.risk_level,score:a360.resilience_score,certificate_id:a360.certificate_id,vpmp_signature:a360.vpmp_signature,raw_evidence_hash:a360.raw_evidence_hash,capacity_summary:a360.capacity_summary,verify_command:verifyCmd} : null, pentest: (pent?(pent.report||pent):null), url_safety: url || null, digital_twin: twin ? {sustainable_rps:(twin.capacity&&(twin.capacity.sustainable_rps!=null?twin.capacity.sustainable_rps:twin.capacity.SustainableRPS)), observed_rps:(twin.capacity&&(twin.capacity.observed_rps!=null?twin.capacity.observed_rps:twin.capacity.ObservedRPS)), p99_ms_at_ref:(twin.p99_ms_curve?null:null)} : null } };
       window.__trustSnapshot = snap;
+      var gatePreset = 'balanced';
       var gate = null;
       try {
-        gate = await api('/api/evidence/gate', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({audit360:a360, pentest:(pent?(pent.report||pent):null), url:url})});
+        gate = await api('/api/evidence/gate', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({preset:gatePreset,audit360:a360, pentest:(pent?(pent.report||pent):null), url:url})});
         snap.gate = gate;
       } catch(_){}
       if (gate) {
         lines.push('<div style="margin-top:12px;padding:12px;border:1px solid '+(gate.pass?'rgba(34,197,94,.28)':'rgba(239,68,68,.28)')+';border-radius:12px;background:'+(gate.pass?'rgba(34,197,94,.06)':'rgba(239,68,68,.06)')+'">');
         lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Release/Evidence Gate (CI-ready)</div>');
         lines.push('<div style="margin-top:6px;font-size:18px;font-weight:800;color:'+(gate.pass?'#86efac':'#fca5a5')+'">'+(gate.pass?'PASS':'FAIL')+'</div>');
+        lines.push('<div style="margin-top:6px;font-size:12px;color:#94a3b8">Preset: <strong>'+esc(gatePreset)+'</strong> &nbsp;|&nbsp; Policy: min score '+gate.policy.min_audit_score+' / max risk '+gate.policy.max_audit_risk+' &nbsp;|&nbsp; disallow risky URL: '+gate.policy.disallow_risky_url+'</div>');
         if (gate.reasons && gate.reasons.length) lines.push('<div style="margin-top:6px;font-size:12px;color:#cbd5e1">Reasons: '+esc(gate.reasons.join(' | '))+'</div>');
-        lines.push('<div style="margin-top:6px;font-size:12px;color:#94a3b8">API: POST /api/evidence/gate</div>');
+        if (gate.checks && gate.checks.length) lines.push('<div style="margin-top:6px;font-size:12px;color:#94a3b8">Checks: '+esc(gate.checks.join(' | '))+'</div>');
+        lines.push('<div style="margin-top:8px;font-size:11px;color:#64748b">CI: curl -s -X POST http://127.0.0.1:8787/api/evidence/gate -H "Content-Type: application/json" -d \'{"preset":"'+gatePreset+'","audit360":{...},"pentest":{...},"url":{...}}\'</div>');
+        lines.push('<div style="margin-top:6px;font-size:12px;color:#94a3b8">History: GET /api/evidence/gate/history</div>');
         lines.push('</div>');
       }
       lines.push('<div style="margin-top:12px;padding:12px;border:1px solid rgba(56,189,248,.2);border-radius:12px;background:rgba(2,132,199,.06)">');
