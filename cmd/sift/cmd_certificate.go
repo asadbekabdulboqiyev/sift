@@ -19,6 +19,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -43,24 +44,26 @@ func defaultCertificateKeyPath() string {
 
 func cmdCertificate() {
 	var (
-		from          string
-		out           string
-		format        string
-		keyPath       string
-		issuer        string
-		verify        bool
-		certPath      string
-		explain       bool
-		quiet         bool
-		trustPath     string
-		require       bool
-		allowUnpinned bool
-		asJSON        bool
-		trEnabled     bool
-		trRequire     bool
-		trWitness     bool
-		bundlePath    string
-		bundleOut     string
+		from           string
+		out            string
+		format         string
+		keyPath        string
+		issuer         string
+		verify         bool
+		certPath       string
+		explain        bool
+		quiet          bool
+		trustPath      string
+		require        bool
+		allowUnpinned  bool
+		asJSON         bool
+		trEnabled      bool
+		trRequire      bool
+		trWitness      bool
+		bundlePath     string
+		bundleOut      string
+		logKeyFile     string
+		witnessKeyFile string
 	)
 
 	fs := flag.NewFlagSet("certificate", flag.ContinueOnError)
@@ -86,6 +89,8 @@ func cmdCertificate() {
 	fs.BoolVar(&trWitness, "witness", false, "cosign the transparency tree head with the local witness after anchoring")
 	fs.StringVar(&bundlePath, "bundle", "", "offline transparency proof bundle to check the certificate against (verify)")
 	fs.StringVar(&bundleOut, "bundle-out", "", "write an offline transparency proof bundle for this certificate")
+	fs.StringVar(&logKeyFile, "log-key", "", "pin the transparency log public key (hex or PEM) when checking an embedded/bundle proof")
+	fs.StringVar(&witnessKeyFile, "witness-key", "", "pin the witness public key (hex or PEM) when checking an embedded/bundle proof")
 
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		if err == flag.ErrHelp {
@@ -184,7 +189,7 @@ func cmdCertificate() {
 	}
 
 	if certPath != "" {
-		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue, tr, bundlePath)
+		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue, tr, bundlePath, logKeyFile, witnessKeyFile)
 		return
 	}
 
@@ -228,6 +233,14 @@ func detectCertificateInput(path string) (certificateInput, error) {
 	if bytes.HasPrefix(raw, []byte("%PDF-")) {
 		return inputCertificatePDF, nil
 	}
+	// A rendered certificate page embeds its signed JSON; it verifies like any
+	// other certificate copy.
+	if trimmed := bytes.TrimSpace(raw); len(trimmed) > 0 && trimmed[0] == '<' {
+		if len(certificate.ExtractEmbeddedJSON(raw)) > 0 {
+			return inputCertificate, nil
+		}
+		return inputUnknown, fmt.Errorf("%s is HTML but carries no embedded signed certificate", path)
+	}
 	var probe map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &probe); err != nil {
 		return inputUnknown, fmt.Errorf("%s is not JSON — expected a pentest report or a certificate: %w", path, err)
@@ -249,7 +262,7 @@ func detectCertificateInput(path string) (certificateInput, error) {
 	return inputUnknown, fmt.Errorf("%s is JSON but not a file we can use — expected a pentest report (needs \"target\"), a certificate (needs \"assessment\"+\"signature\"), or an attestation bundle (needs \"format\":%q)", path, attest.FormatID)
 }
 
-func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue string, tr transparency.Config, bundlePath string) {
+func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue string, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile string) {
 	data, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- path is an operator-selected certificate file
 	if err != nil {
 		fatal(fmt.Errorf("read certificate: %w", err))
@@ -260,13 +273,23 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 		fatal(err)
 	}
 
+	// A rendered HTML certificate carries its signed JSON in the page.
+	if trimmed := bytes.TrimSpace(data); len(trimmed) > 0 && trimmed[0] == '<' {
+		embedded := certificate.ExtractEmbeddedJSON(data)
+		if len(embedded) == 0 {
+			fmt.Fprintln(os.Stderr, "INVALID — this HTML page carries no embedded signed certificate")
+			exitProcess(1)
+		}
+		data = embedded
+	}
+
 	// A printed certificate verifies from the PDF alone: the signed JSON and a
 	// digest of the visible text are embedded in the file. Detect it here as
 	// well as in detectCertificateInput so `--cert` and `--verify` reach it too.
 	if bytes.HasPrefix(data, []byte("%PDF-")) {
 		// A PDF already is the printable copy; re-issuing it would only
 		// re-render the same pages.
-		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON, tr, bundlePath)
+		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON, tr, bundlePath, logKeyFile, witnessKeyFile)
 		return
 	}
 
@@ -285,7 +308,11 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	// Second axis of validity: the signature must hold AND, when required,
 	// the certificate must be provably logged. A forged log entry cannot
 	// satisfy the inclusion proof against the signed tree head.
-	st, stErr := certificateTransparency(c, tr, bundlePath)
+	logKey, witnessKey, kerr := loadTransparencyPins(logKeyFile, witnessKeyFile)
+	if kerr != nil {
+		fatal(kerr)
+	}
+	st, stErr := certificateTransparency(c, tr, bundlePath, logKey, witnessKey)
 	if stErr != nil {
 		fatal(fmt.Errorf("transparency: %w", stErr))
 	}
@@ -351,7 +378,7 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 // JSON must verify, and the text drawn on the pages must hash to the value in
 // the seal. The second check is what makes the paper copy answerable — without
 // it a valid JSON could be pasted into a PDF that says something else.
-func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, tr transparency.Config, bundlePath string) {
+func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile string) {
 	res, err := certificate.VerifyPDF(data, store, requireAnchor)
 	if err != nil {
 		if asJSON {
@@ -364,7 +391,11 @@ func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore
 		exitProcess(1)
 	}
 
-	st, stErr := certificateTransparency(res.Certificate, tr, bundlePath)
+	logKey, witnessKey, kerr := loadTransparencyPins(logKeyFile, witnessKeyFile)
+	if kerr != nil {
+		fatal(kerr)
+	}
+	st, stErr := certificateTransparency(res.Certificate, tr, bundlePath, logKey, witnessKey)
 	if stErr != nil {
 		fatal(fmt.Errorf("transparency: %w", stErr))
 	}
@@ -530,7 +561,7 @@ func emitCertificatePDFVerifyJSON(path string, res *certificate.PDFVerifyResult,
 // inclusion proof holds. It never creates a log, so a plain verification is
 // side-effect free. When bundlePath is set the proof is checked offline from
 // the bundle instead, which works on a machine that has no log at all.
-func certificateTransparency(c *certificate.Certificate, tr transparency.Config, bundlePath string) (transparency.Status, error) {
+func certificateTransparency(c *certificate.Certificate, tr transparency.Config, bundlePath string, logKey, witnessKey ed25519.PublicKey) (transparency.Status, error) {
 	if c == nil {
 		return transparency.Status{}, nil
 	}
@@ -546,7 +577,7 @@ func certificateTransparency(c *certificate.Certificate, tr transparency.Config,
 				Index:    c.Transparency.LeafIndex,
 				TreeSize: c.Transparency.TreeHead.TreeSize,
 			}
-			if err := translog.VerifyBundle(*c.Transparency, payload, nil, nil, false); err != nil {
+			if err := translog.VerifyBundle(*c.Transparency, payload, logKey, witnessKey, false); err != nil {
 				return st, err
 			}
 			st.Verified = true
@@ -568,7 +599,7 @@ func certificateTransparency(c *certificate.Certificate, tr transparency.Config,
 		Index:    b.LeafIndex,
 		TreeSize: b.TreeHead.TreeSize,
 	}
-	if err := translog.VerifyBundle(b, payload, nil, nil, false); err != nil {
+	if err := translog.VerifyBundle(b, payload, logKey, witnessKey, false); err != nil {
 		return st, err
 	}
 	st.Verified = true
@@ -925,4 +956,24 @@ func displayTime(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// loadTransparencyPins reads optional pinned log/witness keys.
+func loadTransparencyPins(logKeyFile, witnessKeyFile string) (ed25519.PublicKey, ed25519.PublicKey, error) {
+	var logKey, witnessKey ed25519.PublicKey
+	if logKeyFile != "" {
+		k, err := loadPublicKey(logKeyFile)
+		if err != nil {
+			return nil, nil, fmt.Errorf("log key: %w", err)
+		}
+		logKey = k
+	}
+	if witnessKeyFile != "" {
+		k, err := loadPublicKey(witnessKeyFile)
+		if err != nil {
+			return nil, nil, fmt.Errorf("witness key: %w", err)
+		}
+		witnessKey = k
+	}
+	return logKey, witnessKey, nil
 }

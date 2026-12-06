@@ -13,7 +13,6 @@ package dashboard
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log"
@@ -348,7 +347,7 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 			cert = res.Certificate
 		}
 	case len(trimmed) > 0 && trimmed[0] == '<':
-		js := extractEmbeddedCertJSON(raw)
+		js := certificate.ExtractEmbeddedJSON(raw)
 		if len(js) == 0 {
 			writeCertificateJSONError(w, http.StatusBadRequest, "HTML is a rendered view. This HTML does not contain an embedded signed certificate. Upload the signed certificate JSON or PDF (or a newer Sift HTML certificate).")
 			return
@@ -498,47 +497,6 @@ func (s *Server) handleCertificateRevoke(w http.ResponseWriter, r *http.Request)
 
 // handleCertificateHistory returns the list of issued certificates (newest
 // first) as lightweight summaries.
-func extractEmbeddedCertJSON(htmlBytes []byte) []byte {
-	const endTag = `</script>`
-	s := string(htmlBytes)
-	marker := `id="sift-certificate"`
-	i := strings.Index(s, marker)
-	if i < 0 {
-		return nil
-	}
-	// Find the opening <script ...> tag containing the marker.
-	tagStart := strings.LastIndex(s[:i], "<script")
-	if tagStart < 0 {
-		return nil
-	}
-	tagEnd := strings.Index(s[i:], ">")
-	if tagEnd < 0 {
-		return nil
-	}
-	contentStart := i + tagEnd + 1
-	rest := s[contentStart:]
-	j := strings.Index(rest, endTag)
-	if j < 0 {
-		return nil
-	}
-	payload := strings.TrimSpace(rest[:j])
-	if payload == "" {
-		return nil
-	}
-	// Base64 encoding (new format).
-	if strings.Contains(s[tagStart:contentStart], `data-encoding="base64"`) {
-		decoded, err := base64.StdEncoding.DecodeString(payload)
-		if err == nil && len(decoded) > 0 {
-			return decoded
-		}
-	}
-	// Legacy/plain JSON fallback.
-	payload = strings.ReplaceAll(payload, "\\u003c", "<")
-	payload = strings.ReplaceAll(payload, "\\u003e", ">")
-	payload = strings.ReplaceAll(payload, "\\u0026", "&")
-	return []byte(payload)
-}
-
 func (s *Server) handleCertificateGet(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)

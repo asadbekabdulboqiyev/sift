@@ -692,3 +692,47 @@ func displayOrDash(s string) string {
 	}
 	return s
 }
+
+// ExtractEmbeddedJSON returns the signed certificate JSON embedded in a
+// rendered certificate HTML page, or nil when the page carries none. Both the
+// base64 marker format and the legacy plain-JSON marker are accepted.
+func ExtractEmbeddedJSON(htmlBytes []byte) []byte {
+	const endTag = `</script>`
+	s := string(htmlBytes)
+	marker := `id="sift-certificate"`
+	i := strings.Index(s, marker)
+	if i < 0 {
+		return nil
+	}
+	// Find the opening <script ...> tag containing the marker.
+	tagStart := strings.LastIndex(s[:i], "<script")
+	if tagStart < 0 {
+		return nil
+	}
+	tagEnd := strings.Index(s[i:], ">")
+	if tagEnd < 0 {
+		return nil
+	}
+	contentStart := i + tagEnd + 1
+	rest := s[contentStart:]
+	j := strings.Index(rest, endTag)
+	if j < 0 {
+		return nil
+	}
+	payload := strings.TrimSpace(rest[:j])
+	if payload == "" {
+		return nil
+	}
+	// Base64 encoding (new format).
+	if strings.Contains(s[tagStart:contentStart], `data-encoding="base64"`) {
+		decoded, err := base64.StdEncoding.DecodeString(payload)
+		if err == nil && len(decoded) > 0 {
+			return decoded
+		}
+	}
+	// Legacy/plain JSON fallback.
+	payload = strings.ReplaceAll(payload, "\u003c", "<")
+	payload = strings.ReplaceAll(payload, "\u003e", ">")
+	payload = strings.ReplaceAll(payload, "\u0026", "&")
+	return []byte(payload)
+}

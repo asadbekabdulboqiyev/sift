@@ -1,11 +1,14 @@
 package main
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
 func TestCertificateCLIExplain(t *testing.T) {
@@ -171,6 +174,37 @@ func TestCertificateCLITransparencyLifecycle(t *testing.T) {
 	}
 	if !strings.Contains(res.stdout, "LOGGED") {
 		t.Errorf("PDF verify output = %q", res.stdout)
+	}
+
+	// The HTML form verifies the same way (it embeds the signed JSON).
+	res = runCommandFn(t, cmdCertificate, "certificate", out+".html", "--allow-unpinned", "--require-transparency")
+	if res.code != 0 {
+		t.Fatalf("HTML embedded-proof verify exit = %d, stdout = %s, stderr = %s", res.code, res.stdout, res.stderr)
+	}
+	if !strings.Contains(res.stdout, "LOGGED") {
+		t.Errorf("HTML verify output = %q", res.stdout)
+	}
+
+	// Pinning the real log key still verifies; a wrong pin is refused.
+	l, err := translog.Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinPath := filepath.Join(dir, "logkey.hex")
+	if err := os.WriteFile(pinPath, []byte(hex.EncodeToString(l.PublicKey())), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res = runCommandFn(t, cmdCertificate, "certificate", certPath, "--allow-unpinned", "--require-transparency", "--log-key", pinPath)
+	if res.code != 0 {
+		t.Fatalf("pinned log key verify exit = %d, stderr = %s", res.code, res.stderr)
+	}
+	badPin := filepath.Join(dir, "badkey.hex")
+	if err := os.WriteFile(badPin, []byte(strings.Repeat("0", 64)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res = runCommandFn(t, cmdCertificate, "certificate", certPath, "--allow-unpinned", "--require-transparency", "--log-key", badPin)
+	if res.code != 1 {
+		t.Fatalf("wrong pinned log key exit = %d, want 1", res.code)
 	}
 
 	// A side bundle still works too.

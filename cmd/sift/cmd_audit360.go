@@ -87,13 +87,17 @@ func cmdAudit360() {
 func cmdAudit360Verify(args []string) {
 	fs := flag.NewFlagSet("audit360 verify", flag.ContinueOnError)
 	var (
-		key       string
-		asJSON    bool
-		quiet     bool
-		trRequire bool
+		key        string
+		asJSON     bool
+		quiet      bool
+		trRequire  bool
+		logKeyFile string
+		witKeyFile string
 	)
 	fs.StringVar(&key, "key", "", "pin the signer public key (hex) the report must carry")
 	fs.BoolVar(&trRequire, "require-transparency", false, "fail unless the sealed report is anchored and its inclusion proof verifies")
+	fs.StringVar(&logKeyFile, "log-key", "", "pin the transparency log public key (hex or PEM) for the embedded proof")
+	fs.StringVar(&witKeyFile, "witness-key", "", "pin the witness public key (hex or PEM) for the embedded proof")
 	fs.BoolVar(&asJSON, "json", false, "machine-readable verdict")
 	fs.BoolVar(&quiet, "quiet", false, "print nothing on success")
 
@@ -126,10 +130,10 @@ func cmdAudit360Verify(args []string) {
 		fmt.Fprintln(os.Stderr, "error: no report file\n\n  Sift audit360 verify report.json")
 		exitProcess(2)
 	}
-	verifyAudit360File(path, key, asJSON, quiet, trRequire)
+	verifyAudit360File(path, key, asJSON, quiet, trRequire, logKeyFile, witKeyFile)
 }
 
-func verifyAudit360File(path, pinnedKey string, asJSON, quiet bool, trRequire bool) {
+func verifyAudit360File(path, pinnedKey string, asJSON, quiet bool, trRequire bool, logKeyFile, witKeyFile string) {
 	out := audit360VerifyJSON{
 		Format:    "sift.audit360/v2",
 		Report:    path,
@@ -185,6 +189,11 @@ func verifyAudit360File(path, pinnedKey string, asJSON, quiet bool, trRequire bo
 		emitAudit360Verify(out, fmt.Errorf("transparency: %w", perr), asJSON, quiet)
 		exitProcess(1)
 	}
+	logKey, witnessKey, kerr := loadTransparencyPins(logKeyFile, witKeyFile)
+	if kerr != nil {
+		emitAudit360Verify(out, kerr, asJSON, quiet)
+		exitProcess(1)
+	}
 	var st transparency.Status
 	var terr error
 	if report.Transparency != nil {
@@ -194,7 +203,7 @@ func verifyAudit360File(path, pinnedKey string, asJSON, quiet bool, trRequire bo
 			Index:    report.Transparency.LeafIndex,
 			TreeSize: report.Transparency.TreeHead.TreeSize,
 		}
-		if err := translog.VerifyBundle(*report.Transparency, payload, nil, nil, false); err != nil {
+		if err := translog.VerifyBundle(*report.Transparency, payload, logKey, witnessKey, false); err != nil {
 			terr = err
 		} else {
 			st.Verified = true
