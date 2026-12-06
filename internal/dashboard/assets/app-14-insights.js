@@ -1370,17 +1370,46 @@
       if (url) summary.push('URL safety: '+(url.verdict||'—')+' '+((url.risk_score!=null?url.risk_score:url.score)!=null?(url.risk_score!=null?url.risk_score:url.score):'—')+'/100.');
       if (twin) { var cap2=twin.capacity||{}; var safe2=(cap2.sustainable_rps!=null?cap2.sustainable_rps:cap2.SustainableRPS); if(safe2!=null) summary.push('Estimated safe capacity: ~'+Math.round(safe2)+' RPS.'); }
       var verifyCmd = a360 && a360.certificate_id ? ('sift audit360 verify report.json') : '';
-      var snap = { generated_at: new Date().toISOString(), tool:'sift', summary: summary.join(' '), sources: { audit360: a360 ? {target:a360.target_url,risk:a360.risk_level,score:a360.resilience_score,certificate_id:a360.certificate_id,vpmp_signature:a360.vpmp_signature,raw_evidence_hash:a360.raw_evidence_hash,capacity_summary:a360.capacity_summary,verify_command:verifyCmd} : null, pentest: (pent?(pent.report||pent):null), url_safety: url || null, digital_twin: twin ? {sustainable_rps:(twin.capacity&&(twin.capacity.sustainable_rps!=null?twin.capacity.sustainable_rps:twin.capacity.SustainableRPS)), observed_rps:(twin.capacity&&(twin.capacity.observed_rps!=null?twin.capacity.observed_rps:twin.capacity.ObservedRPS)), p99_ms_at_ref:(twin.p99_ms_curve?null:null)} : null } };
+      var snap = { generated_at: new Date().toISOString(), tool:'sift', evidence_level: level, evidence_level_max: 20, summary: summary.join(' '), sources: { audit360: a360 ? {target:a360.target_url,risk:a360.risk_level,score:a360.resilience_score,certificate_id:a360.certificate_id,vpmp_signature:a360.vpmp_signature,raw_evidence_hash:a360.raw_evidence_hash,capacity_summary:a360.capacity_summary,verify_command:verifyCmd} : null, pentest: (pent?(pent.report||pent):null), url_safety: url || null, digital_twin: twin ? {sustainable_rps:(twin.capacity&&(twin.capacity.sustainable_rps!=null?twin.capacity.sustainable_rps:twin.capacity.SustainableRPS)), observed_rps:(twin.capacity&&(twin.capacity.observed_rps!=null?twin.capacity.observed_rps:twin.capacity.ObservedRPS)), p99_ms_at_ref:(twin.p99_ms_curve?null:null)} : null } };
       window.__trustSnapshot = snap;
       lines.push('<div style="margin-top:12px;padding:12px;border:1px solid rgba(56,189,248,.2);border-radius:12px;background:rgba(2,132,199,.06)">');
       lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Executive summary</div>');
       lines.push('<div style="margin-top:6px;font-size:14px;color:#e5e7eb;line-height:1.7">'+esc(summary.join(' ') || 'No evidence available yet. Run URL Safety, Pentest, Load Test, and 360° Audit.')+'</div>');
+      var checks = [
+        ['URL safety checked', !!url],
+        ['URL verdict SAFE/CAUTION/RISKY known', !!(url && (url.verdict||url.Verdict))],
+        ['Pentest completed', !!pent],
+        ['Pentest capacity note present', !!(pent && ((pent.report||pent).capacity_note || (pent.report||pent).capacity_note_simple))],
+        ['Load test evidence exists', !!(twin && twin.fit && (twin.fit.samples_count||twin.fit.SamplesCount))],
+        ['Digital twin model ready', !!twin],
+        ['Safe RPS estimated', !!(twin && twin.capacity && ((twin.capacity.sustainable_rps!=null)||(twin.capacity.SustainableRPS!=null)))],
+        ['Failure/bottleneck scenario simulated', !!(twin && (twin.failure_simulation||twin.FailureSimulation))],
+        ['360° audit completed', !!a360],
+        ['360° risk level assigned', !!(a360 && a360.risk_level)],
+        ['360° capacity summary generated', !!(a360 && a360.capacity_summary)],
+        ['360° breaking point/safe capacity measured', !!(a360 && (a360.max_safe_rps||a360.max_observed_rps||a360.breaking_point_users))],
+        ['360° signed (VPMP signature)', !!(a360 && a360.vpmp_signature)],
+        ['360° certificate ID issued', !!(a360 && a360.certificate_id)],
+        ['Raw evidence hash present', !!(a360 && a360.raw_evidence_hash)],
+        ['Verification command available', !!(a360 && a360.certificate_id)],
+        ['Executive snapshot built', true],
+        ['Snapshot downloadable (JSON)', true],
+        ['Monitoring alert thresholds suggested', !!twin],
+        ['Operator/CI commands ready', true]
+      ];
+      var level = 0; checks.forEach(function(c){ if(c[1]) level++; });
+      var pctLevel = Math.round((level/20)*100);
       var ready = [];
       ready.push('<span style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,.2);font-size:12px">'+(a360?'✅':'⬜')+' 360° Audit</span>');
       ready.push('<span style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,.2);font-size:12px">'+(pent?'✅':'⬜')+' Pentest</span>');
       ready.push('<span style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,.2);font-size:12px">'+(url?'✅':'⬜')+' URL Safety</span>');
       ready.push('<span style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,.2);font-size:12px">'+(twin?'✅':'⬜')+' Capacity Prediction</span>');
       ready.push('<span style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,.2);font-size:12px">'+((a360 && a360.vpmp_signature)?'✅':'⬜')+' Signed 360°</span>');
+      lines.push('<div style="margin-top:12px;padding:12px;border:1px solid rgba(250,204,21,.25);border-radius:12px;background:rgba(250,204,21,.06)">' +
+        '<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Trust Evidence Level</div><div style="font-size:18px;font-weight:900;color:#fde68a">Level '+level+' / 20</div></div>' +
+        '<div style="margin-top:8px;height:10px;border-radius:999px;background:rgba(148,163,184,.18);overflow:hidden"><div style="height:100%;width:'+pctLevel+'%;background:linear-gradient(90deg,#22c55e,#38bdf8);border-radius:999px"></div></div>' +
+        '<div style="margin-top:8px;font-size:12px;color:#cbd5e1">Progress: '+pctLevel+'%. '+(level>=20?'Max level reached — evidence pack is complete.':'Next: complete missing checks to reach Level 20.')+'</div>' +
+      '</div>');
       lines.push('<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+ready.join('')+'</div>');
       var cmdLines = [];
       if (a360 && a360.certificate_id) cmdLines.push('sift audit360 verify &lt;report.json&gt;');
