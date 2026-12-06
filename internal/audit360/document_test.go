@@ -45,6 +45,7 @@ func sealedReport() *Audit360Report {
 		TestConfiguration: &TestConfiguration{Mode: "standard", MaxDurationSec: 180, RequestedTarget: "https://example.test/app", SecurityScanEnabled: true, ActiveLoadEnabled: true, LoadMaxUsers: 500},
 		RawEvidenceHash:   strings.Repeat("cd", 32),
 		RawEvidenceFormat: "sift.evidence/v1+json",
+		CapacitySummary:   "Breaking point not reached within test limits. Estimated safe capacity: 42 RPS (observed peak 63 RPS).",
 	}
 }
 
@@ -98,6 +99,8 @@ func TestRenderHTMLSealedReportContainsSealAndScores(t *testing.T) {
 		"63.25 req/s",
 		"180000 ms",
 		"standard",
+		"Plain-language summary",
+		"Estimated safe capacity: 42 RPS (observed peak 63 RPS).",
 	}
 	for _, want := range wantContains {
 		if !strings.Contains(out, want) {
@@ -131,6 +134,9 @@ func TestRenderHTMLUnsignedReportShowsUnavailable(t *testing.T) {
 	}
 	if !strings.Contains(out, "No additional notes.") {
 		t.Errorf("report without notes does not render the empty-notes message")
+	}
+	if strings.Contains(out, "Plain-language summary") {
+		t.Errorf("report without capacity summary should not render capacity summary label")
 	}
 }
 
@@ -197,6 +203,7 @@ func TestRenderPDFProducesValidPDF(t *testing.T) {
 		"72 / 100",
 		"180000 ms",
 		"Helvetica",
+		"Estimated safe capacity: 42 RPS",
 	} {
 		if !bytes.Contains(out, []byte(want)) {
 			t.Errorf("RenderPDF output missing %q", want)
