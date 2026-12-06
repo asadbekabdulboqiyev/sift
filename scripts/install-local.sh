@@ -34,7 +34,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-VERSION="${1:-${VERSION:-$(sed -n 's/^VERSION ?= *//p' Makefile | head -1)}}"
+VERSION="${1:-${VERSION:-$(cat VERSION 2>/dev/null || echo 0.0.0)}}"
 VERSION="${VERSION:-0.0.0}"
 
 if ! command -v go >/dev/null 2>&1; then
