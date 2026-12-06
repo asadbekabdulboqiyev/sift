@@ -19,6 +19,7 @@ func insightsRoutes() []appRoute {
 		{path: "/api/insights/url-check/sign", handler: (*Server).handleInsightsURLCheckSign},
 		{path: "/api/insights/url-check/verify", handler: (*Server).handleInsightsURLCheckVerify},
 		{path: "/api/insights/url-check/verdict", handler: (*Server).handleInsightsURLCheckVerdictGet},
+		{path: "/api/insights/url-check/history", handler: (*Server).handleInsightsURLCheckHistory},
 		{path: "/api/insights/system-check", handler: (*Server).handleInsightsSystemCheck},
 
 		{path: "/api/audit-360", handler: (*Server).handleAudit360Start},

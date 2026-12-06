@@ -3046,3 +3046,16 @@ func TestInsightsURLCheckHandlers_MoreInvalids(t *testing.T) {
 		}
 	})
 }
+
+func TestInsightsURLCheckHistory(t *testing.T) {
+	s := &Server{}
+	req := httptest.NewRequest(http.MethodGet, "/api/insights/url-check/history", nil)
+	w := httptest.NewRecorder()
+	s.handleInsightsURLCheckHistory(w, req)
+	if w.Code != 200 {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil { t.Fatal(err) }
+	if got["ok"] != true { t.Fatalf("expected ok=true: %+v", got) }
+}
