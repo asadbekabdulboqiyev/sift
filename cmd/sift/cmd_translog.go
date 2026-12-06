@@ -278,7 +278,7 @@ func cmdTranslog() {
 }
 
 func usageTranslog() {
-	fmt.Fprint(os.Stderr, `usage: sift translog <append|sth|prove|verify|consistency|verify-consistency|anchor|verify-anchor|anchors|entries> [flags]
+	fmt.Fprint(os.Stderr, `usage: sift translog <append|sth|prove|verify|consistency|verify-consistency|anchor|verify-anchor|anchors|witness|witness-state|cosign-verify|entries> [flags]
 
   append                      add an entry (--data, --file or stdin)
   sth                         print the signed tree head
