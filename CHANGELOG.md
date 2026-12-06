@@ -9,7 +9,7 @@ a promise of future work.
 
 No unreleased changes yet.
 
-## [0.18.6] - 2026-12-06
+## [0.18.7] - 2026-12-06
 
 Minor release: verifiable trust end to end. Certificates and 360° reports can now be anchored in a transparency log, proven offline, revoked, and explained by a rotating issuer identity, in the CLI, the dashboard and the printed documents.
 

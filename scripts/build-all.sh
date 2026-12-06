@@ -37,7 +37,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-DEFAULT_VERSION="$(cat "${REPO_ROOT}/VERSION" 2>/dev/null || echo 0.18.6)"
+DEFAULT_VERSION="$(cat "${REPO_ROOT}/VERSION" 2>/dev/null || echo 0.18.7)"
 VERSION="${1:-${VERSION:-$DEFAULT_VERSION}}"
 LDFLAGS="-s -w -X github.com/asadbekabdulboqiyev/sift/internal/version.Version=${VERSION}"
 

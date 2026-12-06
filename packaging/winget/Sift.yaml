@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
-# Windows Package Manager — root version manifest for Sift 0.18.6.
-# Release: v0.18.6
+# Windows Package Manager — root version manifest for Sift 0.18.7.
+# Release: v0.18.7
 # Multi-file set in this directory:
 #   Sift.yaml               -> version (this file)
 #   Sift.installer.yaml     -> installer (x64 and arm64)
@@ -10,7 +10,7 @@
 # asadbekabdulboqiyev.Sift.installer.yaml / asadbekabdulboqiyev.Sift.locale.en-US.yaml
 # (repo-internal filenames stay unchanged).
 PackageIdentifier: asadbekabdulboqiyev.Sift
-PackageVersion: 0.18.6
+PackageVersion: 0.18.7
 DefaultLocale: en-US
 ManifestType: version
 ManifestVersion: 1.28.0
