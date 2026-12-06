@@ -44,6 +44,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/honesty"
 )
@@ -512,10 +513,17 @@ func (v *verifier) verifyIssuerTrust(b Bundle) {
 		return
 	}
 
-	entry, ok := store.Lookup(raw)
+	// A statement-pinned key is only accepted for signatures made inside its
+	// validity window, so evaluate the store at the bundle's own time when it
+	// carries one. A hand-pinned key has no window and is unaffected.
+	at := time.Now()
+	if ts, err := time.Parse(time.RFC3339, strings.TrimSpace(b.CreatedAt)); err == nil {
+		at = ts
+	}
+	entry, ok := store.LookupAt(raw, at)
 	if !ok {
 		v.res.IssuerTrust = IssuerUntrusted
-		v.globalFail("issuer-trust", fmt.Sprintf("issuer %s is not in the trust store (%d accepted issuers)", FingerprintHex(raw), store.Len()))
+		v.globalFail("issuer-trust", fmt.Sprintf("issuer %s is not accepted by the trust store at %s (%d accepted issuers)", FingerprintHex(raw), at.UTC().Format(time.RFC3339), store.Len()))
 		return
 	}
 	v.res.IssuerTrust = IssuerPinned

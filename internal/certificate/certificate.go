@@ -905,7 +905,14 @@ func VerifyWithTrust(c *Certificate, store *attest.TrustStore, requireAnchor boo
 	case store == nil:
 		check.Status = attest.IssuerUnpinned
 	default:
-		if entry, ok := store.Lookup(check.Key); ok {
+		// A statement-pinned key is only accepted for signatures made inside
+		// its validity window, so evaluate the store at the certificate's own
+		// signing time. A hand-pinned key has no window and is unaffected.
+		at := time.Now()
+		if ts, err := time.Parse(time.RFC3339, strings.TrimSpace(c.SignedAt)); err == nil {
+			at = ts
+		}
+		if entry, ok := store.LookupAt(check.Key, at); ok {
 			check.Status = attest.IssuerPinned
 			check.Label = entry.Label
 		} else {

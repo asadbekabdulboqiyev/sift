@@ -65,6 +65,13 @@ const TrustStoreFormat = "sift-trust/v1"
 const maxTrustFileBytes = 1 << 20
 
 // TrustEntry is one accepted issuer.
+//
+// The first three fields are the whole entry for a key pinned by hand. The
+// rest are filled when the key came from a signed IssuerStatement: they record
+// the issuer's decision about the key (its status and validity window) and the
+// statement it was read from, so a later statement can be checked as an
+// extension rather than trusted blindly. All of them are optional, so a
+// hand-written store stays valid and an old verifier keeps working.
 type TrustEntry struct {
 	// Key is the issuer's Ed25519 public key as lowercase hex.
 	Key string `json:"key"`
@@ -73,6 +80,24 @@ type TrustEntry struct {
 	Label string `json:"label,omitempty"`
 	// AddedAt is when the entry was first recorded, as RFC 3339. Informational.
 	AddedAt string `json:"added_at,omitempty"`
+
+	// Issuer is the issuer label declared by the statement that pinned this key.
+	Issuer string `json:"issuer,omitempty"`
+	// Status is the statement's status for the key: active, superseded or
+	// compromised. Empty means a hand pin with no statement behind it.
+	Status string `json:"status,omitempty"`
+	// NotBefore and NotAfter bound when the key may sign, as RFC 3339. A
+	// superseded key carries the retirement time as NotAfter, so signatures
+	// made before the rotation still verify while later ones do not.
+	NotBefore string `json:"not_before,omitempty"`
+	NotAfter  string `json:"not_after,omitempty"`
+	// Lineage is the digest of the chain's first statement: the stable identity
+	// of one issuer across rotations.
+	Lineage string `json:"lineage,omitempty"`
+	// Sequence and Statement are the chain head this entry was read from, so a
+	// re-pin can refuse a rollback to an older statement.
+	Sequence  int64  `json:"sequence,omitempty"`
+	Statement string `json:"statement,omitempty"`
 }
 
 // trustDocument is the on-disk shape of a store.
@@ -175,8 +200,61 @@ func (t *TrustStore) Remove(hexKey string) bool {
 	return true
 }
 
-// Lookup reports whether the key is accepted, and its entry.
+// Put records a fully described entry (typically one derived from an issuer
+// statement). The key is normalized, and a new entry gets an AddedAt stamp;
+// an existing entry keeps its original one so re-pinning does not rewrite
+// history.
+func (t *TrustStore) Put(e TrustEntry) error {
+	if t.isNil() {
+		return errors.New("attest: cannot add to a nil trust store")
+	}
+	key, err := normalizeHexKey(e.Key)
+	if err != nil {
+		return err
+	}
+	t.ensure()
+	e.Key = key
+	prev, exists := t.entries[key]
+	if exists && prev.AddedAt != "" {
+		e.AddedAt = prev.AddedAt
+	}
+	if e.AddedAt == "" {
+		e.AddedAt = time.Now().UTC().Format(time.RFC3339)
+	}
+	t.entries[key] = e
+	return nil
+}
+
+// RemoveIf drops every entry matching pred and returns how many were removed.
+// It is how a re-pin replaces one issuer's whole key set atomically.
+func (t *TrustStore) RemoveIf(pred func(TrustEntry) bool) int {
+	if t.isNil() || t.entries == nil || pred == nil {
+		return 0
+	}
+	removed := 0
+	for key, e := range t.entries {
+		if pred(e) {
+			delete(t.entries, key)
+			removed++
+		}
+	}
+	return removed
+}
+
+// Lookup reports whether the key is accepted right now, and its entry.
 func (t *TrustStore) Lookup(hexKey string) (TrustEntry, bool) {
+	return t.LookupAt(hexKey, time.Now())
+}
+
+// LookupAt reports whether the key is accepted at time at, and its entry.
+//
+// A hand-pinned key has no window and is always accepted. A key pinned from an
+// issuer statement is accepted only when the statement's status still allows
+// it and at is inside its validity window: a compromised key never, an expired
+// key never, and a superseded key only for signatures made before it was
+// retired (its NotAfter is the retirement time). An unparseable window fails
+// closed rather than silently trusting the key forever.
+func (t *TrustStore) LookupAt(hexKey string, at time.Time) (TrustEntry, bool) {
 	key, err := normalizeHexKey(hexKey)
 	if err != nil {
 		return TrustEntry{}, false
@@ -185,7 +263,56 @@ func (t *TrustStore) Lookup(hexKey string) (TrustEntry, bool) {
 		return TrustEntry{}, false
 	}
 	e, ok := t.entries[key]
-	return e, ok
+	if !ok {
+		return TrustEntry{}, false
+	}
+	switch e.Status {
+	case "", "active", "superseded":
+	default:
+		// compromised, or a status this verifier does not know: fail closed.
+		return TrustEntry{}, false
+	}
+	if !withinTrustWindow(e, at) {
+		return TrustEntry{}, false
+	}
+	return e, true
+}
+
+// withinTrustWindow applies the entry's validity window to at. An empty bound
+// is unbounded; a malformed one is a refusal, never a pass.
+//
+// NotAfter is inclusive for an active key (a declared expiry) but exclusive for
+// a superseded one: there it is the retirement instant, and a signature made at
+// that instant or later is a post-retirement signature. This matches
+// issuer.KeyUsableAt, and it matters because certificate timestamps have
+// second precision while retirement is recorded in nanoseconds: an inclusive
+// bound would let a certificate signed a moment after the rotation slip
+// through the same second.
+func withinTrustWindow(e TrustEntry, at time.Time) bool {
+	if e.NotBefore != "" {
+		from, err := time.Parse(time.RFC3339Nano, e.NotBefore)
+		if err != nil || at.Before(from) {
+			return false
+		}
+	}
+	if e.NotAfter != "" {
+		to, err := time.Parse(time.RFC3339Nano, e.NotAfter)
+		if err != nil {
+			return false
+		}
+		if e.Status == "superseded" {
+			// The signature time may be coarser than the retirement instant
+			// (certificates carry whole seconds). Rather than let a signature
+			// made just after a rotation slip through the same second, accept
+			// only times strictly before the retirement second.
+			if !at.Before(to.Truncate(time.Second)) {
+				return false
+			}
+		} else if at.After(to) {
+			return false
+		}
+	}
+	return true
 }
 
 // Len is the number of accepted issuers.
@@ -302,9 +429,20 @@ func (t *TrustStore) loadFile(path string) error {
 			if err != nil {
 				return fmt.Errorf("attest: trust store %s: %w", path, err)
 			}
+			if e.NotBefore != "" {
+				if _, err := time.Parse(time.RFC3339Nano, e.NotBefore); err != nil {
+					return fmt.Errorf("attest: trust store %s: key %s has a bad not_before: %w", path, key, err)
+				}
+			}
+			if e.NotAfter != "" {
+				if _, err := time.Parse(time.RFC3339Nano, e.NotAfter); err != nil {
+					return fmt.Errorf("attest: trust store %s: key %s has a bad not_after: %w", path, key, err)
+				}
+			}
 			t.ensure()
 			if _, exists := t.entries[key]; !exists {
-				t.entries[key] = TrustEntry{Key: key, Label: e.Label, AddedAt: e.AddedAt}
+				e.Key = key
+				t.entries[key] = e
 			}
 		}
 		return nil

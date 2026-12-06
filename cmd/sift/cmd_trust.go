@@ -37,10 +37,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/issuer"
 )
 
 // defaultTrustStorePath is where the trust store lives when --store is omitted,
@@ -62,6 +64,8 @@ func cmdTrust() {
 	switch sub {
 	case "add":
 		trustAdd(args)
+	case "sync":
+		trustSync(args)
 	case "list", "ls":
 		trustList(args)
 	case "remove", "rm":
@@ -87,6 +91,7 @@ func trustAdd(args []string) {
 	keyArg := fs.String("key", "", "issuer public key: 64 hex chars, a PEM file, or a keypair PEM (required)")
 	label := fs.String("label", "", "human-readable issuer name (display only)")
 	fromCert := fs.String("from-cert", "", "pin the signer of a certificate that verifies (alternative to --key)")
+	statementPath := fs.String("statement", "", "pin an issuer from a signed statement chain; follows later rotations (alternative to --key)")
 
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -98,8 +103,15 @@ func trustAdd(args []string) {
 	if fs.NArg() > 0 {
 		fatal(fmt.Errorf("trust add: unexpected argument %q", fs.Arg(0)))
 	}
+	if stmt := strings.TrimSpace(*statementPath); stmt != "" {
+		if strings.TrimSpace(*keyArg) != "" || strings.TrimSpace(*fromCert) != "" {
+			fatal(fmt.Errorf("trust add: --statement cannot be combined with --key or --from-cert"))
+		}
+		pinStatement(*storePath, stmt, false)
+		return
+	}
 	if strings.TrimSpace(*keyArg) == "" && strings.TrimSpace(*fromCert) == "" {
-		fatal(fmt.Errorf("trust add: --key (or --from-cert) is required"))
+		fatal(fmt.Errorf("trust add: --key (or --from-cert, or --statement) is required"))
 	}
 
 	pub, err := resolveIssuerKey(*keyArg, *fromCert)
@@ -130,6 +142,82 @@ func trustAdd(args []string) {
 	fmt.Printf("  Sift verify --bundle <bundle.json>\n")
 	fmt.Printf("  Sift certificate <cert.json>\n")
 	fmt.Println("For a self-consistency-only check: add --allow-unpinned")
+}
+
+// trustSync implements: Sift trust sync --statement <issuer.json>
+//
+// It is `add --statement` for an issuer that is already pinned: the new chain
+// must extend what the store knows, so a rotation is followed and a rollback
+// is refused.
+func trustSync(args []string) {
+	fs := flag.NewFlagSet("trust sync", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	storePath := fs.String("store", defaultTrustStorePath(), "trust store file to update")
+	statementPath := fs.String("statement", "", "signed statement chain to follow (required)")
+
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			trustUsage()
+			return
+		}
+		fatal(fmt.Errorf("trust sync: %w", err))
+	}
+	if strings.TrimSpace(*statementPath) == "" {
+		fatal(fmt.Errorf("trust sync: --statement is required"))
+	}
+	pinStatement(*storePath, *statementPath, true)
+}
+
+// pinStatement verifies a statement chain and records it in the trust store.
+func pinStatement(storePath, statementPath string, requireExisting bool) {
+	chain, err := readStatementChain(statementPath)
+	if err != nil {
+		fatal(fmt.Errorf("trust: read statement %s: %w", statementPath, err))
+	}
+	if len(chain) == 0 {
+		fatal(fmt.Errorf("trust: no statement in %s", statementPath))
+	}
+	if err := issuer.VerifyChain(chain); err != nil {
+		fatal(fmt.Errorf("trust: refusing an invalid statement chain: %w", err))
+	}
+
+	store, err := loadOrInitTrustStore(storePath)
+	if err != nil {
+		fatal(err)
+	}
+	if requireExisting {
+		lineage := chain[0].Digest()
+		found := false
+		for _, e := range store.Entries() {
+			if e.Lineage == lineage {
+				found = true
+				break
+			}
+		}
+		if !found {
+			fatal(fmt.Errorf("trust sync: this issuer is not pinned yet; use trust add --statement first"))
+		}
+	}
+
+	res, err := issuer.PinTrust(store, chain)
+	if err != nil {
+		fatal(err)
+	}
+	if err := store.Save(storePath); err != nil {
+		fatal(err)
+	}
+
+	fmt.Printf("pinned issuer %q at statement %d\n", res.Issuer, res.Sequence)
+	fmt.Printf("  keys:   %d recorded, %d replaced\n", res.Added, res.Removed)
+	fmt.Printf("  store:  %s (%d issuers)\n", storePath, store.Len())
+	head := chain[len(chain)-1]
+	for _, k := range head.Keys {
+		note := ""
+		if k.NotAfter != "" {
+			note = " until " + k.NotAfter
+		}
+		fmt.Printf("  %-12s %s%s\n", k.Status, attest.FingerprintHex(k.Key)[:19]+"…", note)
+	}
 }
 
 // trustList implements: Sift trust list [--json]
@@ -181,6 +269,15 @@ func trustList(args []string) {
 			label = "(no label)"
 		}
 		line := fmt.Sprintf("  %-24s %s", label, attest.FingerprintHex(e.Key))
+		if e.Status != "" {
+			line += "  " + e.Status
+		}
+		if e.NotAfter != "" {
+			line += "  until " + e.NotAfter
+		}
+		if e.Sequence > 0 || e.Statement != "" {
+			line += fmt.Sprintf("  (statement %d)", e.Sequence)
+		}
 		if e.AddedAt != "" {
 			line += "  added " + e.AddedAt
 		}
@@ -197,6 +294,12 @@ func emitTrustListJSON(storePath string, store *attest.TrustStore) {
 		Fingerprint string `json:"fingerprint"`
 		Label       string `json:"label,omitempty"`
 		AddedAt     string `json:"added_at,omitempty"`
+		Issuer      string `json:"issuer,omitempty"`
+		Status      string `json:"status,omitempty"`
+		NotBefore   string `json:"not_before,omitempty"`
+		NotAfter    string `json:"not_after,omitempty"`
+		Sequence    int64  `json:"sequence,omitempty"`
+		Statement   string `json:"statement,omitempty"`
 	}
 	out := struct {
 		Format  string       `json:"format"`
@@ -210,6 +313,12 @@ func emitTrustListJSON(storePath string, store *attest.TrustStore) {
 			Fingerprint: attest.FingerprintHex(e.Key),
 			Label:       e.Label,
 			AddedAt:     e.AddedAt,
+			Issuer:      e.Issuer,
+			Status:      e.Status,
+			NotBefore:   e.NotBefore,
+			NotAfter:    e.NotAfter,
+			Sequence:    e.Sequence,
+			Statement:   e.Statement,
 		})
 	}
 	enc := json.NewEncoder(os.Stdout)
@@ -287,16 +396,44 @@ func trustCheck(args []string) {
 	if err != nil {
 		fatal(err)
 	}
-	entry, ok := store.Lookup(attest.PublicKeyHex(pub))
-	if !ok {
-		fmt.Printf("NOT PINNED — %s is not in %s (%d issuers)\n", attest.Fingerprint(pub), *storePath, store.Len())
-		exitProcess(1)
+	hexKey := attest.PublicKeyHex(pub)
+	now := time.Now()
+	if entry, ok := store.LookupAt(hexKey, now); ok {
+		label := entry.Label
+		if label == "" {
+			label = "(no label)"
+		}
+		fmt.Printf("PINNED — %s (%s)\n", label, attest.Fingerprint(pub))
+		if entry.Status != "" {
+			fmt.Printf("  status: %s\n", entry.Status)
+		}
+		if entry.NotAfter != "" {
+			fmt.Printf("  valid:  until %s\n", entry.NotAfter)
+		}
+		return
 	}
-	label := entry.Label
-	if label == "" {
-		label = "(no label)"
+	// Present but not accepted now (expired, retired, or compromised) is a
+	// different answer from absent, and an operator needs to know which.
+	for _, e := range store.Entries() {
+		if e.Key == hexKey {
+			fmt.Printf("NOT ACCEPTED at %s — %s is pinned but %s (status %q, window %s..%s)\n",
+				now.UTC().Format(time.RFC3339), attest.Fingerprint(pub), refusalReason(e), e.Status, e.NotBefore, e.NotAfter)
+			exitProcess(1)
+		}
 	}
-	fmt.Printf("PINNED — %s (%s)\n", label, attest.Fingerprint(pub))
+	fmt.Printf("NOT PINNED — %s is not in %s (%d issuers)\n", attest.Fingerprint(pub), *storePath, store.Len())
+	exitProcess(1)
+}
+
+// refusalReason explains why a pinned entry was not accepted now.
+func refusalReason(e attest.TrustEntry) string {
+	switch e.Status {
+	case "compromised":
+		return "the issuer marked it compromised"
+	case "superseded":
+		return "it was retired (it only explains signatures made before the rotation)"
+	}
+	return "it is outside its validity window"
 }
 
 // resolveIssuerKey turns whatever the operator typed into a public key. It
@@ -355,27 +492,35 @@ func loadOrInitTrustStore(path string) (*attest.TrustStore, error) {
 }
 
 func trustUsage() {
-	fmt.Fprint(os.Stderr, `Usage: Sift trust <add|list|remove|check|path> [flags]
+	fmt.Fprint(os.Stderr, `Usage: Sift trust <add|sync|list|remove|check|path> [flags]
 
 Manages the issuer trust store: the out-of-band set of Ed25519 public keys a
 verifier accepts. Without it, "the signature verifies" only means the file is
 self-consistent — anyone can mint a keypair and sign any numbers. With it, a
 bundle or certificate signed by any other key is rejected.
 
+A key can be pinned by hand or read from a signed issuer statement. A
+statement-pinned key carries the issuer's status and validity window, so a
+rotation is followed with one command and an expired or compromised key stops
+being accepted on its own.
+
 Default store: `+defaultTrustStorePath()+`
 
 Subcommands:
-  add      Pin an issuer key (--key <hex|pem> or --from-cert <cert.json>)
+  add      Pin an issuer (--key <hex|pem>, --from-cert <cert.json>, or --statement <issuer.json>)
+  sync     Follow a newer statement for an issuer already pinned (--statement)
   list     Show the pinned issuers (--json for machine output)
   remove   Drop an issuer key
-  check    Exit 0 if the key is pinned, 1 if not (for CI gates)
+  check    Exit 0 if the key is accepted now, 1 if not (for CI gates)
   path     Print the default store path
 
 Examples:
   Sift keygen --out school.pem
   Sift trust add --key school.pem --label "School #12"
+  Sift trust add --statement issuer.json          # pin once, follow rotations
+  Sift trust sync --statement issuer.json         # after the issuer rotates
   Sift trust list
-  Sift verify --bundle bundle.json                    # trust anchor required by default
+  Sift verify --bundle bundle.json                # trust anchor required by default
   Sift certificate cert.json --trust-store ./trust.json
   Sift verify --bundle bundle.json --allow-unpinned   # explicit self-consistency-only check
 `)

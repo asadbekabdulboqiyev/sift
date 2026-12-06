@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ---------------------------------------------------------------------------
@@ -583,5 +584,99 @@ func TestLoadTrustStoreMissingIsErrNotExist(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), path) {
 		t.Errorf("error does not name the path %q: %v", path, err)
+	}
+}
+
+// TestTrustStoreLookupAtHonorsStatusAndWindow pins the rule that makes a
+// statement-backed entry more than a bare key: the issuer's status and window
+// decide acceptance at a given time, and an unreadable window fails closed.
+func TestTrustStoreLookupAtHonorsStatusAndWindow(t *testing.T) {
+	kp := mustKey(t)
+	hexKey := PublicKeyHex(kp.Public)
+	now := time.Now().UTC()
+
+	store := NewTrustStore()
+	if err := store.Put(TrustEntry{
+		Key: hexKey, Status: "active",
+		NotBefore: now.Add(-time.Hour).Format(time.RFC3339Nano),
+		NotAfter:  now.Add(time.Hour).Format(time.RFC3339Nano),
+	}); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if _, ok := store.LookupAt(hexKey, now); !ok {
+		t.Fatal("an active key inside its window was refused")
+	}
+	if _, ok := store.LookupAt(hexKey, now.Add(2*time.Hour)); ok {
+		t.Fatal("an expired key was accepted")
+	}
+	if _, ok := store.LookupAt(hexKey, now.Add(-2*time.Hour)); ok {
+		t.Fatal("a key used before not_before was accepted")
+	}
+
+	// A superseded key explains signatures made before it was retired.
+	retired := now.Format(time.RFC3339Nano)
+	if err := store.Put(TrustEntry{Key: hexKey, Status: "superseded", NotAfter: retired}); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if _, ok := store.LookupAt(hexKey, now.Add(-time.Minute)); !ok {
+		t.Fatal("a superseded key was refused for a signature made before retirement")
+	}
+	if _, ok := store.LookupAt(hexKey, now.Add(time.Minute)); ok {
+		t.Fatal("a superseded key was accepted after retirement")
+	}
+
+	// Compromised is never accepted, whatever the window says.
+	if err := store.Put(TrustEntry{Key: hexKey, Status: "compromised"}); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if _, ok := store.LookupAt(hexKey, now); ok {
+		t.Fatal("a compromised key was accepted")
+	}
+
+	// A malformed window fails closed instead of trusting forever.
+	if err := store.Put(TrustEntry{Key: hexKey, Status: "active", NotAfter: "not-a-time"}); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if _, ok := store.LookupAt(hexKey, now); ok {
+		t.Fatal("a malformed window was treated as unbounded")
+	}
+
+	// A hand-pinned key has no statement fields and is always accepted.
+	manual := NewTrustStore()
+	if err := manual.Add(kp.Public, "Manual"); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if _, ok := manual.LookupAt(hexKey, now.Add(100*time.Hour)); !ok {
+		t.Fatal("a hand-pinned key was refused")
+	}
+}
+
+// TestTrustStoreStatementFieldsRoundTrip proves the new fields survive disk,
+// so a rotation followed yesterday is still followed today.
+func TestTrustStoreStatementFieldsRoundTrip(t *testing.T) {
+	kp := mustKey(t)
+	path := filepath.Join(t.TempDir(), "trust.json")
+	store := NewTrustStore()
+	want := TrustEntry{
+		Key: PublicKeyHex(kp.Public), Label: "TechCorp", Issuer: "TechCorp",
+		Status: "superseded", NotBefore: "2026-01-01T00:00:00Z", NotAfter: "2026-06-01T00:00:00Z",
+		Lineage: "aa", Sequence: 3, Statement: "bb",
+	}
+	if err := store.Put(want); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if err := store.Save(path); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	loaded, err := LoadTrustStore(path)
+	if err != nil {
+		t.Fatalf("LoadTrustStore: %v", err)
+	}
+	got, ok := loaded.LookupAt(want.Key, time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC))
+	if !ok {
+		t.Fatal("the entry was refused inside its window after a round trip")
+	}
+	if got.Status != want.Status || got.Lineage != want.Lineage || got.Sequence != want.Sequence || got.Statement != want.Statement {
+		t.Fatalf("round trip lost fields: got %+v", got)
 	}
 }

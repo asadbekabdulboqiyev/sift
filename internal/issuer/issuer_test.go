@@ -257,3 +257,74 @@ func TestMarshalIsStable(t *testing.T) {
 		t.Errorf("canonical form = %s", raw)
 	}
 }
+
+// TestPinTrustFollowsRotation proves that pinning a statement once turns the
+// trust store into a follower of the issuer's rotations: the new key is
+// accepted, the retired key is accepted only for older signatures, a rollback
+// or fork is refused, and a compromised key is never accepted.
+func TestPinTrustFollowsRotation(t *testing.T) {
+	ch, kps := chain(t) // s0: k1 active; s1: k1 superseded, k2 active; s2: k2 superseded, k3 active
+	store := attest.NewTrustStore()
+
+	if _, err := PinTrust(store, ch[:1]); err != nil {
+		t.Fatalf("PinTrust(s0): %v", err)
+	}
+	if _, ok := store.LookupAt(hexOf(kps[0]), time.Now()); !ok {
+		t.Fatal("the active key was not pinned")
+	}
+
+	if _, err := PinTrust(store, ch[:2]); err != nil {
+		t.Fatalf("PinTrust(s1): %v", err)
+	}
+	s1At, err := time.Parse(time.RFC3339Nano, ch[1].IssuedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := store.LookupAt(hexOf(kps[0]), s1At.Add(-time.Second)); !ok {
+		t.Fatal("a signature made before the rotation was refused")
+	}
+	if _, ok := store.LookupAt(hexOf(kps[0]), s1At.Add(time.Second)); ok {
+		t.Fatal("a retired key was accepted for a signature made after retirement")
+	}
+	if _, ok := store.LookupAt(hexOf(kps[1]), time.Now()); !ok {
+		t.Fatal("the rotated-in key was not followed")
+	}
+
+	// Rolling back to the older statement must be refused.
+	if _, err := PinTrust(store, ch[:1]); err == nil {
+		t.Fatal("a rollback to an older statement was accepted")
+	}
+	// A fork at the same sequence must be refused too.
+	fork, err := Sign(kps[0], Statement{
+		Issuer: "TechCorp", Sequence: 1, PreviousHash: ch[0].Digest(),
+		Keys: []Key{{Key: hexOf(kps[0]), Status: StatusSuperseded}, {Key: hexOf(kps[2]), Status: StatusActive}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PinTrust(store, []Statement{ch[0], fork}); err == nil {
+		t.Fatal("a fork at the pinned sequence was accepted")
+	}
+
+	// A compromised key is recorded but never accepted.
+	s3, err := Sign(kps[1], Statement{
+		Issuer: "TechCorp", Sequence: 2, PreviousHash: ch[1].Digest(),
+		Keys: []Key{
+			{Key: hexOf(kps[0]), Status: StatusSuperseded},
+			{Key: hexOf(kps[1]), Status: StatusCompromised},
+			{Key: hexOf(kps[2]), Status: StatusActive},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PinTrust(store, []Statement{ch[0], ch[1], s3}); err != nil {
+		t.Fatalf("PinTrust(compromised): %v", err)
+	}
+	if _, ok := store.LookupAt(hexOf(kps[1]), time.Now().Add(-time.Hour)); ok {
+		t.Fatal("a compromised key was accepted")
+	}
+	if _, ok := store.LookupAt(hexOf(kps[2]), time.Now()); !ok {
+		t.Fatal("the current key was not accepted after the compromise statement")
+	}
+}

@@ -383,6 +383,105 @@ func Trusted(chain []Statement, pinnedDigest, pinnedKey string) bool {
 	return pinnedDigest == "" && pinnedKey == ""
 }
 
+// PinResult describes what PinTrust changed in a trust store.
+type PinResult struct {
+	Issuer   string
+	Sequence int64
+	Added    int
+	Removed  int
+}
+
+// PinTrust records a verified statement chain in a trust store.
+//
+// This is what makes a statement useful beyond a single verification: the
+// store keeps the issuer's view of every key (status, validity window and the
+// statement it came from), so a verifier that pinned the issuer once can keep
+// following rotations by re-pinning the published chain instead of copying key
+// hex by hand.
+//
+// The head statement is authoritative: every key it lists replaces what the
+// store knew about this lineage, and keys it no longer lists are removed. A
+// chain that does not extend what is already pinned is refused, so a rollback
+// to an older statement (or a fork at the same sequence) cannot quietly
+// un-retire a key.
+func PinTrust(store *attest.TrustStore, chain []Statement) (PinResult, error) {
+	if store == nil {
+		return PinResult{}, fmt.Errorf("issuer: a trust store is required")
+	}
+	if err := VerifyChain(chain); err != nil {
+		return PinResult{}, err
+	}
+	head := chain[len(chain)-1]
+	lineage := chain[0].Digest()
+
+	for _, e := range store.Entries() {
+		if e.Lineage != lineage || e.Statement == "" {
+			continue
+		}
+		if e.Sequence > head.Sequence {
+			return PinResult{}, fmt.Errorf("issuer: statement %d is older than the pinned statement %d (rollback refused)", head.Sequence, e.Sequence)
+		}
+		if e.Sequence < 0 || int(e.Sequence) >= len(chain) || chain[e.Sequence].Digest() != e.Statement {
+			return PinResult{}, fmt.Errorf("issuer: statement %d does not extend the pinned statement %d (fork refused)", head.Sequence, e.Sequence)
+		}
+	}
+
+	res := PinResult{Issuer: head.Issuer, Sequence: head.Sequence}
+	res.Removed = store.RemoveIf(func(e attest.TrustEntry) bool { return e.Lineage == lineage })
+
+	retired := head.IssuedAt
+	for _, k := range head.Keys {
+		e := attest.TrustEntry{
+			Key:       k.Key,
+			Label:     head.Issuer,
+			Issuer:    head.Issuer,
+			Status:    string(k.Status),
+			NotBefore: k.NotBefore,
+			NotAfter:  k.NotAfter,
+			Lineage:   lineage,
+			Sequence:  head.Sequence,
+			Statement: head.Digest(),
+		}
+		if k.Status == StatusSuperseded {
+			// A retired key explains only signatures made before retirement,
+			// so the retirement time is its effective NotAfter.
+			e.NotAfter = earlierTime(k.NotAfter, retired)
+		}
+		if err := store.Put(e); err != nil {
+			return PinResult{}, err
+		}
+		res.Added++
+	}
+	return res, nil
+}
+
+// earlierTime returns the earlier of two RFC3339 bounds, ignoring empty or
+// unparseable ones (a malformed window is refused later, at lookup).
+func earlierTime(a, b string) string {
+	parse := func(s string) (time.Time, bool) {
+		if s == "" {
+			return time.Time{}, false
+		}
+		t, err := time.Parse(time.RFC3339Nano, s)
+		return t, err == nil
+	}
+	ta, oka := parse(a)
+	tb, okb := parse(b)
+	switch {
+	case oka && okb:
+		if ta.Before(tb) {
+			return a
+		}
+		return b
+	case oka:
+		return a
+	case okb:
+		return b
+	default:
+		return ""
+	}
+}
+
 func shortKey(k string) string {
 	if len(k) <= 16 {
 		return k
