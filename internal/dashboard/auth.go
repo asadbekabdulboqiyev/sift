@@ -455,6 +455,9 @@ func permForPath(path, method string) string {
 		// Covers /api/admin/status, /unlock, /lock and the stricter
 		// /api/admin/lock/unlock surface for GET and POST alike.
 		return rbac.PermAdmin
+	case strings.HasPrefix(path, "/api/certificate"):
+		// Certificate issue/revoke are state-changing; verify/get/history are reads.
+		return rbac.PermRun
 	case strings.HasPrefix(path, "/api/audit"):
 		// Covers /api/audit, /api/audit-360 and its /status, /stream and
 		// /download sub-resources regardless of method.

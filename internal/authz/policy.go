@@ -97,6 +97,10 @@ const (
 	// OpPentest is the offensive scanner. It always requires an explicit,
 	// matching authorization entry.
 	OpPentest
+	// OpCertIssue is certificate issuance.
+	OpCertIssue
+	// OpCertRevoke is certificate revocation.
+	OpCertRevoke
 )
 
 // String returns the name used in audit records and policy errors.
@@ -108,6 +112,10 @@ func (o Operation) String() string {
 		return "scan"
 	case OpPentest:
 		return "pentest"
+	case OpCertIssue:
+		return "cert:issue"
+	case OpCertRevoke:
+		return "cert:revoke"
 	default:
 		return fmt.Sprintf("op(%d)", int(o))
 	}

@@ -45,6 +45,7 @@ type certificateIssueRequest struct {
 	Report              json.RawMessage `json:"report"`
 	Issuer              string          `json:"issuer,omitempty"`
 	ExperimentReference string          `json:"experiment_reference,omitempty"`
+	Organization        string          `json:"organization,omitempty"`
 }
 
 func loadDashboardSealingKey() (*attest.Keypair, bool, error) {
@@ -133,6 +134,7 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 	}
 	cert.VerifyURL = verifyURLFromRequest(r, cert.CertificateID)
 	cert.HTML = certificate.HTML(cert)
+	cert.Organization = strings.TrimSpace(req.Organization)
 
 	// Atomic: sets PreviousCertificateHash to current newest hash and appends.
 	// Two concurrent issues cannot receive the same predecessor hash.
@@ -143,6 +145,22 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	cert = storedCert
+
+	// Audit log: record certificate issuance (hash-chained, tamper-evident).
+	org := cert.Organization
+	if org == "" {
+		org = "(default)"
+	}
+	if err := owaspAudit(authz.Entry{
+		Actor:   req.Issuer,
+		Action:  authz.OpCertIssue.String(),
+		Targets: []string{cert.CertificateID, cert.Assessment.Target},
+		Class:   "certificate",
+		Allowed: true,
+		Reason:  "organization=" + org + " issuer=" + req.Issuer,
+	}); err != nil {
+		log.Printf("dashboard: audit log append (issue): %v", err)
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Certificate-Key-Created", boolString(created))
@@ -359,11 +377,23 @@ func (s *Server) handleCertificateRevoke(w http.ResponseWriter, r *http.Request)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"ok":           true,
-		"revoked":      true,
+		"ok":            true,
+		"revoked":       true,
 		"certificate_id": req.CertificateID,
-		"reason":       req.Reason,
+		"reason":        req.Reason,
 	})
+
+	// Audit log: record certificate revocation (hash-chained, tamper-evident).
+	if err := owaspAudit(authz.Entry{
+		Actor:   "dashboard",
+		Action:  authz.OpCertRevoke.String(),
+		Targets: []string{req.CertificateID},
+		Class:   "certificate",
+		Allowed: true,
+		Reason:  "revoked; reason=" + req.Reason,
+	}); err != nil {
+		log.Printf("dashboard: audit log append (revoke): %v", err)
+	}
 }
 
 // handleCertificateHistory returns the list of issued certificates (newest
