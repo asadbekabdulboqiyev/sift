@@ -124,7 +124,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     var s=String(v||'').toLowerCase().trim().replace(/ risk$/,'').trim();
     if(s==='low') return 1; if(s==='moderate'||s==='medium') return 2; if(s==='high') return 3; if(s==='critical') return 4; return 0;
   }
-  function updateGate(valid, cert){
+  function updateGate(valid, cert, extra){
     var a=(cert&&cert.assessment)||{};
     var score = Number(a.risk_score);
     if(!isFinite(score)) score = -1;
@@ -141,6 +141,10 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
       reasons.push('signature=' + (valid?'valid':'invalid'));
       reasons.push('score=' + (score>=0?score:'n/a') + ' (min ' + minScore + ')');
       reasons.push('risk=' + (risk||'n/a') + ' (max moderate)');
+      if(extra && extra.transparency){
+        var t = extra.transparency;
+        reasons.push('log=' + (t.verified ? ('anchored #' + t.index + ' (inclusion verified)') : (t.anchored ? 'anchored #' + t.index + ' (proof FAILED)' : 'not anchored')) + (t.required ? ' [required]' : ''));
+      }
       if(!valid) reasons.push('reason: signature/hash verification failed');
       if(score>=0 && score<minScore) reasons.push('reason: score below threshold');
       if(rr>max && max>0) reasons.push('reason: risk above threshold');
@@ -163,7 +167,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     $('f_sig').textContent = cert.signature ? ('Ed25519 • ' + String(cert.signature).slice(0,16) + '…') : (extra && extra.signer_key ? ('Ed25519 • key ' + String(extra.signer_key).slice(0,16) + '…') : '—');
     $('details').textContent = JSON.stringify(extra || cert, null, 2);
     var valid = !!(extra && (extra.valid || extra.ok));
-    updateGate(valid, cert);
+    updateGate(valid, cert, extra);
   }
 
   async function verifyRaw(raw){
@@ -191,7 +195,10 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     var vd = await v.json().catch(function(){return {};});
     showCert(obj, vd);
     if(vd && (vd.valid || vd.ok)){
-      setStatus('ok','VERIFIED','VPMP signature and certificate ID match the sealed audit report. This report was not modified after signing.');
+      var amsg = 'VPMP signature and certificate ID match the sealed audit report. This report was not modified after signing.';
+      var at = vd.transparency;
+      if(at && at.verified){ amsg += ' Logged at leaf ' + at.index + ' (inclusion proof verified).'; }
+      setStatus('ok','VERIFIED',amsg);
     } else {
       setStatus('bad','NOT VERIFIED',(vd && (vd.error||vd.reason)) || 'Verification failed.');
     }
@@ -285,7 +292,11 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     var v = await verifyRaw(original);
     showCert(obj, v.data);
     if(v.data && v.data.valid){
-      setStatus('ok','VERIFIED','Signature and document hash match. This certificate was not modified after signing.');
+      var tmsg = 'Signature and document hash match. This certificate was not modified after signing.';
+      var t = v.data.transparency;
+      if(t && t.verified){ tmsg += ' Logged at leaf ' + t.index + ' (inclusion proof verified).'; }
+      else if(t && t.required){ tmsg += ' Transparency is required but this certificate is not anchored.'; }
+      setStatus('ok','VERIFIED',tmsg);
     } else {
       setStatus('bad','NOT VERIFIED',(v.data && (v.data.error||v.data.reason)) || 'Verification failed.');
     }

@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -111,12 +112,12 @@ func certStoreInitOnce() error {
 	return nil
 }
 
-// certStoreIssue atomically appends a certificate and returns the stored
-// certificate (with PreviousCertificateHash set to the hash of the previous
-// newest line) plus the hash of the line that was just written. Two concurrent
-// issues cannot receive the same predecessor hash because the lock is held for
-// the entire read-modify-write cycle.
-func certStoreIssue(c certificate.Certificate) (*certificate.Certificate, string, error) {
+// certStoreIssueSigned signs and appends under the store lock. The chain link
+// is part of the signed envelope, so it must be known BEFORE signing: assigning
+// it afterwards would invalidate the signature of every certificate after the
+// first. Signing inside the lock makes the predecessor the signature covers
+// exactly the one the store records, even under concurrent issuance.
+func certStoreIssueSigned(sign func(prevHash string) (*certificate.Certificate, error)) (*certificate.Certificate, string, error) {
 	certStoreMu.Lock()
 	defer certStoreMu.Unlock()
 
@@ -124,7 +125,23 @@ func certStoreIssue(c certificate.Certificate) (*certificate.Certificate, string
 	if len(certStoreHash) > 0 {
 		prevHash = certStoreHash[0] // newest line's hash
 	}
-	c.PreviousCertificateHash = prevHash
+	c, err := sign(prevHash)
+	if err != nil {
+		return nil, "", err
+	}
+	return certStoreAppendLocked(*c)
+}
+
+// certStoreAppendLocked appends c and returns the stored certificate plus the
+// hash of the line that was just written. The caller must hold certStoreMu.
+func certStoreAppendLocked(c certificate.Certificate) (*certificate.Certificate, string, error) {
+	prevHash := ""
+	if len(certStoreHash) > 0 {
+		prevHash = certStoreHash[0] // newest line's hash
+	}
+	if c.PreviousCertificateHash != prevHash {
+		return nil, "", fmt.Errorf("certificate chain moved while signing (signed predecessor %q, store head %q)", c.PreviousCertificateHash, prevHash)
+	}
 	c.CertificateID = certificate.CertificateID(&c)
 
 	line, err := json.Marshal(c)

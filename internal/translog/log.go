@@ -146,6 +146,22 @@ func Open(dir string) (*Log, error) {
 	return l, nil
 }
 
+// OpenExisting opens a log that already has entries on disk without creating a
+// key or directory. It reports false when no log file exists yet, so a caller
+// checking transparency never leaves an empty log behind as a side effect.
+func OpenExisting(dir string) (*Log, bool, error) {
+	if _, err := os.Stat(filepath.Join(dir, "translog.jsonl")); os.IsNotExist(err) {
+		return nil, false, nil
+	} else if err != nil {
+		return nil, false, err
+	}
+	l, err := Open(dir)
+	if err != nil {
+		return nil, false, err
+	}
+	return l, true, nil
+}
+
 // load replays the on-disk log and verifies its hash chain.
 func (l *Log) load() error {
 	raw, err := os.ReadFile(l.path)

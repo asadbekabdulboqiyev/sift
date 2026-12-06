@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,5 +88,82 @@ func TestCertificateCLIAttestationBundleHint(t *testing.T) {
 	}
 	if want := "verify --bundle " + bundle; !strings.Contains(res.stderr, want) {
 		t.Errorf("stderr should suggest %q; got %q", want, res.stderr)
+	}
+}
+
+// TestCertificateCLITransparencyLifecycle proves the full loop: issuance
+// anchors the certificate (and witnesses the head), verification checks the
+// inclusion proof, and --require-transparency rejects an unanchored one.
+func TestCertificateCLITransparencyLifecycle(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SIFT_HOME", home)
+	dir := t.TempDir()
+
+	report := []byte(`{
+		"target": "https://example.com",
+		"started_at": "2026-11-07T08:00:00Z",
+		"duration": 60000000000,
+		"risk_score": 12,
+		"grade": "B",
+		"verdict": "PASS",
+		"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0,
+		"owasp_pass": 0
+	}`)
+	reportPath := filepath.Join(dir, "pentest.json")
+	if err := os.WriteFile(reportPath, report, 0o644); err != nil {
+		t.Fatalf("write report: %v", err)
+	}
+
+	out := filepath.Join(dir, "cert")
+	res := runCommandFn(t, cmdCertificate, "certificate", "--out", out, "--transparency", "--witness", reportPath)
+	if res.code != 0 {
+		t.Fatalf("issue exit = %d, stdout = %s, stderr = %s", res.code, res.stdout, res.stderr)
+	}
+	if !strings.Contains(res.stdout, "anchored") || !strings.Contains(res.stdout, "witness cosigned") {
+		t.Errorf("issue output lacks transparency status: %q", res.stdout)
+	}
+	certPath := out + ".json"
+
+	res = runCommandFn(t, cmdCertificate, "certificate", certPath, "--allow-unpinned", "--require-transparency")
+	if res.code != 0 {
+		t.Fatalf("verify exit = %d, stdout = %s, stderr = %s", res.code, res.stdout, res.stderr)
+	}
+	if !strings.Contains(res.stdout, "LOGGED") || !strings.Contains(res.stdout, "inclusion verified") {
+		t.Errorf("verify output lacks the inclusion verdict: %q", res.stdout)
+	}
+
+	// Machine-readable report carries the same verdict.
+	res = runCommandFn(t, cmdCertificate, "certificate", certPath, "--allow-unpinned", "--require-transparency", "--json")
+	if res.code != 0 {
+		t.Fatalf("json verify exit = %d, stderr = %s", res.code, res.stderr)
+	}
+	var rep certificateVerifyJSON
+	if err := json.Unmarshal([]byte(res.stdout), &rep); err != nil {
+		t.Fatalf("parse json report: %v (%s)", err, res.stdout)
+	}
+	if !rep.Valid || rep.Transparency == nil || !rep.Transparency.Verified || !rep.Transparency.Anchored {
+		t.Errorf("json report = %+v (transparency %+v)", rep, rep.Transparency)
+	}
+
+	// A certificate issued without anchoring must fail the required policy.
+	plain := filepath.Join(dir, "plain")
+	if res := runCommandFn(t, cmdCertificate, "certificate", "--out", plain, reportPath); res.code != 0 {
+		t.Fatalf("plain issue exit = %d, stderr = %s", res.code, res.stderr)
+	}
+	res = runCommandFn(t, cmdCertificate, "certificate", plain+".json", "--allow-unpinned", "--require-transparency")
+	if res.code != 1 {
+		t.Fatalf("unanchored verify exit = %d, want 1 (stdout=%s)", res.code, res.stdout)
+	}
+	if !strings.Contains(res.stderr, "not anchored") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+
+	// Without the requirement it still verifies, and says it is not logged.
+	res = runCommandFn(t, cmdCertificate, "certificate", plain+".json", "--allow-unpinned")
+	if res.code != 0 {
+		t.Fatalf("optional verify exit = %d, stderr = %s", res.code, res.stderr)
+	}
+	if !strings.Contains(res.stdout, "not anchored") {
+		t.Errorf("optional verify output = %q", res.stdout)
 	}
 }

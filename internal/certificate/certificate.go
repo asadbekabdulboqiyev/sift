@@ -415,8 +415,25 @@ func canonicalV2(c *Certificate) ([]byte, error) {
 	})
 }
 
-// Verify checks the certificate's Ed25519 signature over its signed payload,
-// recomputes the document SHA-256 from the embedded HTML, and validates that
+// SignedPayload returns the exact canonical bytes the certificate signature
+// covers. A transparency anchor should commit to this rather than to the file
+// bytes: it is identical no matter how the certificate was serialized, so a
+// re-indented or re-wrapped copy still matches.
+func SignedPayload(c *Certificate) ([]byte, error) {
+	if c == nil {
+		return nil, fmt.Errorf("certificate: nil certificate")
+	}
+	switch c.Version {
+	case Version:
+		return canonical(c.Assessment)
+	case VersionV2:
+		return canonicalV2(c)
+	default:
+		return nil, fmt.Errorf("certificate: unsupported version %q", c.Version)
+	}
+}
+
+// Verify checks the certificate's Ed25519 signature over its signed payload,// recomputes the document SHA-256 from the embedded HTML, and validates that
 // the signed assessment/envelope do not contain contradictory or impossible
 // values. It returns nil when the certificate is valid.
 //

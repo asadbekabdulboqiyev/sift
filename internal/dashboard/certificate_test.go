@@ -420,3 +420,82 @@ func TestCertificateIssueErrorResponsesAreGeneric(t *testing.T) {
 		})
 	}
 }
+
+// TestCertificateTransparencyLifecycle proves the dashboard loop: a certificate
+// issued with transparency on is anchored, and verifying it checks the
+// inclusion proof. A second, unanchored certificate fails the required policy.
+func TestCertificateTransparencyLifecycle(t *testing.T) {
+	home := resetCertStoreForTest(t)
+	s := NewServer()
+	s.SetTranslogDir(filepath.Join(home, "translog"))
+	s.SetWitnessDir(filepath.Join(home, "witness"))
+
+	t.Setenv("SIFT_TRANSPARENCY", "true")
+	t.Setenv("SIFT_TRANSPARENCY_WITNESS", "true")
+
+	body, err := json.Marshal(map[string]any{"report": pentestReportJSON(), "issuer": "test-issuer"})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/certificate/issue", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.handleCertificateIssue(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("issue = %d: %s", w.Code, w.Body.String())
+	}
+	if got := w.Header().Get("X-Certificate-Anchored"); got != "0" {
+		t.Fatalf("X-Certificate-Anchored = %q, want 0", got)
+	}
+	certJSON := w.Body.Bytes()
+
+	verify := func(payload []byte, require bool) map[string]any {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/certificate/verify", bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		s.handleCertificateVerify(w, req)
+		var resp map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode verify response: %v (%s)", err, w.Body.String())
+		}
+		return resp
+	}
+
+	t.Setenv("SIFT_TRANSPARENCY_REQUIRE", "false")
+	resp := verify(certJSON, false)
+	if resp["valid"] != true {
+		t.Fatalf("verify valid = %v: %v", resp["valid"], resp)
+	}
+	tr, _ := resp["transparency"].(map[string]any)
+	if tr == nil || tr["verified"] != true || tr["anchored"] != true {
+		t.Fatalf("transparency = %v", tr)
+	}
+
+	// Issued while transparency was off: unanchored.
+	t.Setenv("SIFT_TRANSPARENCY", "false")
+	t.Setenv("SIFT_TRANSPARENCY_WITNESS", "false")
+	w = httptest.NewRecorder()
+	s.handleCertificateIssue(w, httptest.NewRequest(http.MethodPost, "/api/certificate/issue", bytes.NewReader(body)))
+	if w.Code != http.StatusOK || w.Header().Get("X-Certificate-Anchored") != "" {
+		t.Fatalf("unanchored issue = %d anchor=%q", w.Code, w.Header().Get("X-Certificate-Anchored"))
+	}
+	plainJSON := w.Body.Bytes()
+
+	// The required policy now rejects the unanchored certificate...
+	t.Setenv("SIFT_TRANSPARENCY_REQUIRE", "true")
+	resp = verify(plainJSON, true)
+	if resp["valid"] != false {
+		t.Fatalf("required policy accepted an unanchored certificate: %v", resp)
+	}
+	if reason, _ := resp["reason"].(string); !strings.Contains(reason, "not anchored") {
+		t.Errorf("reason = %q", reason)
+	}
+
+	// ...but still accepts the anchored one, proving the policy is about the
+	// anchor, not about the certificate's signature.
+	resp = verify(certJSON, true)
+	if resp["valid"] != true {
+		t.Fatalf("required policy rejected an anchored certificate: %v", resp)
+	}
+}

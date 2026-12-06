@@ -27,6 +27,7 @@ import (
 	"strconv"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
+	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
 // translogInstance returns the process-wide log, opening it on first use.
@@ -59,6 +60,26 @@ func (s *Server) translogFresh() (*translog.Log, error) {
 		return nil, err
 	}
 	return l, nil
+}
+
+// transparencyConfig is the server's transparency policy: the environment
+// flags, with the log and witness directories this server is configured to
+// use. It never creates a log.
+func (s *Server) transparencyConfig() transparency.Config {
+	c := transparency.FromEnv()
+	s.translogMu.Lock()
+	dir, wdir := s.translogDir, s.witnessDir
+	s.translogMu.Unlock()
+	if dir != "" {
+		c.LogDir = dir
+		if wdir == "" {
+			wdir = filepath.Join(dir, "witness")
+		}
+	}
+	if wdir != "" {
+		c.WitnessDir = wdir
+	}
+	return c
 }
 
 func requireGET(w http.ResponseWriter, r *http.Request) bool {

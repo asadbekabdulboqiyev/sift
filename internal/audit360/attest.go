@@ -230,6 +230,13 @@ type sealPayload struct {
 	RawEvidenceFormat string             `json:"raw_evidence_format,omitempty"`
 }
 
+// SealPayload returns the exact canonical bytes the report's seal signs. It is
+// the stable identity of a sealed report: independent of JSON formatting or a
+// download wrapper, so a transparency anchor can commit to it.
+func SealPayload(report *Audit360Report) ([]byte, error) {
+	return canonicalSealPayload(report)
+}
+
 func canonicalSealPayload(report *Audit360Report) ([]byte, error) {
 	p := sealPayload{
 		Format:                     "sift.audit360/v2",

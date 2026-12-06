@@ -30,6 +30,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
 // defaultCertificateKeyPath is the persistent sealing identity. It lives with
@@ -54,6 +55,9 @@ func cmdCertificate() {
 		require       bool
 		allowUnpinned bool
 		asJSON        bool
+		trEnabled     bool
+		trRequire     bool
+		trWitness     bool
 	)
 
 	fs := flag.NewFlagSet("certificate", flag.ContinueOnError)
@@ -74,6 +78,9 @@ func cmdCertificate() {
 	fs.BoolVar(&require, "require-anchor", true, "require a trust anchor (default); fail unless the signer is in the trust store")
 	fs.BoolVar(&allowUnpinned, "allow-unpinned", false, "explicitly allow an unpinned signer (disables --require-anchor)")
 	fs.BoolVar(&asJSON, "json", false, "emit a machine-readable verification report")
+	fs.BoolVar(&trEnabled, "transparency", false, "anchor the certificate in the transparency log when issuing, and check it when verifying")
+	fs.BoolVar(&trRequire, "require-transparency", false, "verification fails unless the certificate is anchored and its inclusion proof verifies")
+	fs.BoolVar(&trWitness, "witness", false, "cosign the transparency tree head with the local witness after anchoring")
 
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		if err == flag.ErrHelp {
@@ -110,6 +117,23 @@ func cmdCertificate() {
 	anchorRequired, err := resolveAnchorPolicy(require, allowUnpinned, requireSet)
 	if err != nil {
 		fatal(fmt.Errorf("certificate: %w", err))
+	}
+
+	// Transparency policy: environment first, explicit flags override. The
+	// same Config drives issuance (anchor) and verification (check).
+	tr := transparency.FromEnv()
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "transparency":
+			tr.Enabled = trEnabled
+		case "require-transparency":
+			tr.Require = trRequire
+		case "witness":
+			tr.Witness = trWitness
+		}
+	})
+	if tr.Require {
+		tr.Enabled = true
 	}
 
 	// A verify run that names an output asks for a fresh printable copy. This is
@@ -155,7 +179,7 @@ func cmdCertificate() {
 	}
 
 	if certPath != "" {
-		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue)
+		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue, tr)
 		return
 	}
 
@@ -163,7 +187,7 @@ func cmdCertificate() {
 		fatal(fmt.Errorf("no input file. Try:\n  Sift certificate pentest.json    # issue\n  Sift certificate cert.json       # verify\n  Sift certificate --explain      # what is this?"))
 	}
 
-	issueCertificate(from, out, format, keyPath, issuer, quiet)
+	issueCertificate(from, out, format, keyPath, issuer, quiet, tr)
 }
 
 // hasCertFlags reports whether the operator passed any flag at all, so a bare
@@ -220,7 +244,7 @@ func detectCertificateInput(path string) (certificateInput, error) {
 	return inputUnknown, fmt.Errorf("%s is JSON but not a file we can use — expected a pentest report (needs \"target\"), a certificate (needs \"assessment\"+\"signature\"), or an attestation bundle (needs \"format\":%q)", path, attest.FormatID)
 }
 
-func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue string) {
+func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue string, tr transparency.Config) {
 	data, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- path is an operator-selected certificate file
 	if err != nil {
 		fatal(fmt.Errorf("read certificate: %w", err))
@@ -237,14 +261,14 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	if bytes.HasPrefix(data, []byte("%PDF-")) {
 		// A PDF already is the printable copy; re-issuing it would only
 		// re-render the same pages.
-		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON)
+		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON, tr)
 		return
 	}
 
 	c, check, err := certificate.VerifyBytesWithTrust(data, store, requireAnchor)
 	if err != nil {
 		if asJSON {
-			if emitErr := emitCertificateVerifyJSON(path, nil, check, err); emitErr != nil {
+			if emitErr := emitCertificateVerifyJSON(path, nil, check, err, transparency.Status{}, tr); emitErr != nil {
 				fmt.Fprintln(os.Stderr, emitErr)
 			}
 			exitProcess(1)
@@ -253,9 +277,25 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 		exitProcess(1)
 	}
 
+	// Second axis of validity: the signature must hold AND, when required,
+	// the certificate must be provably logged. A forged log entry cannot
+	// satisfy the inclusion proof against the signed tree head.
+	st, stErr := certificateTransparency(c, tr)
+	if stErr != nil {
+		fatal(fmt.Errorf("transparency: %w", stErr))
+	}
+	if !tr.OK(st) && !asJSON {
+		fmt.Fprintln(os.Stderr, "INVALID — certificate is not anchored in the transparency log (required by --require-transparency)")
+		fmt.Fprintln(os.Stderr, "  "+st.Describe())
+		exitProcess(1)
+	}
+
 	if asJSON {
-		if err := emitCertificateVerifyJSON(path, c, check, nil); err != nil {
+		if err := emitCertificateVerifyJSON(path, c, check, nil, st, tr); err != nil {
 			fatal(err)
+		}
+		if !tr.OK(st) {
+			exitProcess(1)
 		}
 		return
 	}
@@ -272,6 +312,7 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	fmt.Printf("  signer:    %s...\n", firstN(c.PublicKey, 16))
 	fmt.Printf("  issuer:    %s\n", certificateIssuerLine(check))
 	fmt.Printf("  signed at: %s\n", displayTime(c.SignedAt))
+	fmt.Printf("  log:       %s\n", st.Describe())
 	if reissue != "" {
 		pdfPath := strings.TrimSuffix(reissue, filepath.Ext(reissue)) + ".pdf"
 		if err := atomicWriteFile(pdfPath, renderPDF(c.Assessment, c), 0o644); err != nil { // #nosec G306 G703 -- out path is the caller's own CLI output target
@@ -305,11 +346,11 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 // JSON must verify, and the text drawn on the pages must hash to the value in
 // the seal. The second check is what makes the paper copy answerable — without
 // it a valid JSON could be pasted into a PDF that says something else.
-func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool) {
+func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, tr transparency.Config) {
 	res, err := certificate.VerifyPDF(data, store, requireAnchor)
 	if err != nil {
 		if asJSON {
-			if emitErr := emitCertificatePDFVerifyJSON(path, res, err); emitErr != nil {
+			if emitErr := emitCertificatePDFVerifyJSON(path, res, err, transparency.Status{}, tr); emitErr != nil {
 				fmt.Fprintln(os.Stderr, emitErr)
 			}
 			exitProcess(1)
@@ -318,9 +359,22 @@ func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore
 		exitProcess(1)
 	}
 
+	st, stErr := certificateTransparency(res.Certificate, tr)
+	if stErr != nil {
+		fatal(fmt.Errorf("transparency: %w", stErr))
+	}
+	if !tr.OK(st) && !asJSON {
+		fmt.Fprintln(os.Stderr, "INVALID — certificate is not anchored in the transparency log (required by --require-transparency)")
+		fmt.Fprintln(os.Stderr, "  "+st.Describe())
+		exitProcess(1)
+	}
+
 	if asJSON {
-		if err := emitCertificatePDFVerifyJSON(path, res, nil); err != nil {
+		if err := emitCertificatePDFVerifyJSON(path, res, nil, st, tr); err != nil {
 			fatal(err)
+		}
+		if !tr.OK(st) {
+			exitProcess(1)
 		}
 		return
 	}
@@ -340,6 +394,7 @@ func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore
 	fmt.Printf("  signed at: %s\n", displayTime(c.SignedAt))
 	fmt.Printf("  page text: the certificate's own rendering (%s...)\n", firstN(res.RenderedSHA256, 16))
 	fmt.Printf("  page objects: identical to the document this certificate renders (%d objects)\n", res.ObjectsChecked)
+	fmt.Printf("  log:       %s\n", st.Describe())
 	if quiet {
 		return
 	}
@@ -399,7 +454,22 @@ type certificateVerifyJSON struct {
 	IssuerLabel       string         `json:"issuer_label,omitempty"`
 	SignedAt          string         `json:"signed_at,omitempty"`
 	PDF               *pdfVerifyJSON `json:"pdf,omitempty"`
-	Error             string         `json:"error,omitempty"`
+	// Transparency reports whether the certificate is provably logged. It is
+	// present when a log exists on this machine or the operator asked for it.
+	Transparency *transparencyJSON `json:"transparency,omitempty"`
+	Error        string            `json:"error,omitempty"`
+}
+
+// transparencyJSON is the inclusion-proof verdict for one certificate.
+type transparencyJSON struct {
+	Enabled  bool   `json:"enabled"`
+	Required bool   `json:"required"`
+	Present  bool   `json:"present"`
+	Anchored bool   `json:"anchored"`
+	Verified bool   `json:"verified"`
+	Index    int64  `json:"index,omitempty"`
+	TreeSize int64  `json:"tree_size,omitempty"`
+	Status   string `json:"status"`
 }
 
 // pdfVerifyJSON reports the page-text binding for a printed certificate.
@@ -422,22 +492,22 @@ type pdfVerifyJSON struct {
 	ObjectsChecked int `json:"objects_checked,omitempty"`
 }
 
-func emitCertificateVerifyJSON(path string, c *certificate.Certificate, check certificate.TrustCheck, verifyErr error) error {
-	return writeCertificateVerifyJSON(certificateVerifyReport(path, c, check, verifyErr))
+func emitCertificateVerifyJSON(path string, c *certificate.Certificate, check certificate.TrustCheck, verifyErr error, st transparency.Status, tr transparency.Config) error {
+	return writeCertificateVerifyJSON(certificateVerifyReport(path, c, check, verifyErr, st, tr))
 }
 
 // emitCertificatePDFVerifyJSON is the same report for a printed certificate,
 // with the page-text binding attached. `valid` stays the verdict on the whole
 // file: a page whose text no longer matches the seal is not valid, even though
 // its embedded certificate is.
-func emitCertificatePDFVerifyJSON(path string, res *certificate.PDFVerifyResult, verifyErr error) error {
+func emitCertificatePDFVerifyJSON(path string, res *certificate.PDFVerifyResult, verifyErr error, st transparency.Status, tr transparency.Config) error {
 	var c *certificate.Certificate
 	check := certificate.TrustCheck{}
 	if res != nil {
 		c = res.Certificate
 		check = res.Check
 	}
-	out := certificateVerifyReport(path, c, check, verifyErr)
+	out := certificateVerifyReport(path, c, check, verifyErr, st, tr)
 	out.PDF = &pdfVerifyJSON{}
 	if res != nil {
 		out.PDF.RenderedSHA256 = res.RenderedSHA256
@@ -451,16 +521,49 @@ func emitCertificatePDFVerifyJSON(path string, res *certificate.PDFVerifyResult,
 	return writeCertificateVerifyJSON(out)
 }
 
+// certificateTransparency checks whether c is anchored in the log and its
+// inclusion proof holds. It never creates a log, so a plain verification is
+// side-effect free.
+func certificateTransparency(c *certificate.Certificate, tr transparency.Config) (transparency.Status, error) {
+	if c == nil {
+		return transparency.Status{}, nil
+	}
+	payload, err := certificate.SignedPayload(c)
+	if err != nil {
+		return transparency.Status{}, err
+	}
+	return tr.Check(payload)
+}
+
+func transparencyJSONOf(st transparency.Status, tr transparency.Config) *transparencyJSON {
+	return &transparencyJSON{
+		Enabled:  tr.Enabled,
+		Required: tr.Require,
+		Present:  st.Present,
+		Anchored: st.Anchored,
+		Verified: st.Verified,
+		Index:    st.Index,
+		TreeSize: st.TreeSize,
+		Status:   st.Describe(),
+	}
+}
+
 // certificateVerifyReport fills the fields shared by the JSON and PDF reports.
-func certificateVerifyReport(path string, c *certificate.Certificate, check certificate.TrustCheck, verifyErr error) certificateVerifyJSON {
+func certificateVerifyReport(path string, c *certificate.Certificate, check certificate.TrustCheck, verifyErr error, st transparency.Status, tr transparency.Config) certificateVerifyJSON {
 	out := certificateVerifyJSON{
-		Valid:             verifyErr == nil,
+		Valid:             verifyErr == nil && tr.OK(st),
 		Format:            certificate.Version,
 		Certificate:       path,
 		SignerKey:         check.Key,
 		SignerFingerprint: check.Fingerprint(),
 		IssuerTrust:       string(check.Status),
 		IssuerLabel:       check.Label,
+	}
+	if st.Present || tr.Enabled || tr.Require {
+		out.Transparency = transparencyJSONOf(st, tr)
+		if verifyErr == nil && !tr.OK(st) {
+			out.Error = "certificate is not anchored in the transparency log (required)"
+		}
 	}
 	if c != nil {
 		out.CertificateID = c.CertificateID
@@ -483,7 +586,7 @@ func writeCertificateVerifyJSON(out certificateVerifyJSON) error {
 	return enc.Encode(out)
 }
 
-func issueCertificate(from, out, format, keyPath, issuer string, quiet bool) {
+func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr transparency.Config) {
 	raw, err := os.ReadFile(filepath.Clean(from)) // #nosec G304 -- path is an operator-selected pentest report file
 	if err != nil {
 		fatal(fmt.Errorf("read report: %w", err))
@@ -508,6 +611,29 @@ func issueCertificate(from, out, format, keyPath, issuer string, quiet bool) {
 	cert, err := certificate.Issue(kp, a, "", "")
 	if err != nil {
 		fatal(fmt.Errorf("sign certificate: %w", err))
+	}
+
+	// Lifecycle: a certificate is signed AND, when transparency is on,
+	// appended to the log in the same operation. The anchor commits to the
+	// canonical signed payload, so it survives re-serialization.
+	anchorLine := ""
+	if tr.Enabled {
+		payload, perr := certificate.SignedPayload(cert)
+		if perr != nil {
+			fatal(fmt.Errorf("certificate payload: %w", perr))
+		}
+		idx, _, did, aerr := tr.Anchor("certificate", cert.CertificateID, payload)
+		if aerr != nil {
+			fatal(fmt.Errorf("anchor certificate: %w", aerr))
+		}
+		if did {
+			anchorLine = fmt.Sprintf("  anchored   leaf %d in the transparency log", idx)
+			if cosig, ok, cerr := tr.Cosign(); cerr != nil {
+				fmt.Fprintf(os.Stderr, "warning: witness refused to cosign: %v\n", cerr)
+			} else if ok {
+				anchorLine += fmt.Sprintf(" · witness cosigned size %d", cosig.TreeSize)
+			}
+		}
 	}
 
 	stem := strings.TrimSuffix(out, filepath.Ext(out))
@@ -554,6 +680,9 @@ func issueCertificate(from, out, format, keyPath, issuer string, quiet bool) {
 		total, a.Counts.Critical, a.Counts.High, a.Counts.Medium, a.Counts.Low, a.Counts.Info)
 	fmt.Printf("  signer     %s…\n", firstN(cert.PublicKey, 16))
 	fmt.Printf("  key file   %s\n", keyPath)
+	if anchorLine != "" {
+		fmt.Println(anchorLine)
+	}
 	fmt.Println()
 	fmt.Println("  files")
 	for _, p := range written {

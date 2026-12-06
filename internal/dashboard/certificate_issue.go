@@ -20,12 +20,14 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
 // maxCertificateBody caps a dropped pentest request body.
@@ -125,26 +127,41 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 
 	a := certificate.BuildAssessment(report, issuer, s.versionOrDefault())
 	a.SignedAt = certTimestamp()
-	// prevHash is set atomically by certStoreIssue at write time; pass empty here.
-	cert, err := certificate.Issue(kp, a, "", experimentRef)
-	if err != nil {
-		log.Printf("dashboard: sign certificate: %v", err)
-		writeCertificateJSONError(w, http.StatusInternalServerError, "unable to sign certificate")
-		return
-	}
-	cert.VerifyURL = verifyURLFromRequest(r, cert.CertificateID)
-	cert.HTML = certificate.HTML(cert)
-	cert.Organization = strings.TrimSpace(req.Organization)
-
-	// Atomic: sets PreviousCertificateHash to current newest hash and appends.
-	// Two concurrent issues cannot receive the same predecessor hash.
-	storedCert, _, err := certStoreIssue(*cert)
+	// Sign under the store lock: the chain link is part of the signed
+	// envelope, so it must be the predecessor the store will actually record.
+	storedCert, _, err := certStoreIssueSigned(func(prevHash string) (*certificate.Certificate, error) {
+		c, err := certificate.Issue(kp, a, prevHash, experimentRef)
+		if err != nil {
+			return nil, err
+		}
+		c.VerifyURL = verifyURLFromRequest(r, c.CertificateID)
+		c.HTML = certificate.HTML(c)
+		c.Organization = strings.TrimSpace(req.Organization)
+		return c, nil
+	})
 	if err != nil {
 		log.Printf("dashboard: store certificate: %v", err)
 		writeCertificateJSONError(w, http.StatusInternalServerError, "unable to store certificate")
 		return
 	}
-	cert = storedCert
+	cert := storedCert
+
+	// Lifecycle: the certificate is signed and stored; when transparency is
+	// enabled it is also appended to the log in the same request, so the
+	// stored certificate and its log entry can never disagree.
+	tr := s.transparencyConfig()
+	anchorIdx := int64(-1)
+	if payload, perr := certificate.SignedPayload(cert); perr != nil {
+		log.Printf("dashboard: certificate payload: %v", perr)
+	} else if idx, _, did, aerr := tr.Anchor("certificate", cert.CertificateID, payload); aerr != nil {
+		log.Printf("dashboard: anchor certificate: %v", aerr)
+	} else if did {
+		anchorIdx = idx
+		if _, _, cerr := tr.Cosign(); cerr != nil {
+			log.Printf("dashboard: witness cosign: %v", cerr)
+		}
+	}
+
 	orgName := strings.TrimSpace(req.Organization)
 	if orgName != "" {
 		if _, err := certStoreRegisterOrg(orgName, cert.CertificateID); err != nil {
@@ -177,6 +194,9 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("X-Certificate-Key-Created", boolString(created))
 	w.Header().Set("X-Certificate-ID", cert.CertificateID)
+	if anchorIdx >= 0 {
+		w.Header().Set("X-Certificate-Anchored", strconv.FormatInt(anchorIdx, 10))
+	}
 	if err := json.NewEncoder(w).Encode(cert); err != nil {
 		log.Printf("dashboard: encode certificate response: %v", err)
 	}
@@ -345,6 +365,32 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 		"chain_intact":              chainIntact,
 		"findings_count":            len(cert.Assessment.Findings),
 		"covered":                   cert.Assessment.Covered,
+	}
+	// Transparency: a valid signature is not enough when a log exists or the
+	// operator requires one. Check never creates a log as a side effect.
+	tr := s.transparencyConfig()
+	var st transparency.Status
+	if payload, perr := certificate.SignedPayload(cert); perr != nil {
+		log.Printf("dashboard: certificate payload: %v", perr)
+	} else if trs, terr := tr.Check(payload); terr != nil {
+		log.Printf("dashboard: transparency check: %v", terr)
+	} else {
+		st = trs
+	}
+	if st.Present || tr.Enabled || tr.Require {
+		resp["transparency"] = map[string]interface{}{
+			"present":   st.Present,
+			"anchored":  st.Anchored,
+			"verified":  st.Verified,
+			"index":     st.Index,
+			"tree_size": st.TreeSize,
+			"required":  tr.Require,
+			"status":    st.Describe(),
+		}
+	}
+	if tr.Require && !tr.OK(st) && !revoked {
+		resp["valid"] = false
+		resp["reason"] = "certificate is not anchored in the transparency log (required)"
 	}
 	if revoked {
 		resp["reason"] = "certificate has been revoked"

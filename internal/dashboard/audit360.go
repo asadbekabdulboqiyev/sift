@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
+	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
 const audit360MaxBody = 16 << 10
@@ -287,9 +290,21 @@ func (s *Server) handleAudit360Verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	check, err := audit360.VerifyReport(report, "")
+	// Transparency: same second axis as the CLI. A valid seal is not enough
+	// when a log exists or the operator requires one.
+	tr := s.transparencyConfig()
+	var trStatus transparency.Status
+	if payload, perr := audit360.SealPayload(report); perr != nil {
+		log.Printf("dashboard: audit360 seal payload: %v", perr)
+	} else if st, terr := tr.Check(payload); terr != nil {
+		log.Printf("dashboard: transparency check: %v", terr)
+	} else {
+		trStatus = st
+	}
+	trOK := tr.OK(trStatus)
 	resp := map[string]any{
-		"ok":                err == nil,
-		"valid":             err == nil,
+		"ok":                err == nil && trOK,
+		"valid":             err == nil && trOK,
 		"certificate_id":    report.CertificateID,
 		"target_url":        report.TargetURL,
 		"risk_level":        report.RiskLevel,
@@ -303,8 +318,21 @@ func (s *Server) handleAudit360Verify(w http.ResponseWriter, r *http.Request) {
 		resp["signed"] = check.Signed
 		resp["reason"] = check.Reason
 	}
+	if trStatus.Present || tr.Enabled || tr.Require {
+		resp["transparency"] = map[string]any{
+			"present":   trStatus.Present,
+			"anchored":  trStatus.Anchored,
+			"verified":  trStatus.Verified,
+			"index":     trStatus.Index,
+			"tree_size": trStatus.TreeSize,
+			"required":  tr.Require,
+			"status":    trStatus.Describe(),
+		}
+	}
 	if err != nil {
 		resp["error"] = err.Error()
+	} else if !trOK {
+		resp["error"] = "report is not anchored in the transparency log (required)"
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -398,6 +426,20 @@ func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) 
 
 	switch format {
 	case "json", "signed-json":
+		// Lifecycle: the sealed report is anchored before it leaves the server
+		// when transparency is on. The anchor commits to the seal payload, so
+		// the download wrapper and indentation do not matter to verification.
+		tr := s.transparencyConfig()
+		if payload, perr := audit360.SealPayload(report); perr != nil {
+			log.Printf("dashboard: audit360 seal payload: %v", perr)
+		} else if idx, _, did, aerr := tr.Anchor("audit360", certID, payload); aerr != nil {
+			log.Printf("dashboard: anchor audit360 report: %v", aerr)
+		} else if did {
+			w.Header().Set("X-Audit360-Anchor", strconv.FormatInt(idx, 10))
+			if _, _, cerr := tr.Cosign(); cerr != nil {
+				log.Printf("dashboard: witness cosign: %v", cerr)
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.json"`, base))

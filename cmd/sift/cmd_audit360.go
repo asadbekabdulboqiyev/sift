@@ -25,6 +25,7 @@ import (
 	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
+	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
 // maxAudit360ReportBytes caps a report file so a malformed or hostile input
@@ -44,7 +45,19 @@ type audit360VerifyJSON struct {
 	SignerKey         string `json:"signer_key,omitempty"`
 	SignerFingerprint string `json:"signer_fingerprint,omitempty"`
 	KeyPinned         bool   `json:"key_pinned"`
-	Error             string `json:"error,omitempty"`
+	// Transparency is the inclusion-proof verdict for the sealed report.
+	Transparency *audit360TransparencyJSON `json:"transparency,omitempty"`
+	Error        string                    `json:"error,omitempty"`
+}
+
+type audit360TransparencyJSON struct {
+	Present  bool   `json:"present"`
+	Anchored bool   `json:"anchored"`
+	Verified bool   `json:"verified"`
+	Required bool   `json:"required"`
+	Index    int64  `json:"index,omitempty"`
+	TreeSize int64  `json:"tree_size,omitempty"`
+	Status   string `json:"status"`
 }
 
 func cmdAudit360() {
@@ -73,11 +86,13 @@ func cmdAudit360() {
 func cmdAudit360Verify(args []string) {
 	fs := flag.NewFlagSet("audit360 verify", flag.ContinueOnError)
 	var (
-		key    string
-		asJSON bool
-		quiet  bool
+		key       string
+		asJSON    bool
+		quiet     bool
+		trRequire bool
 	)
 	fs.StringVar(&key, "key", "", "pin the signer public key (hex) the report must carry")
+	fs.BoolVar(&trRequire, "require-transparency", false, "fail unless the sealed report is anchored and its inclusion proof verifies")
 	fs.BoolVar(&asJSON, "json", false, "machine-readable verdict")
 	fs.BoolVar(&quiet, "quiet", false, "print nothing on success")
 
@@ -110,10 +125,10 @@ func cmdAudit360Verify(args []string) {
 		fmt.Fprintln(os.Stderr, "error: no report file\n\n  Sift audit360 verify report.json")
 		exitProcess(2)
 	}
-	verifyAudit360File(path, key, asJSON, quiet)
+	verifyAudit360File(path, key, asJSON, quiet, trRequire)
 }
 
-func verifyAudit360File(path, pinnedKey string, asJSON, quiet bool) {
+func verifyAudit360File(path, pinnedKey string, asJSON, quiet bool, trRequire bool) {
 	out := audit360VerifyJSON{
 		Format:    "sift.audit360/v2",
 		Report:    path,
@@ -157,6 +172,34 @@ func verifyAudit360File(path, pinnedKey string, asJSON, quiet bool) {
 		emitAudit360Verify(out, err, asJSON, quiet)
 		exitProcess(1)
 	}
+	// Second axis: the seal must hold AND, when required, the report must be
+	// provably logged. The anchor commits to the seal payload, so a re-wrapped
+	// download still matches.
+	tr := transparency.FromEnv()
+	if trRequire {
+		tr.Require = true
+	}
+	payload, perr := audit360.SealPayload(&report)
+	if perr != nil {
+		emitAudit360Verify(out, fmt.Errorf("transparency: %w", perr), asJSON, quiet)
+		exitProcess(1)
+	}
+	st, terr := tr.Check(payload)
+	if terr != nil {
+		emitAudit360Verify(out, fmt.Errorf("transparency: %w", terr), asJSON, quiet)
+		exitProcess(1)
+	}
+	if st.Present || tr.Enabled || tr.Require {
+		out.Transparency = &audit360TransparencyJSON{
+			Present: st.Present, Anchored: st.Anchored, Verified: st.Verified,
+			Required: tr.Require, Index: st.Index, TreeSize: st.TreeSize, Status: st.Describe(),
+		}
+	}
+	if !tr.OK(st) {
+		emitAudit360Verify(out, fmt.Errorf("report is not anchored in the transparency log (required)"), asJSON, quiet)
+		exitProcess(1)
+	}
+
 	out.Valid = true
 	emitAudit360Verify(out, nil, asJSON, quiet)
 }
@@ -235,6 +278,9 @@ func emitAudit360Verify(out audit360VerifyJSON, verifyErr error, asJSON, quiet b
 	fmt.Printf("  risk:      %s (resilience %d/100)\n", audit360Display(out.RiskLevel), out.ResilienceScore)
 	fmt.Printf("  report id: %s\n", audit360Display(out.CertificateID))
 	fmt.Printf("  signer:    %s\n", audit360Display(out.SignerFingerprint))
+	if out.Transparency != nil {
+		fmt.Printf("  log:       %s\n", out.Transparency.Status)
+	}
 	if !out.KeyPinned {
 		fmt.Println()
 		fmt.Println("The signer key is recorded inside the signed payload, so this proves the")
