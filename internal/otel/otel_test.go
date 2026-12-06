@@ -3,8 +3,11 @@ package otel
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -119,6 +122,64 @@ func TestShutdownIdempotent(t *testing.T) {
 func TestStartRequiresEndpoint(t *testing.T) {
 	if _, err := Start(context.Background(), Config{Enabled: true}); err == nil {
 		t.Error("Start without endpoint should fail")
+	}
+}
+
+// TestStartExportsOverOTLPHTTP drives the real OTLP/HTTP exporter against a
+// local collector stub: a span must leave the process as an HTTP POST to
+// /v1/traces with a non-empty protobuf body. This is the end-to-end network
+// path the CLI and dashboard use, not an in-memory shortcut.
+func TestStartExportsOverOTLPHTTP(t *testing.T) {
+	var (
+		mu       sync.Mutex
+		requests int
+		lastBody int
+		lastPath string
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		requests++
+		lastBody = len(b)
+		lastPath = r.URL.Path
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	ctx := context.Background()
+	p, err := Start(ctx, Config{
+		Enabled:     true,
+		Endpoint:    strings.TrimPrefix(srv.URL, "http://"),
+		Insecure:    true,
+		ServiceName: "otlp-test",
+		Timeout:     2 * time.Second,
+	})
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	defer func() {
+		_ = p.Shutdown(context.Background())
+		SetGlobal(nil)
+	}()
+
+	_, sp := p.Start(ctx, "network-span")
+	sp.SetString("k", "v")
+	sp.End()
+	if err := p.ForceFlush(ctx); err != nil {
+		t.Fatalf("flush: %v", err)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if requests == 0 {
+		t.Fatal("exporter sent no OTLP request")
+	}
+	if lastPath != "/v1/traces" {
+		t.Errorf("path = %q, want /v1/traces", lastPath)
+	}
+	if lastBody == 0 {
+		t.Error("OTLP request body was empty")
 	}
 }
 

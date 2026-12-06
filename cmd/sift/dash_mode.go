@@ -19,6 +19,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/health"
 	"github.com/asadbekabdulboqiyev/sift/internal/metrics"
 	prom "github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter"
+	"github.com/asadbekabdulboqiyev/sift/internal/otel"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
 )
 
@@ -42,6 +43,9 @@ func approvedDashDialClass(targetURL string) (authz.Class, error) {
 func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, dashAuth dashboard.AuthOptions) {
 	srv := dashboard.NewServer()
 	srv.SetVersion(buildVersion)
+	if p := otel.Global(); p != nil {
+		srv.SetTracingMiddleware(p.Middleware)
+	}
 	bridge := dashboard.NewEngineBridge(srv)
 
 	var (

@@ -49,6 +49,9 @@ func cmdRun() {
 		return
 	}
 
+	_, stopTracing := startTracing(context.Background(), runOtelConfig(opts.otelEnabled, opts.otelEndpoint, opts.otelSample))
+	defer stopTracing()
+
 	decision := authorizeRun(opts.scenario, opts)
 	baseline := loadRunBaseline(opts)
 

@@ -76,11 +76,12 @@ type Server struct {
 	// They are plain http.Handler / middleware values so this package does not
 	// depend on the metrics, health or auth packages (no import cycle) and the
 	// CLI can wire exactly what it needs.
-	metricsHandler   http.Handler
-	livenessHandler  http.Handler
-	readinessHandler http.Handler
-	authMiddleware   func(http.Handler) http.Handler
-	auth             *Auth
+	metricsHandler    http.Handler
+	livenessHandler   http.Handler
+	readinessHandler  http.Handler
+	authMiddleware    func(http.Handler) http.Handler
+	tracingMiddleware func(http.Handler) http.Handler
+	auth              *Auth
 
 	attestMu   sync.RWMutex
 	attestInfo AttestationInfo
@@ -185,6 +186,14 @@ func (s *Server) SetAuthMiddleware(mw func(http.Handler) http.Handler) {
 	s.authMiddleware = mw
 }
 
+// SetTracingMiddleware installs an OpenTelemetry middleware around UI/API
+// traffic. Like auth it does not cover the operations endpoints, so health
+// probes and metric scrapes stay out of the trace stream. A nil middleware
+// disables tracing.
+func (s *Server) SetTracingMiddleware(mw func(http.Handler) http.Handler) {
+	s.tracingMiddleware = mw
+}
+
 // checkPermission reports whether the server has permission for the given operation on a resource with org scoping.
 func (s *Server) checkPermission(op authz.Operation, resource string, orgID string) bool {
 	// Check explicit permissions first
@@ -267,11 +276,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h := s.recoverMiddleware(http.HandlerFunc(s.serveApp))
+	if s.tracingMiddleware != nil {
+		h = s.tracingMiddleware(h)
+	}
 	if s.authMiddleware != nil {
-		s.authMiddleware(s.recoverMiddleware(http.HandlerFunc(s.serveApp))).ServeHTTP(w, r)
+		s.authMiddleware(h).ServeHTTP(w, r)
 		return
 	}
-	s.recoverMiddleware(http.HandlerFunc(s.serveApp)).ServeHTTP(w, r)
+	h.ServeHTTP(w, r)
 }
 
 // recoverMiddleware panics inside handler (e.g. nil-Requester deref) without

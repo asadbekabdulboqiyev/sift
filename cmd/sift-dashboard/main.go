@@ -22,6 +22,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/engine"
 	"github.com/asadbekabdulboqiyev/sift/internal/health"
 	prom "github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter"
+	"github.com/asadbekabdulboqiyev/sift/internal/otel"
 	"github.com/asadbekabdulboqiyev/sift/internal/version"
 )
 
@@ -94,6 +95,9 @@ func main() {
 	authTrustProxy := flag.Bool("auth-trust-proxy", false, "Honor X-Forwarded-For / X-Real-IP for the limiter (only behind a trusted proxy)")
 	authRBACEnabled := flag.Bool("auth-rbac-enabled", false, "Enable role-based access control for state-changing endpoints")
 	insecure := flag.Bool("insecure", false, "Acknowledge running the unauthenticated control API on a non-loopback address (demo only)")
+	otelEnabled := flag.Bool("otel", false, "Enable OpenTelemetry tracing (or set SIFT_OTEL_ENABLED=true)")
+	otelEndpoint := flag.String("otel-endpoint", "", "OTLP/HTTP collector host:port (default $OTEL_EXPORTER_OTLP_ENDPOINT)")
+	otelSample := flag.Float64("otel-sample", 0, "Trace sampling ratio 0..1 (default 1)")
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, `
 ╔═══════════════════════════════════════════════════════════════╗
@@ -135,6 +139,29 @@ Examples:
 	})
 
 	srv := dashboard.NewServer()
+	// OpenTelemetry is opt-in: with no endpoint the middleware is never
+	// installed and the request path stays exactly as before.
+	var tracer *otel.Provider
+	otelCfg := otel.ConfigFromEnv()
+	if *otelEnabled {
+		otelCfg.Enabled = true
+	}
+	if *otelEndpoint != "" {
+		otelCfg.Endpoint = otel.NormalizeEndpoint(*otelEndpoint)
+	}
+	if *otelSample > 0 {
+		otelCfg.SampleRatio = *otelSample
+	}
+	if otelCfg.Enabled {
+		if p, err := otel.Start(context.Background(), otelCfg); err != nil {
+			fmt.Fprintf(os.Stderr, "otel: tracing disabled: %v\n", err)
+		} else {
+			tracer = p
+			srv.SetTracingMiddleware(p.Middleware)
+			defer func() { _ = p.Shutdown(context.Background()) }()
+			fmt.Printf("  Tracing: %s -> %s\n", otelCfg.ServiceName, otelCfg.Endpoint)
+		}
+	}
 	// DNS-rebinding defence: on a loopback bind the Host header must name
 	// loopback, so a page on evil.com (resolved to 127.0.0.1) cannot drive the
 	// control API. See internal/dashboard/hostgate.go.
@@ -225,6 +252,9 @@ Examples:
 		}
 		runMu.Unlock()
 		fmt.Println("\n  Dashboard shutting down...")
+		if tracer != nil {
+			_ = tracer.ForceFlush(context.Background())
+		}
 		os.Exit(0)
 	}()
 
