@@ -167,8 +167,6 @@ func (s *Server) SetAuthMiddleware(mw func(http.Handler) http.Handler) {
 	s.authMiddleware = mw
 }
 
-// GetAttestationInfo returns the latest attestation state.
-
 // checkPermission reports whether the server has permission for the given operation on a resource with org scoping.
 func (s *Server) checkPermission(op authz.Operation, resource string, orgID string) bool {
 	// Check explicit permissions first
@@ -183,20 +181,7 @@ func (s *Server) checkPermission(op authz.Operation, resource string, orgID stri
 	return true
 }
 
-// recordOrgAuditEntry records an org-scoped audit entry for the given operation.
-func (s *Server) recordOrgAuditEntry(op authz.Operation, org string, certID string) {
-	// Append to the org audit log
-	entry := map[string]interface{}{
-		"operation":    op.String(),
-		"organization": org,
-		"certificate_id": certID,
-		"timestamp":    time.Now().UTC().Format(time.RFC3339),
-	}
-	// Serialize and append to audit log (implementation-dependent)
-	_ = entry
-}
-
-
+// GetAttestationInfo returns the latest attestation state.
 func (s *Server) GetAttestationInfo() AttestationInfo {
 	s.attestMu.RLock()
 	defer s.attestMu.RUnlock()

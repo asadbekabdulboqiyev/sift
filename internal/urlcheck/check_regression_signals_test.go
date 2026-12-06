@@ -442,9 +442,9 @@ func TestMoreHomoglyphAndConfusableSignals(t *testing.T) {
 
 func TestMoreSuspiciousTLDs(t *testing.T) {
 	cases := []struct {
-		url        string
-		wantWarn   bool
-		checkName  string
+		url       string
+		wantWarn  bool
+		checkName string
 	}{
 		{"http://example-login.click/signin", true, "TLD reputation signal"},
 		{"http://example-prize.top/login", true, "TLD reputation signal"},

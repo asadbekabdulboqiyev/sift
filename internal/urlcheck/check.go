@@ -15,10 +15,12 @@ import (
 	"unicode/utf8"
 )
 
+// Request is the body accepted by the URL-check API.
 type Request struct {
 	URL string `json:"url"`
 }
 
+// Item is one check performed on a URL, with its outcome and weight.
 type Item struct {
 	Name   string `json:"name"`
 	Status string `json:"status"` // pass|warn|fail|info
@@ -26,12 +28,14 @@ type Item struct {
 	Points int    `json:"points,omitempty"`
 }
 
+// RedirectHop is one hop in a URL's redirect chain.
 type RedirectHop struct {
 	URL        string `json:"url"`
 	StatusCode int    `json:"status_code,omitempty"`
 	Host       string `json:"host,omitempty"`
 }
 
+// Result is the full outcome of checking one URL.
 type Result struct {
 	OK                bool          `json:"ok"`
 	Verdict           string        `json:"verdict"`    // SAFE|CAUTION|RISKY|INVALID
@@ -63,6 +67,9 @@ var (
 	}
 )
 
+// Check inspects raw for phishing and safety signals using local heuristics.
+// It never contacts the target beyond an optional HEAD/GET probe and makes no
+// promise that a URL is safe: the verdict is advisory, not a guarantee.
 func Check(ctx context.Context, raw string) Result {
 	now := time.Now().UTC().Format(time.RFC3339)
 	resp := Result{OK: true, CheckedAt: now, Checks: []Item{}}
@@ -137,13 +144,14 @@ func Check(ctx context.Context, raw string) Result {
 	} else {
 		add("Host type", "pass", "Host is a domain name.", 0)
 	}
-	if strings.HasPrefix(host, "xn--") || strings.Contains(host, ".xn--") {
+	switch {
+	case strings.HasPrefix(host, "xn--") || strings.Contains(host, ".xn--"):
 		add("Punycode/IDN", "warn", "Domain uses punycode/IDN. Could be legitimate, but also used for look-alike attacks.", 15)
-	} else if hasConfusableChars(host) {
+	case hasConfusableChars(host):
 		add("Look-alike characters", "fail", "Domain contains characters that can look like normal letters (homograph risk).", 30)
-	} else if !isASCII(host) {
+	case !isASCII(host):
 		add("Punycode/IDN", "warn", "Domain contains non-ASCII characters. Verify it is the real brand domain.", 15)
-	} else {
+	default:
 		add("Punycode/IDN", "pass", "Domain uses plain ASCII characters.", 0)
 	}
 	if brand, similar, ok := detectBrandLookalike(host); ok {
@@ -151,13 +159,11 @@ func Check(ctx context.Context, raw string) Result {
 		resp.OfficialDomain = similar
 		add("Brand look-alike", "fail", fmt.Sprintf("Domain looks similar to %s (%s) but is not the official domain.", brand, similar), 35)
 		resp.Recommendations = append(resp.Recommendations, "If you meant "+brand+", type the official domain manually: "+similar)
+	} else if officialBrand, ok := officialBrandMatch(host); ok {
+		resp.OfficialDomain = host
+		add("Official domain match", "pass", fmt.Sprintf("Domain matches a known official %s domain.", officialBrand), 0)
 	} else {
-		if officialBrand, ok := officialBrandMatch(host); ok {
-			resp.OfficialDomain = host
-			add("Official domain match", "pass", fmt.Sprintf("Domain matches a known official %s domain.", officialBrand), 0)
-		} else {
-			add("Brand look-alike", "pass", "No obvious brand look-alike pattern detected by local heuristic.", 0)
-		}
+		add("Brand look-alike", "pass", "No obvious brand look-alike pattern detected by local heuristic.", 0)
 	}
 	if _, ok := shortenerHosts[host]; ok {
 		add("URL shortener", "warn", "This is a shortened link. The real destination may be hidden.", 12)
@@ -306,11 +312,12 @@ func Check(ctx context.Context, raw string) Result {
 	rdap := <-rdapCh
 	if ip == nil && !strings.HasSuffix(host, ".local") {
 		if rdap.err == nil && rdap.days >= 0 {
-			if rdap.days < 30 {
+			switch {
+			case rdap.days < 30:
 				add("Domain age (RDAP)", "warn", fmt.Sprintf("Domain looks very new (%d days old, source: %s). New domains are often used for phishing.", rdap.days, rdap.source), 18)
-			} else if rdap.days < 180 {
+			case rdap.days < 180:
 				add("Domain age (RDAP)", "warn", fmt.Sprintf("Domain is relatively new (%d days old, source: %s). Check legitimacy carefully.", rdap.days, rdap.source), 8)
-			} else {
+			default:
 				add("Domain age (RDAP)", "pass", fmt.Sprintf("Domain age looks established (%d days, source: %s).", rdap.days, rdap.source), 0)
 			}
 		} else {
@@ -467,16 +474,14 @@ func checkURLHTTP(ctx context.Context, u *url.URL) httpCheckResult {
 		}
 		return out
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	_ = drainSmall(res)
 	if res.Request != nil && res.Request.URL != nil {
 		out.finalURL = res.Request.URL.String()
 	}
 	out.redirectChain = append(out.redirectChain, RedirectHop{URL: u.String(), Host: u.Hostname()})
 	if len(hops) > 0 {
-		for _, h := range hops {
-			out.redirectChain = append(out.redirectChain, h)
-		}
+		out.redirectChain = append(out.redirectChain, hops...)
 	} else if out.finalURL != "" && out.finalURL != u.String() && res.Request != nil && res.Request.URL != nil {
 		out.redirectChain = append(out.redirectChain, RedirectHop{URL: out.finalURL, StatusCode: res.StatusCode, Host: res.Request.URL.Hostname()})
 	}
@@ -533,11 +538,12 @@ func checkURLHTTP(ctx context.Context, u *url.URL) httpCheckResult {
 	if res.TLS != nil && len(res.TLS.PeerCertificates) > 0 {
 		cert := res.TLS.PeerCertificates[0]
 		days := int(time.Until(cert.NotAfter).Hours() / 24)
-		if time.Now().After(cert.NotAfter) {
+		switch {
+		case time.Now().After(cert.NotAfter):
 			out.checks = append(out.checks, Item{Name: "TLS certificate", Status: "fail", Detail: "TLS certificate is expired.", Points: 20})
-		} else if days < 7 {
+		case days < 7:
 			out.checks = append(out.checks, Item{Name: "TLS certificate", Status: "warn", Detail: fmt.Sprintf("TLS certificate expires soon (%d days).", days), Points: 8})
-		} else {
+		default:
 			out.checks = append(out.checks, Item{Name: "TLS certificate", Status: "pass", Detail: fmt.Sprintf("TLS certificate is valid (expires in %d days).", days), Points: 0})
 		}
 		if cert.VerifyHostname(u.Hostname()) != nil {
@@ -575,7 +581,7 @@ func lookupDomainAgeDays(ctx context.Context, host string) (int, string, error) 
 	if err != nil {
 		return -1, "", err
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return -1, "", fmt.Errorf("rdap status %d", res.StatusCode)
 	}

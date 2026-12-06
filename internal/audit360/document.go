@@ -453,42 +453,58 @@ func renderFindings(findings []Finding) string {
 
 func nextStepLines(r *Audit360Report) []string {
 	steps := []string{}
-	if r == nil { return []string{"No report."} }
+	if r == nil {
+		return []string{"No report."}
+	}
 	risk := strings.ToLower(strings.TrimSpace(r.RiskLevel))
-	if strings.Contains(risk, "low") {
+	switch {
+	case strings.Contains(risk, "low"):
 		steps = append(steps, "Risk looks low in this scan. Keep monitoring and re-run after major changes.")
-	} else if strings.Contains(risk, "critical") || strings.Contains(risk, "high") {
+	case strings.Contains(risk, "critical") || strings.Contains(risk, "high"):
 		steps = append(steps, "High/critical risk found. Fix top findings first, then re-run 360° audit.")
-	} else {
+	default:
 		steps = append(steps, "Review findings and improve weak areas before production traffic grows.")
 	}
-	if r.CapacitySummary != "" { steps = append(steps, "Capacity: " + r.CapacitySummary) }
-	if strings.TrimSpace(r.VPMPSignature) != "" { steps = append(steps, "Verify this signed report in Sift /verify page or with: sift audit360 verify <report.json>.") }
-	if len(steps) == 0 { steps = append(steps, "Run a full 360° audit and review findings.") }
+	if r.CapacitySummary != "" {
+		steps = append(steps, "Capacity: "+r.CapacitySummary)
+	}
+	if strings.TrimSpace(r.VPMPSignature) != "" {
+		steps = append(steps, "Verify this signed report in Sift /verify page or with: sift audit360 verify <report.json>.")
+	}
+	if len(steps) == 0 {
+		steps = append(steps, "Run a full 360° audit and review findings.")
+	}
 	return steps
 }
 
 func renderNextSteps(r *Audit360Report) string {
 	steps := []string{}
-	if r == nil { return "<p class=\"muted\">No report.</p>" }
+	if r == nil {
+		return "<p class=\"muted\">No report.</p>"
+	}
 	risk := strings.ToLower(strings.TrimSpace(r.RiskLevel))
-	if strings.Contains(risk, "low") {
+	switch {
+	case strings.Contains(risk, "low"):
 		steps = append(steps, "Risk looks low in this scan. Keep monitoring and re-run after major changes.")
-	} else if strings.Contains(risk, "critical") || strings.Contains(risk, "high") {
+	case strings.Contains(risk, "critical") || strings.Contains(risk, "high"):
 		steps = append(steps, "High/critical risk found. Fix top findings first, then re-run 360° audit.")
-	} else {
+	default:
 		steps = append(steps, "Review findings and improve weak areas before production traffic grows.")
 	}
 	if r.CapacitySummary != "" {
-		steps = append(steps, "Capacity: " + r.CapacitySummary)
+		steps = append(steps, "Capacity: "+r.CapacitySummary)
 	}
 	if strings.TrimSpace(r.VPMPSignature) != "" {
 		steps = append(steps, "Verify this signed report in Sift /verify page or with: sift audit360 verify <report.json>.")
 	}
-	if len(steps) == 0 { steps = append(steps, "Run a full 360° audit and review findings.") }
+	if len(steps) == 0 {
+		steps = append(steps, "Run a full 360° audit and review findings.")
+	}
 	var b strings.Builder
 	b.WriteString("<ul>")
-	for _, s := range steps { b.WriteString("<li>" + html.EscapeString(s) + "</li>") }
+	for _, s := range steps {
+		b.WriteString("<li>" + html.EscapeString(s) + "</li>")
+	}
 	b.WriteString("</ul>")
 	return b.String()
 }
@@ -867,13 +883,25 @@ func (d *a360PDF) capacityBlock(r *Audit360Report) {
 	}
 	detailLines := d.wrap(detail, 9.5, d.pageW-2*d.margin-24)
 	extraCount := 0
-	if r.MaxSafeRPS > 0 { extraCount++ }
-	if r.MaxObservedRPS > 0 { extraCount++ }
-	if r.MaxObservedUsers > 0 { extraCount++ }
+	if r.MaxSafeRPS > 0 {
+		extraCount++
+	}
+	if r.MaxObservedRPS > 0 {
+		extraCount++
+	}
+	if r.MaxObservedUsers > 0 {
+		extraCount++
+	}
 	boxH := 30.0 + float64(len(summaryLines))*11 + float64(len(detailLines))*12 + 10
-	if len(summaryLines) > 0 { boxH += 4 }
-	if extraCount > 0 { boxH += 16 }
-	if boxH < 58 { boxH = 58 }
+	if len(summaryLines) > 0 {
+		boxH += 4
+	}
+	if extraCount > 0 {
+		boxH += 16
+	}
+	if boxH < 58 {
+		boxH = 58
+	}
 	d.ensure(boxH + 10)
 	d.rect(d.margin, d.y-boxH, d.pageW-2*d.margin, boxH, colWhite)
 	d.strokeRect(d.margin, d.y-boxH, d.pageW-2*d.margin, boxH, colLine, 0.6)
@@ -883,7 +911,9 @@ func (d *a360PDF) capacityBlock(r *Audit360Report) {
 		d.text(d.margin+10, textY-float64(i)*11, 9.0, "F2", colInk, ln)
 	}
 	textY2 := textY - float64(len(summaryLines))*11
-	if len(summaryLines) > 0 { textY2 -= 2 }
+	if len(summaryLines) > 0 {
+		textY2 -= 2
+	}
 	for i, ln := range detailLines {
 		d.text(d.margin+10, textY2-float64(i)*12, 9.2, "F1", colMuted, ln)
 	}

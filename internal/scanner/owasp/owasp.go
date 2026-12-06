@@ -1230,19 +1230,30 @@ func (c *OWASPChecker) checkA07() *OWASPCategory {
 		commonUsers := []string{"admin", "administrator", "root", "user", "test"}
 		baselineStatus := 0
 		baselineBody := ""
-		if probeResp != nil { baselineStatus = probeResp.StatusCode; baselineBody = strings.ToLower(probeBody) }
+		if probeResp != nil {
+			baselineStatus = probeResp.StatusCode
+			baselineBody = strings.ToLower(probeBody)
+		}
 		validUser := ""
 		for _, u := range commonUsers {
 			resp3, body3 := c.makeRequest("POST", "/api/login",
 				http.Header{"Content-Type": {"application/json"}},
 				strings.NewReader(fmt.Sprintf(`{"username":"%s","password":"wrongpass"}`, u)))
-			if resp3 == nil { continue }
+			if resp3 == nil {
+				continue
+			}
 			body3Lower := strings.ToLower(body3)
 			// Skip obvious non-auth/static responses.
-			if resp3.StatusCode == http.StatusNotFound || resp3.StatusCode == http.StatusMethodNotAllowed { continue }
-			if strings.Contains(body3Lower, "<!doctype html") || strings.Contains(body3Lower, "<html") { continue }
+			if resp3.StatusCode == http.StatusNotFound || resp3.StatusCode == http.StatusMethodNotAllowed {
+				continue
+			}
+			if strings.Contains(body3Lower, "<!doctype html") || strings.Contains(body3Lower, "<html") {
+				continue
+			}
 			genericInvalid := strings.Contains(body3Lower, "invalid credentials") || strings.Contains(body3Lower, "incorrect password") || strings.Contains(body3Lower, "user not found") || strings.Contains(body3Lower, "invalid username") || strings.Contains(body3Lower, "unknown user")
-			if genericInvalid { continue }
+			if genericInvalid {
+				continue
+			}
 			// Flag only when response differs meaningfully from baseline probe and looks auth-specific.
 			authShape := strings.Contains(strings.ToLower(resp3.Header.Get("Content-Type")), "json") || strings.Contains(body3Lower, "password") || strings.Contains(body3Lower, "locked") || strings.Contains(body3Lower, "disabled")
 			if authShape && (resp3.StatusCode != baselineStatus || (baselineBody != "" && body3Lower != baselineBody && len(body3Lower) < 500)) {

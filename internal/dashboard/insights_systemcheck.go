@@ -92,11 +92,12 @@ func runSystemCheck(ctx context.Context) systemCheckResponse {
 		}
 	}
 	out.Ready = fail == 0
-	if fail == 0 && warn == 0 {
+	switch {
+	case fail == 0 && warn == 0:
 		out.Summary = "Ready for demo."
-	} else if fail == 0 {
+	case fail == 0:
 		out.Summary = "Ready, with minor warnings."
-	} else {
+	default:
 		out.Summary = "Not ready. Fix failed checks first."
 	}
 	return out

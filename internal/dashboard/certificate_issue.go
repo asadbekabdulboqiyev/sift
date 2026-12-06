@@ -152,19 +152,17 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-
-	
 	// Permission check: certificate issuance requires PermRun
-	if !s.checkPermission(authz.Operation(authz.OpCertIssue), "certificate", orgName) {
+	if !s.checkPermission(authz.OpCertIssue, "certificate", orgName) {
 		writeCertificateJSONError(w, http.StatusForbidden, "missing PermRun permission for certificate issuance")
 		return
-	}// Audit log: record certificate issuance (hash-chained, tamper-evident).
+	}
+
+	// Audit log: record certificate issuance (hash-chained, tamper-evident).
 	org := cert.Organization
 	if org == "" {
 		org = "(default)"
 	}
-	// Record org-scoped audit entry
-	s.recordOrgAuditEntry(authz.Operation(authz.OpCertIssue), org, cert.CertificateID)
 	if err := owaspAudit(authz.Entry{
 		Actor:   req.Issuer,
 		Action:  authz.OpCertIssue.String(),
@@ -186,13 +184,19 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 
 func verifyURLFromRequest(r *http.Request, certID string) string {
 	scheme := "http"
-	if r.TLS != nil { scheme = "https" }
+	if r.TLS != nil {
+		scheme = "https"
+	}
 	if xf := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); xf != "" {
 		parts := strings.Split(xf, ",")
-		if len(parts) > 0 && strings.TrimSpace(parts[0]) != "" { scheme = strings.TrimSpace(parts[0]) }
+		if len(parts) > 0 && strings.TrimSpace(parts[0]) != "" {
+			scheme = strings.TrimSpace(parts[0])
+		}
 	}
 	host := strings.TrimSpace(r.Host)
-	if host == "" { host = "127.0.0.1:8787" }
+	if host == "" {
+		host = "127.0.0.1:8787"
+	}
 	return scheme + "://" + host + "/verify?id=" + url.QueryEscape(strings.TrimSpace(certID))
 }
 
@@ -391,10 +395,10 @@ func (s *Server) handleCertificateRevoke(w http.ResponseWriter, r *http.Request)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"ok":            true,
-		"revoked":       true,
+		"ok":             true,
+		"revoked":        true,
 		"certificate_id": req.CertificateID,
-		"reason":        req.Reason,
+		"reason":         req.Reason,
 	})
 
 	// Audit log: record certificate revocation (hash-chained, tamper-evident).

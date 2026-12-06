@@ -88,11 +88,11 @@ type OWASPScanRequest struct {
 // OWASPCategoryResult is one OWASP Top 10 row as the browser sees it. Status is
 // PASS, WARNING, FAIL or NOT TESTED — the last of which is not a pass.
 type OWASPCategoryResult struct {
-	ID          string          `json:"id"`
-	Name        string          `json:"name"`
-	Status      string          `json:"status"`
-	Findings    []string        `json:"findings,omitempty"`
-	Remediation []string        `json:"remediation,omitempty"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Status      string   `json:"status"`
+	Findings    []string `json:"findings,omitempty"`
+	Remediation []string `json:"remediation,omitempty"`
 	// FindingsDetail carries confidence and evidence for each finding so IT
 	// specialists can audit claims and false positives can be downgraded
 	// (e.g. Heuristic on static/non-auth targets) instead of presented as

@@ -52,13 +52,13 @@ func (s *Server) handleInsightsURLCheck(w http.ResponseWriter, r *http.Request) 
 // urlCheckHistoryEntry is one CI/audit-traceable record of a URL safety check.
 // Append-only JSONL: each line is a self-contained JSON object.
 type urlCheckHistoryEntry struct {
-	CheckedAt string             `json:"checked_at"`
-	URL       string             `json:"url"`
-	Verdict   string             `json:"verdict"`
-	RiskLevel string             `json:"risk_level"`
-	RiskScore int                `json:"risk_score"`
-	Host      string             `json:"host,omitempty"`
-	Summary   string             `json:"summary,omitempty"`
+	CheckedAt string `json:"checked_at"`
+	URL       string `json:"url"`
+	Verdict   string `json:"verdict"`
+	RiskLevel string `json:"risk_level"`
+	RiskScore int    `json:"risk_score"`
+	Host      string `json:"host,omitempty"`
+	Summary   string `json:"summary,omitempty"`
 }
 
 func urlCheckHistoryPath() string {
@@ -78,13 +78,20 @@ func appendUrlCheckHistory(rawURL string, res urlcheck.Result) {
 		Summary:   res.Summary,
 	}
 	b, err := json.Marshal(entry)
-	if err != nil { return }
+	if err != nil {
+		return
+	}
 	b = append(b, '\n')
 	path := urlCheckHistoryPath()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil { return }
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return
+	}
+	// #nosec G304 -- path is a fixed per-user history file, not attacker input.
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil { return }
-	defer f.Close()
+	if err != nil {
+		return
+	}
+	defer func() { _ = f.Close() }()
 	_, _ = f.Write(b)
 }
 
@@ -112,6 +119,7 @@ func (s *Server) handleInsightsURLCheckHistory(w http.ResponseWriter, r *http.Re
 	}
 	path := urlCheckHistoryPath()
 	w.Header().Set("Content-Type", "application/json")
+	// #nosec G304 -- path is a fixed per-user history file, not attacker input.
 	b, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -130,9 +138,13 @@ func (s *Server) handleInsightsURLCheckHistory(w http.ResponseWriter, r *http.Re
 	}
 	for i := start; i < len(lines); i++ {
 		line := strings.TrimSpace(lines[i])
-		if line == "" { continue }
+		if line == "" {
+			continue
+		}
 		var entry urlCheckHistoryEntry
-		if err := json.Unmarshal([]byte(line), &entry); err != nil { continue }
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			continue
+		}
 		out = append(out, entry)
 	}
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {

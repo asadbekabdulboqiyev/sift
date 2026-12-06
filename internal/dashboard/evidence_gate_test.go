@@ -316,9 +316,15 @@ func TestEvidenceGatePresetStrict(t *testing.T) {
 	w := httptest.NewRecorder()
 	s.handleEvidenceGate(w, req)
 	var got evidenceGateResponse
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil { t.Fatal(err) }
-	if got.Pass { t.Fatalf("strict preset should fail moderate/85: %+v", got) }
-	if got.Policy.MaxAuditRisk != "Low Risk" { t.Fatalf("policy not strict: %+v", got.Policy) }
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Pass {
+		t.Fatalf("strict preset should fail moderate/85: %+v", got)
+	}
+	if got.Policy.MaxAuditRisk != "Low Risk" {
+		t.Fatalf("policy not strict: %+v", got.Policy)
+	}
 }
 
 func TestEvidenceGateHistoryEmpty(t *testing.T) {
@@ -330,8 +336,12 @@ func TestEvidenceGateHistoryEmpty(t *testing.T) {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
 	var got map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil { t.Fatal(err) }
-	if got["ok"] != true { t.Fatalf("expected ok=true: %+v", got) }
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["ok"] != true {
+		t.Fatalf("expected ok=true: %+v", got)
+	}
 }
 
 func TestEvidenceGateHistoryAfterEval(t *testing.T) {
@@ -350,8 +360,14 @@ func TestEvidenceGateHistoryAfterEval(t *testing.T) {
 		t.Fatalf("status=%d body=%s", w2.Code, w2.Body.String())
 	}
 	var got map[string]any
-	if err := json.Unmarshal(w2.Body.Bytes(), &got); err != nil { t.Fatal(err) }
-	if got["ok"] != true { t.Fatalf("expected ok=true: %+v", got) }
+	if err := json.Unmarshal(w2.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["ok"] != true {
+		t.Fatalf("expected ok=true: %+v", got)
+	}
 	count, _ := got["count"].(float64)
-	if count < 1 { t.Fatalf("expected at least 1 history record, got %v", count) }
+	if count < 1 {
+		t.Fatalf("expected at least 1 history record, got %v", count)
+	}
 }

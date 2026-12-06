@@ -3056,6 +3056,10 @@ func TestInsightsURLCheckHistory(t *testing.T) {
 		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
 	}
 	var got map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil { t.Fatal(err) }
-	if got["ok"] != true { t.Fatalf("expected ok=true: %+v", got) }
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["ok"] != true {
+		t.Fatalf("expected ok=true: %+v", got)
+	}
 }

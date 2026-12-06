@@ -15,6 +15,7 @@ import (
 	"time"
 )
 
+// SignedVerdict is a URL-check result bundled with its signature metadata.
 type SignedVerdict struct {
 	Kind              string   `json:"kind"` // "sift-url-safety-verdict"
 	Version           string   `json:"version"`
@@ -37,6 +38,7 @@ type SignedVerdict struct {
 	Signature         string   `json:"signature"`
 }
 
+// SignedVerdictVerifyResult reports whether a SignedVerdict is authentic.
 type SignedVerdictVerifyResult struct {
 	OK            bool     `json:"ok"`
 	Kind          string   `json:"kind,omitempty"`
@@ -49,6 +51,7 @@ type SignedVerdictVerifyResult struct {
 	Errors        []string `json:"errors,omitempty"`
 }
 
+// SignResult signs a URL-check result with the key at keyPath.
 func SignResult(r Result, keyPath string) (SignedVerdict, error) {
 	pub, priv, err := loadOrCreateEd25519Key(keyPath)
 	if err != nil {
@@ -85,6 +88,7 @@ func SignResult(r Result, keyPath string) (SignedVerdict, error) {
 	return v, nil
 }
 
+// VerifySignedVerdict checks the signature and payload integrity of v.
 func VerifySignedVerdict(v SignedVerdict) SignedVerdictVerifyResult {
 	res := SignedVerdictVerifyResult{Kind: v.Kind, VerdictID: v.VerdictID, Verdict: v.Verdict, RiskLevel: v.RiskLevel, RiskScore: v.RiskScore, NormalizedURL: v.NormalizedURL, IssuedAt: v.IssuedAt}
 	if v.Kind != "sift-url-safety-verdict" {
@@ -143,6 +147,7 @@ func loadOrCreateEd25519Key(path string) (ed25519.PublicKey, ed25519.PrivateKey,
 	if path == "" {
 		return nil, nil, errors.New("empty key path")
 	}
+	// #nosec G304 -- path is the operator-configured signing key location.
 	if b, err := os.ReadFile(path); err == nil {
 		return parseEd25519PrivateKeyPEM(b)
 	}

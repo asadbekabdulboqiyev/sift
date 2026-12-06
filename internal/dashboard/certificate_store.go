@@ -45,11 +45,11 @@ var (
 	revokedStoreErr  error
 
 	// Org store: organizations persisted as JSON lines in $SIFT_HOME/orgs.jsonl
-	orgStoreMu       sync.Mutex
-	orgStorePath     string
-	orgStore         map[string]string // org_name -> org_id
-	orgStoreInit     sync.Once
-	orgStoreErr      error
+	orgStoreMu   sync.Mutex
+	orgStorePath string
+	orgStore     map[string]string // org_name -> org_id
+	orgStoreInit sync.Once
+	orgStoreErr  error
 )
 
 func certStoreEnsure() error {
@@ -305,20 +305,6 @@ func certStoreRevoke(id, reason string) (bool, error) {
 	return true, nil
 }
 
-// certStoreRevokedList returns all revoked certificate IDs.
-func certStoreRevokedList() []string {
-	if err := revokedStoreEnsure(); err != nil {
-		return nil
-	}
-	revokedStoreMu.Lock()
-	defer revokedStoreMu.Unlock()
-	out := make([]string, 0, len(revokedStore))
-	for id := range revokedStore {
-		out = append(out, id)
-	}
-	return out
-}
-
 // --- Org store ---
 
 // orgStoreEnsure initializes the org store from disk.
@@ -356,7 +342,7 @@ func orgStoreInitOnce() error {
 			continue
 		}
 		var entry struct {
-			Name string `json:"name"`
+			Name  string `json:"name"`
 			OrgID string `json:"org_id"`
 		}
 		if err := json.Unmarshal([]byte(line), &entry); err != nil {
@@ -367,19 +353,6 @@ func orgStoreInitOnce() error {
 		}
 	}
 	return sc.Err()
-}
-
-// certStoreOrg returns the org_id for the given org name, or "" if not found.
-func certStoreOrg(name string) string {
-	if name == "" {
-		return ""
-	}
-	if err := orgStoreEnsure(); err != nil {
-		return ""
-	}
-	orgStoreMu.Lock()
-	defer orgStoreMu.Unlock()
-	return orgStore[name]
 }
 
 // certStoreRegisterOrg registers a new organization and returns its org_id.
@@ -398,8 +371,8 @@ func certStoreRegisterOrg(name, orgID string) (bool, error) {
 	orgStore[name] = orgID
 
 	entry := map[string]any{
-		"name":    name,
-		"org_id":  orgID,
+		"name":          name,
+		"org_id":        orgID,
 		"registered_at": certTimestamp(),
 	}
 	line, err := json.Marshal(entry)
@@ -425,20 +398,6 @@ func certStoreRegisterOrg(name, orgID string) (bool, error) {
 		return false, err
 	}
 	return true, nil
-}
-
-// certStoreOrgList returns all registered organization names and IDs.
-func certStoreOrgList() []string {
-	if err := orgStoreEnsure(); err != nil {
-		return nil
-	}
-	orgStoreMu.Lock()
-	defer orgStoreMu.Unlock()
-	out := make([]string, 0, len(orgStore))
-	for name, id := range orgStore {
-		out = append(out, name+"="+id)
-	}
-	return out
 }
 
 // CertificateSummary is a lightweight view for the history list.

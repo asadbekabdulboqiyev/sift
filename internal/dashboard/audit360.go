@@ -288,13 +288,13 @@ func (s *Server) handleAudit360Verify(w http.ResponseWriter, r *http.Request) {
 	}
 	check, err := audit360.VerifyReport(report, "")
 	resp := map[string]any{
-		"ok":               err == nil,
-		"valid":            err == nil,
-		"certificate_id":   report.CertificateID,
-		"target_url":       report.TargetURL,
-		"risk_level":       report.RiskLevel,
-		"resilience_score": report.ResilienceScore,
-		"timestamp":        report.Timestamp,
+		"ok":                err == nil,
+		"valid":             err == nil,
+		"certificate_id":    report.CertificateID,
+		"target_url":        report.TargetURL,
+		"risk_level":        report.RiskLevel,
+		"resilience_score":  report.ResilienceScore,
+		"timestamp":         report.Timestamp,
 		"raw_evidence_hash": report.RawEvidenceHash,
 	}
 	if check != nil {
@@ -341,11 +341,11 @@ func (s *Server) handleAudit360ByCertificate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	writeAudit360JSON(w, http.StatusOK, map[string]any{
-		"ok":          true,
-		"job_id":      jobID,
+		"ok":             true,
+		"job_id":         jobID,
 		"certificate_id": certID,
-		"state":       st.State,
-		"report":      st.Report,
+		"state":          st.State,
+		"report":         st.Report,
 	})
 }
 

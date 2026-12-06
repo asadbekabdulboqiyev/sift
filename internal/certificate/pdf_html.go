@@ -42,7 +42,7 @@ func renderPDFViaChrome(c *Certificate) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 
 	in := filepath.Join(dir, "cert.html")
 	out := filepath.Join(dir, "cert.pdf")
@@ -68,6 +68,7 @@ func renderPDFViaChrome(c *Certificate) ([]byte, error) {
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("chrome print-to-pdf: %w (%s)", err, strings.TrimSpace(stderr.String()))
 	}
+	// #nosec G304 -- out is a temp file this function just created, not user input.
 	b, err := os.ReadFile(out)
 	if err != nil {
 		return nil, err
@@ -106,14 +107,6 @@ func extractEmbeddedCertMarkerBytes(pdf []byte) ([]byte, error) {
 	return raw, nil
 }
 
-func extractCertMarker(pdf []byte) (*Certificate, error) {
-	raw, err := extractEmbeddedCertMarkerBytes(pdf)
-	if err != nil {
-		return nil, err
-	}
-	return VerifyBytes(raw)
-}
-
 func findChrome() string {
 	candidates := []string{
 		os.Getenv("SIFT_CHROME_BIN"),
@@ -129,6 +122,8 @@ func findChrome() string {
 			continue
 		}
 		if filepath.IsAbs(c) {
+			// #nosec G703 -- c comes from the operator's SIFT_CHROME_BIN or a
+			// fixed allowlist; only an absolute path is stat-ed here.
 			if st, err := os.Stat(c); err == nil && !st.IsDir() {
 				return c
 			}

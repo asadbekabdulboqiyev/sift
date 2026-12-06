@@ -194,7 +194,7 @@ func (ps PermissionSet) Check(op Operation, resource string, orgID string) bool 
 			return true
 		}
 	}
- return false
+	return false
 }
 
 // String returns the name used in audit records.
@@ -202,13 +202,14 @@ func (p Permission) String() string {
 	if p.OrgID != "" {
 		return fmt.Sprintf("perm(%s/%s/%s)", p.Operation, p.Resource, p.OrgID)
 	}
- return fmt.Sprintf("perm(%s/%s)", p.Operation, p.Resource)
+	return fmt.Sprintf("perm(%s/%s)", p.Operation, p.Resource)
 }
-//
-// encoding/json's omitempty does not apply to a struct such as time.Time, so a
-// rule with no expiry was written as "until": "0001-01-01T00:00:00Z" — a date
-// that reads as "expired in year 1" instead of "never expires". A policy file is
-// read by people, and that line made them ask the wrong question.
+
+// MarshalJSON omits an unset expiry. encoding/json's omitempty does not apply
+// to a struct such as time.Time, so a rule with no expiry was written as
+// "until": "0001-01-01T00:00:00Z" — a date that reads as "expired in year 1"
+// instead of "never expires". A policy file is read by people, and that line
+// made them ask the wrong question.
 func (r Rule) MarshalJSON() ([]byte, error) {
 	type plain Rule // no methods, so no recursion into this one
 	if r.Until.IsZero() {

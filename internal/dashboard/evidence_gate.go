@@ -201,11 +201,11 @@ func resolveEvidenceGatePolicy(preset string, p evidenceGatePolicy) evidenceGate
 	out := defaultEvidenceGatePolicy()
 	switch strings.ToLower(strings.TrimSpace(preset)) {
 	case "strict":
-		out = evidenceGatePolicyOut{MaxAuditRisk:"Low Risk", MinAuditScore:90, MaxPentestHigh:0, MaxPentestCritical:0, DisallowRiskyURL:true}
+		out = evidenceGatePolicyOut{MaxAuditRisk: "Low Risk", MinAuditScore: 90, MaxPentestHigh: 0, MaxPentestCritical: 0, DisallowRiskyURL: true}
 	case "balanced":
-		out = evidenceGatePolicyOut{MaxAuditRisk:"Moderate Risk", MinAuditScore:70, MaxPentestHigh:0, MaxPentestCritical:0, DisallowRiskyURL:true}
+		out = evidenceGatePolicyOut{MaxAuditRisk: "Moderate Risk", MinAuditScore: 70, MaxPentestHigh: 0, MaxPentestCritical: 0, DisallowRiskyURL: true}
 	case "demo":
-		out = evidenceGatePolicyOut{MaxAuditRisk:"Critical Risk", MinAuditScore:0, MaxPentestHigh:5, MaxPentestCritical:1, DisallowRiskyURL:false}
+		out = evidenceGatePolicyOut{MaxAuditRisk: "Critical Risk", MinAuditScore: 0, MaxPentestHigh: 5, MaxPentestCritical: 1, DisallowRiskyURL: false}
 	}
 	if p.DisallowRiskyURL != nil {
 		out.DisallowRiskyURL = *p.DisallowRiskyURL
@@ -381,11 +381,6 @@ func strFromAny(v any) string {
 	}
 }
 
-func intFromAny(v any) int {
-	n, _ := intFromAnyOK(v)
-	return n
-}
-
 func intFromAnyOK(v any) (int, bool) {
 	switch x := v.(type) {
 	case float64:
@@ -475,18 +470,26 @@ func lastEvidenceGatePath() string {
 func saveLastEvidenceGate(resp evidenceGateResponse) error {
 	rec := lastEvidenceGateRecord{EvaluatedAt: time.Now().UTC().Format(time.RFC3339), Result: resp}
 	b, err := json.MarshalIndent(rec, "", "  ")
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	path := lastEvidenceGatePath()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil { return err }
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil { return err }
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
 	return os.Rename(tmp, path)
 }
 
 func loadLastEvidenceGate() (lastEvidenceGateRecord, error) {
 	var rec lastEvidenceGateRecord
 	b, err := os.ReadFile(lastEvidenceGatePath())
-	if err != nil { return rec, err }
+	if err != nil {
+		return rec, err
+	}
 	err = json.Unmarshal(b, &rec)
 	return rec, err
 }
@@ -494,13 +497,13 @@ func loadLastEvidenceGate() (lastEvidenceGateRecord, error) {
 // type evidenceGateHistoryEntry is one CI/audit-traceable record of a gate
 // evaluation. Append-only JSONL: each line is a self-contained JSON object.
 type evidenceGateHistoryEntry struct {
-	EvaluatedAt string               `json:"evaluated_at"`
-	Preset      string               `json:"preset"`
-	Pass        bool                 `json:"pass"`
+	EvaluatedAt string                `json:"evaluated_at"`
+	Preset      string                `json:"preset"`
+	Pass        bool                  `json:"pass"`
 	Policy      evidenceGatePolicyOut `json:"policy"`
 	Summary     evidenceGateSummary   `json:"summary"`
-	Checks      []string             `json:"checks"`
-	Reasons     []string             `json:"reasons"`
+	Checks      []string              `json:"checks"`
+	Reasons     []string              `json:"reasons"`
 }
 
 func evidenceGateHistoryPath() string {
@@ -520,13 +523,20 @@ func appendEvidenceGateHistory(resp evidenceGateResponse, preset string) {
 		Reasons:     resp.Reasons,
 	}
 	b, err := json.Marshal(entry)
-	if err != nil { return }
+	if err != nil {
+		return
+	}
 	b = append(b, '\n')
 	path := evidenceGateHistoryPath()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil { return }
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return
+	}
+	// #nosec G304 -- path is a fixed per-user history file, not attacker input.
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil { return }
-	defer f.Close()
+	if err != nil {
+		return
+	}
+	defer func() { _ = f.Close() }()
 	_, _ = f.Write(b)
 }
 
@@ -554,6 +564,7 @@ func (s *Server) handleEvidenceGateHistory(w http.ResponseWriter, r *http.Reques
 	}
 	path := evidenceGateHistoryPath()
 	w.Header().Set("Content-Type", "application/json")
+	// #nosec G304 -- path is a fixed per-user history file, not attacker input.
 	b, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -572,9 +583,13 @@ func (s *Server) handleEvidenceGateHistory(w http.ResponseWriter, r *http.Reques
 	}
 	for i := start; i < len(lines); i++ {
 		line := strings.TrimSpace(lines[i])
-		if line == "" { continue }
+		if line == "" {
+			continue
+		}
 		var entry evidenceGateHistoryEntry
-		if err := json.Unmarshal([]byte(line), &entry); err != nil { continue }
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			continue
+		}
 		out = append(out, entry)
 	}
 	// newest first
