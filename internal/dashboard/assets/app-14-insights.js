@@ -1153,6 +1153,17 @@
         '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Above this range the system may slow down, freeze, or return errors (estimate). Validate with a real load test before production decisions.</div>' +
       '</div>';
       html += '<table class="ins-table"><thead><tr><th>Scenario</th><th>Target load</th><th>p99 (bad-case draw)</th><th>Error % (bad-case)</th><th>Saturation probability</th><th>SLA breach probability</th><th>Risk</th></tr></thead><tbody>' + rows + '</tbody></table>';
+      var recP99 = (likelyP99 && likelyP99>0) ? Math.round(likelyP99*1.5) : null;
+      var recErr = (likelyErr!=null) ? Math.max(2, +(likelyErr*2).toFixed(2)) : 2;
+      var recRps = (sustainable!=null && sustainable>0) ? Math.round(sustainable) : null;
+      html += '<div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(56,189,248,.22);border-radius:10px;background:rgba(56,189,248,.05)">' +
+        '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Recommended monitoring alerts (starting point)</div>' +
+        '<div style="font-size:13px;color:#e5e7eb;margin-top:6px;line-height:1.7">' +
+        (recRps!=null ? ('• Alert when sustained traffic exceeds <strong>~'+num(recRps)+' RPS</strong>.<br>') : '') +
+        (recP99!=null ? ('• Alert when p99 latency exceeds <strong>~'+num(recP99)+' ms</strong>.<br>') : '') +
+        '• Alert when error rate exceeds <strong>~'+pct(recErr)+'</strong>.<br>' +
+        '• If alerts fire, scale/check DB/cache and re-run load test. (Estimates, not guarantees.)' +
+        '</div></div>';
       html += '<p class="ins-note">Deterministic seeded simulation (seed=42). All values are model estimates, not guarantees.</p>';
       html += '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnTwinGo360" type="button">Open 360° Audit</button><button class="btn btn-ghost btn-sm" id="btnTwinGoRun" type="button">Open Run (load test)</button><button class="btn btn-primary btn-sm" id="btnTwinCompare360Now" type="button">Compare with 360° result</button></div>';
       setOut('twinSimOut', html, 'ok');
@@ -1233,6 +1244,17 @@
       }).join(' ');
       var html = '<div class="ins-subtitle">Best / Likely / Worst comparison (model-based estimate)</div>';
       html += '<p class="ins-note"><strong>Plain summary:</strong> ' + esc(summary) + '</p>';
+      var recP99 = (likelyP99 && likelyP99>0) ? Math.round(likelyP99*1.5) : null;
+      var recErr = (likelyErr!=null) ? Math.max(2, +(likelyErr*2).toFixed(2)) : 2;
+      var recRps = (sustainable!=null && sustainable>0) ? Math.round(sustainable) : null;
+      html += '<div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(56,189,248,.22);border-radius:10px;background:rgba(56,189,248,.05)">' +
+        '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Recommended monitoring alerts (starting point)</div>' +
+        '<div style="font-size:13px;color:#e5e7eb;margin-top:6px;line-height:1.7">' +
+        (recRps!=null ? ('• Alert when sustained traffic exceeds <strong>~'+num(recRps)+' RPS</strong>.<br>') : '') +
+        (recP99!=null ? ('• Alert when p99 latency exceeds <strong>~'+num(recP99)+' ms</strong>.<br>') : '') +
+        '• Alert when error rate exceeds <strong>~'+pct(recErr)+'</strong>.<br>' +
+        '• If alerts fire, scale/check DB/cache and re-run load test. (Estimates, not guarantees.)' +
+        '</div></div>';
       html += '<p class="ins-note">Deterministic seeded simulation (seed=42). All values are model estimates, not guarantees.</p>';
       html += '<table class="ins-table"><thead><tr><th>Scenario</th><th>Mode</th><th>Target load</th><th>Response time p99 (median)</th><th>Response time p99 (bad case)</th><th>Error % (bad case)</th><th>SLA breach probability</th><th>Saturation probability</th><th>Risk</th></tr></thead><tbody>' + rows + '</tbody></table>';
       html += '<details class="ins-details"><summary>Compare JSON</summary><pre>' + esc(JSON.stringify(results, null, 2)) + '</pre></details>';
