@@ -107,6 +107,8 @@ function showSummary(kind) {
       var rp = document.getElementById('runTwinPrediction');
       if (rp) { rp.style.display='block'; rp.textContent='Building capacity prediction from this load test…'; }
       setTimeout(function(){ if (window.__siftAutoTwinPredict) { window.__siftAutoTwinPredict().catch(function(){}); } }, 350);
+      var lvl = (window.__siftEvidenceLevel ? window.__siftEvidenceLevel() : null);
+      if (lvl && note) { note.appendChild(document.createTextNode(' Evidence Level: '+lvl.level+'/'+lvl.max+'.')); }
     } catch(_){}
   } else if (kind === 'stopped') {
     el.classList.add('warn');
