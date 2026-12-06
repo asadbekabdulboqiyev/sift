@@ -205,6 +205,7 @@
           <button type="button" class="btn btn-ghost tip tp-58" id="a360DownloadPdfBtn" data-tip="Download a professional signed PDF document">Download Signed PDF</button>
           <button type="button" class="btn btn-ghost tip tp-58" id="a360DownloadPackBtn" data-tip="Download full evidence pack (JSON/HTML/PDF + verify/gate results)">Download Evidence Pack (.zip)</button>
           <button type="button" class="btn btn-ghost tip tp-58" id="a360PrintBtn" data-tip="Print or export the verified report">Print / Export</button>
+          <button type="button" class="btn btn-ghost tip tp-58" id="btnA360OpenTrustSnapshot" data-tip="Open one-click executive trust snapshot">Executive Snapshot</button>
         </div>
       </div>
 
@@ -1159,6 +1160,13 @@
       <p class="page-kicker">5th section — New features</p>
       <h1 class="page-title">Insights</h1>
       <p class="page-sub">Capacity prediction from real load-test evidence: estimate safe load, see failure risk, and compare best/likely/worst scenarios. Advanced tools (Host X-Ray, backtesting, bounty evidence) remain available below.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;border:1px solid rgba(56,189,248,.22);background:linear-gradient(180deg,rgba(14,165,233,.06),rgba(255,255,255,.02));">
+      <div class="card-header"><div><div class="card-title">Executive Trust Snapshot (One-Click)</div><div class="card-subtitle">Combines latest 360° audit, pentest, URL safety, and capacity prediction into one shareable summary for managers/clients.</div></div>
+        <button class="btn btn-primary btn-sm tip tp-58" id="btnBuildTrustSnapshot" type="button" data-tip="Build snapshot from latest available evidence">Build snapshot</button>
+      </div>
+      <div id="trustSnapshotOut" class="ins-out"><p class="ins-empty">No snapshot yet. Click <strong>Build snapshot</strong> to combine latest evidence.</p></div>
     </div>
 
     <div class="card" style="margin-bottom:16px;">

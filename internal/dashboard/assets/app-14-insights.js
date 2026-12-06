@@ -1252,6 +1252,94 @@
     } catch (_) { /* ignore */ }
   }
 
+  async function buildTrustSnapshot() {
+    var out = document.getElementById('trustSnapshotOut');
+    if (out) out.innerHTML = '<p class="ins-empty">Building snapshot…</p>';
+    try {
+      var a360 = window.__audit360LastReport || null;
+      var pent = null;
+      try { pent = await api('/api/pentest/latest'); } catch(_) {}
+      var url = window.__urlCheckLast || null;
+      if (!url) { try { var h=loadUrlCheckHistory(); url = h && h[0] ? h[0] : null; } catch(_){} }
+      var twin = window.__twinLastModel || null;
+      var lines = [];
+      lines.push('<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">');
+      // 360
+      lines.push('<div style="padding:12px;border:1px solid rgba(148,163,184,.18);border-radius:12px;background:rgba(255,255,255,.03)">');
+      lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase">360° Audit</div>');
+      if (a360) {
+        lines.push('<div style="font-size:20px;font-weight:800;margin-top:6px">'+esc(String(a360.risk_level||'—'))+' · '+num(a360.resilience_score)+'/100</div>');
+        lines.push('<div style="font-size:12px;color:#cbd5e1;margin-top:6px">'+esc(a360.capacity_summary||'Capacity summary unavailable.')+'</div>');
+        if (a360.certificate_id) lines.push('<div style="font-size:12px;color:#94a3b8;margin-top:6px">Certificate: <code>'+esc(a360.certificate_id)+'</code></div>');
+      } else {
+        lines.push('<div style="font-size:13px;color:#94a3b8;margin-top:8px">No 360° audit report loaded yet.</div>');
+      }
+      lines.push('</div>');
+      // Pentest
+      lines.push('<div style="padding:12px;border:1px solid rgba(148,163,184,.18);border-radius:12px;background:rgba(255,255,255,.03)">');
+      lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase">Pentest</div>');
+      if (pent && (pent.target || pent.report || pent.score !== undefined)) {
+        var p = pent.report || pent;
+        var pscore = (p.score!=null?p.score:(p.summary&&p.summary.score));
+        var pgrade = (p.grade|| (p.summary&&p.summary.grade) || '—');
+        lines.push('<div style="font-size:20px;font-weight:800;margin-top:6px">Score '+esc(String(pscore!=null?pscore:'—'))+'/100 ('+esc(String(pgrade))+')</div>');
+        lines.push('<div style="font-size:12px;color:#cbd5e1;margin-top:6px">Target: '+esc(String(p.target||pent.target||'—'))+'</div>');
+        lines.push('<div style="font-size:12px;color:#94a3b8;margin-top:6px">Includes security checks; freeze/overload limit comes from Load Test/360°.</div>');
+      } else {
+        lines.push('<div style="font-size:13px;color:#94a3b8;margin-top:8px">No pentest report found yet.</div>');
+      }
+      lines.push('</div>');
+      // URL safety
+      lines.push('<div style="padding:12px;border:1px solid rgba(148,163,184,.18);border-radius:12px;background:rgba(255,255,255,.03)">');
+      lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase">URL Safety</div>');
+      if (url) {
+        var uv = url.verdict || url.Verdict || '—';
+        var us = (url.risk_score!=null?url.risk_score:url.score);
+        lines.push('<div style="font-size:20px;font-weight:800;margin-top:6px">'+esc(String(uv))+' ('+esc(String(us!=null?us:'—'))+'/100)</div>');
+        lines.push('<div style="font-size:12px;color:#cbd5e1;margin-top:6px">'+esc(String(url.normalized_url||url.url||'—'))+'</div>');
+      } else {
+        lines.push('<div style="font-size:13px;color:#94a3b8;margin-top:8px">No URL safety check yet.</div>');
+      }
+      lines.push('</div>');
+      // Twin
+      lines.push('<div style="padding:12px;border:1px solid rgba(148,163,184,.18);border-radius:12px;background:rgba(255,255,255,.03)">');
+      lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase">Capacity Prediction (Digital Twin)</div>');
+      if (twin) {
+        var cap = twin.capacity || twin.Capacity || {};
+        var safe = (cap.sustainable_rps != null ? cap.sustainable_rps : cap.SustainableRPS);
+        var p95 = twin.p95_ms_curve || twin.P95MSCurve || {};
+        var ecurve = twin.error_rate_pct_curve || twin.ErrorRatePctCurve || {};
+        var k = String(Math.round((twin.fit && (twin.fit.reference_rps||twin.fit.ReferenceRPS)) || 0));
+        var worst = ecurve[k] || ecurve[''+(Object.keys(ecurve).pop()||'')] || {};
+        var worstP95 = (p95[k] && (p95[k].p95!=null?p95[k].p95:p95[k].P95));
+        var worstErr = (worst.p95!=null?worst.p95:worst.P95);
+        lines.push('<div style="font-size:20px;font-weight:800;margin-top:6px">'+(safe!=null?('~'+num(safe)+' RPS safe'):'Model ready')+'</div>');
+        lines.push('<div style="font-size:12px;color:#cbd5e1;margin-top:6px">Worst-case estimate: p95 '+num(worstP95)+' ms, error '+pct(worstErr)+'%.</div>');
+        lines.push('<div style="font-size:12px;color:#94a3b8;margin-top:6px">Estimate only; validate with 360°/load test.</div>');
+      } else {
+        lines.push('<div style="font-size:13px;color:#94a3b8;margin-top:8px">No prediction yet. Run a load test then predict.</div>');
+      }
+      lines.push('</div>');
+      lines.push('</div>');
+      // executive text
+      var summary = [];
+      if (a360) summary.push('360°: '+(a360.risk_level||'—')+' '+(a360.resilience_score!=null?a360.resilience_score:'—')+'/100.');
+      if (pent && (pent.report||pent.score!==undefined)) { var pp=pent.report||pent; summary.push('Pentest: '+(pp.score!=null?pp.score:'—')+'/100.'); }
+      if (url) summary.push('URL safety: '+(url.verdict||'—')+' '+((url.risk_score!=null?url.risk_score:url.score)!=null?(url.risk_score!=null?url.risk_score:url.score):'—')+'/100.');
+      if (twin) { var cap2=twin.capacity||{}; var safe2=(cap2.sustainable_rps!=null?cap2.sustainable_rps:cap2.SustainableRPS); if(safe2!=null) summary.push('Estimated safe capacity: ~'+Math.round(safe2)+' RPS.'); }
+      lines.push('<div style="margin-top:12px;padding:12px;border:1px solid rgba(56,189,248,.2);border-radius:12px;background:rgba(2,132,199,.06)">');
+      lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Executive summary</div>');
+      lines.push('<div style="margin-top:6px;font-size:14px;color:#e5e7eb;line-height:1.7">'+esc(summary.join(' ') || 'No evidence available yet. Run URL Safety, Pentest, Load Test, and 360° Audit.')+'</div>');
+      lines.push('<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshot" type="button">Copy summary</button></div>');
+      lines.push('</div>');
+      if (out) out.innerHTML = lines.join('');
+      var copyBtn = document.getElementById('btnCopyTrustSnapshot');
+      if (copyBtn) copyBtn.addEventListener('click', function(){ copyText('Sift Executive Trust Snapshot\n' + summary.join('\n'), copyBtn, 'Copied'); });
+    } catch(e) {
+      if (out) out.innerHTML = '<p class="ins-empty" style="color:#fca5a5">Snapshot error: '+esc(e && e.message ? e.message : String(e))+'</p>';
+    }
+  }
+
   function wire() {
     window.__siftAutoTwinPredict = doTwinPredictLatest;
     function precheckURLSafetyFromInput(inputId){
@@ -1270,6 +1358,8 @@
         }, 120);
       } catch(e) { console.error(e); }
     }
+    bind('btnBuildTrustSnapshot', buildTrustSnapshot);
+    bind('btnA360OpenTrustSnapshot', function(){ if(typeof showView==='function') showView('viewInsights'); setTimeout(function(){ buildTrustSnapshot(); var el=document.getElementById('trustSnapshotOut'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); });
     bind('btnA360CheckURLSafety', function(){ precheckURLSafetyFromInput('a360Target'); });
     bind('btnPentestCheckURLSafety', function(){ precheckURLSafetyFromInput('pentestTarget'); });
 
