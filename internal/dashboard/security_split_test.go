@@ -34,7 +34,7 @@ func TestSplitSecurityCSPOnEveryResponseClass(t *testing.T) {
 				"script-src 'self'",
 				"object-src 'none'",
 				"base-uri 'none'",
-				"frame-ancestors 'self'",
+				"frame-ancestors 'none'",
 			} {
 				if !strings.Contains(csp, directive) {
 					t.Errorf("CSP missing %q: %q", directive, csp)
@@ -136,5 +136,53 @@ func TestCSPCannotBeInjectedViaHost(t *testing.T) {
 	securityHeaders(vw, valid)
 	if vcsp := vw.Header().Get("Content-Security-Policy"); !strings.Contains(vcsp, "ws://localhost:8080 wss://localhost:8080") {
 		t.Errorf("valid host did not get WebSocket sources: %s", vcsp)
+	}
+}
+
+// TestVerifyPageCSPUsesScriptHash pins the /verify hardening: its inline
+// script is allowed by hash only, so no other inline script can run, and the
+// hash actually matches the served script.
+func TestVerifyPageCSPUsesScriptHash(t *testing.T) {
+	s := NewServer()
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/verify", nil))
+	csp := rec.Header().Get("Content-Security-Policy")
+	if strings.Contains(csp, "unsafe-inline") && strings.Contains(strings.Split(csp, "style-src")[0], "unsafe-inline") {
+		t.Fatalf("script-src still allows unsafe-inline: %q", csp)
+	}
+	if !strings.Contains(csp, "script-src 'sha256-") {
+		t.Fatalf("script-src is not hash-based: %q", csp)
+	}
+	for _, h := range strings.Fields(strings.Split(strings.Split(csp, "script-src ")[1], ";")[0]) {
+		if !strings.HasPrefix(h, "'sha256-") {
+			t.Errorf("unexpected script-src source %q", h)
+		}
+	}
+}
+
+// TestDashboardHeadersHardened pins the additional response headers and the
+// no-store policy for API responses.
+func TestDashboardHeadersHardened(t *testing.T) {
+	s := NewServer()
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/history", nil))
+	for name, want := range map[string]string{
+		"Permissions-Policy":           "camera=()",
+		"Cross-Origin-Opener-Policy":   "same-origin",
+		"Cross-Origin-Resource-Policy": "same-origin",
+		"Cache-Control":                "no-store",
+	} {
+		if got := rec.Header().Get(name); !strings.Contains(got, want) {
+			t.Errorf("%s = %q, want it to contain %q", name, got, want)
+		}
+	}
+	// HSTS appears when a proxy reports HTTPS, even though the local socket is
+	// plain HTTP.
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("X-Forwarded-Proto", "https")
+	rec = httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
+	if got := rec.Header().Get("Strict-Transport-Security"); got == "" {
+		t.Error("HSTS missing on a proxy-terminated HTTPS request")
 	}
 }

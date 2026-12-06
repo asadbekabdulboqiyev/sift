@@ -59,8 +59,19 @@ func securityHeaders(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Referrer-Policy", "no-referrer")
-	if r.TLS != nil {
-		h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+	// The dashboard needs no camera, microphone, location, payment or USB
+	// access, so deny them all rather than leave the defaults to the browser.
+	h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()")
+	h.Set("Cross-Origin-Opener-Policy", "same-origin")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	// HSTS when the connection is TLS directly or terminated by a proxy that
+	// says so; without either there is no HTTPS to pin.
+	if r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
+		h.Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
+	}
+	// API responses carry run data, keys and verdicts: never cache them.
+	if strings.HasPrefix(r.URL.Path, "/api/") && h.Get("Cache-Control") == "" {
+		h.Set("Cache-Control", "no-store")
 	}
 	// The Host header is attacker-controlled in front of a proxy. Interpolating
 	// it raw into a CSP directive would let a value such as
@@ -79,7 +90,7 @@ func securityHeaders(w http.ResponseWriter, r *http.Request) {
 			"font-src 'self' data:; "+
 			"object-src 'none'; "+
 			"base-uri 'none'; "+
-			"frame-ancestors 'self'; "+
+			"frame-ancestors 'none'; "+
 			connectSrc)
 }
 
