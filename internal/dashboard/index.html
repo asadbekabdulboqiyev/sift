@@ -354,6 +354,7 @@
         <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/></svg>
         <span>Run again</span>
       </button>
+      <button class="btn btn-ghost tip tp-58" id="btnRunBuildSnapshot" type="button" title="Build executive trust snapshot from latest evidence" data-tip="Build executive trust snapshot">Build Executive Snapshot</button>
     </div>
   </section>
 
@@ -1164,7 +1165,10 @@
 
     <div class="card" style="margin-bottom:16px;border:1px solid rgba(56,189,248,.22);background:linear-gradient(180deg,rgba(14,165,233,.06),rgba(255,255,255,.02));">
       <div class="card-header"><div><div class="card-title">Executive Trust Snapshot (One-Click)</div><div class="card-subtitle">Combines latest 360° audit, pentest, URL safety, and capacity prediction into one shareable summary for managers/clients.</div></div>
-        <button class="btn btn-primary btn-sm tip tp-58" id="btnBuildTrustSnapshot" type="button" data-tip="Build snapshot from latest available evidence">Build snapshot</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-primary btn-sm tip tp-58" id="btnBuildTrustSnapshot" type="button" data-tip="Build snapshot from latest available evidence">Build snapshot</button>
+          <button class="btn btn-ghost btn-sm" id="btnDownloadTrustSnapshot" type="button">Download JSON</button>
+        </div>
       </div>
       <div id="trustSnapshotOut" class="ins-out"><p class="ins-empty">No snapshot yet. Click <strong>Build snapshot</strong> to combine latest evidence.</p></div>
     </div>

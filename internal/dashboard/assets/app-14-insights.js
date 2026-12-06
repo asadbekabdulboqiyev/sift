@@ -1327,6 +1327,8 @@
       if (pent && (pent.report||pent.score!==undefined)) { var pp=pent.report||pent; summary.push('Pentest: '+(pp.score!=null?pp.score:'—')+'/100.'); }
       if (url) summary.push('URL safety: '+(url.verdict||'—')+' '+((url.risk_score!=null?url.risk_score:url.score)!=null?(url.risk_score!=null?url.risk_score:url.score):'—')+'/100.');
       if (twin) { var cap2=twin.capacity||{}; var safe2=(cap2.sustainable_rps!=null?cap2.sustainable_rps:cap2.SustainableRPS); if(safe2!=null) summary.push('Estimated safe capacity: ~'+Math.round(safe2)+' RPS.'); }
+      var snap = { generated_at: new Date().toISOString(), summary: summary.join(' '), sources: { audit360: a360 ? {target:a360.target_url,risk:a360.risk_level,score:a360.resilience_score,certificate_id:a360.certificate_id,capacity_summary:a360.capacity_summary} : null, pentest: (pent?(pent.report||pent):null), url_safety: url || null, digital_twin: twin ? {sustainable_rps:(twin.capacity&&(twin.capacity.sustainable_rps!=null?twin.capacity.sustainable_rps:twin.capacity.SustainableRPS)), observed_rps:(twin.capacity&&(twin.capacity.observed_rps!=null?twin.capacity.observed_rps:twin.capacity.ObservedRPS))} : null } };
+      window.__trustSnapshot = snap;
       lines.push('<div style="margin-top:12px;padding:12px;border:1px solid rgba(56,189,248,.2);border-radius:12px;background:rgba(2,132,199,.06)">');
       lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Executive summary</div>');
       lines.push('<div style="margin-top:6px;font-size:14px;color:#e5e7eb;line-height:1.7">'+esc(summary.join(' ') || 'No evidence available yet. Run URL Safety, Pentest, Load Test, and 360° Audit.')+'</div>');
@@ -1359,7 +1361,17 @@
       } catch(e) { console.error(e); }
     }
     bind('btnBuildTrustSnapshot', buildTrustSnapshot);
+    bind('btnDownloadTrustSnapshot', function(){
+      var snap = window.__trustSnapshot;
+      if (!snap) { buildTrustSnapshot().then(function(){
+        snap = window.__trustSnapshot; if(!snap) return;
+        var blob = new Blob([JSON.stringify(snap,null,2)], {type:'application/json'});
+        var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='sift-trust-snapshot.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
+      }).catch(function(){}); return; }
+      try { var blob = new Blob([JSON.stringify(snap,null,2)], {type:'application/json'}); var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='sift-trust-snapshot.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(a.href);},1000); } catch(_){}
+    });
     bind('btnA360OpenTrustSnapshot', function(){ if(typeof showView==='function') showView('viewInsights'); setTimeout(function(){ buildTrustSnapshot(); var el=document.getElementById('trustSnapshotOut'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); });
+    bind('btnRunBuildSnapshot', function(){ if(typeof showView==='function') showView('viewInsights'); setTimeout(function(){ buildTrustSnapshot(); var el=document.getElementById('trustSnapshotOut'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); });
     bind('btnA360CheckURLSafety', function(){ precheckURLSafetyFromInput('a360Target'); });
     bind('btnPentestCheckURLSafety', function(){ precheckURLSafetyFromInput('pentestTarget'); });
 
