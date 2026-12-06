@@ -2,10 +2,23 @@
 
 package translog
 
-import "os"
+import (
+	"os"
 
-// Windows has no flock equivalent in this dependency set. The in-process
-// mutex on Log still serializes every writer in this process; concurrent CLI
-// processes on Windows are not cross-process serialized.
-func lockFile(f *os.File) error   { return nil }
-func unlockFile(f *os.File) error { return nil }
+	"golang.org/x/sys/windows"
+)
+
+// Windows serializes writers with byte-range locks instead of flock.
+// LockFileEx is exclusive over one byte of the log file, and separate handles
+// conflict even inside one process, so two Open calls (the CLI and the
+// dashboard) cannot fork the hash chain. The in-process mutex on Log is still
+// required for goroutines sharing one Log value.
+func lockFile(f *os.File) error {
+	ol := new(windows.Overlapped)
+	return windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, ol)
+}
+
+func unlockFile(f *os.File) error {
+	ol := new(windows.Overlapped)
+	return windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, ol)
+}
