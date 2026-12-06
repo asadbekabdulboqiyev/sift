@@ -517,6 +517,65 @@ func TestMultiHopRedirectChain(t *testing.T) {
 	}
 }
 
+func TestReputationSignals(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+
+	t.Run("brand_in_subdomain_is_fail", func(t *testing.T) {
+		// paypal as subdomain label, but registered domain is evil-security.com (not paypal.com)
+		r := Check(ctx, "https://paypal.evil-security.com/login")
+		assertCheck(t, r, "Brand in subdomain", "fail")
+	})
+
+	t.Run("official_subdomain_not_flagged", func(t *testing.T) {
+		// accounts.google.com is an official Google subdomain -> should NOT be brand-in-subdomain
+		r := Check(ctx, "https://accounts.google.com/login")
+		for _, c := range r.Checks {
+			if c.Name == "Brand in subdomain" {
+				t.Fatalf("official subdomain flagged as brand-in-subdomain: %s", c.Detail)
+			}
+		}
+	})
+
+	t.Run("deep_path_depth_warns", func(t *testing.T) {
+		r := Check(ctx, "https://example.com/a/b/c/d/e/f/g/h/i")
+		assertCheck(t, r, "Path depth", "warn")
+	})
+
+	t.Run("normal_path_depth_passes", func(t *testing.T) {
+		r := Check(ctx, "https://example.com/a/b/c")
+		assertCheck(t, r, "Path depth", "pass")
+	})
+
+	t.Run("random_subdomain_warns", func(t *testing.T) {
+		r := Check(ctx, "https://xk7m9p2q.evil.com/")
+		assertCheck(t, r, "Random subdomain", "warn")
+	})
+
+	t.Run("readable_subdomain_not_random", func(t *testing.T) {
+		r := Check(ctx, "https://login.evil.com/")
+		for _, c := range r.Checks {
+			if c.Name == "Random subdomain" {
+				t.Fatalf("readable subdomain flagged as random: %s", c.Detail)
+			}
+		}
+	})
+
+	t.Run("multiple_at_symbols_warns", func(t *testing.T) {
+		r := Check(ctx, "http://user:pass@extra@127.0.0.1:9/path")
+		assertCheck(t, r, "Multiple @ symbols", "warn")
+	})
+
+	t.Run("single_at_no_multiple_signal", func(t *testing.T) {
+		r := Check(ctx, "http://user:pass@127.0.0.1:9/path")
+		for _, c := range r.Checks {
+			if c.Name == "Multiple @ symbols" {
+				t.Fatalf("single @ flagged as multiple: %s", c.Detail)
+			}
+		}
+	})
+}
+
 func TestURLEncodingObfuscationSignals(t *testing.T) {
 	cases := []struct {
 		url        string

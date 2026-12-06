@@ -124,6 +124,10 @@ func Check(ctx context.Context, raw string) Result {
 	}
 	if u.User != nil {
 		add("URL userinfo", "fail", "URL contains username/password part (@). This is a common phishing trick.", 25)
+		atCount := strings.Count(raw, "@")
+		if atCount > 1 {
+			add("Multiple @ symbols", "warn", "URL contains "+fmt.Sprintf("%d", atCount)+" @ symbols. Multiple userinfo parts are a strong obfuscation/phishing signal.", 15)
+		}
 	} else {
 		add("URL userinfo", "pass", "No embedded username/password in URL.", 0)
 	}
@@ -160,10 +164,39 @@ func Check(ctx context.Context, raw string) Result {
 	} else {
 		add("URL shortener", "info", "Not a known URL shortener domain.", 0)
 	}
+	// Brand-in-subdomain: a known brand appears as a subdomain label, but the
+	// registered domain is not the official brand domain. Common phishing pattern
+	// (e.g. paypal.evil-security.com).
+	if !isASCII(host) {
+		// skip IDN hosts for token-based subdomain check
+	} else if _, ok := officialBrandMatch(host); !ok {
+		labels := strings.Split(host, ".")
+		if len(labels) >= 3 {
+			registered := labels[len(labels)-2] + "." + labels[len(labels)-1]
+			for i := 0; i < len(labels)-2; i++ {
+				label := strings.ToLower(labels[i])
+				for legitDomain, b := range brandDomains {
+					base := strings.TrimSuffix(strings.TrimSuffix(legitDomain, ".com"), ".org")
+					if label == base && registered != legitDomain && registered != strings.TrimSuffix(legitDomain, ".com") && registered != strings.TrimSuffix(legitDomain, ".org") {
+						add("Brand in subdomain", "fail", "Known brand \""+b+"\" appears as a subdomain label, but the registered domain is \""+registered+"\" (not the official domain). Common phishing pattern.", 20)
+						break
+					}
+				}
+			}
+		}
+	}
 	if len(raw) > 120 {
 		add("URL length", "warn", "URL is unusually long. Long URLs can hide deceptive destinations.", 8)
 	} else {
 		add("URL length", "pass", "URL length looks normal.", 0)
+	}
+	// Path depth: many path segments can hide the real destination behind a
+	// trusted-looking prefix.
+	pathSegments := strings.Count(u.EscapedPath(), "/")
+	if pathSegments > 6 {
+		add("Path depth", "warn", "URL has many path segments ("+fmt.Sprintf("%d", pathSegments)+"). Deep paths can disguise the real destination.", 8)
+	} else {
+		add("Path depth", "pass", "Path depth looks normal.", 0)
 	}
 	if strings.Contains(raw, "\\") {
 		add("Backslash in URL", "warn", "URL contains backslash characters. This can be used to confuse users/browsers.", 8)
@@ -173,6 +206,29 @@ func Check(ctx context.Context, raw string) Result {
 		add("Subdomain depth", "warn", fmt.Sprintf("Many subdomains (%d labels). This can be used to mimic real brands.", len(labels)), 10)
 	} else {
 		add("Subdomain depth", "pass", "Subdomain depth looks normal.", 0)
+	}
+	// Subdomain entropy: a random-looking first label (high alphanumeric ratio,
+	// no vowels) is common in DGA-generated or throwaway phishing domains.
+	if len(labels) >= 2 {
+		first := labels[0]
+		if len(first) >= 6 {
+			vowels := 0
+			for _, r := range first {
+				switch strings.ToLower(string(r)) {
+				case "a", "e", "i", "o", "u":
+					vowels++
+				}
+			}
+			alphanum := 0
+			for _, r := range first {
+				if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+					alphanum++
+				}
+			}
+			if vowels == 0 && alphanum == len(first) && len(first) >= 8 {
+				add("Random subdomain", "warn", "First subdomain label looks random (no vowels, "+fmt.Sprintf("%d", len(first))+" alphanumeric chars). Common in auto-generated phishing domains.", 10)
+			}
+		}
 	}
 	hyphens := strings.Count(host, "-")
 	if hyphens >= 4 {
