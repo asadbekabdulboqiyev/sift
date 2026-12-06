@@ -1452,7 +1452,9 @@
         '<div style="margin-top:6px;font-size:13px;color:#e5e7eb;line-height:1.7">' + esc(simple.join(' ')) + '</div></div>');
       lines.push('<div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(148,163,184,.18);border-radius:10px;background:rgba(255,255,255,.02)">' +
         '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Operator / CI quick commands</div>' +
-        '<pre style="margin:8px 0 0;white-space:pre-wrap;font-size:12px;color:#cbd5e1;line-height:1.7">'+cmdLines.join('\n')+'</pre></div>');
+        '<pre style="margin:8px 0 0;white-space:pre-wrap;font-size:12px;color:#cbd5e1;line-height:1.7">'+cmdLines.join('\n')+'</pre>' +
+        '<div style="margin-top:10px;font-size:12px;color:#94a3b8">CI gate suggestion: fail release when 360° risk is Critical, pentest has High/Critical, or URL verdict is RISKY for production domains.</div>' +
+      '</div>');
       lines.push('<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshot" type="button">Copy summary</button><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshotSimple" type="button">Copy simple explanation</button><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshotCmds" type="button">Copy commands</button></div>');
       lines.push('</div>');
       window.__trustSnapshotCommands = cmdLines.join('\n').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
@@ -1503,14 +1505,32 @@
       } catch(e) { console.error(e); }
     }
     bind('btnBuildTrustSnapshot', buildTrustSnapshot);
-    bind('btnDownloadTrustSnapshot', function(){
+    function downloadTrustSnapshotJSON(){
       var snap = window.__trustSnapshot;
-      if (!snap) { buildTrustSnapshot().then(function(){
-        snap = window.__trustSnapshot; if(!snap) return;
-        var blob = new Blob([JSON.stringify(snap,null,2)], {type:'application/json'});
-        var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='sift-trust-snapshot.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
-      }).catch(function(){}); return; }
+      if (!snap) { return buildTrustSnapshot().then(function(){ downloadTrustSnapshotJSON(); }); }
       try { var blob = new Blob([JSON.stringify(snap,null,2)], {type:'application/json'}); var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='sift-trust-snapshot.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(a.href);},1000); } catch(_){}
+    }
+    function downloadTrustSnapshotHTML(){
+      var snap = window.__trustSnapshot;
+      if (!snap) { return buildTrustSnapshot().then(function(){ downloadTrustSnapshotHTML(); }); }
+      try {
+        var html = '<!doctype html><html><head><meta charset="utf-8"><title>Sift Trust Snapshot</title><style>body{font-family:Arial,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;color:#111} .card{border:1px solid #ddd;border-radius:10px;padding:14px;margin:12px 0} .muted{color:#555} code,pre{background:#f6f8fa;padding:2px 4px;border-radius:4px}</style></head><body>' +
+          '<h1>Sift Executive Trust Snapshot</h1>' +
+          '<p class="muted">Generated: '+esc(String(snap.generated_at||''))+' | Evidence Level: '+esc(String(snap.evidence_level||''))+'/'+esc(String(snap.evidence_level_max||20))+'</p>' +
+          '<div class="card"><h2>Executive summary</h2><p>'+esc(String(snap.summary||''))+'</p></div>' +
+          '<div class="card"><h2>Sources (JSON)</h2><pre>'+esc(JSON.stringify(snap.sources||{},null,2))+'</pre></div>' +
+          '<p class="muted">Sift report. Verify signed audit reports via Sift verify flow.</p></body></html>';
+        var blob = new Blob([html], {type:'text/html'}); var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='sift-trust-snapshot.html'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
+      } catch(_){}
+    }
+    bind('btnDownloadTrustSnapshot', downloadTrustSnapshotJSON);
+    bind('btnDownloadTrustSnapshotHtml', downloadTrustSnapshotHTML);
+    bind('btnToggleSnapshotTech', function(){
+      var out = document.getElementById('trustSnapshotOut'); if(!out) return;
+      var pres = out.querySelectorAll('pre');
+      var hide = out.getAttribute('data-hide-tech') === '1';
+      pres.forEach(function(p){ var box=p.closest('div'); if(box && box.textContent.indexOf('Operator / CI quick commands')>=0) box.style.display = hide ? '' : 'none'; });
+      out.setAttribute('data-hide-tech', hide ? '0':'1');
     });
     bind('btnA360OpenTrustSnapshot', function(){ if(typeof showView==='function') showView('viewInsights'); setTimeout(function(){ buildTrustSnapshot(); var el=document.getElementById('trustSnapshotOut'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); });
     bind('btnRunBuildSnapshot', function(){ if(typeof showView==='function') showView('viewInsights'); setTimeout(function(){ buildTrustSnapshot(); var el=document.getElementById('trustSnapshotOut'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); });
