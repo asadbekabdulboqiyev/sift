@@ -1141,6 +1141,14 @@
       try {
         var rp = document.getElementById('runTwinPrediction');
         if (rp) { rp.style.display='block'; rp.innerHTML = '<div class="ins-subtitle">Auto prediction (Digital Twin)</div>' + fitHtml + html; }
+        var compact = '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Auto capacity prediction (Digital Twin)</div>' +
+          '<div style="font-size:16px;font-weight:800;margin-top:6px;color:#e5e7eb">' + (sustainable != null ? ('Estimated safe limit: ~' + num(sustainable) + ' RPS') : 'Safe limit: insufficient data') + '</div>' +
+          '<div style="font-size:13px;color:#cbd5e1;margin-top:6px">Worst-case estimate: p99 ~' + num(worstP99) + ' ms, error ~' + pct(worstErr) + ', saturation probability ~' + pct(worstSat) + '.</div>' +
+          '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Estimate from latest load-test evidence. Above this range the system may slow down, freeze, or return errors.</div>';
+        var a360p = document.getElementById('a360TwinPrediction');
+        if (a360p) { a360p.style.display='block'; a360p.innerHTML = compact; }
+        var pnote = document.getElementById('pentestCapacityNote');
+        if (pnote) { pnote.innerHTML = '<strong>Capacity prediction (from latest load test / Digital Twin):</strong> estimated safe load ~' + (sustainable!=null?Math.round(sustainable):'—') + ' RPS' + (observed!=null?' (measured '+Math.round(observed)+' RPS)':'') + '. Worst-case: p99 ~' + num(worstP99) + ' ms, error ~' + pct(worstErr) + ', saturation ~' + pct(worstSat) + '. <span style="color:#94a3b8">Estimate only — validate with 360° Audit/load test.</span>'; }
       } catch(_){}
       bind('btnTwinGo360', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('audit360Hero'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }, 120); });
       bind('btnTwinGoRun', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('btnRunAgain')||document.getElementById('runForm')||document.getElementById('targetUrl'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); if(el && el.focus) try{el.focus();}catch(_){} }, 120); });
