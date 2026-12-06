@@ -13,8 +13,13 @@ package dashboard
 //   GET  /api/translog/inclusion?index=N   inclusion proof for leaf N
 //   GET  /api/translog/consistency?old_size=N  proof that size N is a prefix
 //   POST /api/translog/append       append a body of evidence, returns its index
+//   POST /api/translog/anchor      anchor an artifact {kind,id,artifact(base64)}
+//   POST /api/translog/verify-anchor   prove an artifact is anchored
+//   GET  /api/translog/anchors      list anchored artifacts
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strconv"
@@ -171,4 +176,88 @@ func (s *Server) handleTranslogAppend(w http.ResponseWriter, r *http.Request) {
 		"tree_size": head.TreeSize,
 		"root_hash": head.RootHash,
 	})
+}
+
+// anchorRequest carries an artifact to anchor. The artifact travels base64 so
+// arbitrary bytes (JSON, PDF, evidence) survive the JSON transport unchanged.
+type anchorRequest struct {
+	Kind     string `json:"kind"`
+	ID       string `json:"id"`
+	Artifact string `json:"artifact"`
+}
+
+func decodeAnchorRequest(w http.ResponseWriter, r *http.Request) (anchorRequest, []byte, bool) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return anchorRequest{}, nil, false
+	}
+	var req anchorRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAPIRequestBody)).Decode(&req); err != nil {
+		http.Error(w, "invalid JSON body", http.StatusBadRequest)
+		return anchorRequest{}, nil, false
+	}
+	artifact, err := base64.StdEncoding.DecodeString(req.Artifact)
+	if err != nil || len(artifact) == 0 {
+		http.Error(w, "artifact must be non-empty base64", http.StatusBadRequest)
+		return anchorRequest{}, nil, false
+	}
+	return req, artifact, true
+}
+
+func (s *Server) handleTranslogAnchor(w http.ResponseWriter, r *http.Request) {
+	req, artifact, ok := decodeAnchorRequest(w, r)
+	if !ok {
+		return
+	}
+	l, err := s.translogInstance()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	index, anchor, err := l.Anchor(req.Kind, req.ID, artifact)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusCreated)
+	writeJSON(w, map[string]any{"index": index, "anchor": anchor})
+}
+
+func (s *Server) handleTranslogVerifyAnchor(w http.ResponseWriter, r *http.Request) {
+	_, artifact, ok := decodeAnchorRequest(w, r)
+	if !ok {
+		return
+	}
+	l, err := s.translogFresh()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	// Validate the tree head against the log's own key: a dashboard client
+	// trusts this server, and an external verifier can pin the key from the
+	// returned tree head instead.
+	st, err := l.VerifyAnchor(artifact, l.PublicKey())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, st)
+}
+
+func (s *Server) handleTranslogAnchors(w http.ResponseWriter, r *http.Request) {
+	if !requireGET(w, r) {
+		return
+	}
+	l, err := s.translogFresh()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, l.Anchors())
 }

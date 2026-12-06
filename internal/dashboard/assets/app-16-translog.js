@@ -138,7 +138,88 @@ function proveTranslog() {
 (function bindTranslog() {
   var a = document.getElementById('btnTranslogAppend');
   var p = document.getElementById('btnTranslogProve');
+  var an = document.getElementById('btnTranslogAnchor');
+  var va = document.getElementById('btnTranslogVerifyAnchor');
   if (a) a.addEventListener('click', appendTranslog);
   if (p) p.addEventListener('click', proveTranslog);
+  if (an) an.addEventListener('click', anchorTranslog);
+  if (va) va.addEventListener('click', verifyAnchoredTranslog);
   fetchTranslog();
 })();
+
+/* ---- Artifact anchoring ---- */
+
+function setAnchorStatus(msg, ok) {
+  var el = document.getElementById('translogAnchorStatus');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = 'attest-status ' + (ok ? 'attest-ok' : 'attest-bad');
+}
+
+function bytesToBase64(bytes) {
+  var bin = '';
+  for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+// readArtifact invokes cb(base64, byteLength) with the selected file's exact
+// bytes, so the anchored digest matches what the user will later verify.
+function readArtifact(cb) {
+  var input = document.getElementById('translogArtifact');
+  if (!input || !input.files || input.files.length === 0) {
+    setAnchorStatus('Choose an artifact file first', false);
+    return;
+  }
+  var file = input.files[0];
+  var reader = new FileReader();
+  reader.onload = function() {
+    var bytes = new Uint8Array(reader.result);
+    cb(bytesToBase64(bytes), bytes.length);
+  };
+  reader.onerror = function() { setAnchorStatus('FAIL  could not read the file', false); };
+  reader.readAsArrayBuffer(file);
+}
+
+function postAnchorJSON(path, payload, onOK) {
+  fetch(API + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    credentials: 'same-origin'
+  }).then(function(r) {
+    if (!r.ok) throw new Error('request failed (' + r.status + ')');
+    return r.json();
+  }).then(onOK).catch(function(e) {
+    setAnchorStatus('FAIL  ' + e.message, false);
+  });
+}
+
+function anchorTranslog() {
+  readArtifact(function(b64, n) {
+    var kindEl = document.getElementById('translogKind');
+    var idEl = document.getElementById('translogId');
+    postAnchorJSON('/api/translog/anchor', {
+      kind: (kindEl && kindEl.value) || 'artifact',
+      id: (idEl && idEl.value) || '',
+      artifact: b64
+    }, function(d) {
+      setAnchorStatus('Anchored ' + n + ' bytes at leaf ' + d.index +
+        ' (sha256 ' + d.anchor.sha256.slice(0, 16) + '…)', true);
+      fetchTranslog();
+    });
+  });
+}
+
+function verifyAnchoredTranslog() {
+  readArtifact(function(b64) {
+    postAnchorJSON('/api/translog/verify-anchor', { artifact: b64 }, function(st) {
+      if (!st.anchored) {
+        setAnchorStatus('FAIL  artifact is not anchored in the log', false);
+        return;
+      }
+      setAnchorStatus((st.verified ? 'PASS  ' : 'FAIL  ') + 'anchored at leaf ' +
+        st.index + ', tree size ' + st.tree_head.tree_size +
+        (st.verified ? ' (inclusion verified)' : ' (proof did not verify)'), st.verified);
+    });
+  });
+}

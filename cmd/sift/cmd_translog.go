@@ -1,8 +1,11 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"flag"
 	"fmt"
 	"io"
@@ -29,6 +32,9 @@ func cmdTranslog() {
 	data := fs.String("data", "", "entry data to append")
 	file := fs.String("file", "", "read entry data from this file (append)")
 	proofFile := fs.String("proof", "", "proof JSON file (verify / verify-consistency)")
+	kind := fs.String("kind", "artifact", "artifact kind for anchor (certificate, audit360, attest, ...)")
+	id := fs.String("id", "", "artifact id for anchor (certificate id, report id, ...)")
+	keyFile := fs.String("key", "", "pinned tree head public key for verify-anchor (hex or PEM)")
 
 	args := os.Args[2:]
 	sub := ""
@@ -141,6 +147,59 @@ func cmdTranslog() {
 		}
 		fmt.Println("PASS  consistency proof verifies")
 
+	case "anchor":
+		payload, err := readTranslogPayload(*data, *file)
+		if err != nil {
+			die(err)
+		}
+		l, err := translog.Open(*dir)
+		if err != nil {
+			die(err)
+		}
+		idx, a, err := l.Anchor(*kind, *id, payload)
+		if err != nil {
+			die(err)
+		}
+		printJSON(map[string]any{"index": idx, "anchor": a})
+
+	case "anchors":
+		l, err := translog.Open(*dir)
+		if err != nil {
+			die(err)
+		}
+		printJSON(l.Anchors())
+
+	case "verify-anchor":
+		payload, err := readTranslogPayload(*data, *file)
+		if err != nil {
+			die(err)
+		}
+		l, err := translog.Open(*dir)
+		if err != nil {
+			die(err)
+		}
+		var pub ed25519.PublicKey
+		if *keyFile != "" {
+			pub, err = loadPublicKey(*keyFile)
+			if err != nil {
+				die(err)
+			}
+		}
+		st, err := l.VerifyAnchor(payload, pub)
+		if err != nil {
+			die(err)
+		}
+		printJSON(st)
+		switch {
+		case !st.Anchored:
+			fmt.Println("FAIL  artifact is not anchored in the log")
+			os.Exit(1)
+		case !st.Verified:
+			fmt.Println("FAIL  anchor proof does not verify")
+			os.Exit(1)
+		}
+		fmt.Printf("PASS  anchored at index %d (tree size %d)\n", st.Index, st.TreeHead.TreeSize)
+
 	default:
 		usageTranslog()
 		os.Exit(2)
@@ -148,7 +207,7 @@ func cmdTranslog() {
 }
 
 func usageTranslog() {
-	fmt.Fprint(os.Stderr, `usage: sift translog <append|sth|prove|verify|consistency|verify-consistency|entries> [flags]
+	fmt.Fprint(os.Stderr, `usage: sift translog <append|sth|prove|verify|consistency|verify-consistency|anchor|verify-anchor|anchors|entries> [flags]
 
   append                      add an entry (--data, --file or stdin)
   sth                         print the signed tree head
@@ -156,10 +215,40 @@ func usageTranslog() {
   verify    --proof F         verify an inclusion proof
   consistency --old-size N    print a consistency proof
   verify-consistency --proof F verify a consistency proof
+  anchor    --file F          anchor an artifact (--kind, --id) and print its index
+  verify-anchor --file F      prove an artifact is anchored (--key to pin the log key)
+  anchors                     list every anchored artifact
   entries                     print the number of entries
 
   --dir PATH                  log directory (default $SIFT_HOME or ~/.Sift)
 `)
+}
+
+// loadPublicKey reads an Ed25519 public key from hex text or a PEM file
+// (PKIX public key or PKCS8 private key).
+func loadPublicKey(path string) (ed25519.PublicKey, error) {
+	b, err := os.ReadFile(path) // #nosec G304 -- --key is explicit operator input
+	if err != nil {
+		return nil, err
+	}
+	if raw, err := hex.DecodeString(strings.TrimSpace(string(b))); err == nil && len(raw) == ed25519.PublicKeySize {
+		return ed25519.PublicKey(raw), nil
+	}
+	blk, _ := pem.Decode(b)
+	if blk == nil {
+		return nil, fmt.Errorf("key file %s is neither hex nor PEM", path)
+	}
+	if k, err := x509.ParsePKIXPublicKey(blk.Bytes); err == nil {
+		if pub, ok := k.(ed25519.PublicKey); ok {
+			return pub, nil
+		}
+	}
+	if k, err := x509.ParsePKCS8PrivateKey(blk.Bytes); err == nil {
+		if priv, ok := k.(ed25519.PrivateKey); ok {
+			return priv.Public().(ed25519.PublicKey), nil
+		}
+	}
+	return nil, fmt.Errorf("no Ed25519 key in %s", path)
 }
 
 func readTranslogPayload(data, file string) ([]byte, error) {

@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -43,6 +44,9 @@ func newTranslogTestServer(t *testing.T) (*Server, http.Handler) {
 	mux.HandleFunc("/api/translog/inclusion", s.handleTranslogInclusion)
 	mux.HandleFunc("/api/translog/consistency", s.handleTranslogConsistency)
 	mux.HandleFunc("/api/translog/append", s.handleTranslogAppend)
+	mux.HandleFunc("/api/translog/anchor", s.handleTranslogAnchor)
+	mux.HandleFunc("/api/translog/verify-anchor", s.handleTranslogVerifyAnchor)
+	mux.HandleFunc("/api/translog/anchors", s.handleTranslogAnchors)
 	return s, mux
 }
 
@@ -214,5 +218,86 @@ func TestTranslogAppendReturnsIndex(t *testing.T) {
 	}
 	if _, err := strconv.Atoi(resp.RootHash); err == nil {
 		t.Fatalf("root hash %q is not hex", resp.RootHash)
+	}
+}
+
+func anchorBody(kind, id string, artifact []byte) string {
+	b, _ := json.Marshal(map[string]string{
+		"kind":     kind,
+		"id":       id,
+		"artifact": base64.StdEncoding.EncodeToString(artifact),
+	})
+	return string(b)
+}
+
+func TestTranslogAnchorAPI(t *testing.T) {
+	_, mux := newTranslogTestServer(t)
+	artifact := []byte(`{"certificate":"signed","id":"c1"}`)
+
+	rr := doReq(mux, http.MethodPost, "/api/translog/anchor", anchorBody("certificate", "c1", artifact))
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("anchor: code=%d body=%s", rr.Code, rr.Body.String())
+	}
+	var created struct {
+		Index  int64           `json:"index"`
+		Anchor translog.Anchor `json:"anchor"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Index != 0 || created.Anchor.SHA256 != translog.ArtifactDigest(artifact) {
+		t.Fatalf("created = %+v", created)
+	}
+
+	rr = doReq(mux, http.MethodGet, "/api/translog/anchors", "")
+	var list []translog.IndexedAnchor
+	if err := json.Unmarshal(rr.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Anchor.ID != "c1" {
+		t.Fatalf("anchors = %+v", list)
+	}
+
+	verify := func(artifact []byte) translog.AnchorStatus {
+		body, _ := json.Marshal(map[string]string{"artifact": base64.StdEncoding.EncodeToString(artifact)})
+		rr := doReq(mux, http.MethodPost, "/api/translog/verify-anchor", string(body))
+		if rr.Code != http.StatusOK {
+			t.Fatalf("verify-anchor: code=%d body=%s", rr.Code, rr.Body.String())
+		}
+		var st translog.AnchorStatus
+		if err := json.Unmarshal(rr.Body.Bytes(), &st); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+
+	if st := verify(artifact); !st.Anchored || !st.Verified {
+		t.Fatalf("matching artifact = %+v", st)
+	}
+	if st := verify([]byte("other")); st.Anchored {
+		t.Fatalf("unrelated artifact reported anchored: %+v", st)
+	}
+}
+
+func TestTranslogAnchorAPIErrors(t *testing.T) {
+	_, mux := newTranslogTestServer(t)
+	cases := []struct {
+		name, method, target, body string
+		want                       int
+	}{
+		{"anchor_get", http.MethodGet, "/api/translog/anchor", "", http.StatusMethodNotAllowed},
+		{"anchor_bad_json", http.MethodPost, "/api/translog/anchor", "{", http.StatusBadRequest},
+		{"anchor_empty", http.MethodPost, "/api/translog/anchor", `{"artifact":""}`, http.StatusBadRequest},
+		{"anchor_bad_base64", http.MethodPost, "/api/translog/anchor", `{"artifact":"!!!"}`, http.StatusBadRequest},
+		{"verify_get", http.MethodGet, "/api/translog/verify-anchor", "", http.StatusMethodNotAllowed},
+		{"anchors_post", http.MethodPost, "/api/translog/anchors", "", http.StatusMethodNotAllowed},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := doReq(mux, tc.method, tc.target, tc.body)
+			if rr.Code != tc.want {
+				t.Fatalf("code = %d, want %d (body=%s)", rr.Code, tc.want, rr.Body.String())
+			}
+		})
 	}
 }

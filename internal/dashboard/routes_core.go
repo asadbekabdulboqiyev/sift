@@ -40,5 +40,8 @@ func coreRoutes() []appRoute {
 		{path: "/api/translog/inclusion", handler: (*Server).handleTranslogInclusion},
 		{path: "/api/translog/consistency", handler: (*Server).handleTranslogConsistency},
 		{path: "/api/translog/append", handler: (*Server).handleTranslogAppend},
+		{path: "/api/translog/anchor", handler: (*Server).handleTranslogAnchor},
+		{path: "/api/translog/verify-anchor", handler: (*Server).handleTranslogVerifyAnchor},
+		{path: "/api/translog/anchors", handler: (*Server).handleTranslogAnchors},
 	}
 }

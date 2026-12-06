@@ -411,7 +411,15 @@
           <input id="translogIndex" type="number" min="0" placeholder="Leaf index" aria-label="Leaf index">
           <button class="btn btn-ghost" id="btnTranslogProve" type="button">Verify inclusion (browser)</button>
         </div>
+        <div class="attest-actions">
+          <input id="translogArtifact" type="file" accept=".json,.pdf,.txt,.md" aria-label="Artifact to anchor">
+          <input id="translogKind" type="text" placeholder="kind (certificate)" aria-label="Artifact kind">
+          <input id="translogId" type="text" placeholder="id" aria-label="Artifact id">
+          <button class="btn btn-ghost" id="btnTranslogAnchor" type="button">Anchor</button>
+          <button class="btn btn-ghost" id="btnTranslogVerifyAnchor" type="button">Verify anchored</button>
+        </div>
         <div class="attest-status" id="translogStatus">—</div>
+        <div class="attest-status" id="translogAnchorStatus">—</div>
       </div>
     </div>
   </section>
