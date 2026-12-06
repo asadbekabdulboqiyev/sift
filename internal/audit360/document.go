@@ -488,7 +488,11 @@ func renderCapacity(r *Audit360Report) string {
 		status = `<span class="badge warn">Unavailable</span>`
 		detail = "Load evidence unavailable for this run (not fabricated)."
 	}
+	summary := strings.TrimSpace(r.CapacitySummary)
 	var extra []string
+	if summary != "" {
+		extra = append(extra, fmt.Sprintf(`<div class="k">Plain-language summary</div><div class="v">%s</div>`, html.EscapeString(summary)))
+	}
 	if r.MaxSafeRPS > 0 {
 		extra = append(extra, fmt.Sprintf(`<div class="k">Max safe RPS</div><div class="v">%.2f req/s</div>`, r.MaxSafeRPS))
 	}
@@ -804,31 +808,32 @@ func (d *a360PDF) capacityBlock(r *Audit360Report) {
 		}
 		tone = "ok"
 	}
+	summary := strings.TrimSpace(r.CapacitySummary)
+	summaryLines := []string{}
+	if summary != "" {
+		summaryLines = d.wrap("Summary: "+summary, 9.0, d.pageW-2*d.margin-24)
+	}
 	detailLines := d.wrap(detail, 9.5, d.pageW-2*d.margin-24)
 	extraCount := 0
-	if r.MaxSafeRPS > 0 {
-		extraCount++
-	}
-	if r.MaxObservedRPS > 0 {
-		extraCount++
-	}
-	if r.MaxObservedUsers > 0 {
-		extraCount++
-	}
-	boxH := 30.0 + float64(len(detailLines))*12 + 10
-	if extraCount > 0 {
-		boxH += 16
-	}
-	if boxH < 58 {
-		boxH = 58
-	}
+	if r.MaxSafeRPS > 0 { extraCount++ }
+	if r.MaxObservedRPS > 0 { extraCount++ }
+	if r.MaxObservedUsers > 0 { extraCount++ }
+	boxH := 30.0 + float64(len(summaryLines))*11 + float64(len(detailLines))*12 + 10
+	if len(summaryLines) > 0 { boxH += 4 }
+	if extraCount > 0 { boxH += 16 }
+	if boxH < 58 { boxH = 58 }
 	d.ensure(boxH + 10)
 	d.rect(d.margin, d.y-boxH, d.pageW-2*d.margin, boxH, colWhite)
 	d.strokeRect(d.margin, d.y-boxH, d.pageW-2*d.margin, boxH, colLine, 0.6)
 	d.badge(d.margin+10, d.y-18, status, tone)
 	textY := d.y - 36
+	for i, ln := range summaryLines {
+		d.text(d.margin+10, textY-float64(i)*11, 9.0, "F2", colInk, ln)
+	}
+	textY2 := textY - float64(len(summaryLines))*11
+	if len(summaryLines) > 0 { textY2 -= 2 }
 	for i, ln := range detailLines {
-		d.text(d.margin+10, textY-float64(i)*12, 9.5, "F1", colInk, ln)
+		d.text(d.margin+10, textY2-float64(i)*12, 9.2, "F1", colMuted, ln)
 	}
 	if extraCount > 0 {
 		extraY := d.y - boxH + 14

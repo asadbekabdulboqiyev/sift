@@ -310,6 +310,7 @@
     lastStatus = status || null;
     pollFailures = 0;
     try { window.__audit360LastReport = report; window.__audit360LastStatus = status || null; } catch (_) {}
+    try { if (window.__siftAutoTwinPredict) setTimeout(function(){ window.__siftAutoTwinPredict().catch(function(){}); }, 400); } catch(_) {}
     [downloadJsonBtn, downloadHtmlBtn, downloadPdfBtn, downloadPackBtn].forEach(function(b){ if (b) b.disabled = false; });
     setError('');
     show(progressEl, true);

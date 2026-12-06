@@ -835,7 +835,11 @@
       saveUrlCheckHistory({url: d.normalized_url || url, verdict: d.verdict || '—', score: d.risk_score || 0, at: d.checked_at || ''});
       renderUrlCheckHistory();
       var r = renderUrlCheck(d);
-      setOut('urlCheckOut', r.html, r.tone === 'ok' ? 'ok' : (r.tone === 'warn' ? 'warn' : 'err'));
+      var quickActions = '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
+        '<button class="btn btn-ghost btn-sm" id="btnUrlCheckUse360" type="button">Use this URL in 360° Audit</button>' +
+        '<button class="btn btn-ghost btn-sm" id="btnUrlCheckUsePentest" type="button">Use this URL in Pentest</button>' +
+      '</div>';
+      setOut('urlCheckOut', r.html + quickActions, r.tone === 'ok' ? 'ok' : (r.tone === 'warn' ? 'warn' : 'err'));
       var copySummaryBtn = document.getElementById('btnUrlCheckCopySummary');
       if (copySummaryBtn) copySummaryBtn.addEventListener('click', function(){
         var rep = window.__urlCheckLast || d;
@@ -854,6 +858,20 @@
       });
       var copyBtn = document.getElementById('btnUrlCheckCopy');
       if (copyBtn) copyBtn.addEventListener('click', function(){ copyText(JSON.stringify(window.__urlCheckLast||d, null, 2), copyBtn, 'Copied'); });
+      var use360 = document.getElementById('btnUrlCheckUse360');
+      if (use360) use360.addEventListener('click', function(){
+        var rep = window.__urlCheckLast || d; var u = rep.normalized_url || rep.final_url || '';
+        var inp = document.getElementById('a360Target'); if (inp && u) inp.value = u;
+        if (typeof showView === 'function') showView('viewOverview');
+        setTimeout(function(){ var el=document.getElementById('audit360Hero'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120);
+      });
+      var usePent = document.getElementById('btnUrlCheckUsePentest');
+      if (usePent) usePent.addEventListener('click', function(){
+        var rep = window.__urlCheckLast || d; var u = rep.normalized_url || rep.final_url || '';
+        var inp = document.getElementById('pentestTarget'); if (inp && u) inp.value = u;
+        if (typeof showView === 'function') showView('viewOverview');
+        setTimeout(function(){ var el=document.getElementById('pentestSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120);
+      });
       var dlBtn = document.getElementById('btnUrlCheckDownload');
       if (dlBtn) dlBtn.addEventListener('click', function(){
         try {
@@ -1236,6 +1254,24 @@
 
   function wire() {
     window.__siftAutoTwinPredict = doTwinPredictLatest;
+    function precheckURLSafetyFromInput(inputId){
+      try {
+        var t = document.getElementById(inputId);
+        var u = t && t.value ? t.value.trim() : '';
+        var inp = document.getElementById('urlCheckInput');
+        if (inp && u) inp.value = u;
+        if (typeof showView === 'function') showView('viewInsights');
+        setTimeout(function(){
+          var card = document.getElementById('urlCheckInput');
+          if (card && card.scrollIntoView) card.scrollIntoView({behavior:'smooth', block:'center'});
+          if (card && card.focus) try{ card.focus(); }catch(_){}
+          if (u) { doURLCheck().catch(function(){}); }
+          else { setOut('urlCheckOut', '<p class="ins-empty">Enter a target URL first, then run URL safety check.</p>', 'warn'); }
+        }, 120);
+      } catch(e) { console.error(e); }
+    }
+    bind('btnA360CheckURLSafety', function(){ precheckURLSafetyFromInput('a360Target'); });
+    bind('btnPentestCheckURLSafety', function(){ precheckURLSafetyFromInput('pentestTarget'); });
     bind('btnXrayCaps', loadXrayCaps);
     bind('btnTwinFit', doTwinFit);
     bind('btnTwinLoadLatest', doTwinLoadLatest);
