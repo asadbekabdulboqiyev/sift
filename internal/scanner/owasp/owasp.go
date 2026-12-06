@@ -1097,29 +1097,57 @@ func (c *OWASPChecker) checkA07() *OWASPCategory {
 			"high")
 	}
 
-	// Credential stuffing: test common username patterns
-	commonUsers := []string{"admin", "administrator", "root", "user", "test"}
-	validUser := ""
-	for _, u := range commonUsers {
-		resp3, body3 := c.makeRequest("POST", "/api/login",
-			http.Header{"Content-Type": {"application/json"}},
-			strings.NewReader(fmt.Sprintf(`{"username":"%s","password":"wrongpass"}`, u)))
-		if resp3 != nil {
+	// Credential stuffing / user enumeration heuristic.
+	// Only run when /api/login appears to be a real auth endpoint to avoid
+	// false positives on static sites (404/405 HTML pages, SPA shells, etc.).
+	loginLike := false
+	probeResp, probeBody := c.makeRequest("POST", "/api/login",
+		http.Header{"Content-Type": {"application/json"}},
+		strings.NewReader(`{"username":"__sift_probe__","password":"wrongpass"}`))
+	if probeResp != nil && probeResp.StatusCode != http.StatusNotFound && probeResp.StatusCode != http.StatusMethodNotAllowed {
+		ct := strings.ToLower(probeResp.Header.Get("Content-Type"))
+		pb := strings.ToLower(probeBody)
+		authHints := []string{"invalid", "incorrect", "password", "username", "user", "login", "credential", "token", "unauthorized", "forbidden"}
+		for _, h := range authHints {
+			if strings.Contains(ct, "json") || strings.Contains(pb, h) {
+				// Avoid static HTML shells that just happen to contain words.
+				if strings.Contains(ct, "json") || (!strings.Contains(pb, "<!doctype html") && !strings.Contains(pb, "<html")) {
+					loginLike = true
+					break
+				}
+			}
+		}
+	}
+	if loginLike {
+		commonUsers := []string{"admin", "administrator", "root", "user", "test"}
+		baselineStatus := 0
+		baselineBody := ""
+		if probeResp != nil { baselineStatus = probeResp.StatusCode; baselineBody = strings.ToLower(probeBody) }
+		validUser := ""
+		for _, u := range commonUsers {
+			resp3, body3 := c.makeRequest("POST", "/api/login",
+				http.Header{"Content-Type": {"application/json"}},
+				strings.NewReader(fmt.Sprintf(`{"username":"%s","password":"wrongpass"}`, u)))
+			if resp3 == nil { continue }
 			body3Lower := strings.ToLower(body3)
-			if resp3.StatusCode != 401 && resp3.StatusCode != 403 &&
-				!strings.Contains(body3Lower, "invalid credentials") &&
-				!strings.Contains(body3Lower, "incorrect password") &&
-				!strings.Contains(body3Lower, "user not found") {
+			// Skip obvious non-auth/static responses.
+			if resp3.StatusCode == http.StatusNotFound || resp3.StatusCode == http.StatusMethodNotAllowed { continue }
+			if strings.Contains(body3Lower, "<!doctype html") || strings.Contains(body3Lower, "<html") { continue }
+			genericInvalid := strings.Contains(body3Lower, "invalid credentials") || strings.Contains(body3Lower, "incorrect password") || strings.Contains(body3Lower, "user not found") || strings.Contains(body3Lower, "invalid username") || strings.Contains(body3Lower, "unknown user")
+			if genericInvalid { continue }
+			// Flag only when response differs meaningfully from baseline probe and looks auth-specific.
+			authShape := strings.Contains(strings.ToLower(resp3.Header.Get("Content-Type")), "json") || strings.Contains(body3Lower, "password") || strings.Contains(body3Lower, "locked") || strings.Contains(body3Lower, "disabled")
+			if authShape && (resp3.StatusCode != baselineStatus || (baselineBody != "" && body3Lower != baselineBody && len(body3Lower) < 500)) {
 				validUser = u
 				break
 			}
 		}
-	}
-	if validUser != "" {
-		c.addFinding(cat,
-			fmt.Sprintf("User enumeration possible: '%s' returns different response than invalid users", validUser),
-			"Use generic error messages that don't reveal whether username exists",
-			"medium")
+		if validUser != "" {
+			c.addFinding(cat,
+				fmt.Sprintf("User enumeration possible: '%s' returns different response than invalid users", validUser),
+				"Use generic error messages that don't reveal whether username exists",
+				"medium")
+		}
 	}
 
 	_ = body

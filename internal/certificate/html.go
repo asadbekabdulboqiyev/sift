@@ -100,7 +100,7 @@ func certHTMLQRBlock(m DocumentMeta, a Assessment) string {
 	if err != nil || uri == "" {
 		return ""
 	}
-	return `<p style="margin:8px 0 0;text-align:center"><img src="` + uri + `" alt="Verification QR" width="112" height="112" style="border:1px solid #d8e0e8;border-radius:6px;background:#fff"><br><span style="font-size:6px;letter-spacing:.08em;text-transform:uppercase;color:#6b7785">QR: reference only · ID + SHA256</span></p>`
+	return `<p style="margin:8px 0 0;text-align:center"><img src="` + uri + `" alt="Verification QR" width="112" height="112" style="border:1px solid #d8e0e8;border-radius:6px;background:#fff"><br><span style="font-size:6px;letter-spacing:.08em;text-transform:uppercase;color:#6b7785">SCAN TO VERIFY · LIVE CRYPTOGRAPHIC CHECK</span></p>`
 }
 
 func certQRPayloadMeta(cMeta DocumentMeta, a Assessment) string {

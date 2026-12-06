@@ -527,7 +527,7 @@ func buildStyledCertPDFWithOptions(c *Certificate, seal []byte, fixSealPageBreak
 			}
 		}
 		p.SetFillRGB(muted[0], muted[1], muted[2])
-		p.TextAt("F1", 6.5, qrX-2, qrYTop-qrSize-12, "QR: reference only")
+		p.TextAt("F1", 6.0, qrX-2, qrYTop-qrSize-12, "SCAN TO VERIFY - LIVE CRYPTOGRAPHIC CHECK")
 	}
 	y -= 22
 	sealLines := [][2]string{

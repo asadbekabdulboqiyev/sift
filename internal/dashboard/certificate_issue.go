@@ -94,7 +94,7 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 	}
 	issuer := strings.TrimSpace(req.Issuer)
 	if issuer == "" {
-		issuer = "Sift assessment"
+		issuer = "Sift Security Lab — Asadbek Abdulboqiyev"
 	}
 	experimentRef := strings.TrimSpace(req.ExperimentReference)
 
