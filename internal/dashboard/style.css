@@ -3445,9 +3445,3 @@ html {
 .cert-extra { margin: 8px 0 4px; }
 .cert-extra > summary { cursor: pointer; font-weight: 600; padding: 8px 0; color: #334155; }
 .cert-extra .panel { margin-top: 10px; }
-
-/* UZ / EN language switch. */
-.lang-switch { display: inline-flex; border: 1px solid rgba(148,163,184,.35); border-radius: 999px; padding: 2px; gap: 2px; }
-.lang-btn { border: 0; background: transparent; color: #94a3b8; font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 3px 9px; border-radius: 999px; cursor: pointer; }
-.lang-btn.active { background: #2563eb; color: #fff; }
-.lang-btn:focus-visible { outline: 2px solid #60a5fa; outline-offset: 1px; }

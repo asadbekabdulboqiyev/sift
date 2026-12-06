@@ -31,9 +31,6 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
 .pill{display:inline-block;padding:4px 8px;border-radius:999px;font-size:11px;font-weight:800}
 .pill.ok{background:rgba(34,197,94,.12);color:#86efac;border:1px solid rgba(34,197,94,.35)}
 .pill.bad{background:rgba(239,68,68,.12);color:#fca5a5;border:1px solid rgba(239,68,68,.35)}
-.lang-switch{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:2px;gap:2px}
-.lang-btn{border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;cursor:pointer}
-.lang-btn.active{background:var(--brand);color:#fff}
 @media (max-width:800px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.status{font-size:34px}}
 @media (max-width:520px){.grid{grid-template-columns:1fr}.wrap{padding:16px}}
 </style>
@@ -41,14 +38,8 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
 <body>
 <div class="wrap">
   <div class="top">
-    <div class="brand">Sift <span data-i18n="v.brand">Verification</span></div>
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <div class="lang-switch" role="group" aria-label="Language / Til">
-        <button type="button" class="lang-btn" data-lang-btn="uz">UZ</button>
-        <button type="button" class="lang-btn" data-lang-btn="en">EN</button>
-      </div>
-      <div class="badge" data-i18n="v.badge">Independent verification • SHA-256 + Ed25519 signature</div>
-    </div>
+    <div class="brand">Sift <span>Verification</span></div>
+    <div class="badge">Independent verification • SHA-256 + Ed25519 signature</div>
   </div>
 
   <div class="hero">
@@ -57,35 +48,35 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     <div id="sub" class="sub">Verifying certificate integrity and cryptographic signature.</div>
 
     <div class="grid">
-      <div class="card"><div class="k" data-i18n="v.id">Certificate ID</div><div class="v mono" id="f_id">—</div></div>
-      <div class="card"><div class="k" data-i18n="v.target">Target</div><div class="v" id="f_target">—</div></div>
-      <div class="card"><div class="k" data-i18n="v.score">Score / Risk</div><div class="v" id="f_score">—</div></div>
-      <div class="card"><div class="k" data-i18n="v.time">Signed At</div><div class="v" id="f_time">—</div></div>
-      <div class="card"><div class="k" data-i18n="v.grade">Grade / Verdict</div><div class="v" id="f_grade">—</div></div>
-      <div class="card"><div class="k" data-i18n="v.findings">Findings</div><div class="v" id="f_findings">—</div></div>
-      <div class="card"><div class="k" data-i18n="v.sha">Document SHA-256</div><div class="v mono" id="f_sha">—</div></div>
-      <div class="card"><div class="k" data-i18n="v.sig">Signature</div><div class="v" id="f_sig">—</div></div>
+      <div class="card"><div class="k">Certificate ID</div><div class="v mono" id="f_id">—</div></div>
+      <div class="card"><div class="k">Target</div><div class="v" id="f_target">—</div></div>
+      <div class="card"><div class="k">Score / Risk</div><div class="v" id="f_score">—</div></div>
+      <div class="card"><div class="k">Signed At</div><div class="v" id="f_time">—</div></div>
+      <div class="card"><div class="k">Grade / Verdict</div><div class="v" id="f_grade">—</div></div>
+      <div class="card"><div class="k">Findings</div><div class="v" id="f_findings">—</div></div>
+      <div class="card"><div class="k">Document SHA-256</div><div class="v mono" id="f_sha">—</div></div>
+      <div class="card"><div class="k">Signature</div><div class="v" id="f_sig">—</div></div>
     </div>
     <div id="gateBox" style="margin-top:14px;padding:12px 14px;border-radius:12px;border:1px solid #24314f;background:#0f172a">
-      <div class="k" data-i18n="v.gate">CI/CD Gate (default policy)</div>
+      <div class="k">CI/CD Gate (default policy)</div>
       <div id="gateVerdict" style="font-size:18px;font-weight:900;margin-top:4px;color:#f59e0b">CHECKING</div>
       <div id="gateReason" class="note" style="margin-top:6px">Policy: signature valid AND score >= 80 AND risk <= moderate.</div>
     </div>
     <div id="proofNote" class="note" style="margin-top:10px"></div>
 
     <div class="actions">
-      <button class="primary" id="btnTamper" type="button" data-i18n="v.tamper">Run Tamper Check</button>
-      <button id="btnRestore" type="button" style="display:none" data-i18n="v.restore">Restore Original</button>
-      <a class="btn" id="btnJson" href="#" target="_blank" rel="noopener" data-i18n="v.json">Download JSON</a>
-      <a class="btn" id="btnPdf" href="#" target="_blank" rel="noopener" data-i18n="v.pdf">Download PDF</a>
-      <button id="btnCopyGate" type="button" data-i18n="v.copyGate">Copy CI gate command</button>
-      <button id="btnCopyLink" type="button" data-i18n="v.copyLink">Copy verify link</button>
+      <button class="primary" id="btnTamper" type="button">Run Tamper Check</button>
+      <button id="btnRestore" type="button" style="display:none">Restore Original</button>
+      <a class="btn" id="btnJson" href="#" target="_blank" rel="noopener">Download JSON</a>
+      <a class="btn" id="btnPdf" href="#" target="_blank" rel="noopener">Download PDF</a>
+      <button id="btnCopyGate" type="button">Copy CI gate command</button>
+      <button id="btnCopyLink" type="button">Copy verify link</button>
     </div>
     <div class="note" id="note">This page verifies the signed payload. If any signed field is changed, verification fails. CI gate example: <code id="gateCmd">sift audit360 gate report.json --min-score 80 --max-risk moderate</code></div>
   </div>
 
   <div class="box">
-    <div class="k" data-i18n="v.proof">Integrity proof chain</div>
+    <div class="k">Integrity proof chain</div>
     <pre style="margin-top:8px">1) Document SHA-256 binds report content.
 2) Ed25519 signature binds the hash and issuer identity.
 3) Certificate ID is derived from the document hash.
@@ -94,25 +85,25 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
   </div>
 
   <div class="box">
-    <div class="k" data-i18n="v.anyFile">Verify any file (independent check)</div>
+    <div class="k">Verify any file (independent check)</div>
     <div class="note" style="margin-top:0;margin-bottom:10px">Upload a signed Sift certificate/audit report JSON (or signed PDF) to verify it here.</div>
     <input id="fileInput" type="file" accept=".json,.pdf,.html,application/json,application/pdf,text/html" style="color:var(--muted)" />
-    <div class="actions" style="margin-top:10px"><button id="btnVerifyFile" type="button" data-i18n="v.verifyFile">Verify uploaded file</button></div>
+    <div class="actions" style="margin-top:10px"><button id="btnVerifyFile" type="button">Verify uploaded file</button></div>
   </div>
 
   <div class="box">
-    <div class="k" data-i18n="v.compare">Before / After comparison (evidence delta)</div>
+    <div class="k">Before / After comparison (evidence delta)</div>
     <div class="note" style="margin-top:0;margin-bottom:10px">Select two signed JSON reports (before and after). Sift verifies both and shows score/risk/findings delta.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <label style="font-size:12px;color:var(--muted)">Before JSON<input id="cmpBefore" type="file" accept=".json,application/json" style="display:block;margin-top:6px;color:var(--muted)"></label>
       <label style="font-size:12px;color:var(--muted)">After JSON<input id="cmpAfter" type="file" accept=".json,application/json" style="display:block;margin-top:6px;color:var(--muted)"></label>
     </div>
-    <div class="actions" style="margin-top:10px"><button id="btnCompare" type="button" data-i18n="v.compareBtn">Compare reports</button></div>
+    <div class="actions" style="margin-top:10px"><button id="btnCompare" type="button">Compare reports</button></div>
     <pre id="cmpOut" style="margin-top:10px">No comparison yet.</pre>
   </div>
 
   <div class="box">
-    <div class="k" data-i18n="v.details">Verification details</div>
+    <div class="k">Verification details</div>
     <pre id="details">Loading…</pre>
   </div>
 </div>
@@ -124,61 +115,10 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
   var tampered = false;
   var $ = function(x){ return document.getElementById(x); };
 
-  var V_LANG_KEY = 'sift_lang';
-  var V_I18N = {
-    en: {
-      'v.brand':'Verification','v.badge':'Independent verification • SHA-256 + Ed25519 signature',
-      'v.id':'Certificate ID','v.target':'Target','v.score':'Score / Risk','v.time':'Signed At',
-      'v.grade':'Grade / Verdict','v.findings':'Findings','v.sha':'Document SHA-256','v.sig':'Signature',
-      'v.gate':'CI/CD Gate (default policy)','v.tamper':'Run Tamper Check','v.restore':'Restore Original',
-      'v.json':'Download JSON','v.pdf':'Download PDF','v.copyGate':'Copy CI gate command','v.copyLink':'Copy verify link',
-      'v.proof':'Integrity proof chain','v.anyFile':'Verify any file (independent check)','v.verifyFile':'Verify uploaded file',
-      'v.compare':'Before / After comparison (evidence delta)','v.compareBtn':'Compare reports','v.details':'Verification details',
-      'v.verified':'VERIFIED','v.notVerified':'NOT VERIFIED','v.revoked':'REVOKED','v.tampered':'TAMPERED',
-      'v.checking':'CHECKING','v.partial':'PARTIAL','v.unexpected':'UNEXPECTED'
-    },
-    uz: {
-      'v.brand':'Tekshiruv','v.badge':'Mustaqil tekshiruv • SHA-256 + Ed25519 imzo',
-      'v.id':'Sertifikat ID','v.target':'Maqsad','v.score':'Ball / Xavf','v.time':'Imzolangan vaqt',
-      'v.grade':'Baho / Xulosa','v.findings':'Topilmalar','v.sha':'Hujjat SHA-256','v.sig':'Imzo',
-      'v.gate':'CI/CD darvoza (standart siyosat)','v.tamper':'Soxtalashtirishni tekshirish','v.restore':'Asl holatini tiklash',
-      'v.json':'JSON yuklab olish','v.pdf':'PDF yuklab olish','v.copyGate':'CI darvoza buyrug‘ini nusxalash','v.copyLink':'Tekshiruv havolasini nusxalash',
-      'v.proof':'Butunlik isbot zanjiri','v.anyFile':'Istalgan faylni tekshirish (mustaqil)','v.verifyFile':'Yuklangan faylni tekshirish',
-      'v.compare':'Oldin / keyin taqqoslash (dalil farqi)','v.compareBtn':'Hisobotlarni taqqoslash','v.details':'Tekshiruv tafsilotlari',
-      'v.verified':'TASDIQLANGAN','v.notVerified':'TASDIQLANMAGAN','v.revoked':'BEKOR QILINGAN','v.tampered':'SOXTALASHTIRILGAN',
-      'v.checking':'TEKSHIRILMOQDA','v.partial':'QISMAN','v.unexpected':'KUTILMAGAN'
-    }
-  };
-  function vLang(){ try { var v=localStorage.getItem(V_LANG_KEY); if(v==='en'||v==='uz') return v; } catch(_){} return 'uz'; }
-  function tr(key, fallback){
-    var d = V_I18N[vLang()] || {};
-    if (d[key] != null) return d[key];
-    if (V_I18N.en[key] != null) return V_I18N.en[key];
-    return fallback != null ? fallback : key;
-  }
-  function applyVLang(lang){
-    if (lang !== 'en' && lang !== 'uz') lang = 'uz';
-    try { localStorage.setItem(V_LANG_KEY, lang); } catch(_){}
-    document.documentElement.lang = lang;
-    var n = document.querySelectorAll('[data-i18n]');
-    for (var i=0;i<n.length;i++) n[i].textContent = tr(n[i].getAttribute('data-i18n'));
-    var b = document.querySelectorAll('[data-lang-btn]');
-    for (var j=0;j<b.length;j++){ var on=b[j].getAttribute('data-lang-btn')===lang; b[j].classList.toggle('active', on); b[j].setAttribute('aria-pressed', on?'true':'false'); }
-  }
-  document.addEventListener('click', function(e){
-    var b = e.target && e.target.closest ? e.target.closest('[data-lang-btn]') : null;
-    if (!b) return;
-    applyVLang(b.getAttribute('data-lang-btn'));
-  });
-  applyVLang(vLang());
-
   function setStatus(kind, title, sub){
     var s=$('status'), p=$('pill');
     s.className='status ' + (kind||'warn'); s.textContent=title;
-    p.className='pill ' + (kind||''); p.textContent = kind==='ok'?tr('v.verified','VERIFIED'):(kind==='bad'?tr('v.notVerified','NOT VERIFIED'):tr('v.checking','CHECKING'));
-    var titleKey = {'VERIFIED':'v.verified','NOT VERIFIED':'v.notVerified','REVOKED':'v.revoked','CHECKING':'v.checking','PARTIAL':'v.partial','Unexpected':'v.unexpected'}[title];
-    if (!titleKey && String(title).indexOf('NOT VERIFIED (Tampered)') === 0) titleKey = 'v.tampered';
-    if (titleKey) title = tr(titleKey, title);
+    p.className='pill ' + (kind||''); p.textContent = kind==='ok'?'VERIFIED':(kind==='bad'?'NOT VERIFIED':'CHECKING');
     $('sub').textContent=sub||'';
   }
   function riskRank(v){
@@ -806,7 +746,7 @@ function renderEmbeddedRevocation(cert) {
       setStatus('bad', 'REVOKED', 'This artifact was revoked at ' + st.revoked_at +
         (st.reason ? (' (' + st.reason + ')') : '') + '. ' + msg);
       var pill = document.getElementById('pill');
-      if (pill) { pill.className = 'pill bad'; pill.textContent = tr('v.revoked','REVOKED'); }
+      if (pill) { pill.className = 'pill bad'; pill.textContent = 'REVOKED'; }
     }
     var el = document.getElementById('proofNote');
     if (el) el.textContent = (el.textContent ? el.textContent + ' · ' : '') + msg;
