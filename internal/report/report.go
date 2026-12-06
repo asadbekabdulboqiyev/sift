@@ -59,6 +59,11 @@ type Report struct {
 	// must not be interpreted as measured load-test telemetry unless the source
 	// states so. Omitted when unavailable.
 	ResourceEvidence json.RawMessage `json:"resource_evidence,omitempty"`
+	// BreakingPoint is the automatic crash forecast for this run. It is
+	// computed from the measured operating point, is an estimate rather than a
+	// measurement, and is present on every completed run (with status
+	// not_measurable when the evidence is insufficient).
+	BreakingPoint *BreakingPoint `json:"breaking_point,omitempty"`
 }
 
 // renderLatencyBars builds ASCII bar rows for key latency percentiles. Bar
@@ -165,6 +170,7 @@ func Build(t *metrics.Telemetry, scenario *config.Scenario) Report {
 		r.Steps = append(r.Steps, fromStepStats(s.Name, s))
 	}
 	r.SLA = EvaluateSLA(&r, scenario.SLA)
+	r.BreakingPoint = Forecast(r)
 	return r
 }
 

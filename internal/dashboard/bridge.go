@@ -11,6 +11,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/engine"
 	"github.com/asadbekabdulboqiyev/sift/internal/evidence"
 	"github.com/asadbekabdulboqiyev/sift/internal/metrics"
+	"github.com/asadbekabdulboqiyev/sift/internal/report"
 	"github.com/asadbekabdulboqiyev/sift/internal/version"
 )
 
@@ -367,6 +368,21 @@ func (b *EngineBridge) finish(failed bool, errMsg string) {
 		Progress:  progress,
 	})
 
+	errPct := 0.0
+	if totalReqs > 0 {
+		errPct = float64(totalErrors) / float64(totalReqs) * 100
+	}
+	bp := report.Forecast(report.Report{
+		ActiveUsers:   int64(config.Users),
+		RPS:           rps,
+		ErrorRatePct:  errPct,
+		TotalRequests: totalReqs,
+		Overall: report.StepReport{
+			P50: time.Duration(p50 * float64(time.Millisecond)),
+			P99: time.Duration(p99 * float64(time.Millisecond)),
+		},
+	})
+
 	entry := HistoryEntry{
 		ID:        fmt.Sprintf("run-%d", startTime.UnixMilli()),
 		Timestamp: startTime,
@@ -381,6 +397,7 @@ func (b *EngineBridge) finish(failed bool, errMsg string) {
 			AvgLatency:    avg,
 			MaxLatency:    maxLat,
 			StatusCodes:   statusCodes,
+			BreakingPoint: bp,
 		},
 		Duration: actualDuration.Round(time.Millisecond).String(),
 	}

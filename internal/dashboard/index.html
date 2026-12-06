@@ -1300,41 +1300,8 @@
 
     <div class="ins-cols">
       <div class="card">
-        <div class="card-header"><div><div class="card-title">Digital Twin — Capacity Prediction</div><div class="card-subtitle">Simple answer: how much load your system can handle now, and where it is likely to fail. Uses real load-test evidence (not guesses). Recommended flow: Run load test → Predict from latest load test → Compare with latest 360° audit.</div></div></div>
-        <div class="ins-actions" style="margin-bottom:10px">
-          <button class="btn btn-primary btn-sm tip tp-58" id="btnTwinPredictLatest" type="button" data-tip="Load latest run, fit model, and predict best/likely/worst">Predict from latest load test</button>
-          <button class="btn btn-ghost btn-sm tip tp-58" id="btnTwinUse360" type="button" data-tip="Compare prediction with latest 360° measured breaking point">Compare with latest 360° audit</button>
-          <button class="btn btn-ghost btn-sm tip tp-58" id="btnTwinLoadLatest" type="button" title="Load the latest completed run from dashboard history" data-tip="Load the latest completed run from dashboard history">Load latest run</button>
-          <button class="btn btn-ghost btn-sm tip tp-58" id="btnTwinFit" type="button" data-tip="Fit model manually">Fit model</button>
-          <button class="btn btn-ghost btn-sm tip tp-58" id="btnTwinUseModel" type="button" data-tip="Use fitted model →">Use fitted model →</button>
-        </div>
-        <details class="ins-details" style="margin-bottom:10px"><summary>Advanced inputs (optional)</summary>
-          <label class="ins-label" for="twinReportJson">Report JSON</label>
-          <textarea id="twinReportJson" class="ins-textarea" spellcheck="false" placeholder='Paste report JSON (e.g. reports/*.json)'></textarea>
-          <div class="ins-row"><label class="ins-label" for="twinTargetP99">Target p99 hint (ms, optional)</label><input id="twinTargetP99" type="number" min="0" step="1" placeholder="0"></div>
-        </details>
-
-        <div id="twinFitOut" class="ins-out"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-header"><div><div class="card-title">Digital Twin — Failure Scenarios</div><div class="card-subtitle">What happens if traffic grows? See best / likely / worst case and failure risk.</div></div></div>
-        <label class="ins-label" for="twinModelJson">Model JSON</label>
-        <textarea id="twinModelJson" class="ins-textarea" spellcheck="false" placeholder='Paste twin-model.json'></textarea>
-        <div class="ins-row ins-row-3">
-          <div><label class="ins-label" for="twinScenario">Scenario</label><select id="twinScenario"><option value="normal">normal</option><option value="peak">peak</option><option value="burst">burst</option><option value="sustained">sustained</option><option value="high-concurrency">high-concurrency</option><option value="resource-degradation">resource-degradation</option><option value="likely">likely (legacy)</option><option value="best">best (legacy)</option><option value="worst">worst (legacy)</option><option value="custom">custom</option></select></div>
-          <div><label class="ins-label" for="twinRps">Target RPS</label><input id="twinRps" type="number" min="0" step="1" placeholder="auto"></div>
-          <div><label class="ins-label" for="twinIters">Iterations</label><input id="twinIters" type="number" min="1" max="10000" step="1" value="200"></div>
-        </div>
-        <div class="ins-row ins-row-3">
-          <div><label class="ins-label" for="twinP95Thr">SLA p95 (ms)</label><input id="twinP95Thr" type="number" min="0" step="1" placeholder="not configured"></div>
-          <div><label class="ins-label" for="twinP99Thr">SLA p99 (ms)</label><input id="twinP99Thr" type="number" min="0" step="1" placeholder="not configured"></div>
-          <div><label class="ins-label" for="twinErrThr">Max error %</label><input id="twinErrThr" type="number" min="0" step="0.1" placeholder="not configured"></div>
-        </div>
-        <div class="ins-row"><label class="ins-label" for="twinThrRps">Min throughput (RPS)</label><input id="twinThrRps" type="number" min="0" step="1" placeholder="not configured"></div>
-        <p class="ins-note">Plain language: set SLA limits (for example p99 500 ms, error 5%) to see the probability of breaking them. Without limits, risk is not shown as LOW.</p>
-        <div class="ins-actions"><button class="btn btn-primary btn-sm tip tp-58" id="btnTwinSim" type="button" data-tip="Simulate">Simulate</button><button class="btn btn-ghost btn-sm tip tp-58" id="btnTwinComparePresets" type="button" data-tip="Run best/likely/worst comparison">Compare best/likely/worst</button></div>
-        <div id="twinSimOut" class="ins-out"></div>
+        <div class="card-header"><div><div class="card-title">Breaking Point &amp; Crash Forecast</div><div class="card-subtitle">Computed automatically after every load test from the measured operating point. Safe limit, crash point, headroom and the bottleneck signal, with the projected load-to-crash curve.</div></div></div>
+        <div id="bpOut" class="ins-out"></div>
       </div>
     </div>
 

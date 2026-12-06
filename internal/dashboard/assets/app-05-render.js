@@ -329,6 +329,7 @@ function renderHistory() {
     html += row('Max latency', fmtNum(res.max_latency, 2) !== 'unavailable' ? (fmtNum(res.max_latency, 2) + ' ms') : 'unavailable');
     html += row('Status codes', codesText);
     html += '</div>';
+    if (typeof bpCardHTML === 'function') html += bpCardHTML(res.breaking_point);
   }
 
   // Attestation consistency (latest known attestation state vs selected run)
