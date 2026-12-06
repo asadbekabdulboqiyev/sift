@@ -1,5 +1,5 @@
 /* ==========================================================================
-   app-07-init.js — part 07 of 15 of the dashboard bundle.
+   app-07-init.js — part 07 of 16 of the dashboard bundle.
 
    POLLING FALLBACK, keyboard shortcuts, init
 
@@ -46,7 +46,20 @@ document.addEventListener('keydown', function(e) {
   var t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   var k = (e.key || '').toLowerCase();
-  if (k === 's') { e.preventDefault(); startRun(); }
+  // The sidebar prints 1-5 and A next to the views, so those keys must switch
+  // views exactly like a click (A only once the admin area is revealed).
+  var viewKeys = { '1': 'viewOverview', '2': 'viewSecurity', '3': 'viewCertificate', '4': 'viewHistory', '5': 'viewInsights' };
+  if (viewKeys[k]) {
+    e.preventDefault();
+    if (typeof showView === 'function') showView(viewKeys[k]);
+  } else if (k === 'a') {
+    var admin = document.getElementById('navAdmin');
+    var revealed = admin && admin.offsetParent !== null;
+    if (revealed) {
+      e.preventDefault();
+      if (typeof showView === 'function') showView('viewAdmin');
+    }
+  } else if (k === 's') { e.preventDefault(); startRun(); }
   else if (k === 'e' || k === 'x') { e.preventDefault(); requestStop(); }
   else if (k === 'escape') { disarmStop(); }
 });

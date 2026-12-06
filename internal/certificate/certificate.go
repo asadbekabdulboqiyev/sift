@@ -28,7 +28,10 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/finding"
+	"github.com/asadbekabdulboqiyev/sift/internal/issuer"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/shared"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
 // Version is the original ss-cert envelope format. This build issues VersionV2;
@@ -140,6 +143,23 @@ type Certificate struct {
 	PreviousCertificateHash string     `json:"previous_certificate_hash"` // sha256 of previous certificate JSON
 	ExperimentReference     string     `json:"experiment_reference"`      // source experiment/run id this cert attests to
 	ValidityPeriod          string     `json:"validity_period"`           // e.g. "90 days"
+	VerifyURL               string     `json:"verify_url,omitempty"`      // live verification URL (when available)
+	Organization            string     `json:"organization,omitempty"`
+	// Transparency is an unsigned, portable proof that this certificate is in
+	// the transparency log. It is excluded from the signed payload, so it can
+	// be attached after signing without invalidating the seal, and a recipient
+	// with no access to the log can still verify the inclusion proof offline.
+	Transparency *translog.Bundle `json:"transparency,omitempty"`
+	// Revocation is an unsigned, issuer-signed statement that this certificate
+	// is no longer valid, optionally with a proof that it is logged. Like the
+	// transparency bundle it is outside the signed payload: a revocation is
+	// only known after issuance.
+	Revocation *revocation.Proof `json:"revocation,omitempty"`
+	// IssuerStatement is an unsigned copy of the signed statement that explains
+	// the signer key (its sequence, status and validity window). Like the other
+	// post-signing proofs it lives outside the signed payload, so attaching it
+	// never invalidates the seal.
+	IssuerStatement *issuer.Statement `json:"issuer_statement,omitempty"`
 }
 
 // NewFromPentest builds an Assessment from a pentest report's summary fields.
@@ -413,8 +433,25 @@ func canonicalV2(c *Certificate) ([]byte, error) {
 	})
 }
 
-// Verify checks the certificate's Ed25519 signature over its signed payload,
-// recomputes the document SHA-256 from the embedded HTML, and validates that
+// SignedPayload returns the exact canonical bytes the certificate signature
+// covers. A transparency anchor should commit to this rather than to the file
+// bytes: it is identical no matter how the certificate was serialized, so a
+// re-indented or re-wrapped copy still matches.
+func SignedPayload(c *Certificate) ([]byte, error) {
+	if c == nil {
+		return nil, fmt.Errorf("certificate: nil certificate")
+	}
+	switch c.Version {
+	case Version:
+		return canonical(c.Assessment)
+	case VersionV2:
+		return canonicalV2(c)
+	default:
+		return nil, fmt.Errorf("certificate: unsupported version %q", c.Version)
+	}
+}
+
+// Verify checks the certificate's Ed25519 signature over its signed payload,// recomputes the document SHA-256 from the embedded HTML, and validates that
 // the signed assessment/envelope do not contain contradictory or impossible
 // values. It returns nil when the certificate is valid.
 //
@@ -874,7 +911,14 @@ func VerifyWithTrust(c *Certificate, store *attest.TrustStore, requireAnchor boo
 	case store == nil:
 		check.Status = attest.IssuerUnpinned
 	default:
-		if entry, ok := store.Lookup(check.Key); ok {
+		// A statement-pinned key is only accepted for signatures made inside
+		// its validity window, so evaluate the store at the certificate's own
+		// signing time. A hand-pinned key has no window and is unaffected.
+		at := time.Now()
+		if ts, err := time.Parse(time.RFC3339, strings.TrimSpace(c.SignedAt)); err == nil {
+			at = ts
+		}
+		if entry, ok := store.LookupAt(check.Key, at); ok {
 			check.Status = attest.IssuerPinned
 			check.Label = entry.Label
 		} else {
@@ -916,16 +960,19 @@ func VerifyBytesWithTrust(data []byte, store *attest.TrustStore, requireAnchor b
 // MarshalJSON writes the certificate as JSON.
 func (c *Certificate) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
-		Assessment              Assessment `json:"assessment"`
-		Signature               string     `json:"signature"`
-		PublicKey               string     `json:"public_key"`
-		SignedAt                string     `json:"signed_at"`
-		Version                 string     `json:"version"`
-		HTML                    string     `json:"html"`
-		CertificateID           string     `json:"certificate_id"`
-		PreviousCertificateHash string     `json:"previous_certificate_hash"`
-		ExperimentReference     string     `json:"experiment_reference"`
-		ValidityPeriod          string     `json:"validity_period"`
+		Assessment              Assessment        `json:"assessment"`
+		Signature               string            `json:"signature"`
+		PublicKey               string            `json:"public_key"`
+		SignedAt                string            `json:"signed_at"`
+		Version                 string            `json:"version"`
+		HTML                    string            `json:"html"`
+		CertificateID           string            `json:"certificate_id"`
+		PreviousCertificateHash string            `json:"previous_certificate_hash"`
+		ExperimentReference     string            `json:"experiment_reference"`
+		ValidityPeriod          string            `json:"validity_period"`
+		Transparency            *translog.Bundle  `json:"transparency,omitempty"`
+		Revocation              *revocation.Proof `json:"revocation,omitempty"`
+		IssuerStatement         *issuer.Statement `json:"issuer_statement,omitempty"`
 	}{
 		Assessment:              c.Assessment,
 		Signature:               c.Signature,
@@ -937,5 +984,8 @@ func (c *Certificate) MarshalJSON() ([]byte, error) {
 		PreviousCertificateHash: c.PreviousCertificateHash,
 		ExperimentReference:     c.ExperimentReference,
 		ValidityPeriod:          c.ValidityPeriod,
+		Transparency:            c.Transparency,
+		Revocation:              c.Revocation,
+		IssuerStatement:         c.IssuerStatement,
 	})
 }

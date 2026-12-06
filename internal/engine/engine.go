@@ -22,6 +22,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"github.com/asadbekabdulboqiyev/sift/internal/fingerprint"
 	"github.com/asadbekabdulboqiyev/sift/internal/metrics"
+	"github.com/asadbekabdulboqiyev/sift/internal/otel"
 )
 
 const (
@@ -388,6 +389,13 @@ func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, 
 		out = io.Discard
 	}
 
+	ctx, runSpan := otel.StartSpan(ctx, "engine.run")
+	defer runSpan.End()
+	runSpan.SetString("engine.target", e.preWarmTargetURL())
+	runSpan.SetInt("engine.max_users", int64(e.profile.MaxConcurrency()))
+	runSpan.SetInt("engine.duration_s", int64(e.profile.Duration()/time.Second))
+	runSpan.SetInt("engine.steps", int64(len(e.scenario.Steps)))
+
 	reqBase, reqCancel := context.WithCancel(ctx)
 	defer reqCancel()
 
@@ -576,6 +584,10 @@ func (e *Engine) runIteration(reqBase context.Context, userIndex int, coExtra ti
 	if e.stopFlag().armed() {
 		return
 	}
+	iterCtx, iterSpan := otel.StartSpan(reqBase, "engine.iteration")
+	defer iterSpan.End()
+	iterSpan.SetInt("user.index", int64(userIndex))
+
 	vars := newVars(e.scenario, userIndex)
 	// Released only after the last read of vars below; every use is on this
 	// goroutine and nothing retains the map, so this is safe to recycle.
@@ -590,12 +602,18 @@ func (e *Engine) runIteration(reqBase context.Context, userIndex int, coExtra ti
 	// up in the per-step percentiles (the numbers SLAs are written against),
 	// and is also added to the whole-iteration latency below.
 	state := &flowState{coExtra: coExtra}
-	e.runStepSequence(reqBase, e.scenario.Steps, vars, userIndex, -1, 0, state)
+	e.runStepSequence(iterCtx, e.scenario.Steps, vars, userIndex, -1, 0, state)
 	if state.stopRun {
 		e.stopFlag().mark("stop_on_status fired")
 	}
 	if record {
-		e.telemetry.Overall.Record(time.Since(iterStart)+coExtra, state.lastStatus, state.firstErr)
+		elapsed := time.Since(iterStart) + coExtra
+		e.telemetry.Overall.Record(elapsed, state.lastStatus, state.firstErr)
+		iterSpan.SetInt("http.status_code", int64(state.lastStatus))
+		iterSpan.SetInt("duration_ms", elapsed.Milliseconds())
+		if state.firstErr != "" {
+			iterSpan.SetString("error", state.firstErr)
+		}
 	}
 	if e.progress != nil {
 		e.progress.Update(
@@ -612,6 +630,13 @@ func (e *Engine) runStepForUser(ctx context.Context, step config.Step, vars map[
 		fullURL = strings.TrimRight(e.scenario.BaseURL, "/") + "/" + strings.TrimLeft(step.URL, "/")
 	}
 	fullURL = render(fullURL, vars)
+
+	ctx, stepSpan := otel.StartSpan(ctx, "engine.step")
+	defer stepSpan.End()
+	stepSpan.SetString("step.name", step.Name)
+	stepSpan.SetString("step.type", step.Type)
+	stepSpan.SetString("http.method", step.Method)
+	stepSpan.SetString("url", fullURL)
 
 	timeout := e.timeout
 	if step.Timeout > 0 {
@@ -648,6 +673,11 @@ func (e *Engine) runStepForUser(ctx context.Context, step config.Step, vars map[
 			Err:    res.errName,
 			Body:   body,
 		})
+	}
+	stepSpan.SetInt("http.status_code", int64(res.status))
+	stepSpan.SetInt("duration_ms", res.latency.Milliseconds())
+	if res.errName != "" {
+		stepSpan.SetString("error", res.errName)
 	}
 	return res
 }

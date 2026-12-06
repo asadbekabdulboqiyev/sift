@@ -357,8 +357,11 @@ h1, h2, h3, h4, h5, h6 {
     grid-template-columns: 1fr;
     gap: 12px;
     padding: 12px;
+    min-width: 0;
   }
   .sidebar {
+    min-width: 0;
+    max-width: 100%;
     position: static;
     min-height: 0;
     flex-direction: row;
@@ -374,6 +377,7 @@ h1, h2, h3, h4, h5, h6 {
   .sb-nav {
     flex-direction: row;
     gap: 6px;
+    min-width: 0;
   }
   .sb-link {
     white-space: nowrap;
@@ -1869,6 +1873,9 @@ kbd {
 
 /* ----- TOAST ----- */
 .toast-container {
+  /* Toasts are notifications, never targets: without this they sit above the
+     page and swallow clicks on whatever is underneath. */
+  pointer-events: none;
   position: fixed;
   top: 18px;
   right: 18px;
@@ -1878,6 +1885,8 @@ kbd {
   gap: 10px;
 }
 .toast {
+  max-width: calc(100vw - 36px);
+  overflow-wrap: anywhere;
   background: var(--bg-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -3405,3 +3414,50 @@ html {
   #a360PrintBtn, #audit360Result .a360-result-actions, #audit360Result .a360-export { display:none !important; }
 }
 
+
+/* Lifecycle timeline (certificate tab). */
+.timeline { list-style: none; margin: 10px 0 0; padding: 0; }
+.timeline-item { position: relative; padding: 8px 0 8px 18px; border-left: 2px solid var(--line, #dbe3ee); }
+.timeline-item::before { content: ""; position: absolute; left: -5px; top: 13px; width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+.timeline-item.tl-done::before, .timeline-item.tl-active::before { background: #16a34a; }
+.timeline-item.tl-failed::before, .timeline-item.tl-revoked::before { background: #dc2626; }
+.timeline-name { font-weight: 600; margin-right: 8px; }
+.timeline-state { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #64748b; }
+.timeline-detail { font-size: 11px; color: #64748b; margin-top: 3px; word-break: break-all; }
+
+/* Breaking Point & Crash Forecast card. */
+.bp-card { border: 1px solid rgba(15,23,42,.12); border-radius: 14px; padding: 14px; background: #fff; margin-top: 12px; }
+.bp-head { font-weight: 700; font-size: 15px; color: #0f172a; margin-bottom: 10px; }
+.bp-badge { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; background: #e0e7ff; color: #3730a3; border-radius: 999px; padding: 2px 8px; margin-left: 6px; vertical-align: middle; }
+.bp-empty { color: #475569; font-size: 13px; }
+.bp-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.bp-num { border-radius: 12px; padding: 12px; border: 1px solid; }
+.bp-safe { background: #f0fdf4; border-color: #bbf7d0; }
+.bp-crash { background: #fef2f2; border-color: #fecaca; }
+.bp-headroom { background: #f8fafc; border-color: #e2e8f0; }
+.bp-n { font-size: 30px; font-weight: 800; line-height: 1; color: #0f172a; }
+.bp-safe .bp-n { color: #15803d; }
+.bp-crash .bp-n { color: #b91c1c; }
+.bp-l { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #64748b; margin-top: 4px; }
+.bp-s { font-size: 12px; color: #475569; margin-top: 2px; }
+.bp-meta { font-size: 12px; color: #475569; margin-bottom: 8px; }
+.bp-svg { width: 100%; height: auto; display: block; border-radius: 10px; background: #f8fafc; }
+.bp-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: #475569; margin-top: 6px; }
+.bp-lg::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.bp-lg-safe::before { background: #dcfce7; }
+.bp-lg-warn::before { background: #fef3c7; }
+.bp-lg-crash::before { background: #fee2e2; }
+.bp-lg-cur::before { background: #0f172a; }
+.bp-note { font-size: 11px; color: #64748b; margin-top: 8px; }
+
+/* Collapsed supplementary panels in the certificate tab. */
+.cert-extra { margin: 8px 0 4px; }
+.cert-extra > summary { cursor: pointer; font-weight: 600; padding: 8px 0; color: #334155; }
+.cert-extra .panel { margin-top: 10px; }
+
+/* The demo button sits at the right edge: a centred tooltip would extend past
+   the viewport (and widen the whole document even while invisible). Anchor it
+   to the button's right edge instead. */
+#btnDemoStore.tp-58::after { left: auto; right: 0; transform: translate(0, -10px); }
+#btnDemoStore.tp-58:hover::after, #btnDemoStore.tp-58:focus-visible::after { transform: translate(0, 0); }
+#btnDemoStore.tp-58::before { display: none; }

@@ -2,6 +2,8 @@ package dashboard
 
 import (
 	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/report"
 )
 
 // --- Types ------------------------------------------------------------------
@@ -79,6 +81,10 @@ type RunResult struct {
 	AvgLatency    float64        `json:"avg_latency"`
 	MaxLatency    float64        `json:"max_latency"`
 	StatusCodes   map[int]uint64 `json:"status_codes"`
+	// BreakingPoint is the automatic crash forecast for this run, computed from
+	// the same operating point the report carries. Nil when the run produced no
+	// usable measurements.
+	BreakingPoint *report.BreakingPoint `json:"breaking_point,omitempty"`
 }
 
 // AttestationInfo holds the latest attestation state produced by a completed run.

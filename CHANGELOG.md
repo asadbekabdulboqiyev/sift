@@ -9,6 +9,37 @@ a promise of future work.
 
 No unreleased changes yet.
 
+## [0.18.7] - 2026-12-06
+
+Minor release: verifiable trust end to end. Certificates and 360° reports can now be anchored in a transparency log, proven offline, revoked, and explained by a rotating issuer identity, in the CLI, the dashboard and the printed documents.
+
+### Added
+
+- **Transparency log (`translog`)**: an RFC 6962 Merkle log with Ed25519 signed tree heads, inclusion and consistency proofs, a persistent hash-chained JSONL store with cross-process locking and crash-tail repair, and witness cosigning that refuses rollback, same-size forks and changed keys.
+- **Portable proof bundles**: `translog bundle|verify-bundle` prove an artifact is logged with no access to the log; bundles are embedded in certificates and 360° reports, so each artifact carries its own proof.
+- **Lifecycle anchoring**: `certificate` and `audit360 verify` anchor at issuance and check inclusion at verification (`--transparency`, `--require-transparency`, `--witness`), with `--log-key`/`--witness-key` pins.
+- **Revocation**: signed revocation statements (`certificate revoke`, `translog revoke`), embedded proofs, a `REVOKED` verdict (exit 1), and browser-side checking.
+- **Issuer statements and rotation**: `issuer init|rotate|verify|show`, chained statements with key status (active / superseded / compromised) and validity windows, plus `--issuer-statement`/`--issuer-key` on certificate and audit360 verification.
+- **Trust store follows statements**: `trust add --statement`, `trust sync`, and time-aware acceptance so a rotation is followed automatically while a retired, expired or compromised key is refused. Rollbacks and forks are rejected.
+- **Dashboard**: trust store, issuer lifecycle and a unified certificate timeline (`Issued → STL anchored → Witness cosigned → Trust verified → Active/Revoked`) panels; `/api/trust`, `/api/timeline` and issuer publish/rotate endpoints.
+- **Automatic breaking-point forecast**: every completed run carries a `breaking_point` block (safe limit, crash point, headroom, bottleneck signal, projected curve) rendered as a card with an SVG load-to-crash curve.
+- **Printed provenance**: certificate HTML/PDF and 360° reports show signer key, issuer sequence/status/window, STL leaf and Merkle root, witness status, revocation state and offline verification commands.
+- **OpenTelemetry** spans across engine, dashboard and CLI.
+- **UZ/EN language switch** on the dashboard and `/verify` (display text only; signed documents stay English).
+- **Browser verifier** on `/verify`: an independent JavaScript implementation of the canonicalization, Merkle path and Ed25519 checks, run under node in the test suite.
+
+### Changed
+
+- The manual Digital Twin fit/simulate forms in Insights were replaced by the automatic forecast.
+- Supplementary certificate trust panels are collapsed under "Additional information".
+
+### Fixed
+
+- Certificate hash chain: the previous hash was recorded after signing; issuance now signs under the store lock.
+- `Certificate.MarshalJSON` dropped fields not in its whitelist.
+- Two Merkle-path bugs in the browser verifier (missing shift after a left-branch step, wrong node at the end).
+- Dashboard UI logic: duplicate quote-unsafe `esc()`, unescaped error rows, WebSocket reconnect leaks, null-unsafe input reads, untyped submit buttons, certificate tab accessibility.
+
 ## [0.18.4] - 2026-12-04
 
 Patch release fixing PDF layout overlaps in 360° audit and pentest certificates.

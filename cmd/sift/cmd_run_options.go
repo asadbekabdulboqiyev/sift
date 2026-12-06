@@ -72,6 +72,10 @@ type runOptions struct {
 	dashAuthProxy       bool
 	dashAuthInsecure    bool
 
+	otelEnabled  bool
+	otelEndpoint string
+	otelSample   float64
+
 	scenario *config.Scenario
 }
 
@@ -126,6 +130,9 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.BoolVar(&o.showVersion, "version", false, "print version")
 	fs.StringVar(&o.mode, "mode", "cli", "output mode: cli (terminal report) | dashboard (real-time web dashboard)")
 	fs.StringVar(&o.dashListen, "listen", "127.0.0.1:8888", "dashboard listen address (with --mode dashboard)")
+	fs.BoolVar(&o.otelEnabled, "otel", false, "enable OpenTelemetry tracing (or set SIFT_OTEL_ENABLED=true)")
+	fs.StringVar(&o.otelEndpoint, "otel-endpoint", "", "OTLP/HTTP collector host:port (default $OTEL_EXPORTER_OTLP_ENDPOINT)")
+	fs.Float64Var(&o.otelSample, "otel-sample", 0, "trace sampling ratio 0..1 (default 1)")
 	addRunDashboardFlags(fs, o)
 	return fs
 }

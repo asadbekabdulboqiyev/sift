@@ -1,5 +1,5 @@
 /* ==========================================================================
-   app-08-scan-panels.js — part 08 of 15 of the dashboard bundle.
+   app-08-scan-panels.js — part 08 of 16 of the dashboard bundle.
 
    Scan panels — OWASP Top 10, demo store
 
@@ -46,7 +46,7 @@ function refreshDemoStore() {
     } else {
       _btnDemoLabel.textContent = 'Launch Demo Store';
       _btnDemoStore.classList.remove('demo-running');
-      _btnDemoStore.title = 'Launch the bundled VoltStore demo (VeriGate protection ON) and open it in a new tab.';
+      _btnDemoStore.title = 'Launch the bundled VoltStore demo (protection OFF by default; toggle in /admin) and open it in a new tab.';
     }
   }).catch(function() {});
 }
@@ -143,12 +143,18 @@ function owaspAddRow(cat) {
 
   var tdSeen = document.createElement('td');
   var seen = cat.findings || [];
+  var detail = cat.findings_detail || [];
+  var byTitle = {};
+  detail.forEach(function(d){ byTitle[d.title] = d; });
   if (seen.length) {
     var ul = document.createElement('ul');
     ul.className = 'owasp-cell-list';
     seen.slice(0, 4).forEach(function(f) {
       var li = document.createElement('li');
-      li.textContent = f;
+      var d = byTitle[f];
+      var conf = d && d.confidence ? (' ['+String(d.confidence)+']') : '';
+      var ev = d && d.evidence ? (' — '+String(d.evidence)) : '';
+      li.textContent = f + conf + ev;
       ul.appendChild(li);
     });
     if (seen.length > 4) {

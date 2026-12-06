@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
@@ -591,7 +592,7 @@ func TestTrustAddInProcessRejectsInvalidInputsWithoutWritingStore(t *testing.T) 
 		{
 			name:       "missing key",
 			args:       []string{"--label", "Issuer"},
-			wantStderr: "--key (or --from-cert) is required",
+			wantStderr: "--key (or --from-cert, or --statement) is required",
 		},
 		{
 			name:       "malformed key",
@@ -939,5 +940,92 @@ func TestTrustRemoveAndCheckInProcessRequireKey(t *testing.T) {
 				t.Fatalf("missing key was not explained:\n%s", res.stderr)
 			}
 		})
+	}
+}
+
+// TestCLITrustFollowsIssuerStatement drives the real binary through the whole
+// point of statement pinning: enrol once, rotate, and have the trust store
+// follow automatically, while a retired key still explains a signature made
+// before the rotation and a rollback is refused.
+func TestCLITrustFollowsIssuerStatement(t *testing.T) {
+	home := t.TempDir()
+	dir := t.TempDir()
+	env := []string{"SIFT_HOME=" + home}
+	k1 := filepath.Join(dir, "k1.pem")
+	k2 := filepath.Join(dir, "k2.pem")
+	stmt := filepath.Join(dir, "issuer.json")
+	old := filepath.Join(dir, "issuer-old.json")
+	report := filepath.Join(dir, "p.json")
+
+	for _, path := range []string{k1, k2} {
+		if res := runCLIEnv(t, env, "keygen", "--out", path); res.code != 0 {
+			t.Fatalf("keygen %s exit = %d\n%s", path, res.code, res.stderr)
+		}
+	}
+	if res := runCLIEnv(t, env, "issuer", "init", "--key", k1, "--label", "TechCorp", "--out", stmt); res.code != 0 {
+		t.Fatalf("issuer init exit = %d\n%s", res.code, res.stderr)
+	}
+	if err := os.WriteFile(report, []byte(`{"target":"https://example.com","started_at":"2026-11-07T08:00:00Z","duration":1,"risk_score":12,"grade":"B","verdict":"PASS","critical":0,"high":0,"medium":0,"low":0,"info":0,"owasp_pass":0}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cert := filepath.Join(dir, "cert")
+	if res := runCLIEnv(t, env, "certificate", "--key", k1, "--out", cert, report); res.code != 0 {
+		t.Fatalf("certificate issue exit = %d\n%s", res.code, res.stderr)
+	}
+
+	if res := runCLIEnv(t, env, "trust", "add", "--statement", stmt); res.code != 0 {
+		t.Fatalf("trust add --statement exit = %d\n%s", res.code, res.stderr)
+	}
+	if res := runCLIEnv(t, env, "trust", "check", "--key", k1); res.code != 0 {
+		t.Fatalf("the pinned key is not accepted: exit = %d\n%s%s", res.code, res.stdout, res.stderr)
+	}
+
+	// The certificate verifies against the trust store with no --allow-unpinned.
+	if res := runCLIEnv(t, env, "certificate", cert+".json"); res.code != 0 {
+		t.Fatalf("certificate did not verify against the statement-pinned store: exit = %d\n%s", res.code, res.stderr)
+	}
+
+	raw, err := os.ReadFile(stmt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(old, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Certificate timestamps have second precision: separate the signature
+	// from the rotation so "before retirement" is unambiguous.
+	time.Sleep(1100 * time.Millisecond)
+	if res := runCLIEnv(t, env, "issuer", "rotate", "--statement", stmt, "--key", k1, "--new-key", k2); res.code != 0 {
+		t.Fatalf("issuer rotate exit = %d\n%s", res.code, res.stderr)
+	}
+	if res := runCLIEnv(t, env, "trust", "sync", "--statement", stmt); res.code != 0 {
+		t.Fatalf("trust sync exit = %d\n%s", res.code, res.stderr)
+	}
+
+	// The old certificate was signed before retirement, so it still verifies.
+	if res := runCLIEnv(t, env, "certificate", cert+".json"); res.code != 0 {
+		t.Fatalf("a pre-rotation certificate stopped verifying: exit = %d\n%s", res.code, res.stderr)
+	}
+	// The retired key cannot sign new work.
+	newCert := filepath.Join(dir, "cert-new")
+	if res := runCLIEnv(t, env, "certificate", "--key", k1, "--out", newCert, report); res.code != 0 {
+		t.Fatalf("issue with the retired key exit = %d\n%s", res.code, res.stderr)
+	}
+	res := runCLIEnv(t, env, "certificate", newCert+".json")
+	if res.code == 0 {
+		t.Fatalf("a certificate signed after retirement verified:\n%s", res.stdout)
+	}
+	// The rotated-in key is accepted.
+	if res := runCLIEnv(t, env, "trust", "check", "--key", k2); res.code != 0 {
+		t.Fatalf("the rotated-in key is not accepted: exit = %d\n%s", res.code, res.stdout)
+	}
+	// The retired key is refused at check time, with a reason.
+	res = runCLIEnv(t, env, "trust", "check", "--key", k1)
+	if res.code != 1 || !strings.Contains(res.stdout, "NOT ACCEPTED") {
+		t.Fatalf("retired key check = %d\n%s", res.code, res.stdout)
+	}
+	// A rollback to the pre-rotation statement is refused.
+	if res := runCLIEnv(t, env, "trust", "sync", "--statement", old); res.code == 0 {
+		t.Fatalf("a rollback was accepted:\n%s", res.stdout)
 	}
 }

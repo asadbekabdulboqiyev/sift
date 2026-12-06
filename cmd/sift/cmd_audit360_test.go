@@ -13,9 +13,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
+	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
 // writeSealedReport seals a report with kp, writes it, and returns the path.
@@ -222,5 +225,100 @@ func TestAudit360VerifyRejectsExtraPositionals(t *testing.T) {
 	}
 	if !strings.Contains(res.stderr, "unexpected arguments") {
 		t.Fatalf("stderr should name the extra arguments: %s", res.stderr)
+	}
+}
+
+// TestAudit360VerifyEmbeddedTransparency proves the sealed report carries its
+// own inclusion proof: with no log on the machine, verification still passes
+// when the proof is embedded, and fails again once the proof is tampered.
+func TestAudit360VerifyEmbeddedTransparency(t *testing.T) {
+	t.Setenv("SIFT_HOME", t.TempDir())
+	kp := newTestKey(t)
+	rep := &audit360.Audit360Report{
+		TargetURL:       "https://example.test/app",
+		Timestamp:       "2026-01-02T03:04:05Z",
+		RiskLevel:       "low",
+		ResilienceScore: 82,
+	}
+	if _, _, _, err := audit360.SealWithKey(rep, kp); err != nil {
+		t.Fatalf("SealWithKey: %v", err)
+	}
+	payload, err := audit360.SealPayload(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := transparency.FromEnv()
+	tr.Enabled = true
+	idx, _, _, err := tr.Anchor("audit360", rep.CertificateID, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := tr.Bundle(idx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep.Transparency = &b
+	raw, err := json.Marshal(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "report.json")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// No log on this machine: only the embedded proof can satisfy the policy.
+	t.Setenv("SIFT_HOME", t.TempDir())
+	res := runCommandFn(t, cmdAudit360, "audit360", "verify", "--require-transparency", path)
+	if res.code != 0 {
+		t.Fatalf("embedded verify exit = %d, stdout = %s, stderr = %s", res.code, res.stdout, res.stderr)
+	}
+	if !strings.Contains(res.stdout, "LOGGED") {
+		t.Errorf("verify output = %q", res.stdout)
+	}
+
+	bad := *rep
+	badBundle := b
+	badBundle.AuditPath = append([]string(nil), b.AuditPath...)
+	if len(badBundle.AuditPath) == 0 {
+		badBundle.TreeHead.RootHash = strings.Repeat("0", 64)
+	} else {
+		badBundle.AuditPath[0] = strings.Repeat("0", 64)
+	}
+	bad.Transparency = &badBundle
+	badRaw, err := json.Marshal(&bad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	badPath := filepath.Join(t.TempDir(), "bad.json")
+	if err := os.WriteFile(badPath, badRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res = runCommandFn(t, cmdAudit360, "audit360", "verify", "--require-transparency", badPath)
+	if res.code != 1 {
+		t.Fatalf("tampered embedded proof exit = %d, want 1", res.code)
+	}
+
+	// A signed revocation embedded in the report makes it REVOKED.
+	stmt, err := revocation.Sign(kp, "audit360", rep.CertificateID, payload, "seal key compromised", time.Now())
+	if err != nil {
+		t.Fatalf("Sign revocation: %v", err)
+	}
+	revoked := *rep
+	revoked.Revocation = &revocation.Proof{Statement: stmt}
+	revRaw, err := json.Marshal(&revoked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revPath := filepath.Join(t.TempDir(), "revoked.json")
+	if err := os.WriteFile(revPath, revRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res = runCommandFn(t, cmdAudit360, "audit360", "verify", revPath)
+	if res.code != 1 {
+		t.Fatalf("revoked verify exit = %d, want 1 (stderr=%s)", res.code, res.stderr)
+	}
+	if !strings.Contains(res.stderr, "REVOKED") || !strings.Contains(res.stderr, "seal key compromised") {
+		t.Errorf("revoked output = %q", res.stderr)
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/finding"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
 // Stage identifiers for progress reporting.
@@ -50,18 +52,23 @@ type Finding struct {
 	Remediation   string `json:"remediation"`
 	Evidence      string `json:"evidence,omitempty"` // measured/observed evidence supporting the finding
 	Source        string `json:"source,omitempty"`   // security_scan|load_test|system|evidence_quality
+	// RemediationURL deep-links to the Sift Knowledge Base entry for this
+	// finding (see internal/finding). It is part of the sealed report, so a
+	// reader can always trace a finding to its remediation.
+	RemediationURL string `json:"remediation_url,omitempty"`
 }
 
 // Canonical converts an audit360 finding into the shared model. ImpactSummary
 // is the audit360 spelling of the canonical impact field.
 func (f Finding) Canonical() finding.Finding {
 	return finding.Finding{
-		Title:       f.Title,
-		Severity:    f.Severity,
-		Impact:      f.ImpactSummary,
-		Remediation: f.Remediation,
-		Evidence:    f.Evidence,
-		Source:      f.Source,
+		Title:          f.Title,
+		Severity:       f.Severity,
+		Impact:         f.ImpactSummary,
+		Remediation:    f.Remediation,
+		Evidence:       f.Evidence,
+		Source:         f.Source,
+		RemediationURL: f.RemediationURL,
 	}
 }
 
@@ -72,12 +79,13 @@ func ToCanonical(f Finding) finding.Finding { return f.Canonical() }
 // Canonical-only fields have no audit360 representation and are dropped.
 func FromCanonical(f finding.Finding) Finding {
 	return Finding{
-		Title:         f.Title,
-		Severity:      f.Severity,
-		ImpactSummary: f.Impact,
-		Remediation:   f.Remediation,
-		Evidence:      f.Evidence,
-		Source:        f.Source,
+		Title:          f.Title,
+		Severity:       f.Severity,
+		ImpactSummary:  f.Impact,
+		Remediation:    f.Remediation,
+		Evidence:       f.Evidence,
+		Source:         f.Source,
+		RemediationURL: f.RemediationURL,
 	}
 }
 
@@ -149,6 +157,16 @@ type Audit360Report struct {
 	TestConfiguration *TestConfiguration `json:"test_configuration,omitempty"`
 	RawEvidenceHash   string             `json:"raw_evidence_hash,omitempty"`
 	RawEvidenceFormat string             `json:"raw_evidence_format,omitempty"`
+	CapacitySummary   string             `json:"capacity_summary,omitempty"`
+
+	// Transparency is an unsigned, portable proof that this sealed report is in
+	// the transparency log. It is excluded from the seal payload, so attaching
+	// it after sealing cannot invalidate the seal.
+	Transparency *translog.Bundle `json:"transparency,omitempty"`
+
+	// Revocation is an unsigned, issuer-signed statement that this sealed
+	// report is no longer valid. It is excluded from the seal payload.
+	Revocation *revocation.Proof `json:"revocation,omitempty"`
 }
 
 // JobStatus is returned by polling/SSE status endpoint.

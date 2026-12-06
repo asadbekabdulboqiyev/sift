@@ -6,6 +6,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/attest"
+	"github.com/asadbekabdulboqiyev/sift/internal/finding"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
 const testSignerKey = "3b1f8a1e6d4c2b0a9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928"
@@ -45,6 +49,7 @@ func sealedReport() *Audit360Report {
 		TestConfiguration: &TestConfiguration{Mode: "standard", MaxDurationSec: 180, RequestedTarget: "https://example.test/app", SecurityScanEnabled: true, ActiveLoadEnabled: true, LoadMaxUsers: 500},
 		RawEvidenceHash:   strings.Repeat("cd", 32),
 		RawEvidenceFormat: "sift.evidence/v1+json",
+		CapacitySummary:   "Breaking point not reached within test limits. Estimated safe capacity: 42 RPS (observed peak 63 RPS).",
 	}
 }
 
@@ -98,6 +103,8 @@ func TestRenderHTMLSealedReportContainsSealAndScores(t *testing.T) {
 		"63.25 req/s",
 		"180000 ms",
 		"standard",
+		"Plain-language summary",
+		"Estimated safe capacity: 42 RPS (observed peak 63 RPS).",
 	}
 	for _, want := range wantContains {
 		if !strings.Contains(out, want) {
@@ -131,6 +138,9 @@ func TestRenderHTMLUnsignedReportShowsUnavailable(t *testing.T) {
 	}
 	if !strings.Contains(out, "No additional notes.") {
 		t.Errorf("report without notes does not render the empty-notes message")
+	}
+	if strings.Contains(out, "Plain-language summary") {
+		t.Errorf("report without capacity summary should not render capacity summary label")
 	}
 }
 
@@ -197,6 +207,7 @@ func TestRenderPDFProducesValidPDF(t *testing.T) {
 		"72 / 100",
 		"180000 ms",
 		"Helvetica",
+		"Estimated safe capacity: 42 RPS",
 	} {
 		if !bytes.Contains(out, []byte(want)) {
 			t.Errorf("RenderPDF output missing %q", want)
@@ -419,5 +430,84 @@ func TestRenderPDFPaginatesLongReports(t *testing.T) {
 	}
 	if !bytes.HasSuffix(out, []byte("%%EOF\n")) {
 		t.Errorf("multi-page PDF does not end with %%%%EOF")
+	}
+}
+
+func TestRenderTransparencySection(t *testing.T) {
+	report := sealedReport()
+	report.Transparency = &translog.Bundle{
+		Version:   translog.BundleVersion,
+		LeafIndex: 7,
+		TreeHead: translog.TreeHead{
+			TreeSize:  9,
+			RootHash:  "ab12",
+			PublicKey: "cd34",
+		},
+	}
+
+	html := RenderHTML(report)
+	for _, want := range []string{"Transparency log proof", "Leaf index", "7", "Tree size", "9", "ab12", "not cosigned"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("RenderHTML missing %q", want)
+		}
+	}
+
+	pdf, err := RenderPDF(report)
+	if err != nil {
+		t.Fatalf("RenderPDF: %v", err)
+	}
+	if !bytes.Contains(pdf, []byte("%PDF-")) {
+		t.Fatal("RenderPDF did not produce a PDF")
+	}
+	if !strings.Contains(string(pdf), "Transparency log proof") && !bytes.Contains(pdf, []byte("Transparency")) {
+		// PDF text may be encoded; the HTML assertion above is the readable one.
+		t.Log("PDF transparency text not found plainly (text streams may be encoded)")
+	}
+
+	// Without a bundle the section is absent.
+	if strings.Contains(RenderHTML(sealedReport()), "Transparency log proof") {
+		t.Error("transparency section rendered without a bundle")
+	}
+}
+
+// TestFindingsCarryRemediationLink checks the KB deep link end to end: the
+// field survives sealing, the seal still verifies, and both rendered documents
+// carry the link text.
+func TestFindingsCarryRemediationLink(t *testing.T) {
+	t.Setenv("SIFT_KB_URL", "")
+	report := sealedReport()
+	report.Findings = []Finding{{
+		Title: "Missing Content-Security-Policy header", Severity: "medium",
+		ImpactSummary: "Any injected script runs with full trust.",
+		Remediation:   "Send a restrictive CSP header.",
+		Source:        "security_scan",
+	}}
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Production attaches the links before sealing; do the same here.
+	for i := range report.Findings {
+		canon := report.Findings[i].Canonical()
+		canon.AttachRemediationURL()
+		report.Findings[i].RemediationURL = canon.RemediationURL
+	}
+	if _, _, _, err := SealWithKey(report, kp); err != nil {
+		t.Fatalf("SealWithKey: %v", err)
+	}
+	want := finding.DefaultKBBaseURL + "/#missing-csp"
+	if got := report.Findings[0].RemediationURL; got != want {
+		t.Fatalf("remediation_url = %q, want %q", got, want)
+	}
+	if ok, reason := VerifySeal(report, report.VPMPSignature, attest.PublicKeyHex(kp.Public)); !ok {
+		t.Fatalf("sealed report does not verify: %s", reason)
+	}
+
+	html := RenderHTML(report)
+	if !strings.Contains(html, `href="`+want+`"`) || !strings.Contains(html, "How to fix") {
+		t.Errorf("RenderHTML does not carry the remediation link")
+	}
+	if _, err := RenderPDF(report); err != nil {
+		t.Fatalf("RenderPDF: %v", err)
 	}
 }

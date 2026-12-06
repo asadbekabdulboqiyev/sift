@@ -110,24 +110,59 @@ func PDFLines(a Assessment, cert *Certificate) []string {
 		"Signer public key:",
 		pdfTextOrDash(publicKey),
 		"Document SHA-256: "+pdfTextOrDash(a.DocumentSHA),
+	)
+
+	// Cryptographic provenance: the post-signing trust chain, printed so the
+	// paper copy carries the same evidence as the JSON.
+	if cert != nil {
+		lines = append(lines, "", "Cryptographic provenance")
+		if cert.IssuerStatement != nil {
+			status, window := "", ""
+			for _, k := range cert.IssuerStatement.Keys {
+				if k.Key == cert.PublicKey {
+					status = string(k.Status)
+					switch {
+					case k.NotBefore != "" && k.NotAfter != "":
+						window = k.NotBefore + " -> " + k.NotAfter
+					case k.NotAfter != "":
+						window = "until " + k.NotAfter
+					case k.NotBefore != "":
+						window = "from " + k.NotBefore
+					default:
+						window = "unbounded"
+					}
+				}
+			}
+			lines = append(lines, fmt.Sprintf("Issuer statement: sequence %d, %s, %s", cert.IssuerStatement.Sequence, pdfTextOrDash(status), pdfTextOrDash(window)))
+		} else {
+			lines = append(lines, "Issuer statement: none attached")
+		}
+		if cert.Transparency != nil {
+			witness := "not cosigned"
+			if cert.Transparency.Witness != nil {
+				witness = "witness cosignature present"
+			}
+			lines = append(lines,
+				fmt.Sprintf("Transparency log: leaf #%d, tree size %d", cert.Transparency.LeafIndex, cert.Transparency.TreeHead.TreeSize),
+				"Merkle root: "+pdfTextOrDash(cert.Transparency.TreeHead.RootHash),
+				"Witness: "+witness)
+		} else {
+			lines = append(lines, "Transparency log: not anchored")
+		}
+		if cert.Revocation != nil {
+			lines = append(lines, fmt.Sprintf("Revocation: REVOKED at %s (%s)", pdfTextOrDash(cert.Revocation.Statement.RevokedAt), pdfTextOrDash(cert.Revocation.Statement.Reason)))
+		} else {
+			lines = append(lines, "Revocation: active (no revocation statement)")
+		}
+	}
+
+	lines = append(lines,
 		"",
 		"This document is tamper-evident, not a warranty: it proves that the",
 		"assessment above was sealed by the key named here, and that this page",
 		"is the one that was sealed. Verify with: sift certificate cert.pdf",
 	)
 	return lines
-}
-
-// RenderPDF returns the sealed printable copy of a certificate.
-//
-// It uses the styled v2 renderer for a professional layout (matching the HTML
-// design language). Verification accepts both the styled layout and the legacy
-// simple-text layout for backward compatibility with previously issued PDFs.
-func RenderPDF(c *Certificate) ([]byte, error) {
-	if c == nil {
-		return nil, fmt.Errorf("certificate: no certificate to render")
-	}
-	return renderStyledCertPDF(c)
 }
 
 // ExpectedPDFRenderedSHA256 is the digest a certificate PDF must carry, derived
@@ -216,10 +251,18 @@ func legacyExpectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
 }
 
 func styledExpectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
+	return styledExpectedPDFObjectsWithOptions(c, true)
+}
+
+func styledExpectedPDFObjectsCompatV1(c *Certificate) (map[int][]byte, int, error) {
+	return styledExpectedPDFObjectsWithOptions(c, false)
+}
+
+func styledExpectedPDFObjectsWithOptions(c *Certificate, fixSealPageBreaks bool) (map[int][]byte, int, error) {
 	if c == nil {
 		return nil, 0, fmt.Errorf("certificate: no certificate to render")
 	}
-	p, err := buildStyledCertPDF(c, []byte("{}"))
+	p, err := buildStyledCertPDFWithOptions(c, []byte("{}"), fixSealPageBreaks)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -250,10 +293,16 @@ func styledExpectedPDFObjects(c *Certificate) (map[int][]byte, int, error) {
 }
 
 func styledCertPDFRenderedSHA256(c *Certificate) string {
+	return styledCertPDFRenderedSHA256WithOptions(c, true)
+}
+func styledCertPDFRenderedSHA256CompatV1(c *Certificate) string {
+	return styledCertPDFRenderedSHA256WithOptions(c, false)
+}
+func styledCertPDFRenderedSHA256WithOptions(c *Certificate, fixSealPageBreaks bool) string {
 	if c == nil {
 		return ""
 	}
-	p, err := buildStyledCertPDF(c, nil)
+	p, err := buildStyledCertPDFWithOptions(c, nil, fixSealPageBreaks)
 	if err != nil {
 		return ""
 	}
@@ -290,6 +339,9 @@ func certQRPayload(c *Certificate) string {
 	if c == nil {
 		return ""
 	}
+	if v := strings.TrimSpace(c.VerifyURL); v != "" {
+		return v
+	}
 	a := c.Assessment
 	payload := map[string]any{"v": 1, "type": "sift.certificate", "id": strings.TrimSpace(c.CertificateID), "sha": strings.TrimSpace(a.DocumentSHA), "ver": strings.TrimSpace(c.Version), "target": strings.TrimSpace(a.Target)}
 	b, _ := json.Marshal(payload)
@@ -316,6 +368,10 @@ func certSevColor(sev string) (float64, float64, float64) {
 }
 
 func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
+	return buildStyledCertPDFWithOptions(c, seal, true)
+}
+
+func buildStyledCertPDFWithOptions(c *Certificate, seal []byte, fixSealPageBreaks bool) (*PDF, error) {
 	if c == nil {
 		return nil, fmt.Errorf("certificate: no certificate to render")
 	}
@@ -521,7 +577,7 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 			}
 		}
 		p.SetFillRGB(muted[0], muted[1], muted[2])
-		p.TextAt("F1", 6.5, qrX-2, qrYTop-qrSize-12, "QR: reference only")
+		p.TextAt("F1", 6.0, qrX-2, qrYTop-qrSize-12, "SCAN TO VERIFY - LIVE CRYPTOGRAPHIC CHECK")
 	}
 	y -= 22
 	sealLines := [][2]string{
@@ -552,8 +608,11 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 	y -= 14
 	sig := pdfTextOrDash(c.Signature)
 	for _, chunk := range chunkString(sig, 88) {
-		if y < 50 {
+		if y < 55 {
 			p.Page()
+			if fixSealPageBreaks {
+				drawPageChrome()
+			}
 			y = H - 60
 		}
 		p.SetFillRGB(ink[0], ink[1], ink[2])
@@ -561,6 +620,13 @@ func buildStyledCertPDF(c *Certificate, seal []byte) (*PDF, error) {
 		y -= 11
 	}
 	y -= 8
+	if y < 50 {
+		p.Page()
+		if fixSealPageBreaks {
+			drawPageChrome()
+		}
+		y = H - 60
+	}
 	p.SetFillRGB(muted[0], muted[1], muted[2])
 	p.TextAt("F1", 7.5, M, y, "This document is tamper-evident, not a warranty. Verify with: sift certificate cert.pdf")
 

@@ -15,10 +15,19 @@ func insightsRoutes() []appRoute {
 		{path: "/api/insights/bounty/validate", handler: (*Server).handleInsightsBountyValidate},
 		{path: "/api/insights/bounty/verify-upload", handler: (*Server).handleInsightsBountyVerifyUpload},
 		{path: "/api/insights/bounty/status", handler: (*Server).handleInsightsBountyStatus},
+		{path: "/api/insights/url-check", handler: (*Server).handleInsightsURLCheck},
+		{path: "/api/insights/url-check/sign", handler: (*Server).handleInsightsURLCheckSign},
+		{path: "/api/insights/url-check/verify", handler: (*Server).handleInsightsURLCheckVerify},
+		{path: "/api/insights/url-check/verdict", handler: (*Server).handleInsightsURLCheckVerdictGet},
+		{path: "/api/insights/url-check/history", handler: (*Server).handleInsightsURLCheckHistory},
+		{path: "/api/insights/system-check", handler: (*Server).handleInsightsSystemCheck},
 
 		{path: "/api/audit-360", handler: (*Server).handleAudit360Start},
 		{path: "/api/audit-360/status", handler: (*Server).handleAudit360Status},
 		{path: "/api/audit-360/stream", handler: (*Server).handleAudit360Stream},
 		{path: "/api/audit-360/download", handler: (*Server).handleAudit360Download},
+		{path: "/api/audit-360/verify", handler: (*Server).handleAudit360Verify},
+		{path: "/api/audit-360/revoke", handler: (*Server).handleAudit360Revoke},
+		{path: "/api/audit-360/by-certificate", handler: (*Server).handleAudit360ByCertificate},
 	}
 }

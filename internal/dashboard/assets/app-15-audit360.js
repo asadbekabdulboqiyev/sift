@@ -1,5 +1,5 @@
 /* ==========================================================================
-   app-15-audit360.js — part 15 of 15 of the dashboard bundle.
+   app-15-audit360.js — part 15 of 16 of the dashboard bundle.
 
    SIFT 360° — 1-click security + capacity audit panel
 
@@ -27,6 +27,7 @@
   var downloadJsonBtn = document.getElementById('a360DownloadJsonBtn');
   var downloadHtmlBtn = document.getElementById('a360DownloadHtmlBtn');
   var downloadPdfBtn = document.getElementById('a360DownloadPdfBtn');
+  var downloadPackBtn = document.getElementById('a360DownloadPackBtn');
   var modeBtns = Array.prototype.slice.call(document.querySelectorAll('.a360-mode[data-mode]'));
 
   var pollTimer = null;
@@ -143,6 +144,8 @@
       show(runningEl, false);
       renderResult(report, status);
       setBusy(false);
+      // Auto-integrate: refresh capacity prediction from latest load evidence.
+      try { if (window.__siftAutoTwinPredict) setTimeout(function(){ window.__siftAutoTwinPredict().catch(function(){}); }, 500); } catch(_){}
     } else if ((data.type === 'failed') || (status && status.state === 'failed')) {
       stopTracking();
       show(runningEl, false);
@@ -213,6 +216,76 @@
     modeBtns.forEach(function (b) { b.disabled = !!busy; });
   }
 
+  /* Detail language for the findings list only. The English original stays
+     one click away. */
+  var A360_DETAIL_LANG = 'en';
+  var A360_UZ = {
+    severity: { critical: 'kritik', high: 'yuqori', medium: 'o‘rta', low: 'past', info: 'ma’lumot' },
+    explain: {
+      critical: 'Eng xavfli daraja: darhol choralar ko‘rish kerak.',
+      high: 'Jiddiy muammo: imkon qadar tez tuzating.',
+      medium: 'Muayyan sharoitda xavfli. Rejali tuzatish kerak.',
+      low: 'Ta’siri cheklangan, lekin tuzatish tavsiya etiladi.',
+      info: 'Xavf emas, qo‘shimcha ma’lumot.'
+    }
+  };
+  function a360UzSev(sev) {
+    var k = String(sev || 'info').toLowerCase();
+    return A360_UZ.severity[k] || k;
+  }
+  function a360DetailButtons(rerender) {
+    var wrap = document.createElement('div');
+    wrap.className = 'a360-lang-switch';
+    [['en', 'English'], ['uz', 'O‘zbekcha']].forEach(function (pair) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn-ghost btn-sm' + (A360_DETAIL_LANG === pair[0] ? ' active' : '');
+      b.textContent = pair[1];
+      b.setAttribute('aria-pressed', A360_DETAIL_LANG === pair[0] ? 'true' : 'false');
+      b.addEventListener('click', function () { A360_DETAIL_LANG = pair[0]; rerender(); });
+      wrap.appendChild(b);
+    });
+    return wrap;
+  }
+
+  // renderA360Findings draws the findings in the selected detail language.
+  function renderA360Findings(findings) {
+    var findingsEl = document.getElementById('a360Findings');
+    if (!findingsEl) return;
+    findingsEl.innerHTML = '';
+    if (!findings || !findings.length) {
+      findingsEl.innerHTML = '<div class="a360-empty">No significant findings reported by the measured checks in this run.</div>';
+      return;
+    }
+    findingsEl.appendChild(a360DetailButtons(function () { renderA360Findings(findings); }));
+    var uz = A360_DETAIL_LANG === 'uz';
+    var list = document.createElement('div');
+    list.innerHTML = findings.map(function (f) {
+      var sev = sevClass(f.severity);
+      var sevText = uz ? a360UzSev(f.severity) : sev;
+      var src = f.source ? ('<p><strong>' + (uz ? 'Manba' : 'Source') + ':</strong> ' + esc(f.source) + '</p>') : '';
+      var ev = f.evidence ? ('<p><strong>' + (uz ? 'Dalil' : 'Evidence') + ':</strong> ' + esc(f.evidence) + '</p>') : '';
+      var kb = '';
+      if (f.remediation_url) {
+        kb = '<p><a class="kb-link" href="' + esc(f.remediation_url) + '" target="_blank" rel="noopener noreferrer">' +
+          (uz ? 'Qanday tuzatish kerak \u2192' : 'How to fix \u2192') + '</a></p>';
+      }
+      var expl = '';
+      if (uz) {
+        var key = String(f.severity || 'info').toLowerCase();
+        expl = '<p class="a360-finding-explain"><strong>Daraja izohi:</strong> ' + esc(A360_UZ.severity[key] || key) + '. ' + esc(A360_UZ.explain[key] || '') + ' Asl hisobot matni ingliz tilida o\u2018zgartirilmagan holda keltirilgan.</p>';
+      }
+      return '<article class="a360-finding">' +
+        '<div class="a360-finding-head"><div class="a360-finding-title">' + esc(f.title || 'Finding') + '</div><span class="a360-sev ' + sev + '">' + esc(sevText) + '</span></div>' +
+        expl + src +
+        '<p><strong>' + (uz ? 'Biznes ta\u2019siri' : 'Business impact') + ':</strong> ' + esc(f.impact_summary || (uz ? 'Ta\u2019sir ko\u2018rsatilmagan.' : 'Impact not specified.')) + '</p>' +
+        '<p><strong>' + (uz ? 'Qanday tuzatish' : 'How to fix') + ':</strong> ' + esc(f.remediation || (uz ? 'Ushbu muammoni ko\u2018rib chiqing va tuzating.' : 'Review and remediate this issue.')) + '</p>' +
+        kb + ev +
+        '</article>';
+    }).join('');
+    findingsEl.appendChild(list);
+  }
+
   function sevClass(sev) {
     sev = String(sev || 'info').toLowerCase();
     if (sev === 'critical' || sev === 'high' || sev === 'medium' || sev === 'low' || sev === 'info') return sev;
@@ -256,7 +329,7 @@
     }
   }
 
-  function drawQrPreview(reportOrText) {
+  function drawQrPreview(reportOrText, jobId) {
     var canvas = document.getElementById('a360Qr');
     var hint = document.getElementById('a360QrHint');
     if (!canvas) return;
@@ -266,30 +339,13 @@
     var payload = '';
     if (reportOrText && typeof reportOrText === 'object') {
       var r = reportOrText;
-      // Encode a compact, scannable verification reference (no fabricated fields).
-      // Signature is omitted to keep payload within QR capacity; hash/cert/target/ts/score retained.
-      var compact = {
-        v: 1,
-        type: 'sift.audit360',
-        cert: String(r.certificate_id || ''),
-        hash: String(r.raw_evidence_hash || ''),
-        score: (r.resilience_score != null ? Number(r.resilience_score) : null),
-        ts: String(r.timestamp || ''),
-        target: String(r.target_url || '')
-      };
-      payload = JSON.stringify(compact);
-      // If still too large for the embedded QR generator, drop less-critical fields.
-      if (payload.length > 240) {
-        delete compact.target;
+      var jid = String(jobId || (lastStatus && lastStatus.job_id) || '');
+      if (jid) {
+        payload = window.location.origin + '/verify?audit360_job=' + encodeURIComponent(jid);
+      } else {
+        var certId = String(r.certificate_id || '');
+        var compact = { v: 1, type: 'sift.audit360', cert: certId, hash: String(r.raw_evidence_hash || '') };
         payload = JSON.stringify(compact);
-      }
-      if (payload.length > 240) {
-        delete compact.ts;
-        payload = JSON.stringify(compact);
-      }
-      if (payload.length > 240) {
-        // Last resort: cert + hash only
-        payload = JSON.stringify({ v: 1, type: 'sift.audit360', cert: String(r.certificate_id || ''), hash: String(r.raw_evidence_hash || '') });
       }
     } else {
       payload = String(reportOrText || 'sift360');
@@ -324,7 +380,9 @@
     lastReport = report;
     lastStatus = status || null;
     pollFailures = 0;
-    [downloadJsonBtn, downloadHtmlBtn, downloadPdfBtn].forEach(function(b){ if (b) b.disabled = false; });
+    try { window.__audit360LastReport = report; window.__audit360LastStatus = status || null; } catch (_) {}
+    try { if (window.__siftAutoTwinPredict) setTimeout(function(){ window.__siftAutoTwinPredict().catch(function(){}); }, 400); } catch(_) {}
+    [downloadJsonBtn, downloadHtmlBtn, downloadPdfBtn, downloadPackBtn].forEach(function(b){ if (b) b.disabled = false; });
     setError('');
     show(progressEl, true);
     show(resultEl, true);
@@ -335,6 +393,45 @@
     if (meta) {
       var when = report.timestamp || (status && status.finished_at) || '';
       meta.textContent = (report.target_url || 'Target') + ' · ' + when + ' · certificate ' + (report.certificate_id || '—');
+    }
+
+    var simpleText = document.getElementById('a360SimpleSummaryText');
+    var simpleFacts = document.getElementById('a360SimpleSummaryFacts');
+    if (simpleText || simpleFacts) {
+      var risk = String(report.risk_level || 'Unknown');
+      var score = Number(report.resilience_score || 0);
+      var capText = 'Not measured';
+      if (report.load_test_skipped) capText = 'Skipped (passive mode)';
+      else if (report.capacity_blocked) capText = 'Blocked by target';
+      else if (report.capacity_measurement_limited) capText = 'Limited (network/client)';
+      else if (report.load_test_available && report.breaking_point_reached) capText = 'Breaking point: ~' + Number(report.breaking_point_users||0).toLocaleString() + ' users';
+      else if (report.load_test_available) capText = 'No break in window';
+      var findingsCount = (report.findings || []).length;
+      var recCount = (report.recommendations || []).length;
+      var capLine = report.capacity_summary ? (' ' + report.capacity_summary) : '';
+      var actionLine = (risk.toLowerCase().indexOf('low') >= 0) ? ' Next step: download signed report and share verify link.' : ' Next step: review findings, fix issues, then re-run audit.';
+      var lvlTxt = '';
+      try { if (window.__siftEvidenceLevel) { var lv=window.__siftEvidenceLevel(); lvlTxt = ' Evidence Level: ' + lv.level + '/' + lv.max + '.'; } } catch(_){}
+      if (simpleText) simpleText.textContent = 'Risk: ' + risk + '. Overall score: ' + score + '/100. Findings: ' + findingsCount + '.' + capLine + actionLine + lvlTxt;
+      try {
+        if (window.__siftEvidenceLevel) {
+          var lv = window.__siftEvidenceLevel();
+          var bar = document.getElementById('a360LevelBar'); var t=document.getElementById('a360LevelBarText'); var f=document.getElementById('a360LevelBarFill');
+          if (bar) bar.style.display='block';
+          if (t) t.textContent = 'Level ' + lv.level + '/' + lv.max;
+          if (f) f.style.width = Math.round((lv.level/lv.max)*100) + '%';
+        }
+      } catch(_){}
+      if (simpleFacts) {
+        var facts = [
+          {k:'Overall score', v: score + '/100'},
+          {k:'Capacity', v: capText},
+          {k:'Findings / actions', v: String(findingsCount) + ' / ' + String(recCount)}
+        ];
+        simpleFacts.innerHTML = facts.map(function(f){
+          return '<div style="padding:10px;border:1px solid rgba(148,163,184,.18);border-radius:10px;background:rgba(2,6,23,.25)"><div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">'+esc(f.k)+'</div><div style="font-size:16px;font-weight:800;color:#e5e7eb;margin-top:4px">'+esc(f.v)+'</div></div>';
+        }).join('');
+      }
     }
 
     var capMain = document.getElementById('a360CapacityMain');
@@ -390,28 +487,33 @@
       sigShortEl.textContent = 'Signature: ' + (sig ? (sig.slice(0, 24) + '…' + sig.slice(-12)) : 'unavailable');
       sigShortEl.title = sig || 'No cryptographic signature available';
     }
-    drawQrPreview(report);
-
-    var findingsEl = document.getElementById('a360Findings');
-    if (findingsEl) {
-      var findings = report.findings || [];
-      if (!findings.length) {
-        findingsEl.innerHTML = '<div class="a360-empty">No significant findings reported by the measured checks in this run.</div>';
-      } else {
-        findingsEl.innerHTML = findings.map(function (f) {
-          var sev = sevClass(f.severity);
-          var src = f.source ? ('<p><strong>Source:</strong> ' + esc(f.source) + '</p>') : '';
-          var ev = f.evidence ? ('<p><strong>Evidence:</strong> ' + esc(f.evidence) + '</p>') : '';
-          return '<article class="a360-finding">' +
-            '<div class="a360-finding-head"><div class="a360-finding-title">' + esc(f.title || 'Finding') + '</div><span class="a360-sev ' + sev + '">' + esc(sev) + '</span></div>' +
-            src +
-            '<p><strong>Business impact:</strong> ' + esc(f.impact_summary || 'Impact not specified.') + '</p>' +
-            '<p><strong>How to fix:</strong> ' + esc(f.remediation || 'Review and remediate this issue.') + '</p>' +
-            ev +
-            '</article>';
-        }).join('');
-      }
+    drawQrPreview(report, (status && status.job_id) || (lastStatus && lastStatus.job_id) || '');
+    var jid = String((status && status.job_id) || (lastStatus && lastStatus.job_id) || '');
+    var verifyUrl = jid ? (window.location.origin + '/verify?audit360_job=' + encodeURIComponent(jid)) : '';
+    var vlink = document.getElementById('a360VerifyLink');
+    if (vlink) {
+      if (verifyUrl) { vlink.href = verifyUrl; vlink.style.display = 'inline-flex'; }
+      else { vlink.style.display = 'none'; }
     }
+    var openVerify = document.getElementById('a360TrustOpenVerify');
+    if (openVerify) {
+      if (verifyUrl) { openVerify.href = verifyUrl; openVerify.classList.remove('disabled'); openVerify.style.pointerEvents=''; openVerify.style.opacity=''; }
+      else { openVerify.href = '#'; openVerify.style.pointerEvents='none'; openVerify.style.opacity='.5'; }
+    }
+    var verifyUrlText = document.getElementById('a360VerifyUrlText');
+    if (verifyUrlText) verifyUrlText.textContent = verifyUrl || 'Run an audit to generate a verify link.';
+    var gateCmdText = document.getElementById('a360GateCmdText');
+    if (gateCmdText) gateCmdText.textContent = 'sift audit360 gate report.json --min-score 80 --max-risk moderate';
+    var trustBadge = document.getElementById('a360TrustBadge');
+    if (trustBadge) {
+      var signed = !!(report && report.vpmp_signature);
+      trustBadge.textContent = signed ? 'SIGNED • VERIFIABLE' : 'UNSIGNED';
+      trustBadge.style.background = signed ? 'rgba(34,197,94,.12)' : 'rgba(239,68,68,.12)';
+      trustBadge.style.color = signed ? '#86efac' : '#fca5a5';
+      trustBadge.style.borderColor = signed ? 'rgba(34,197,94,.35)' : 'rgba(239,68,68,.35)';
+    }
+
+    renderA360Findings(report.findings || []);
 
     try { resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
   }
@@ -555,12 +657,48 @@
   if (downloadJsonBtn) { downloadJsonBtn.disabled = true; downloadJsonBtn.addEventListener('click', function(){ a360Download('json'); }); }
   if (downloadHtmlBtn) { downloadHtmlBtn.disabled = true; downloadHtmlBtn.addEventListener('click', function(){ a360Download('html'); }); }
   if (downloadPdfBtn)  { downloadPdfBtn.disabled = true;  downloadPdfBtn.addEventListener('click', function(){ a360Download('pdf'); }); }
+  if (downloadPackBtn) { downloadPackBtn.disabled = true; downloadPackBtn.addEventListener('click', function(){ a360Download('zip'); }); }
 
   if (printBtn) {
     printBtn.addEventListener('click', function () {
       window.print();
     });
   }
+
+  function copyText(txt, btn, okLabel){
+    if (!txt) return;
+    var done = function(){ if(!btn) return; var old=btn.textContent; btn.textContent=okLabel||'Copied'; setTimeout(function(){ btn.textContent=old; }, 1200); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done).catch(function(){ window.prompt('Copy:', txt); });
+    } else {
+      window.prompt('Copy:', txt);
+    }
+  }
+  var copyVerify = document.getElementById('a360CopyVerifyLink');
+  if (copyVerify) copyVerify.addEventListener('click', function(){
+    var el = document.getElementById('a360VerifyUrlText'); copyText(el ? el.textContent : '', copyVerify, 'Copied');
+  });
+  var copyGate = document.getElementById('a360CopyGateCmd');
+  if (copyGate) copyGate.addEventListener('click', function(){
+    var el = document.getElementById('a360GateCmdText'); copyText(el ? el.textContent : '', copyGate, 'Copied');
+  });
+  var copyEvidence = document.getElementById('a360CopyEvidenceCmd');
+  if (copyEvidence) copyEvidence.addEventListener('click', function(){
+    var txt = 'sift audit360 verify report.json';
+    var meta = lastReport || {};
+    if (meta.certificate_id) txt = 'sift audit360 verify report.json';
+    copyText(txt, copyEvidence, 'Copied');
+  });
+  var openTwin = document.getElementById('a360OpenTwin');
+  if (openTwin) openTwin.addEventListener('click', function(){
+    try { if (lastReport) window.__audit360LastReport = lastReport; } catch(_){}
+    // The manual twin form is gone; the capacity prediction is the automatic
+    // breaking-point card, so open that instead of a button that no longer exists.
+    if (typeof showView === 'function') {
+      showView('viewInsights');
+      setTimeout(function(){ var el = document.getElementById('bpOut'); if (el) el.scrollIntoView({behavior:'smooth', block:'start'}); }, 150);
+    }
+  });
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
@@ -570,7 +708,7 @@
     lastReport = null;
     lastStatus = null;
     pollFailures = 0;
-    [downloadJsonBtn, downloadHtmlBtn, downloadPdfBtn].forEach(function(b){ if (b) b.disabled = true; });
+    [downloadJsonBtn, downloadHtmlBtn, downloadPdfBtn, downloadPackBtn].forEach(function(b){ if (b) b.disabled = true; });
 
     var mode = getMode();
     var target = (targetEl && targetEl.value || '').trim();

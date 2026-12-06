@@ -56,11 +56,19 @@ func ConfigFromEnv() Config {
 		}
 	}
 	// OTEL endpoints are usually full URLs; the SDK wants a bare host:port.
-	cfg.Endpoint = strings.TrimPrefix(strings.TrimPrefix(cfg.Endpoint, "https://"), "http://")
-	if i := strings.IndexByte(cfg.Endpoint, '/'); i >= 0 {
-		cfg.Endpoint = cfg.Endpoint[:i]
-	}
+	cfg.Endpoint = NormalizeEndpoint(cfg.Endpoint)
 	return cfg
+}
+
+// NormalizeEndpoint reduces an OTLP endpoint (a full URL or host:port) to the
+// bare host:port the HTTP exporter expects.
+func NormalizeEndpoint(s string) string {
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(strings.TrimPrefix(s, "https://"), "http://")
+	if i := strings.IndexByte(s, '/'); i >= 0 {
+		s = s[:i]
+	}
+	return s
 }
 
 // Provider owns a TracerProvider and its exporter.
@@ -128,6 +136,15 @@ func newProvider(cfg Config, exp sdktrace.SpanExporter) *Provider {
 	p := &Provider{tp: tp, tracer: tp.Tracer("github.com/asadbekabdulboqiyev/sift")}
 	SetGlobal(p)
 	return p
+}
+
+// NewWithExporter builds a Provider around a caller-supplied exporter and
+// installs it globally. Production callers use Start (OTLP/HTTP); this seam is
+// for embedding Sift in a host that already owns an exporter, and for tests
+// that need an in-memory one. The caller owns the exporter lifecycle through
+// the returned Provider's Shutdown.
+func NewWithExporter(cfg Config, exp sdktrace.SpanExporter) *Provider {
+	return newProvider(cfg, exp)
 }
 
 // Tracer returns the underlying OpenTelemetry tracer.

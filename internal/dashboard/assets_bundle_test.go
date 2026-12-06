@@ -148,3 +148,50 @@ func TestAppJSIsServedFromTheBundle(t *testing.T) {
 		t.Errorf("Content-Type = %q, want javascript", ct)
 	}
 }
+
+// TestDashboardUILogicInvariants pins the UI-logic fixes so a later edit
+// cannot silently undo them.
+func TestDashboardUILogicInvariants(t *testing.T) {
+	bundle := string(dashboardJS)
+	page := string(dashboardHTML)
+
+	// Exactly one global esc(): a second definition later in the bundle wins
+	// at runtime, and the old chart helper did not escape quotes.
+	if n := strings.Count(bundle, "\nfunction esc("); n != 1 {
+		t.Errorf("bundle has %d global esc() definitions, want exactly 1", n)
+	}
+	if !strings.Contains(bundle, "&quot;") {
+		t.Error("the global esc() no longer escapes quotes")
+	}
+
+	// The removed manual twin flow must not reclaim the automatic hook.
+	if strings.Contains(bundle, "__siftAutoTwinPredict = doTwinPredictLatest") {
+		t.Error("the manual twin hook overrides the automatic breaking-point hook")
+	}
+
+	// A button without type defaults to submit, which can submit an enclosing
+	// form as a side effect of a click that was meant to be local.
+	for _, line := range strings.Split(page, "\n") {
+		if i := strings.Index(line, "<button"); i >= 0 {
+			tag := line[i:]
+			if end := strings.Index(tag, ">"); end >= 0 {
+				tag = tag[:end]
+			}
+			if !strings.Contains(tag, "type=") {
+				t.Errorf("button without type: %s", strings.TrimSpace(tag))
+			}
+		}
+	}
+
+	// Duplicate ids make getElementById return the wrong element.
+	seen := map[string]bool{}
+	for _, part := range strings.Split(page, `id="`) {
+		if i := strings.Index(part, `"`); i > 0 {
+			id := part[:i]
+			if seen[id] {
+				t.Errorf("duplicate element id %q", id)
+			}
+			seen[id] = true
+		}
+	}
+}

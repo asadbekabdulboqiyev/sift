@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -49,7 +50,7 @@ func RenderHTML(r *Audit360Report) string {
 	qrURI, _ := sealqr.DataURI(audit360QRPayload(r), sealqr.ECM, 4)
 	qrBlock := ""
 	if qrURI != "" {
-		qrBlock = `<div style="text-align:center"><div class="muted" style="font-size:11px;margin-bottom:6px">Verification QR</div><img src="` + qrURI + `" alt="QR" width="132" height="132" style="border:1px solid #e5e7eb;border-radius:8px;background:#fff"/><div class="muted" style="font-size:11px;margin-top:6px">Reference: ID + raw_evidence_hash<br>Verify: <code>sift audit360 verify</code></div></div>`
+		qrBlock = `<div style="text-align:center"><div class="muted" style="font-size:11px;margin-bottom:6px">Verification QR</div><img src="` + qrURI + `" alt="QR" width="132" height="132" style="border:1px solid #e5e7eb;border-radius:8px;background:#fff"/><div class="muted" style="font-size:11px;margin-top:6px">Scan for reference (ID + evidence hash)<br>Verify file: <code>sift audit360 verify report.json</code><br>Or open dashboard <code>/verify</code> and upload this report.</div></div>`
 	}
 
 	target := displayDash(strings.TrimSpace(r.TargetURL))
@@ -204,6 +205,12 @@ li{margin:4px 0}
     </div>
   </div>
 
+  ` + renderTransparencyHTML(r) + `
+  <div class="section">
+    <h2>What to do next (simple)</h2>
+    <div class="card">` + renderNextSteps(r) + `</div>
+  </div>
+
   <div class="section">
     <h2>Notes & transparency</h2>
     ` + notesHTML + `
@@ -316,6 +323,13 @@ func RenderPDF(r *Audit360Report) ([]byte, error) {
 	d.y = qrY - qrSize - 28
 	d.label("VPMP signature (hex, Ed25519 over canonical sealed payload digest):")
 	d.monoBlock(displayDash(r.VPMPSignature))
+
+	renderTransparencyPDF(d, r)
+
+	d.section("What to do next (simple)")
+	for _, step := range nextStepLines(r) {
+		d.bullet(step)
+	}
 
 	d.section("Notes & transparency")
 	if len(r.Notes) == 0 {
@@ -434,10 +448,72 @@ func renderFindings(findings []Finding) string {
 		b.WriteString(`<tr><td><span class="badge ` + cls + `">` + html.EscapeString(strings.ToUpper(displayDash(f.Severity))) + `</span></td>`)
 		b.WriteString(`<td><b>` + html.EscapeString(displayDash(f.Title)) + `</b></td>`)
 		b.WriteString(`<td>` + html.EscapeString(displayDash(f.ImpactSummary)) + `</td>`)
-		b.WriteString(`<td>` + html.EscapeString(displayDash(f.Remediation)) + `</td>`)
+		rem := html.EscapeString(displayDash(f.Remediation))
+		if u := strings.TrimSpace(f.RemediationURL); u != "" {
+			rem += `<br><a class="kb-link" href="` + html.EscapeString(u) + `" target="_blank" rel="noopener noreferrer">How to fix &rarr;</a>`
+		}
+		b.WriteString(`<td>` + rem + `</td>`)
 		b.WriteString(`<td>` + html.EscapeString(displayDash(f.Evidence)) + `</td></tr>`)
 	}
 	b.WriteString(`</tbody></table>`)
+	return b.String()
+}
+
+func nextStepLines(r *Audit360Report) []string {
+	steps := []string{}
+	if r == nil {
+		return []string{"No report."}
+	}
+	risk := strings.ToLower(strings.TrimSpace(r.RiskLevel))
+	switch {
+	case strings.Contains(risk, "low"):
+		steps = append(steps, "Risk looks low in this scan. Keep monitoring and re-run after major changes.")
+	case strings.Contains(risk, "critical") || strings.Contains(risk, "high"):
+		steps = append(steps, "High/critical risk found. Fix top findings first, then re-run 360° audit.")
+	default:
+		steps = append(steps, "Review findings and improve weak areas before production traffic grows.")
+	}
+	if r.CapacitySummary != "" {
+		steps = append(steps, "Capacity: "+r.CapacitySummary)
+	}
+	if strings.TrimSpace(r.VPMPSignature) != "" {
+		steps = append(steps, "Verify this signed report in Sift /verify page or with: sift audit360 verify <report.json>.")
+	}
+	if len(steps) == 0 {
+		steps = append(steps, "Run a full 360° audit and review findings.")
+	}
+	return steps
+}
+
+func renderNextSteps(r *Audit360Report) string {
+	steps := []string{}
+	if r == nil {
+		return "<p class=\"muted\">No report.</p>"
+	}
+	risk := strings.ToLower(strings.TrimSpace(r.RiskLevel))
+	switch {
+	case strings.Contains(risk, "low"):
+		steps = append(steps, "Risk looks low in this scan. Keep monitoring and re-run after major changes.")
+	case strings.Contains(risk, "critical") || strings.Contains(risk, "high"):
+		steps = append(steps, "High/critical risk found. Fix top findings first, then re-run 360° audit.")
+	default:
+		steps = append(steps, "Review findings and improve weak areas before production traffic grows.")
+	}
+	if r.CapacitySummary != "" {
+		steps = append(steps, "Capacity: "+r.CapacitySummary)
+	}
+	if strings.TrimSpace(r.VPMPSignature) != "" {
+		steps = append(steps, "Verify this signed report in Sift /verify page or with: sift audit360 verify <report.json>.")
+	}
+	if len(steps) == 0 {
+		steps = append(steps, "Run a full 360° audit and review findings.")
+	}
+	var b strings.Builder
+	b.WriteString("<ul>")
+	for _, s := range steps {
+		b.WriteString("<li>" + html.EscapeString(s) + "</li>")
+	}
+	b.WriteString("</ul>")
 	return b.String()
 }
 
@@ -488,7 +564,11 @@ func renderCapacity(r *Audit360Report) string {
 		status = `<span class="badge warn">Unavailable</span>`
 		detail = "Load evidence unavailable for this run (not fabricated)."
 	}
+	summary := strings.TrimSpace(r.CapacitySummary)
 	var extra []string
+	if summary != "" {
+		extra = append(extra, fmt.Sprintf(`<div class="k">Plain-language summary</div><div class="v">%s</div>`, html.EscapeString(summary)))
+	}
 	if r.MaxSafeRPS > 0 {
 		extra = append(extra, fmt.Sprintf(`<div class="k">Max safe RPS</div><div class="v">%.2f req/s</div>`, r.MaxSafeRPS))
 	}
@@ -804,6 +884,11 @@ func (d *a360PDF) capacityBlock(r *Audit360Report) {
 		}
 		tone = "ok"
 	}
+	summary := strings.TrimSpace(r.CapacitySummary)
+	summaryLines := []string{}
+	if summary != "" {
+		summaryLines = d.wrap("Summary: "+summary, 9.0, d.pageW-2*d.margin-24)
+	}
 	detailLines := d.wrap(detail, 9.5, d.pageW-2*d.margin-24)
 	extraCount := 0
 	if r.MaxSafeRPS > 0 {
@@ -815,7 +900,10 @@ func (d *a360PDF) capacityBlock(r *Audit360Report) {
 	if r.MaxObservedUsers > 0 {
 		extraCount++
 	}
-	boxH := 30.0 + float64(len(detailLines))*12 + 10
+	boxH := 30.0 + float64(len(summaryLines))*11 + float64(len(detailLines))*12 + 10
+	if len(summaryLines) > 0 {
+		boxH += 4
+	}
 	if extraCount > 0 {
 		boxH += 16
 	}
@@ -827,8 +915,15 @@ func (d *a360PDF) capacityBlock(r *Audit360Report) {
 	d.strokeRect(d.margin, d.y-boxH, d.pageW-2*d.margin, boxH, colLine, 0.6)
 	d.badge(d.margin+10, d.y-18, status, tone)
 	textY := d.y - 36
+	for i, ln := range summaryLines {
+		d.text(d.margin+10, textY-float64(i)*11, 9.0, "F2", colInk, ln)
+	}
+	textY2 := textY - float64(len(summaryLines))*11
+	if len(summaryLines) > 0 {
+		textY2 -= 2
+	}
 	for i, ln := range detailLines {
-		d.text(d.margin+10, textY-float64(i)*12, 9.5, "F1", colInk, ln)
+		d.text(d.margin+10, textY2-float64(i)*12, 9.2, "F1", colMuted, ln)
 	}
 	if extraCount > 0 {
 		extraY := d.y - boxH + 14
@@ -904,6 +999,9 @@ func (d *a360PDF) findingsTable(findings []Finding) {
 		lines := d.wrap(displayDash(f.Title), 8.5, colW[1]-10)
 		linesI := d.wrap(displayDash(f.ImpactSummary), 8.5, colW[2]-10)
 		linesR := d.wrap(displayDash(f.Remediation), 8.5, colW[3]-10)
+		if u := strings.TrimSpace(f.RemediationURL); u != "" {
+			linesR = append(linesR, d.wrap("Fix guide: "+u, 8, colW[3]-10)...)
+		}
 		maxL := len(lines)
 		if len(linesI) > maxL {
 			maxL = len(linesI)
@@ -1117,4 +1215,80 @@ func sanitizePDFText(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// renderTransparencyHTML prints the embedded transparency proof, if any.
+func renderTransparencyHTML(r *Audit360Report) string {
+	b := r.Transparency
+	if b == nil {
+		return ""
+	}
+	witness := "not cosigned"
+	if b.Witness != nil {
+		witness = "cosigned by " + truncateHex(b.Witness.WitnessKey, 16) + "…"
+	}
+	return `<div class="section seal">
+    <h2>Transparency log proof</h2>
+    <div class="kv">
+      <div class="k">Leaf index</div><div class="v"><code>` + html.EscapeString(strconv.FormatInt(b.LeafIndex, 10)) + `</code></div>
+      <div class="k">Tree size</div><div class="v"><code>` + html.EscapeString(strconv.FormatInt(b.TreeHead.TreeSize, 10)) + `</code></div>
+      <div class="k">Merkle root (SHA-256)</div><div class="v"><code>` + html.EscapeString(b.TreeHead.RootHash) + `</code></div>
+      <div class="k">Log public key</div><div class="v"><code>` + html.EscapeString(b.TreeHead.PublicKey) + `</code></div>
+      <div class="k">Witness</div><div class="v">` + html.EscapeString(witness) + `</div>
+      <div class="k">Issuer key</div><div class="v"><code>` + html.EscapeString(displayDash(extractSignerPublicKey(r.Notes))) + `</code></div>
+      <div class="k">Revocation</div><div class="v">` + audit360RevocationHTML(r) + `</div>
+    </div>
+    <p class="muted" style="margin:10px 0 0">This proof is embedded in the report and verifies offline against the signed tree head: <code>sift audit360 verify report.json</code>. No access to the log is needed.</p>
+  </div>
+
+  `
+}
+
+// renderTransparencyPDF prints the same proof in the PDF.
+func renderTransparencyPDF(d *a360PDF, r *Audit360Report) {
+	b := r.Transparency
+	if b == nil {
+		return
+	}
+	witness := "not cosigned"
+	if b.Witness != nil {
+		witness = "cosigned (" + truncatePDF(b.Witness.WitnessKey, 40) + ")"
+	}
+	d.section("Transparency log proof")
+	rev := "active (no revocation statement)"
+	if r.Revocation != nil {
+		rev = "REVOKED at " + r.Revocation.Statement.RevokedAt
+		if r.Revocation.Statement.Reason != "" {
+			rev += " (" + r.Revocation.Statement.Reason + ")"
+		}
+	}
+	d.kvGrid([][2]string{
+		{"Leaf index", strconv.FormatInt(b.LeafIndex, 10)},
+		{"Tree size", strconv.FormatInt(b.TreeHead.TreeSize, 10)},
+		{"Merkle root", truncatePDF(b.TreeHead.RootHash, 52)},
+		{"Log public key", truncatePDF(b.TreeHead.PublicKey, 52)},
+		{"Witness", witness},
+		{"Issuer key", truncatePDF(extractSignerPublicKey(r.Notes), 52)},
+		{"Revocation", rev},
+	})
+	d.label("The inclusion proof is embedded in the JSON report; verify offline with: sift audit360 verify report.json")
+}
+
+// audit360RevocationHTML states whether the report has been revoked.
+func audit360RevocationHTML(r *Audit360Report) string {
+	if r.Revocation == nil {
+		return `<span class="badge ok">active</span> no revocation statement`
+	}
+	reason := r.Revocation.Statement.Reason
+	if reason == "" {
+		reason = "no reason given"
+	}
+	return `<span class="badge bad">REVOKED</span> at ` + html.EscapeString(displayDash(r.Revocation.Statement.RevokedAt)) + ` (` + html.EscapeString(reason) + `)`
+}
+
+func truncateHex(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
 }

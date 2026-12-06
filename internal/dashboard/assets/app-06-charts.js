@@ -1,5 +1,5 @@
 /* ==========================================================================
-   app-06-charts.js — part 06 of 15 of the dashboard bundle.
+   app-06-charts.js — part 06 of 16 of the dashboard bundle.
 
    CANVAS CHARTS, helpers
 
@@ -220,7 +220,6 @@ function fmtSmart(n) {
   return String(Math.round(n));
 }
 function fmtMs(v) { return (v || 0).toFixed(1) + ' ms'; }
-function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
 function updateConnStatus() {
   var dot = document.getElementById('connDot');
   var label = document.getElementById('connLabel');

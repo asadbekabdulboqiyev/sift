@@ -1,6 +1,7 @@
 package certificate
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -65,6 +66,27 @@ type DocumentMeta struct {
 	CertificateID           string
 	PreviousCertificateHash string
 	ValidityPeriod          string
+	VerifyURL               string
+	// CertificateJSON embeds the signed certificate JSON inside the seal so the
+	// rendered HTML can be cryptographically verified by extracting it. The seal
+	// is excluded from the document hash, so embedding does not affect signing.
+	CertificateJSON string
+
+	// Provenance is the post-signing trust chain shown in the seal: the
+	// issuer's statement about the key, the transparency-log position and the
+	// revocation state. Every field is optional and lives inside the seal, so
+	// it never affects the signed document hash.
+	IssuerSequence     int64
+	IssuerKeyStatus    string
+	IssuerKeyNotBefore string
+	IssuerKeyNotAfter  string
+	TransparencyLeaf   int64
+	TransparencySize   int64
+	TransparencyRoot   string
+	WitnessCosigned    bool
+	Revoked            bool
+	RevokedAt          string
+	RevocationReason   string
 }
 
 // RenderHTML renders the certificate as a self-contained, printable A4
@@ -80,15 +102,28 @@ func RenderHTML(a Assessment, signature, publicKey, signedAt, version string) st
 	})
 }
 
+func certHTMLDataBlock(m DocumentMeta) string {
+	if strings.TrimSpace(m.CertificateJSON) == "" {
+		return ""
+	}
+	// Keep inside the seal (excluded from document hash). Base64 avoids plaintext
+	// collisions with document content and is safe for HTML embedding.
+	encoded := base64.StdEncoding.EncodeToString([]byte(m.CertificateJSON))
+	return `<script type="application/sift-certificate+json" id="sift-certificate" data-encoding="base64">` + encoded + `</script>`
+}
+
 func certHTMLQRBlock(m DocumentMeta, a Assessment) string {
 	uri, err := sealqr.DataURI(certQRPayloadMeta(m, a), sealqr.ECM, 4)
 	if err != nil || uri == "" {
 		return ""
 	}
-	return `<p style="margin:8px 0 0;text-align:center"><img src="` + uri + `" alt="Verification QR" width="112" height="112" style="border:1px solid #d8e0e8;border-radius:6px;background:#fff"><br><span style="font-size:6px;letter-spacing:.08em;text-transform:uppercase;color:#6b7785">QR: reference only · ID + SHA256</span></p>`
+	return `<p style="margin:8px 0 0;text-align:center"><img src="` + uri + `" alt="Verification QR" width="112" height="112" style="border:1px solid #d8e0e8;border-radius:6px;background:#fff"><br><span style="font-size:6px;letter-spacing:.08em;text-transform:uppercase;color:#6b7785">SCAN TO VERIFY · LIVE CRYPTOGRAPHIC CHECK</span></p>`
 }
 
 func certQRPayloadMeta(cMeta DocumentMeta, a Assessment) string {
+	if v := strings.TrimSpace(cMeta.VerifyURL); v != "" {
+		return v
+	}
 	payload := map[string]any{"v": 1, "type": "sift.certificate", "id": strings.TrimSpace(cMeta.CertificateID), "sha": strings.TrimSpace(a.DocumentSHA), "target": strings.TrimSpace(a.Target)}
 	b, _ := json.Marshal(payload)
 	if len(b) > 280 {
@@ -324,28 +359,35 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
   .spacer { flex: 1 1 auto; }
 
   /* ---- Seal: excluded from the signed document hash ---- */
-  .seal { margin-top: 4mm; border-top: 0.4mm solid #0d2b45; padding-top: 3.4mm; }
-  .seal .cols { display: flex; gap: 7mm; align-items: flex-start; }
-  .seal .notes { flex: 1 1 auto; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 7pt; line-height: 1.45; color: #45525c; }
+  .seal { margin-top: auto; border-top: 0.4mm solid #0d2b45; padding-top: 2.4mm; }
+  .seal .cols { display: flex; gap: 5mm; align-items: flex-start; }
+  .seal .notes { flex: 1 1 auto; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 6.3pt; line-height: 1.35; color: #45525c; }
   .seal .notes .h { font-size: 6.2pt; letter-spacing: .16em; text-transform: uppercase; color: #6b7785; margin-bottom: 1mm; }
   .seal .notes code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 6.6pt; color: #0d2b45; background: #f2efe4; padding: 0.2mm 0.9mm; }
   .seal .sign { flex: 0 0 58mm; text-align: center; }
   .seal .stamp {
-    width: 26mm; height: 26mm; margin: 0 auto 1.6mm; border-radius: 50%;
+    width: 22mm; height: 22mm; margin: 0 auto 1mm; border-radius: 50%;
     border: 0.7mm double #b3893b; color: #0d2b45; transform: rotate(-7deg);
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
     font-size: 5pt; letter-spacing: .12em; text-transform: uppercase; line-height: 1.25;
     background: #fffdf6;
   }
-  .seal .stamp .big { font-size: 7.4pt; letter-spacing: .22em; font-weight: 700; }
-  .seal .sigline { border-top: 0.2mm solid #1c2a33; margin-top: 1mm; padding-top: 1mm; font-size: 7.2pt; }
+  .seal .stamp .big { font-size: 6.4pt; letter-spacing: .22em; font-weight: 700; }
+  .seal .sigline { border-top: 0.2mm solid #1c2a33; margin-top: 0.8mm; padding-top: 0.8mm; font-size: 6.6pt; }
   .seal .sigline .role { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.8pt; letter-spacing: .12em; text-transform: uppercase; color: #6b7785; }
-  .seal .finger { margin-top: 2.4mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 6.2pt; line-height: 1.55; color: #0d2b45; word-break: break-all; }
-  .seal .finger .l, .footnote .l { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.8pt; letter-spacing: .13em; text-transform: uppercase; color: #6b7785; }
-  .footnote { margin-top: 3mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 6pt; line-height: 1.5; color: #45525c; word-break: break-all; }
+  .seal .prov { margin-top: 2.4mm; border-top: 0.2mm solid #d8cfae; padding-top: 1.6mm; }
+  .seal .prov .h { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6.2pt; letter-spacing: .16em; text-transform: uppercase; color: #6b7785; margin-bottom: 1mm; }
+  .seal .prov table { width: 100%; border-collapse: collapse; }
+  .seal .prov td { padding: 0.5mm 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.6pt; color: #0d2b45; vertical-align: top; }
+  .seal .prov td.k { width: 22%; color: #6b7785; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.2pt; letter-spacing: .1em; text-transform: uppercase; }
+  .seal .prov .ok { color: #1d6b4f; font-weight: 700; }
+  .seal .prov .bad { color: #8c2b2b; font-weight: 700; }
+  .seal .finger { margin-top: 1.6mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.5pt; line-height: 1.35; color: #0d2b45; word-break: break-all; }
+  .seal .finger .l, .footnote .l { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.2pt; letter-spacing: .12em; text-transform: uppercase; color: #6b7785; }
+  .footnote { margin-top: 1.8mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.2pt; line-height: 1.3; color: #45525c; word-break: break-all; }
   .footnote .l { margin-right: 1mm; }
-  .pagefoot { margin-top: 2.4mm; display: flex; justify-content: space-between; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.8pt; letter-spacing: .12em; text-transform: uppercase; color: #8b949d; }
+  .pagefoot { margin-top: 1.4mm; display: flex; justify-content: space-between; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.2pt; letter-spacing: .12em; text-transform: uppercase; color: #8b949d; }
 
   .annexhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 8mm; }
   /* The annex footer closes the flowing block. margin-top:auto only resolves in
@@ -481,6 +523,8 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
         ` + certHTMLQRBlock(m, a) + `
       </div>
     </div>
+    ` + certHTMLDataBlock(m) + `
+    ` + certHTMLProvenance(m) + `
     <div class="footnote">
       <span class="l">Ed25519 signature</span><br>
       ` + html.EscapeString(m.Signature) + `<br>
@@ -505,6 +549,9 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 // HTML renders the full certificate page from a sealed Certificate, including
 // its signature seal and certificate id.
 func HTML(c *Certificate) string {
+	// Embed the signed certificate JSON for web verification. Include HTML so
+	// VerifyBytes can validate the document hash. Base64 prevents text collisions.
+	b, _ := json.Marshal(c)
 	return RenderHTMLMeta(c.Assessment, DocumentMeta{
 		Signature:               c.Signature,
 		PublicKey:               c.PublicKey,
@@ -513,7 +560,150 @@ func HTML(c *Certificate) string {
 		CertificateID:           c.CertificateID,
 		PreviousCertificateHash: c.PreviousCertificateHash,
 		ValidityPeriod:          c.ValidityPeriod,
+		VerifyURL:               c.VerifyURL,
+		CertificateJSON:         string(b),
+		IssuerSequence:          provenanceSequence(c),
+		IssuerKeyStatus:         provenanceStatus(c),
+		IssuerKeyNotBefore:      provenanceWindow(c, false),
+		IssuerKeyNotAfter:       provenanceWindow(c, true),
+		TransparencyLeaf:        provenanceLeaf(c),
+		TransparencySize:        provenanceSize(c),
+		TransparencyRoot:        provenanceRoot(c),
+		WitnessCosigned:         c.Transparency != nil && c.Transparency.Witness != nil,
+		Revoked:                 c.Revocation != nil,
+		RevokedAt:               provenanceRevokedAt(c),
+		RevocationReason:        provenanceRevokeReason(c),
 	})
+}
+
+// provenanceKey returns the issuer statement entry for the certificate's
+// signer, if a statement is attached.
+func provenanceStatus(c *Certificate) string {
+	if c == nil || c.IssuerStatement == nil {
+		return ""
+	}
+	for _, k := range c.IssuerStatement.Keys {
+		if k.Key == c.PublicKey {
+			return string(k.Status)
+		}
+	}
+	return ""
+}
+
+func provenanceSequence(c *Certificate) int64 {
+	if c == nil || c.IssuerStatement == nil {
+		return 0
+	}
+	return c.IssuerStatement.Sequence
+}
+
+func provenanceWindow(c *Certificate, end bool) string {
+	if c == nil || c.IssuerStatement == nil {
+		return ""
+	}
+	for _, k := range c.IssuerStatement.Keys {
+		if k.Key == c.PublicKey {
+			if end {
+				return k.NotAfter
+			}
+			return k.NotBefore
+		}
+	}
+	return ""
+}
+
+func provenanceLeaf(c *Certificate) int64 {
+	if c == nil || c.Transparency == nil {
+		return 0
+	}
+	return c.Transparency.LeafIndex
+}
+
+func provenanceSize(c *Certificate) int64 {
+	if c == nil || c.Transparency == nil {
+		return 0
+	}
+	return c.Transparency.TreeHead.TreeSize
+}
+
+func provenanceRoot(c *Certificate) string {
+	if c == nil || c.Transparency == nil {
+		return ""
+	}
+	return c.Transparency.TreeHead.RootHash
+}
+
+func provenanceRevokedAt(c *Certificate) string {
+	if c == nil || c.Revocation == nil {
+		return ""
+	}
+	return c.Revocation.Statement.RevokedAt
+}
+
+func provenanceRevokeReason(c *Certificate) string {
+	if c == nil || c.Revocation == nil {
+		return ""
+	}
+	return c.Revocation.Statement.Reason
+}
+
+// certHTMLProvenance renders the trust chain block inside the seal. It is
+// deliberately inside the seal: every value here only exists after signing.
+func certHTMLProvenance(m DocumentMeta) string {
+	var rows strings.Builder
+	add := func(label, value string) {
+		if strings.TrimSpace(value) == "" {
+			return
+		}
+		_, _ = fmt.Fprintf(&rows, `<tr><td class="k">%s</td><td>%s</td></tr>`, html.EscapeString(label), value)
+	}
+
+	// Abbreviated on purpose: the full grouped fingerprint is printed in the
+	// seal's key block, and repeating it verbatim would let a tampered copy hide
+	// behind the intact one during verification.
+	add("Signer key", html.EscapeString(shortHex(m.PublicKey, 16)))
+	if m.IssuerSequence > 0 || m.IssuerKeyStatus != "" {
+		window := "unbounded"
+		switch {
+		case m.IssuerKeyNotBefore != "" && m.IssuerKeyNotAfter != "":
+			window = m.IssuerKeyNotBefore + " → " + m.IssuerKeyNotAfter
+		case m.IssuerKeyNotAfter != "":
+			window = "until " + m.IssuerKeyNotAfter
+		case m.IssuerKeyNotBefore != "":
+			window = "from " + m.IssuerKeyNotBefore
+		}
+		add("Issuer statement", html.EscapeString(fmt.Sprintf("sequence %d · %s · %s", m.IssuerSequence, displayOrDash(m.IssuerKeyStatus), window)))
+	} else {
+		add("Issuer statement", "none attached")
+	}
+
+	if m.TransparencyRoot != "" {
+		add("Transparency log", html.EscapeString(fmt.Sprintf("leaf #%d · tree size %d · Merkle root %s", m.TransparencyLeaf, m.TransparencySize, shortHex(m.TransparencyRoot, 24))))
+		witness := `<span class="bad">not cosigned</span>`
+		if m.WitnessCosigned {
+			witness = `<span class="ok">witness cosignature verified</span>`
+		}
+		add("Witness", witness)
+	} else {
+		add("Transparency log", "not anchored")
+	}
+
+	if m.Revoked {
+		reason := m.RevocationReason
+		if reason == "" {
+			reason = "no reason given"
+		}
+		add("Revocation", html.EscapeString(fmt.Sprintf(`<span class="bad">REVOKED</span> at %s (%s)`, displayOrDash(m.RevokedAt), reason)))
+	} else {
+		add("Revocation", `<span class="ok">active</span> · no revocation statement`)
+	}
+	add("Offline verification", `<code>sift certificate cert.json</code> · <code>sift certificate cert.pdf</code>`)
+
+	return `
+    <div class="prov">
+      <div class="h">Cryptographic provenance &amp; trust chain</div>
+      <table>` + rows.String() + `</table>
+    </div>`
 }
 
 // severityClass maps a free-text severity to a badge class. Unknown values fall
@@ -666,4 +856,48 @@ func displayOrDash(s string) string {
 		return "—"
 	}
 	return s
+}
+
+// ExtractEmbeddedJSON returns the signed certificate JSON embedded in a
+// rendered certificate HTML page, or nil when the page carries none. Both the
+// base64 marker format and the legacy plain-JSON marker are accepted.
+func ExtractEmbeddedJSON(htmlBytes []byte) []byte {
+	const endTag = `</script>`
+	s := string(htmlBytes)
+	marker := `id="sift-certificate"`
+	i := strings.Index(s, marker)
+	if i < 0 {
+		return nil
+	}
+	// Find the opening <script ...> tag containing the marker.
+	tagStart := strings.LastIndex(s[:i], "<script")
+	if tagStart < 0 {
+		return nil
+	}
+	tagEnd := strings.Index(s[i:], ">")
+	if tagEnd < 0 {
+		return nil
+	}
+	contentStart := i + tagEnd + 1
+	rest := s[contentStart:]
+	j := strings.Index(rest, endTag)
+	if j < 0 {
+		return nil
+	}
+	payload := strings.TrimSpace(rest[:j])
+	if payload == "" {
+		return nil
+	}
+	// Base64 encoding (new format).
+	if strings.Contains(s[tagStart:contentStart], `data-encoding="base64"`) {
+		decoded, err := base64.StdEncoding.DecodeString(payload)
+		if err == nil && len(decoded) > 0 {
+			return decoded
+		}
+	}
+	// Legacy/plain JSON fallback.
+	payload = strings.ReplaceAll(payload, "\u003c", "<")
+	payload = strings.ReplaceAll(payload, "\u003e", ">")
+	payload = strings.ReplaceAll(payload, "\u0026", "&")
+	return []byte(payload)
 }

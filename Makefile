@@ -16,7 +16,7 @@
 #   make run         Build and run demo server
 #   make help        List all targets
 
-VERSION ?= 0.18.1
+VERSION ?= $(shell cat VERSION)
 
 GO      ?= go
 GOFLAGS ?=

@@ -1,0 +1,73 @@
+# Prometheus alerting rules for Sift.
+#
+# The /metrics endpoint exposed by sift-master, sift-worker and the dashboard
+# emits the `ss_*` metric family (see internal/metrics/exporter/prom.go):
+#
+#   ss_requests_total            counter
+#   ss_errors_total              counter
+#   ss_request_duration_seconds  histogram
+#   ss_rps                       gauge
+#   ss_active_users              gauge
+#   ss_error_rate               gauge (0..1; 0 when there are no requests)
+#   ss_uptime_seconds            gauge
+#
+# These are plain Prometheus rules: load them with `rule_files:` or wrap them
+# under `spec.groups` of a PrometheusRule CR. The `job` label below assumes the
+# scrape job is named "sift" — rename it to match your scrape config.
+
+groups:
+  - name: sift.rules
+    rules:
+      - alert: SiftTargetDown
+        expr: up{job="sift"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sift target is down"
+          description: "{{ $labels.instance }} has been unreachable for 2m. The master/worker or dashboard stopped exposing /metrics."
+
+      - alert: SiftHighErrorRate
+        expr: ss_error_rate > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sift run error rate above 5%"
+          description: "Error rate is {{ $value | humanizePercentage }} over the last 5m. Check the target health and the run report."
+
+      - alert: SiftCriticalErrorRate
+        expr: ss_error_rate > 0.25
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sift run error rate above 25%"
+          description: "Error rate is {{ $value | humanizePercentage }}. The run is failing against the target."
+
+      - alert: SiftP99LatencyHigh
+        expr: histogram_quantile(0.99, rate(ss_request_duration_seconds_bucket[5m])) > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sift p99 latency above 2s"
+          description: "p99 request latency is {{ $value }}s over 5m. The target or the link is saturated."
+
+      - alert: SiftThroughputStalled
+        expr: ss_rps == 0 and ss_active_users > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Sift has active users but no throughput"
+          description: "ss_rps is 0 while {{ $labels.instance }} reports active users. The run may be wedged or blocked on the target."
+
+      - alert: SiftNoScrape
+        expr: absent(ss_rps)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No Sift metrics are being scraped"
+          description: "ss_rps has been absent for 5m. Check that a Sift process is running and the scrape job is configured."

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   app-14-insights.js — part 14 of 15 of the dashboard bundle.
+   app-14-insights.js — part 14 of 16 of the dashboard bundle.
 
    INSIGHTS — Digital Twin, Host X-Ray, and Bounty triage helpers
 
@@ -147,7 +147,24 @@
     var interval = cap.sustainable_interval || cap.SustainableInterval || cap.interval || cap.Interval;
     var observedIsMax = !!(cap.observed_is_max != null ? cap.observed_is_max : cap.ObservedIsMax);
     var tone = status === 'INSUFFICIENT_DATA' ? 'bad' : (status === 'DEGRADED_EVIDENCE' ? 'warn' : 'good');
-    var html = '<div class="ins-kv">' +
+
+    var safeRps = (status !== 'INSUFFICIENT_DATA' && sustainable != null) ? sustainable : null;
+    var lowB = interval && (interval.low != null ? interval.low : interval.Low);
+    var highB = interval && (interval.high != null ? interval.high : interval.High);
+    var html = '';
+    html += '<div style="padding:12px;border:1px solid rgba(99,102,241,.25);border-radius:12px;background:rgba(79,70,229,.08);margin-bottom:10px">' +
+      '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Plain answer (model-based estimate)</div>' +
+      '<div style="font-size:18px;font-weight:800;margin-top:6px;color:#e5e7eb">' +
+      (safeRps != null ? ('Estimated safe load: ~' + num(safeRps) + ' RPS') : 'Safe load: INSUFFICIENT DATA') +
+      '</div>' +
+      '<div style="font-size:13px;color:#cbd5e1;margin-top:6px;line-height:1.6">' +
+      'Measured in this run: <strong>' + num(observed) + ' RPS</strong> (measured, not the maximum).' +
+      (lowB != null && highB != null ? ' Estimated sustainable range: <strong>' + num(lowB) + ' – ' + num(highB) + ' RPS</strong>.' : '') +
+      '</div>' +
+      '<div style="font-size:12px;color:#94a3b8;margin-top:6px">To see when failures/latency become likely, run "Compare best/likely/worst" or "Predict from latest load test".</div>' +
+      '</div>';
+
+    html += '<div class="ins-kv">' +
       kv('Observed RPS (measured evidence)', num(observed)) +
       kv('Sustainable RPS (model estimate)', (status === 'INSUFFICIENT_DATA' || sustainable == null) ? badge('INSUFFICIENT_DATA', 'bad') : num(sustainable)) +
       kv('Sustainable interval', (status === 'INSUFFICIENT_DATA' || !interval) ? '—' : fmtInterval(interval)) +
@@ -256,6 +273,8 @@
       setOut('twinFitOut', html, 'ok');
       window.__twinLastModel = m;
       window.__twinLastReport = report;
+      var modelTa = document.getElementById('twinModelJson');
+      if (modelTa && !String(modelTa.value || '').trim()) modelTa.value = JSON.stringify(m, null, 2);
     } catch (e) {
       if (e && e.message === 'locked') return;
       setText('twinFitOut', 'Error: ' + (e && e.message ? e.message : String(e)), 'err');
@@ -288,14 +307,28 @@
       var errBand = sum.error_rate_pct || sum.ErrorRatePct || {};
       var p99Band = sum.p99_ms || sum.P99MS || {};
       var risk = sum.risk_level || sum.RiskLevel || '—';
+      var satP = ((sum.saturation_probability != null ? sum.saturation_probability : sum.SaturationProbability) || 0) * 100;
+      var p99Bad = (p99Band.p95 != null ? p99Band.p95 : p99Band.P95);
+      var errBad = (errBand.p95 != null ? errBand.p95 : errBand.P95);
+      var achP95 = (achieved.p95 != null ? achieved.p95 : achieved.P95);
+      var targetTxt = (res.scenario && (res.scenario.target_rps || res.scenario.TargetRPS)) ? (num(res.scenario.target_rps || res.scenario.TargetRPS) + ' RPS') : ((res.scenario && (res.scenario.target_users || res.scenario.TargetUsers)) ? (num(res.scenario.target_users || res.scenario.TargetUsers) + ' users') : 'selected load');
+      var plain = 'At ' + targetTxt + ', estimated p99 is ~' + num(p99Bad) + ' ms (bad-case draw), error rate ~' + pct(errBad || 0) + ', saturation probability ~' + pct(satP) + '.';
+      if (risk === 'high') plain += ' This scenario is likely to fail or degrade badly.';
+      else if (risk === 'elevated') plain += ' This scenario shows warning signs; validate with a real load test.';
+      else plain += ' This scenario looks stable in the model estimate.';
+
       var html = '<div class="ins-subtitle">Scenario result (model-based simulation)</div>' +
+        '<div style="padding:12px;border:1px solid rgba(99,102,241,.25);border-radius:12px;background:rgba(79,70,229,.08);margin-bottom:10px">' +
+        '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Plain answer</div>' +
+        '<div style="font-size:15px;font-weight:700;margin-top:6px;color:#e5e7eb;line-height:1.6">' + esc(plain) + '</div>' +
+        '</div>' +
         '<div class="ins-kv">' +
         kv('Scenario', (res.scenario && (res.scenario.name || res.scenario.scenario_type || res.scenario.ScenarioType)) || scenario) +
         kv('Risk', badge(risk, risk === 'high' ? 'bad' : (risk === 'elevated' ? 'warn' : 'good'))) +
-        kv('p99 (p95 of draws)', num(p99Band.p95 != null ? p99Band.p95 : p99Band.P95) + ' ms') +
-        kv('Achieved RPS (p95 of draws)', num(achieved.p95 != null ? achieved.p95 : achieved.P95)) +
-        kv('Error rate % (p95 of draws)', pct(errBand.p95 != null ? errBand.p95 : errBand.P95)) +
-        kv('Saturation probability', pct(((sum.saturation_probability != null ? sum.saturation_probability : sum.SaturationProbability) || 0) * 100)) +
+        kv('p99 (p95 of draws)', num(p99Bad) + ' ms') +
+        kv('Achieved RPS (p95 of draws)', num(achP95)) +
+        kv('Error rate % (p95 of draws)', pct(errBad || 0)) +
+        kv('Saturation probability', pct(satP)) +
         '</div>' +
         '<div class="ins-subtitle" style="margin-top:10px">Breach probability & confidence intervals</div>' + renderBreachSummary(sum) +
         '<div class="ins-subtitle" style="margin-top:10px">Model metadata</div>' + renderModelMeta(model, res);
@@ -361,7 +394,10 @@
   async function doTwinSensitivity() {
     setOut('twinSensitivityOut', 'Analyzing sensitivity…');
     try {
-      var model = parseJSONFrom('twinModelJson');
+      // The manual model field is gone; use the model from the latest run.
+      var model = window.__twinLastModel || null;
+      if (document.getElementById('twinModelJson')) model = parseJSONFrom('twinModelJson');
+      if (!model) throw new Error('no model yet: run a load test first so a capacity model exists');
       var scenario = (document.getElementById('twinScenario') || {}).value || 'normal';
       var payload = { model: model, scenario: scenario, seed: 42 };
       var d = await api('/api/insights/twin/sensitivity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -698,67 +734,82 @@
     }
   }
 
-  function bind(id, fn) {
+  function renderUrlCheck(d) {
+    var verdict = d.verdict || '—';
+    var tone = verdict === 'SAFE' ? 'ok' : (verdict === 'CAUTION' ? 'warn' : (verdict === 'RISKY' || verdict === 'INVALID' ? 'err' : 'muted'));
+    var checks = d.checks || [];
+    var rows = checks.map(function(c){
+      var st = c.status || 'info';
+      var b = st === 'pass' ? badge('PASS','good') : (st === 'warn' ? badge('WARN','warn') : (st === 'fail' ? badge('FAIL','bad') : badge('INFO','muted')));
+      return '<tr><td>'+esc(c.name||'')+'</td><td>'+b.__html+'</td><td>'+esc(c.detail||'')+'</td></tr>';
+    }).join('');
+    var recs = (d.recommendations||[]).map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('');
+    var signals = (d.signals||[]).map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('');
+    var chain = (d.redirect_chain||[]);
+    var chainHtml = '';
+    if (chain.length > 1) {
+      chainHtml = '<div class="ins-subtitle" style="margin-top:10px">Redirect chain</div><ul class="ins-notes">' + chain.map(function(h,i){
+        return '<li>' + esc((i===0?'Start: ':'Final: ')) + '<code>' + esc(h.url||'') + '</code>' + (h.status_code ? ' (HTTP '+esc(String(h.status_code))+')' : '') + '</li>';
+      }).join('') + '</ul>';
+    }
+    var passCount = 0, warnCount = 0, failCount = 0;
+    checks.forEach(function(c){ if(c.status==='pass') passCount++; else if(c.status==='warn') warnCount++; else if(c.status==='fail') failCount++; });
+    var html = '';
+    html += '<div style="padding:12px;border:1px solid rgba(99,102,241,.25);border-radius:12px;background:rgba(79,70,229,.08);margin-bottom:10px">';
+    html += '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Result</div>';
+    html += '<div style="font-size:20px;font-weight:900;margin-top:6px;color:#e5e7eb">'+badge(verdict, tone === 'ok' ? 'good' : (tone==='warn'?'warn':(tone==='err'?'bad':'muted'))).__html+' <span style="margin-left:8px;font-size:14px;color:#cbd5e1">Risk score: '+esc(String(d.risk_score!=null?d.risk_score:'—'))+'/100 ('+esc(d.risk_level||'—')+')</span></div>';
+    html += '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Checks: '+passCount+' passed, '+warnCount+' warnings, '+failCount+' failed.</div>';
+    html += '<div style="font-size:13px;color:#cbd5e1;margin-top:8px;line-height:1.6">'+esc(d.summary||'')+'</div>';
+    if (d.simple_summary) html += '<div style="margin-top:8px;padding:10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(148,163,184,.18)"><strong>Simple explanation:</strong> '+esc(d.simple_summary)+'</div>';
+    if (d.normalized_url) html += '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Checked URL: <code>'+esc(d.normalized_url)+'</code></div>';
+    if (d.final_url && d.final_url !== d.normalized_url) html += '<div style="font-size:12px;color:#94a3b8;margin-top:4px">Final URL: <code>'+esc(d.final_url)+'</code></div>';
+    html += '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnUrlCheckCopySummary" type="button">Copy summary</button><button class="btn btn-ghost btn-sm" id="btnUrlCheckCopyWarning" type="button">Copy warning message</button><button class="btn btn-ghost btn-sm" id="btnUrlCheckCopy" type="button">Copy JSON</button><button class="btn btn-ghost btn-sm" id="btnUrlCheckDownload" type="button">Download JSON</button><button class="btn btn-ghost btn-sm" id="btnUrlCheckDownloadHtml" type="button">Download report (HTML)</button><button class="btn btn-primary btn-sm" id="btnUrlCheckSign" type="button">Sign verdict</button><button class="btn btn-ghost btn-sm" id="btnUrlCheckVerifyVerdict" type="button">Verify signed verdict</button></div>';
+    html += '<div id="urlVerdictOut" style="margin-top:10px"></div>';
+    html += '</div>';
+    var actionTitle = verdict === 'RISKY' ? 'Do not open / do not login' : (verdict === 'CAUTION' ? 'Be careful before opening' : 'Looks okay, but still verify');
+    var actionText = verdict === 'RISKY' ? 'Do not enter password, code, or card details. Open the official website manually.' : (verdict === 'CAUTION' ? 'Check the domain spelling and sender. If unexpected, do not trust it.' : 'No strong phishing signs found. For important accounts, open the site from bookmark/manual typing.');
+    html += '<div style="padding:12px;border:1px solid rgba(148,163,184,.2);border-radius:12px;background:rgba(255,255,255,.03);margin-bottom:10px"><div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">What to do now</div><div style="font-size:15px;font-weight:700;margin-top:6px;color:#e5e7eb">'+esc(actionTitle)+'</div><div style="font-size:13px;color:#cbd5e1;margin-top:6px">'+esc(actionText)+'</div></div>';
+    if (d.impersonated_brand || d.official_domain) {
+      html += '<div style="padding:12px;border:1px solid rgba(245,158,11,.25);border-radius:12px;background:rgba(245,158,11,.06);margin-bottom:10px">';
+      html += '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Possible impersonation</div>';
+      html += '<div style="font-size:14px;color:#e5e7eb;margin-top:6px;line-height:1.7">This link may look related to <strong>'+esc(d.impersonated_brand||'a known brand')+'</strong>, but the domain is <code>'+esc(d.host||d.normalized_url||'')+'</code>.';
+      if (d.official_domain) html += ' Official domain: <code>'+esc(d.official_domain)+'</code>.';
+      html += '</div></div>';
+    }
+    if (signals) html += '<div class="ins-subtitle">Detected warning signals</div><ul class="ins-notes warn">'+signals+'</ul>';
+    html += chainHtml;
+    html += '<div class="ins-subtitle" style="margin-top:10px">Checks</div><table class="ins-table"><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tbody>'+rows+'</tbody></table>';
+    if (recs) html += '<div class="ins-subtitle" style="margin-top:10px">Recommendations</div><ul class="ins-notes">'+recs+'</ul>';
+    var apiCurl = "curl -s http://127.0.0.1:8787/api/insights/url-check -H 'Content-Type: application/json' -d '{\"url\":\""+String(d.normalized_url||d.url||"").replace(/"/g,'')+"\"}'";
+    html += '<details style="margin-top:10px"><summary style="cursor:pointer;color:#94a3b8;font-size:12px">For IT specialists (API / automation)</summary><pre style="margin-top:8px;white-space:pre-wrap;font-size:12px;color:#cbd5e1;line-height:1.7">'+esc(apiCurl)+'</pre></details>';
+    html += '<p class="ins-note">Checked: HTTPS, domain/typosquat, URL tricks, DNS, domain age (RDAP), redirects, HTTP response, and TLS certificate. This is a local signal-based check and cannot guarantee a website is safe or malicious.</p>';
+    return {html:html, tone:tone};
+  }
+
+  function extractFirstURL(text) {
+    var t = String(text || '').trim();
+    if (!t) return '';
+    var m = t.match(/https?:\/\/[^\s"'<>]+/i);
+    if (m && m[0]) return m[0].replace(/[),.;\]]+$/, '');
+    if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(t)) return t;
+    var m2 = t.match(/\b([a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s"'<>]*)?)/i);
+    if (m2 && m2[1]) return m2[1].replace(/[),.;\]]+$/, '');
+    return '';
+  }
+
+  function loadUrlCheckHistory() {
+    try { return JSON.parse(localStorage.getItem('sift_urlcheck_history') || '[]') || []; } catch (_) { return []; }
+  }
+  function saveUrlCheckHistory(item) {
     try {
-      var b = document.getElementById(id);
-      if (!b || b.dataset.insWired === '1' || typeof fn !== 'function') return;
-      b.addEventListener('click', fn);
-      b.dataset.insWired = '1';
-    } catch (_) { /* ignore */ }
-  }
-
-  function wire() {
-    bind('btnXrayCaps', loadXrayCaps);
-    bind('btnTwinFit', doTwinFit);
-    bind('btnTwinLoadLatest', doTwinLoadLatest);
-    bind('btnTwinSim', doTwinSim);
-    bind('btnTwinCompare', doTwinCompare);
-    bind('btnTwinSensitivity', doTwinSensitivity);
-    bind('btnTwinBacktest', doTwinBacktest);
-    bind('btnResourceAssess', doResourceAssess);
-    bind('btnBountyValidate', doBountyValidate);
-    bind('btnBountyVerifyUpload', doBountyVerifyUpload);
-    bind('btnBountyStatus', doBountyStatus);
-    bind('btnXrayCorrelate', doXrayCorrelate);
-    bind('btnTwinUseModel', function () {
-      if (window.__twinLastModel) {
-        var ta = document.getElementById('twinModelJson');
-        if (ta) ta.value = JSON.stringify(window.__twinLastModel, null, 2);
-        setText('twinSimOut', 'Fitted model copied. Configure scenario/thresholds and click Simulate.', 'ok');
-      } else {
-        setText('twinFitOut', 'Fit a model first.', 'warn');
+      var list = loadUrlCheckHistory();
+      list.unshift(item);
+      var out = [];
+      var seen = {};
+      for (var i=0;i<list.length;i++) {
+        var k = String((list[i]&&list[i].url)||'') + '|' + String((list[i]&&list[i].verdict)||'');
+        if (seen[k]) continue; seen[k]=true; out.push(list[i]); if (out.length>=5) break;
       }
-    });
-    bind('btnTwinLoadActualFromLatest', async function () {
-      try {
-        var d = await api('/api/history');
-        var hist = Array.isArray(d) ? d : (d && d.history ? d.history : (S && S.history ? S.history : []));
-        if (!hist || !hist.length) throw new Error('no completed runs found in history');
-        var rep = historyToReport(hist[hist.length - 1]);
-        var ta = document.getElementById('twinActualJson');
-        if (ta) ta.value = JSON.stringify(rep, null, 2);
-        setText('twinCompareOut', 'Latest run loaded as actual report evidence.', 'ok');
-      } catch (e) { if (!(e && e.message === 'locked')) setText('twinCompareOut', 'Error: ' + e.message, 'err'); }
-    });
-    wired = true;
+      localStorage.setItem('sift_urlcheck_history', JSON.stringify(out));
+    } catch (_) {}
   }
-
-  var wired = false;
-  var capsLoaded = false;
-  function onShow() {
-    wire();
-    if (!capsLoaded) { capsLoaded = true; try { loadXrayCaps(); } catch (_) { capsLoaded = false; } }
-  }
-
-  if (typeof showView === 'function') {
-    var _origShowView = showView;
-    showView = function (id, opts) {
-      var r = _origShowView(id, opts);
-      if (id === 'viewInsights') onShow();
-      return r;
-    };
-    window.showView = showView;
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
-  else wire();
-})();

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/health"
 	"github.com/asadbekabdulboqiyev/sift/internal/metrics"
 	prom "github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter"
+	"github.com/asadbekabdulboqiyev/sift/internal/otel"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
 )
 
@@ -41,6 +43,9 @@ func approvedDashDialClass(targetURL string) (authz.Class, error) {
 func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, dashAuth dashboard.AuthOptions) {
 	srv := dashboard.NewServer()
 	srv.SetVersion(buildVersion)
+	if p := otel.Global(); p != nil {
+		srv.SetTracingMiddleware(p.Middleware)
+	}
 	bridge := dashboard.NewEngineBridge(srv)
 
 	var (
@@ -145,7 +150,7 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 
 			// Stream telemetry live WHILE the engine runs (~ real-time).
 			streamStop := make(chan struct{})
-			go streamTelemetry(srv, e, sc, selfMetrics, streamStop)
+			go streamTelemetry(bridge, e, sc, selfMetrics, streamStop)
 
 			// Run the engine in the background.
 			go func() {
@@ -155,11 +160,23 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 				running = false
 				mu.Unlock()
 				if runErr != nil {
+					// User-initiated stop cancels the context; keep partial results.
+					if bridge.IsStopped() || errors.Is(runErr, context.Canceled) {
+						bridge.PushSnapshot(snapshotFromTelemetry(e, sc))
+						bridge.RunComplete()
+						if telemetry != nil {
+							r := report.Build(telemetry, sc)
+							if _, err := r.SaveJSON(reportDir); err == nil {
+								_, _ = r.SaveTXT(reportDir)
+							}
+						}
+						return
+					}
 					bridge.RunFailed(runErr)
 					return
 				}
-				// Final snapshot + complete
-				srv.UpdateSnapshot(snapshotFromTelemetry(e, sc))
+				// Final snapshot + complete (push through bridge so history gets real metrics).
+				bridge.PushSnapshot(snapshotFromTelemetry(e, sc))
 				bridge.RunComplete()
 
 				// Persist a report so it is not lost.
@@ -273,7 +290,7 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 // tick's average latency is recorded once (the resulting histogram stays
 // truthful for the distribution's average and total, while its sample count is
 // per-tick rather than per-request).
-func streamTelemetry(srv *dashboard.Server, e *engine.Engine, sc *config.Scenario, selfMetrics *prom.Metrics, stop <-chan struct{}) {
+func streamTelemetry(bridge *dashboard.EngineBridge, e *engine.Engine, sc *config.Scenario, selfMetrics *prom.Metrics, stop <-chan struct{}) {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 
@@ -284,7 +301,7 @@ func streamTelemetry(srv *dashboard.Server, e *engine.Engine, sc *config.Scenari
 		case <-stop:
 			return
 		case <-ticker.C:
-			srv.UpdateSnapshot(snapshotFromTelemetry(e, sc))
+			bridge.PushSnapshot(snapshotFromTelemetry(e, sc))
 			if selfMetrics == nil {
 				continue
 			}

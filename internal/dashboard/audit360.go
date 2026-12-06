@@ -2,15 +2,23 @@ package dashboard
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
+	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
 const audit360MaxBody = 16 << 10
@@ -253,6 +261,151 @@ func writeAudit360JSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+func (s *Server) handleAudit360Verify(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeAudit360JSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
+		return
+	}
+	if !sameOrigin(r) {
+		writeAudit360JSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, audit360MaxBody)
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unable to read body"})
+		return
+	}
+	var wrapped struct {
+		Report *audit360.Audit360Report `json:"report"`
+	}
+	var report *audit360.Audit360Report
+	if err := json.Unmarshal(raw, &wrapped); err == nil && wrapped.Report != nil && strings.TrimSpace(wrapped.Report.CertificateID) != "" {
+		report = wrapped.Report
+	} else {
+		var direct audit360.Audit360Report
+		if err := json.Unmarshal(raw, &direct); err == nil && strings.TrimSpace(direct.CertificateID) != "" {
+			report = &direct
+		}
+	}
+	if report == nil {
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid JSON body; expected {\"report\": <audit360 report>} or a raw audit360 report"})
+		return
+	}
+	check, err := audit360.VerifyReport(report, "")
+	// Revocation: a signed statement from the report's own signer is
+	// authoritative; the local store is the fallback.
+	revoked := false
+	revocationReason := ""
+	revProof := report.Revocation
+	if revProof == nil {
+		revProof = certStoreRevocationProof(report.CertificateID)
+	}
+	if revProof != nil && check != nil {
+		if ok, reason := verifyAudit360Revocation(report, check.SignerKey, revProof); ok {
+			revoked = true
+			revocationReason = reason
+		} else {
+			log.Printf("dashboard: audit360 revocation proof ignored: %s", reason)
+		}
+	}
+	if !revoked && certStoreIsRevoked(report.CertificateID) {
+		revoked = true
+		revocationReason = "report has been revoked"
+	}
+
+	// Transparency: same second axis as the CLI. A valid seal is not enough
+	// when a log exists or the operator requires one.
+	tr := s.transparencyConfig()
+	var trStatus transparency.Status
+	if payload, perr := audit360.SealPayload(report); perr != nil {
+		log.Printf("dashboard: audit360 seal payload: %v", perr)
+	} else if st, terr := tr.Check(payload); terr != nil {
+		log.Printf("dashboard: transparency check: %v", terr)
+	} else {
+		trStatus = st
+	}
+	trOK := tr.OK(trStatus)
+	resp := map[string]any{
+		"ok":                err == nil && trOK && !revoked,
+		"valid":             err == nil && trOK && !revoked,
+		"revoked":           revoked,
+		"certificate_id":    report.CertificateID,
+		"target_url":        report.TargetURL,
+		"risk_level":        report.RiskLevel,
+		"resilience_score":  report.ResilienceScore,
+		"timestamp":         report.Timestamp,
+		"raw_evidence_hash": report.RawEvidenceHash,
+	}
+	if check != nil {
+		resp["signer_key"] = check.SignerKey
+		resp["fingerprint"] = check.Fingerprint
+		resp["signed"] = check.Signed
+		resp["reason"] = check.Reason
+	}
+	if trStatus.Present || tr.Enabled || tr.Require {
+		resp["transparency"] = map[string]any{
+			"present":   trStatus.Present,
+			"anchored":  trStatus.Anchored,
+			"verified":  trStatus.Verified,
+			"index":     trStatus.Index,
+			"tree_size": trStatus.TreeSize,
+			"required":  tr.Require,
+			"status":    trStatus.Describe(),
+		}
+	}
+	if revoked {
+		resp["reason"] = revocationReason
+	}
+	if err != nil {
+		resp["error"] = err.Error()
+	} else if !trOK {
+		resp["error"] = "report is not anchored in the transparency log (required)"
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// handleAudit360ByCertificate returns the audit360 job/report associated with a
+// given certificate ID. Used by the verify page to cross-link certificate
+// verification with its source 360° audit report.
+func (s *Server) handleAudit360ByCertificate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeAudit360JSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
+		return
+	}
+	if !sameOrigin(r) {
+		writeAudit360JSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
+		return
+	}
+	certID := strings.TrimSpace(r.URL.Query().Get("certificate_id"))
+	if certID == "" {
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "certificate_id is required"})
+		return
+	}
+	mgr := s.ensureAudit360Manager()
+	jobID := mgr.FindJobIDByCertificateID(certID)
+	if jobID == "" {
+		writeAudit360JSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "no audit360 job found for certificate " + certID})
+		return
+	}
+	st, ok := mgr.Get(jobID)
+	if !ok {
+		writeAudit360JSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "audit360 job not found"})
+		return
+	}
+	writeAudit360JSON(w, http.StatusOK, map[string]any{
+		"ok":             true,
+		"job_id":         jobID,
+		"certificate_id": certID,
+		"state":          st.State,
+		"report":         st.Report,
+	})
+}
+
 func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
@@ -273,9 +426,9 @@ func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) 
 		format = "json"
 	}
 	switch format {
-	case "json", "signed-json", "html", "pdf":
+	case "json", "signed-json", "html", "pdf", "zip", "evidence-pack", "pack":
 	default:
-		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unsupported format (use json, html, or pdf)"})
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unsupported format (use json, html, pdf, or zip)"})
 		return
 	}
 	mgr := s.ensureAudit360Manager()
@@ -299,6 +452,14 @@ func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) 
 	}
 	safeID := sanitizeAudit360DownloadID(certID)
 	base := "sift-audit360-signed-" + safeID
+
+	// Embed the portable proof in every exported form. A JSON download may
+	// anchor first (when transparency is on); HTML/PDF only reuse an existing
+	// anchor so rendering a document never grows the log.
+	report, anchorIdx := s.audit360WithTransparency(report, format == "json" || format == "signed-json")
+	if anchorIdx >= 0 {
+		w.Header().Set("X-Audit360-Anchor", strconv.FormatInt(anchorIdx, 10))
+	}
 
 	switch format {
 	case "json", "signed-json":
@@ -339,8 +500,20 @@ func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) 
 		// HTML, no JavaScript), so this is a binary download, not a web response.
 		_, _ = w.Write(b)
 		return
+	case "zip", "evidence-pack", "pack":
+		b, err := buildAudit360EvidencePack(st.JobID, st.State, report)
+		if err != nil {
+			writeAudit360JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "failed to build evidence pack"})
+			return
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-evidence-pack.zip"`, base))
+		_, _ = w.Write(b)
+		return
 	default:
-		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unsupported format (use json, html, or pdf)"})
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unsupported format (use json, html, pdf, or zip)"})
 		return
 	}
 }
@@ -366,4 +539,139 @@ func sanitizeAudit360DownloadID(s string) string {
 		out = out[:80]
 	}
 	return out
+}
+
+// audit360WithTransparency returns a copy of report carrying an embedded
+// bundle when it is anchored. With anchorIfEnabled and transparency on, it
+// anchors the sealed report first so the exported file is self-verifying. It
+// never mutates the manager's report.
+func (s *Server) audit360WithTransparency(report *audit360.Audit360Report, anchorIfEnabled bool) (*audit360.Audit360Report, int64) {
+	tr := s.transparencyConfig()
+	payload, err := audit360.SealPayload(report)
+	if err != nil {
+		log.Printf("dashboard: audit360 seal payload: %v", err)
+		return report, -1
+	}
+	b, ok, err := tr.Embed(payload)
+	if err != nil {
+		log.Printf("dashboard: audit360 bundle: %v", err)
+	}
+	if !ok && anchorIfEnabled && tr.Enabled {
+		idx, _, did, aerr := tr.Anchor("audit360", report.CertificateID, payload)
+		if aerr != nil {
+			log.Printf("dashboard: anchor audit360 report: %v", aerr)
+		} else if did {
+			if _, _, cerr := tr.Cosign(); cerr != nil {
+				log.Printf("dashboard: witness cosign: %v", cerr)
+			}
+			if bb, berr := tr.Bundle(idx); berr != nil {
+				log.Printf("dashboard: audit360 bundle: %v", berr)
+			} else {
+				b, ok = bb, true
+			}
+		}
+	}
+	if !ok {
+		return report, -1
+	}
+	out := *report
+	out.Transparency = &b
+	out.Revocation = certStoreRevocationProof(report.CertificateID)
+	return &out, b.LeafIndex
+}
+
+// handleAudit360Revoke signs and stores a revocation for a sealed report.
+// Body: {"certificate_id": "...", "reason": "..."}.
+func (s *Server) handleAudit360Revoke(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeAudit360JSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
+		return
+	}
+	if !sameOrigin(r) {
+		writeAudit360JSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, audit360MaxBody)
+	var req struct {
+		CertificateID string `json:"certificate_id"`
+		Reason        string `json:"reason,omitempty"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid JSON body"})
+		return
+	}
+	req.CertificateID = strings.TrimSpace(req.CertificateID)
+	if req.CertificateID == "" {
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "certificate_id is required"})
+		return
+	}
+	mgr := s.ensureAudit360Manager()
+	jobID := mgr.FindJobIDByCertificateID(req.CertificateID)
+	if jobID == "" {
+		writeAudit360JSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "no audit report with that certificate id"})
+		return
+	}
+	st, ok := mgr.Get(jobID)
+	if !ok || st.Report == nil {
+		writeAudit360JSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "report is not available"})
+		return
+	}
+	kp, _, err := attest.LoadOrCreateKeypairPEM(audit360SigningKeyPath())
+	if err != nil {
+		writeAudit360JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "unable to load the signing key"})
+		return
+	}
+	payload, err := audit360.SealPayload(st.Report)
+	if err != nil {
+		writeAudit360JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "unable to compute the seal payload"})
+		return
+	}
+	stmt, err := revocation.Sign(kp, "audit360", req.CertificateID, payload, req.Reason, time.Now())
+	if err != nil {
+		writeAudit360JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "unable to sign the revocation"})
+		return
+	}
+	p := revocation.Proof{Statement: stmt}
+	tr := s.transparencyConfig()
+	if tr.Enabled {
+		if idx, _, did, aerr := tr.Anchor("revocation", req.CertificateID, stmt.Marshal()); aerr != nil {
+			log.Printf("dashboard: anchor audit360 revocation: %v", aerr)
+		} else if did {
+			if _, _, cerr := tr.Cosign(); cerr != nil {
+				log.Printf("dashboard: witness cosign: %v", cerr)
+			}
+			if b, berr := tr.Bundle(idx); berr != nil {
+				log.Printf("dashboard: audit360 revocation bundle: %v", berr)
+			} else {
+				p.Bundle = &b
+			}
+		}
+	}
+	if err := certStoreStoreRevocation(req.CertificateID, &p); err != nil {
+		writeAudit360JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "unable to store the revocation"})
+		return
+	}
+	writeAudit360JSON(w, http.StatusOK, map[string]any{"ok": true, "revoked": true, "certificate_id": req.CertificateID, "logged": p.Logged()})
+}
+
+// verifyAudit360Revocation checks a signed revocation against the report's own
+// signer key.
+func verifyAudit360Revocation(report *audit360.Audit360Report, signerKeyHex string, p *revocation.Proof) (bool, string) {
+	payload, err := audit360.SealPayload(report)
+	if err != nil {
+		return false, err.Error()
+	}
+	pub, err := hex.DecodeString(signerKeyHex)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return false, "report signer key is malformed"
+	}
+	if err := p.Verify("audit360", report.CertificateID, payload, ed25519.PublicKey(pub), nil, nil); err != nil {
+		return false, err.Error()
+	}
+	reason := p.Statement.Reason
+	if reason == "" {
+		reason = "report has been revoked"
+	}
+	return true, reason
 }

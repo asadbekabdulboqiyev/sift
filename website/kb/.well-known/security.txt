@@ -1,0 +1,6 @@
+Contact: https://github.com/asadbekabdulboqiyev/sift/issues
+Contact: mailto:security@example.com
+Expires: 2027-12-31T00:00:00Z
+Preferred-Languages: en, uz
+Canonical: https://sift-kb.netlify.app/.well-known/security.txt
+Policy: https://sift-kb.netlify.app/

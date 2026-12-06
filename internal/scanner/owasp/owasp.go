@@ -135,6 +135,18 @@ type OWASPCategory struct {
 	Score       int    // 0-100
 	Findings    []string
 	Remediation []string
+	// FindingsConfidence is aligned by index with Findings. Values: High,
+	// Medium, Low, Heuristic. Empty means unscored.
+	FindingsConfidence []string
+	// FindingsEvidence is aligned by index with Findings. Short repro or
+	// signal text so an IT specialist can verify the claim manually.
+	FindingsEvidence []string
+	// FindingsRequest is aligned by index with Findings. Raw request sent
+	// for repro (if any).
+	FindingsRequest []string
+	// FindingsResponse is aligned by index with Findings. Raw response
+	// observed for repro (if any).
+	FindingsResponse []string
 }
 
 var owaspCategories = map[string]string{
@@ -271,8 +283,21 @@ func (c *OWASPChecker) newCategory(id string) *OWASPCategory {
 }
 
 func (c *OWASPChecker) addFinding(cat *OWASPCategory, finding, remediation, severity string) {
+	c.addFindingWithConfidence(cat, finding, remediation, severity, "", "", "", "")
+}
+
+// addFindingWithConfidence is like addFinding but records a confidence level
+// (High/Medium/Low/Heuristic), short evidence text, and optional request/
+// response repro so results are auditable and false positives on
+// static/non-auth targets can be downgraded instead of presented as confirmed
+// findings.
+func (c *OWASPChecker) addFindingWithConfidence(cat *OWASPCategory, finding, remediation, severity, confidence, evidence, request, response string) {
 	cat.Findings = append(cat.Findings, fmt.Sprintf("[%s] %s", strings.ToUpper(severity), finding))
 	cat.Remediation = append(cat.Remediation, remediation)
+	cat.FindingsConfidence = append(cat.FindingsConfidence, confidence)
+	cat.FindingsEvidence = append(cat.FindingsEvidence, evidence)
+	cat.FindingsRequest = append(cat.FindingsRequest, request)
+	cat.FindingsResponse = append(cat.FindingsResponse, response)
 
 	switch severity {
 	case "critical":
@@ -445,6 +470,38 @@ func (c *OWASPChecker) checkA01() *OWASPCategory {
 		}
 	}
 
+	// Sensitive file exposure (.git, .env, config, etc.)
+	sensitivePaths := []string{
+		"/.git/config", "/.env", "/.env.local", "/web.config",
+		"/.htaccess", "/config.php", "/.env.production",
+		"/.git/HEAD", "/.svn/wc.db", "/.idea/workspace.xml",
+	}
+	for _, p := range sensitivePaths {
+		resp, body := c.makeRequest("GET", p, nil, nil)
+		if resp != nil && resp.StatusCode == 200 {
+			lowerBody := strings.ToLower(body)
+			sensitive := false
+			switch {
+			case strings.Contains(lowerBody, "repository") || strings.Contains(lowerBody, "core.repositoryformatversion"):
+				sensitive = true
+			case strings.Contains(lowerBody, "database_url") || strings.Contains(lowerBody, "secret_key") ||
+				strings.Contains(lowerBody, "api_key") || strings.Contains(lowerBody, "password"):
+				sensitive = true
+			case strings.Contains(lowerBody, "<configuration") || strings.Contains(lowerBody, "connectionstrings"):
+				sensitive = true
+			case strings.Contains(lowerBody, "RewriteEngine") || strings.Contains(lowerBody, "Options"):
+				sensitive = true
+			}
+			if sensitive {
+				c.addFinding(cat,
+					fmt.Sprintf("Sensitive file exposed: %s", p),
+					"Restrict access to sensitive configuration and version-control files",
+					"critical")
+				break
+			}
+		}
+	}
+
 	return cat
 }
 
@@ -539,6 +596,35 @@ func (c *OWASPChecker) checkA02() *OWASPCategory {
 					fmt.Sprintf("Deprecated TLS version supported: %s", tv.name),
 					fmt.Sprintf("Disable %s and enforce TLS 1.2 or higher", tv.name),
 					"high")
+			}
+		}
+	}
+
+	// Cookie security flags (only meaningful when Set-Cookie is present)
+	if resp != nil {
+		cookies := resp.Header.Values("Set-Cookie")
+		for _, cookie := range cookies {
+			lower := strings.ToLower(cookie)
+			if !strings.Contains(lower, "httponly") {
+				c.addFinding(cat,
+					"Cookie missing HttpOnly flag",
+					"Set HttpOnly on all session/sensitive cookies",
+					"medium")
+				break
+			}
+			if !strings.Contains(lower, "secure") {
+				c.addFinding(cat,
+					"Cookie missing Secure flag",
+					"Set Secure flag on all session/sensitive cookies (HTTPS only)",
+					"medium")
+				break
+			}
+			if !strings.Contains(lower, "samesite") {
+				c.addFinding(cat,
+					"Cookie missing SameSite attribute",
+					"Set SameSite=Lax or Strict on session cookies",
+					"low")
+				break
 			}
 		}
 	}
@@ -901,6 +987,28 @@ func (c *OWASPChecker) checkA05() *OWASPCategory {
 		}
 	}
 
+	// Missing security headers
+	if resp != nil {
+		if resp.Header.Get("X-Frame-Options") == "" && resp.Header.Get("Content-Security-Policy") == "" {
+			c.addFinding(cat,
+				"Missing X-Frame-Options and Content-Security-Policy headers",
+				"Add X-Frame-Options (DENY/SAMEORIGIN) and CSP to prevent clickjacking",
+				"medium")
+		}
+		if resp.Header.Get("X-Content-Type-Options") == "" {
+			c.addFinding(cat,
+				"Missing X-Content-Type-Options: nosniff header",
+				"Add X-Content-Type-Options: nosniff to prevent MIME sniffing",
+				"low")
+		}
+		if resp.Header.Get("Referrer-Policy") == "" {
+			c.addFinding(cat,
+				"Missing Referrer-Policy header",
+				"Add Referrer-Policy to control referrer information leakage",
+				"low")
+		}
+	}
+
 	return cat
 }
 
@@ -1097,29 +1205,71 @@ func (c *OWASPChecker) checkA07() *OWASPCategory {
 			"high")
 	}
 
-	// Credential stuffing: test common username patterns
-	commonUsers := []string{"admin", "administrator", "root", "user", "test"}
-	validUser := ""
-	for _, u := range commonUsers {
-		resp3, body3 := c.makeRequest("POST", "/api/login",
-			http.Header{"Content-Type": {"application/json"}},
-			strings.NewReader(fmt.Sprintf(`{"username":"%s","password":"wrongpass"}`, u)))
-		if resp3 != nil {
+	// Credential stuffing / user enumeration heuristic.
+	// Only run when /api/login appears to be a real auth endpoint to avoid
+	// false positives on static sites (404/405 HTML pages, SPA shells, etc.).
+	loginLike := false
+	probeResp, probeBody := c.makeRequest("POST", "/api/login",
+		http.Header{"Content-Type": {"application/json"}},
+		strings.NewReader(`{"username":"__sift_probe__","password":"wrongpass"}`))
+	if probeResp != nil && probeResp.StatusCode != http.StatusNotFound && probeResp.StatusCode != http.StatusMethodNotAllowed {
+		ct := strings.ToLower(probeResp.Header.Get("Content-Type"))
+		pb := strings.ToLower(probeBody)
+		authHints := []string{"invalid", "incorrect", "password", "username", "user", "login", "credential", "token", "unauthorized", "forbidden"}
+		for _, h := range authHints {
+			if strings.Contains(ct, "json") || strings.Contains(pb, h) {
+				// Avoid static HTML shells that just happen to contain words.
+				if strings.Contains(ct, "json") || (!strings.Contains(pb, "<!doctype html") && !strings.Contains(pb, "<html")) {
+					loginLike = true
+					break
+				}
+			}
+		}
+	}
+	if loginLike {
+		commonUsers := []string{"admin", "administrator", "root", "user", "test"}
+		baselineStatus := 0
+		baselineBody := ""
+		if probeResp != nil {
+			baselineStatus = probeResp.StatusCode
+			baselineBody = strings.ToLower(probeBody)
+		}
+		validUser := ""
+		for _, u := range commonUsers {
+			resp3, body3 := c.makeRequest("POST", "/api/login",
+				http.Header{"Content-Type": {"application/json"}},
+				strings.NewReader(fmt.Sprintf(`{"username":"%s","password":"wrongpass"}`, u)))
+			if resp3 == nil {
+				continue
+			}
 			body3Lower := strings.ToLower(body3)
-			if resp3.StatusCode != 401 && resp3.StatusCode != 403 &&
-				!strings.Contains(body3Lower, "invalid credentials") &&
-				!strings.Contains(body3Lower, "incorrect password") &&
-				!strings.Contains(body3Lower, "user not found") {
+			// Skip obvious non-auth/static responses.
+			if resp3.StatusCode == http.StatusNotFound || resp3.StatusCode == http.StatusMethodNotAllowed {
+				continue
+			}
+			if strings.Contains(body3Lower, "<!doctype html") || strings.Contains(body3Lower, "<html") {
+				continue
+			}
+			genericInvalid := strings.Contains(body3Lower, "invalid credentials") || strings.Contains(body3Lower, "incorrect password") || strings.Contains(body3Lower, "user not found") || strings.Contains(body3Lower, "invalid username") || strings.Contains(body3Lower, "unknown user")
+			if genericInvalid {
+				continue
+			}
+			// Flag only when response differs meaningfully from baseline probe and looks auth-specific.
+			authShape := strings.Contains(strings.ToLower(resp3.Header.Get("Content-Type")), "json") || strings.Contains(body3Lower, "password") || strings.Contains(body3Lower, "locked") || strings.Contains(body3Lower, "disabled")
+			if authShape && (resp3.StatusCode != baselineStatus || (baselineBody != "" && body3Lower != baselineBody && len(body3Lower) < 500)) {
 				validUser = u
 				break
 			}
 		}
-	}
-	if validUser != "" {
-		c.addFinding(cat,
-			fmt.Sprintf("User enumeration possible: '%s' returns different response than invalid users", validUser),
-			"Use generic error messages that don't reveal whether username exists",
-			"medium")
+		if validUser != "" {
+			c.addFindingWithConfidence(cat,
+				fmt.Sprintf("User enumeration possible: '%s' returns different response than invalid users", validUser),
+				"Use generic error messages that don't reveal whether username exists",
+				"medium",
+				"Heuristic",
+				"Different status/body for an existing vs. invalid username on /api/login. Verify manually: login page exists, error messages differ per username, and this is not a static/SPA shell.",
+				"", "")
+		}
 	}
 
 	_ = body
@@ -1324,8 +1474,17 @@ func (c *OWASPChecker) checkA10() *OWASPCategory {
 	}{
 		{"http://127.0.0.1", "(root:x:0:0|uid=|localhost)"},
 		{"http://localhost", "(root:x:0:0|uid=|localhost)"},
-		{"http://169.254.169.254/latest/meta-data/", "(ami-id|instance-id|local-ipv4)"},
 		{"http://[::1]", "(root:x:0:0|uid=)"},
+		{"http://169.254.169.254/latest/meta-data/", "(ami-id|instance-id|local-ipv4)"},
+		{"http://169.254.169.254/latest/dynamic/instance-identity/document", "(accountId|instanceId|region)"},
+		{"http://100.100.100.200/latest/meta-data/", "(instance-id|image-id)"},
+		{"http://169.254.169.254/metadata/identity/oauth2/token", "(access_token|expires_in)"},
+		{"http://127.0.0.1:8080", "(root:x:0:0|uid=|jenkins|gitlab)"},
+		{"http://127.0.0.1:3000", "(root:x:0:0|uid=|express|react)"},
+		{"http://127.0.0.1:5432", "(postgres|PostgreSQL)"},
+		{"http://127.0.0.1:3306", "(MySQL|mysql)"},
+		{"http://127.0.0.1:6379", "(redis_version|redis)"},
+		{"http://0.0.0.0", "(root:x:0:0|uid=|localhost)"},
 	}
 
 	for _, param := range urlParams {

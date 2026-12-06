@@ -2,11 +2,13 @@ package dashboard
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
@@ -418,5 +420,262 @@ func TestCertificateIssueErrorResponsesAreGeneric(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestCertificateTransparencyLifecycle proves the dashboard loop: a certificate
+// issued with transparency on is anchored, and verifying it checks the
+// inclusion proof. A second, unanchored certificate fails the required policy.
+func TestCertificateTransparencyLifecycle(t *testing.T) {
+	home := resetCertStoreForTest(t)
+	s := NewServer()
+	s.SetTranslogDir(filepath.Join(home, "translog"))
+	s.SetWitnessDir(filepath.Join(home, "witness"))
+
+	t.Setenv("SIFT_TRANSPARENCY", "true")
+	t.Setenv("SIFT_TRANSPARENCY_WITNESS", "true")
+
+	body, err := json.Marshal(map[string]any{"report": pentestReportJSON(), "issuer": "test-issuer"})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/certificate/issue", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.handleCertificateIssue(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("issue = %d: %s", w.Code, w.Body.String())
+	}
+	if got := w.Header().Get("X-Certificate-Anchored"); got != "0" {
+		t.Fatalf("X-Certificate-Anchored = %q, want 0", got)
+	}
+	certJSON := w.Body.Bytes()
+
+	verify := func(payload []byte, require bool) map[string]any {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/certificate/verify", bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		s.handleCertificateVerify(w, req)
+		var resp map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode verify response: %v (%s)", err, w.Body.String())
+		}
+		return resp
+	}
+
+	t.Setenv("SIFT_TRANSPARENCY_REQUIRE", "false")
+	resp := verify(certJSON, false)
+	if resp["valid"] != true {
+		t.Fatalf("verify valid = %v: %v", resp["valid"], resp)
+	}
+	tr, _ := resp["transparency"].(map[string]any)
+	if tr == nil || tr["verified"] != true || tr["anchored"] != true {
+		t.Fatalf("transparency = %v", tr)
+	}
+
+	// Issued while transparency was off: unanchored.
+	t.Setenv("SIFT_TRANSPARENCY", "false")
+	t.Setenv("SIFT_TRANSPARENCY_WITNESS", "false")
+	w = httptest.NewRecorder()
+	s.handleCertificateIssue(w, httptest.NewRequest(http.MethodPost, "/api/certificate/issue", bytes.NewReader(body)))
+	if w.Code != http.StatusOK || w.Header().Get("X-Certificate-Anchored") != "" {
+		t.Fatalf("unanchored issue = %d anchor=%q", w.Code, w.Header().Get("X-Certificate-Anchored"))
+	}
+	plainJSON := w.Body.Bytes()
+
+	// The required policy now rejects the unanchored certificate...
+	t.Setenv("SIFT_TRANSPARENCY_REQUIRE", "true")
+	resp = verify(plainJSON, true)
+	if resp["valid"] != false {
+		t.Fatalf("required policy accepted an unanchored certificate: %v", resp)
+	}
+	if reason, _ := resp["reason"].(string); !strings.Contains(reason, "not anchored") {
+		t.Errorf("reason = %q", reason)
+	}
+
+	// ...but still accepts the anchored one, proving the policy is about the
+	// anchor, not about the certificate's signature.
+	resp = verify(certJSON, true)
+	if resp["valid"] != true {
+		t.Fatalf("required policy rejected an anchored certificate: %v", resp)
+	}
+}
+
+// TestCertificateEmbeddedProofVerifiesWithoutLog proves a downloaded
+// certificate is self-verifying: the proof travels inside it, so a dashboard
+// with an empty log still reports it as logged and verified.
+func TestCertificateEmbeddedProofVerifiesWithoutLog(t *testing.T) {
+	home := resetCertStoreForTest(t)
+	s := NewServer()
+	s.SetTranslogDir(filepath.Join(home, "translog"))
+	s.SetWitnessDir(filepath.Join(home, "witness"))
+	t.Setenv("SIFT_TRANSPARENCY", "true")
+	t.Setenv("SIFT_TRANSPARENCY_WITNESS", "true")
+
+	body, err := json.Marshal(map[string]any{"report": pentestReportJSON(), "issuer": "test-issuer"})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	w := httptest.NewRecorder()
+	s.handleCertificateIssue(w, httptest.NewRequest(http.MethodPost, "/api/certificate/issue", bytes.NewReader(body)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("issue = %d: %s", w.Code, w.Body.String())
+	}
+	var issued certificate.Certificate
+	if err := json.Unmarshal(w.Body.Bytes(), &issued); err != nil {
+		t.Fatalf("decode cert: %v", err)
+	}
+	if issued.Transparency == nil || !issued.Transparency.Witnessed() {
+		t.Fatalf("issue response has no witnessed bundle: %+v", issued.Transparency)
+	}
+
+	// The stored certificate is unchanged: the bundle is an export, not state.
+	if stored, ok := certStoreGet(issued.CertificateID); !ok || stored.Transparency != nil {
+		t.Errorf("store was mutated with the bundle (ok=%v)", ok)
+	}
+
+	// Download enriches the artifact with the proof.
+	dw := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/certificate/download/"+issued.CertificateID+"?format=json", nil)
+	s.handleCertificateDownload(dw, req)
+	if dw.Code != http.StatusOK {
+		t.Fatalf("download = %d: %s", dw.Code, dw.Body.String())
+	}
+	var downloaded certificate.Certificate
+	if err := json.Unmarshal(dw.Body.Bytes(), &downloaded); err != nil {
+		t.Fatalf("decode download: %v", err)
+	}
+	if downloaded.Transparency == nil {
+		t.Fatal("downloaded certificate has no embedded proof")
+	}
+
+	// A server with an EMPTY log still verifies the embedded proof.
+	offline := NewServer()
+	offline.SetTranslogDir(t.TempDir())
+	t.Setenv("SIFT_TRANSPARENCY_REQUIRE", "true")
+	vw := httptest.NewRecorder()
+	offline.handleCertificateVerify(vw, httptest.NewRequest(http.MethodPost, "/api/certificate/verify", bytes.NewReader(dw.Body.Bytes())))
+	var resp map[string]any
+	if err := json.Unmarshal(vw.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode verify: %v", err)
+	}
+	if resp["valid"] != true {
+		t.Fatalf("embedded proof rejected without a log: %v", resp)
+	}
+	tr, _ := resp["transparency"].(map[string]any)
+	if tr == nil || tr["verified"] != true {
+		t.Fatalf("transparency = %v", tr)
+	}
+
+	// Tampering with the embedded proof is caught.
+	bad := downloaded
+	badBundle := *downloaded.Transparency
+	badBundle.AuditPath = append([]string(nil), badBundle.AuditPath...)
+	if len(badBundle.AuditPath) == 0 {
+		badBundle.TreeHead.RootHash = strings.Repeat("0", 64)
+	} else {
+		badBundle.AuditPath[0] = strings.Repeat("0", 64)
+	}
+	bad.Transparency = &badBundle
+	badJSON, err := json.Marshal(bad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vw = httptest.NewRecorder()
+	offline.handleCertificateVerify(vw, httptest.NewRequest(http.MethodPost, "/api/certificate/verify", bytes.NewReader(badJSON)))
+	if err := json.Unmarshal(vw.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode tampered verify: %v", err)
+	}
+	if resp["valid"] != false {
+		t.Fatalf("tampered embedded proof accepted: %v", resp)
+	}
+}
+
+// TestCertificateRevokeEmbedsProof proves the dashboard revocation loop: the
+// issuer signs a statement, anchors it, stores it, downloads embed it, and
+// verification reports REVOKED even on a server with no log.
+func TestCertificateRevokeEmbedsProof(t *testing.T) {
+	home := resetCertStoreForTest(t)
+	revokedStoreMu.Lock()
+	revokedStoreInit = sync.Once{}
+	revokedStore = nil
+	revocationProofs = nil
+	revokedStorePath = ""
+	revokedStoreErr = nil
+	revokedStoreMu.Unlock()
+
+	s := NewServer()
+	s.SetTranslogDir(filepath.Join(home, "translog"))
+	s.SetWitnessDir(filepath.Join(home, "witness"))
+	t.Setenv("SIFT_TRANSPARENCY", "true")
+
+	body, err := json.Marshal(map[string]any{"report": pentestReportJSON(), "issuer": "test-issuer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	s.handleCertificateIssue(w, httptest.NewRequest(http.MethodPost, "/api/certificate/issue", bytes.NewReader(body)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("issue = %d: %s", w.Code, w.Body.String())
+	}
+	var issued certificate.Certificate
+	if err := json.Unmarshal(w.Body.Bytes(), &issued); err != nil {
+		t.Fatal(err)
+	}
+
+	revokeBody, _ := json.Marshal(map[string]any{"certificate_id": issued.CertificateID, "reason": "key compromise"})
+	rw := httptest.NewRecorder()
+	s.handleCertificateRevoke(rw, httptest.NewRequest(http.MethodPost, "/api/certificate/revoke", bytes.NewReader(revokeBody)))
+	if rw.Code != http.StatusOK {
+		t.Fatalf("revoke = %d: %s", rw.Code, rw.Body.String())
+	}
+	var revokedResp map[string]any
+	if err := json.Unmarshal(rw.Body.Bytes(), &revokedResp); err != nil {
+		t.Fatal(err)
+	}
+	if revokedResp["revocation_logged"] != true {
+		t.Fatalf("revocation was not anchored: %v", revokedResp)
+	}
+
+	// Downloads carry the proof.
+	dw := httptest.NewRecorder()
+	s.handleCertificateDownload(dw, httptest.NewRequest(http.MethodGet, "/api/certificate/download/"+issued.CertificateID+"?format=json", nil))
+	if dw.Code != http.StatusOK {
+		t.Fatalf("download = %d: %s", dw.Code, dw.Body.String())
+	}
+	var downloaded certificate.Certificate
+	if err := json.Unmarshal(dw.Body.Bytes(), &downloaded); err != nil {
+		t.Fatal(err)
+	}
+	if downloaded.Revocation == nil {
+		t.Fatal("downloaded certificate has no revocation proof")
+	}
+	payload, err := certificate.SignedPayload(&downloaded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := hex.DecodeString(downloaded.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := downloaded.Revocation.Verify("certificate", downloaded.CertificateID, payload, pub, nil, nil); err != nil {
+		t.Fatalf("embedded revocation does not verify: %v", err)
+	}
+
+	// A server with an empty log still reports REVOKED from the embedded proof.
+	offline := NewServer()
+	offline.SetTranslogDir(t.TempDir())
+	vw := httptest.NewRecorder()
+	offline.handleCertificateVerify(vw, httptest.NewRequest(http.MethodPost, "/api/certificate/verify", bytes.NewReader(dw.Body.Bytes())))
+	var resp map[string]any
+	if err := json.Unmarshal(vw.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp["valid"] != false || resp["revoked"] != true {
+		t.Fatalf("verify response = %v", resp)
+	}
+	if reason, _ := resp["reason"].(string); !strings.Contains(reason, "key compromise") {
+		t.Errorf("reason = %q", reason)
 	}
 }

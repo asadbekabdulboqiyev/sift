@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -216,6 +217,23 @@ func (m *Manager) Get(jobID string) (*JobStatus, bool) {
 	}
 	st := j.snapshot()
 	return st, true
+}
+
+// FindJobIDByCertificateID scans all jobs and returns the job ID whose sealed
+// report carries the given certificate ID. Used to cross-link certificate
+// verification with its source 360° audit report. Returns "" if not found.
+func (m *Manager) FindJobIDByCertificateID(certID string) string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for id, j := range m.jobs {
+		j.mu.RLock()
+		rep := j.report
+		j.mu.RUnlock()
+		if rep != nil && strings.TrimSpace(rep.CertificateID) == strings.TrimSpace(certID) {
+			return id
+		}
+	}
+	return ""
 }
 
 // Subscribe registers a listener for job events and returns its channel, an

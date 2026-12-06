@@ -1,5 +1,5 @@
 /* ==========================================================================
-   app-01-state.js — part 01 of 15 of the dashboard bundle.
+   app-01-state.js — part 01 of 16 of the dashboard bundle.
 
    STATE, safe localStorage, WebSocket
 
@@ -26,6 +26,7 @@ var S = {
   userHist: [],
   connected: false,
   starting: false,      // start request currently in flight (spinner)
+  stopping: false,      // stop request currently in flight
   stopArmed: false,     // two-step stop confirm: first press arms, second stops
   stopArmTimer: null,
   summaryVisible: false,
@@ -79,6 +80,12 @@ var wsRetryTimer = null;
 
 function connect() {
   if (wsRetryTimer) { clearTimeout(wsRetryTimer); wsRetryTimer = null; }
+  // Never leave a previous socket open: a reconnect that keeps the old one
+  // would deliver every message twice and leak a connection per retry.
+  if (ws) {
+    try { ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null; ws.close(); } catch (e) {}
+    ws = null;
+  }
   var url = API.replace(/^http/, 'ws') + '/ws';
   var sock;
   try { sock = new WebSocket(url); } catch (e) { scheduleReconnect(); return; }
@@ -98,6 +105,7 @@ function connect() {
       S.run = msg.state || S.run;
       S.history = msg.history || [];
       renderHistory();
+      if (typeof bpRenderLatest === 'function') bpRenderLatest('bpOut');
       syncOnboarding();
     } else if (msg.type === 'snapshot') {
       var d = msg.data;
@@ -124,6 +132,7 @@ function connect() {
       }
       if (prev !== 'completed' && st === 'completed') {
         S.starting = false;
+        S.reportIndex = -1; // the newest run is the one to show
         toast('Run completed!', 'success');
         refreshHistory();
         showSummary('completed');
@@ -233,6 +242,8 @@ function refreshHistory() {
     if (S.locked) return;
     S.history = h || [];
     renderHistory();
+    if (typeof bpRenderLatest === 'function') { bpRenderLatest('bpOut'); bpRenderLatest('runTwinPrediction'); }
+    if (typeof bpRenderLatest === 'function') bpRenderLatest('bpOut');
     syncOnboarding();
   }).catch(function() {});
 }

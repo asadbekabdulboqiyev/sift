@@ -1,5 +1,5 @@
 /* ==========================================================================
-   app-04-onboarding.js — part 04 of 15 of the dashboard bundle.
+   app-04-onboarding.js — part 04 of 16 of the dashboard bundle.
 
    ONBOARDING, run summary, toast, sliders
 
@@ -58,7 +58,8 @@ function obSubmit(e) {
     return;
   }
   setObError('');
-  document.getElementById('inpUrl').value = v;
+  var main = document.getElementById('inpUrl');
+  if (main) main.value = v;
   startRun();
 }
 
@@ -103,6 +104,13 @@ function showSummary(kind) {
     title.textContent = 'Test complete';
     note.textContent = '';
     note.appendChild(buildNote('Results available below \u00b7 JSON/TXT copies written to '));
+    try {
+      var rp = document.getElementById('runTwinPrediction');
+      if (rp) { rp.style.display='block'; rp.textContent='Building capacity prediction from this load test…'; }
+      setTimeout(function(){ if (window.__siftAutoTwinPredict) { window.__siftAutoTwinPredict().catch(function(){}); } }, 350);
+      var lvl = (window.__siftEvidenceLevel ? window.__siftEvidenceLevel() : null);
+      if (lvl && note) { note.appendChild(document.createTextNode(' Evidence Level: '+lvl.level+'/'+lvl.max+'.')); }
+    } catch(_){}
   } else if (kind === 'stopped') {
     el.classList.add('warn');
     title.textContent = 'Run stopped';
@@ -131,6 +139,7 @@ function showSummary(kind) {
 function hideSummary() {
   var el = document.getElementById('runSummary');
   if (el && !el.classList.contains('hidden')) el.classList.add('hidden');
+  try { var rp=document.getElementById('runTwinPrediction'); if(rp){ rp.style.display='none'; rp.textContent=''; } } catch(_){}
   S.summaryVisible = false;
 }
 function viewReport() {

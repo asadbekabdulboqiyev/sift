@@ -1,5 +1,5 @@
 /* ==========================================================================
-   app-11-shell.js — part 11 of 15 of the dashboard bundle.
+   app-11-shell.js — part 11 of 16 of the dashboard bundle.
 
    SHELL — view switching and the hidden admin reveal
 
@@ -40,14 +40,21 @@ function showView(id, opts) {
 
   var links = document.querySelectorAll('.sb-link[data-view]');
   for (var i = 0; i < links.length; i++) {
-    if (links[i].getAttribute('data-view') === id) links[i].classList.add('active');
-    else links[i].classList.remove('active');
+    if (links[i].getAttribute('data-view') === id) {
+      links[i].classList.add('active');
+      links[i].setAttribute('aria-current', 'page');
+    } else {
+      links[i].classList.remove('active');
+      links[i].removeAttribute('aria-current');
+    }
   }
 
   if (!opts.silent) rememberView(id);
 
   if (id === 'viewHistory') {
     renderHistory();
+    renderGateHistory();
+    renderUrlHistory();
   }
   if (id === 'viewCertificate') {
     certRefreshReset();
@@ -142,4 +149,10 @@ function wireAdminReveal() {
       }
     });
   }
+
+  // Refresh buttons for history tables on viewHistory.
+  var btnGh = document.getElementById('btnRefreshGateHistory');
+  if (btnGh) btnGh.addEventListener('click', function () { renderGateHistory(); });
+  var btnUh = document.getElementById('btnRefreshUrlHistory');
+  if (btnUh) btnUh.addEventListener('click', function () { renderUrlHistory(); });
 }

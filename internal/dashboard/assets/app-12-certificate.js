@@ -1,5 +1,5 @@
 /* ==========================================================================
-   app-12-certificate.js — part 12 of 15 of the dashboard bundle.
+   app-12-certificate.js — part 12 of 16 of the dashboard bundle.
 
    CERTIFICATE page — issue, verify, history
 
@@ -45,16 +45,20 @@ function certRefreshReset() {
 
 function certQrPayload(cert) {
   if (!cert) return '';
+  var id = String(cert.certificate_id || '');
+  if (id) {
+    return window.location.origin + '/verify?id=' + encodeURIComponent(id);
+  }
   var a = cert.assessment || {};
   var payload = JSON.stringify({
     v: 1,
     type: 'sift.certificate',
-    id: String(cert.certificate_id || ''),
+    id: id,
     sha: String(a.document_sha || ''),
     ver: String(cert.version || '')
   });
   if (payload.length > 240) {
-    payload = JSON.stringify({ v: 1, type: 'sift.certificate', id: String(cert.certificate_id || ''), sha: String(a.document_sha || '') });
+    payload = JSON.stringify({ v: 1, type: 'sift.certificate', id: id, sha: String(a.document_sha || '') });
   }
   return payload;
 }
@@ -72,11 +76,20 @@ function certDrawQr(canvasId, hintId, cert) {
     return;
   }
   if (wrap) wrap.classList.remove('hidden');
+  var verifyLink = document.getElementById('certVerifyLink');
+  if (verifyLink) {
+    var id = cert && cert.certificate_id ? String(cert.certificate_id) : '';
+    if (id) { verifyLink.href = window.location.origin + '/verify?id=' + encodeURIComponent(id); verifyLink.style.display='inline-flex'; }
+    else { verifyLink.style.display='none'; }
+  }
   try {
     if (window.SiftQRCode && typeof window.SiftQRCode.drawToCanvas === 'function') {
       var ok = window.SiftQRCode.drawToCanvas(canvas, payload, { ecLevel: 'M', margin: 4, dark: '#111827', light: '#ffffff' });
       if (ok) {
-        if (hint) hint.textContent = 'Scannable QR: certificate ID and bound document hash (verification reference, not a signature).';
+        if (hint) {
+          var isUrl = String(payload||'').indexOf('/verify?id=') >= 0;
+          hint.textContent = isUrl ? 'Scan to open live verify page (VERIFIED / NOT VERIFIED).' : 'Scannable QR: certificate ID and bound document hash (verification reference).';
+        }
         return;
       }
     }
@@ -353,36 +366,6 @@ function certLoadLatest() {
     });
 }
 
-function certRenderLatest(d) {
-  var facts = document.getElementById('certLatestFacts');
-  var note = document.getElementById('certLatestNote');
-  if (facts) {
-    certClear(facts);
-    facts.appendChild(certFact('Target', d.target));
-    facts.appendChild(certFact('Scanned', d.scanned_at));
-    facts.appendChild(certFact('Grade', (d.grade || '\u2014') + ' \u00b7 risk ' + (d.risk_score || 0) + '/100'));
-    facts.appendChild(certFact('Coverage', (d.tested || 0) + ' of ' + (d.total || 0) + ' categories'));
-    facts.appendChild(certFact('Findings', (d.findings || 0) + ' \u2014 ' +
-      (d.critical || 0) + ' critical, ' + (d.high || 0) + ' high, ' +
-      (d.medium || 0) + ' medium, ' + (d.low || 0) + ' low, ' + (d.info || 0) + ' info'));
-    facts.appendChild(certFact('Certificate', d.certificate_id || 'not issued'));
-  }
-  if (note) {
-    note.textContent = d.certificate_note ||
-      (d.dry_run ? 'This was a dry run \u2014 nothing was sent, so there is no evidence to certify.' : '');
-  }
-
-  var issued = !!d.certificate_id;
-  var issue = document.getElementById('btnCertLatestIssue');
-  var view = document.getElementById('btnCertLatestView');
-  var pdf = document.getElementById('btnCertLatestPdf');
-  var html = document.getElementById('btnCertLatestHtml');
-  if (issue) issue.classList.toggle('hidden', issued);
-  if (view) view.classList.toggle('hidden', !issued);
-  if (pdf) pdf.classList.toggle('hidden', !issued);
-  if (html) html.classList.toggle('hidden', !issued);
-}
-
 /* Issue a certificate from the remembered scan. The report travels as the
    request body, exactly like a dropped file would. */
 function certIssueLatest() {
@@ -458,7 +441,7 @@ function certHandleFile(file) {
       return;
     }
     if (obj.target) {
-      var issuer = document.getElementById('certIssuer') ? document.getElementById('certIssuer').value : 'Sift assessment';
+      var issuer = document.getElementById('certIssuer') ? document.getElementById('certIssuer').value : 'Sift Security Lab — Asadbek Abdulboqiyev';
       var experimentRef = document.getElementById('certExperiment') ? document.getElementById('certExperiment').value : '';
       certIssueApi(raw, issuer, experimentRef);
       return;
@@ -550,24 +533,41 @@ function wireCertificate() {
   if (latestHtml) latestHtml.addEventListener('click', function() {
     if (certLatest && certLatest.certificate_id) certDownloadApi(certLatest.certificate_id, 'html');
   });
+  var latestRevoke = document.getElementById('btnCertLatestRevoke');
+  if (latestRevoke) latestRevoke.addEventListener('click', certRevokeLatest);
 
   /* ---- Tabs ---- */
   var tabs = document.querySelectorAll('.cert-tab');
   var panels = document.querySelectorAll('.cert-panel');
   function showTab(name) {
     tabs.forEach(function(t) {
-      t.classList.toggle('active', t.id === 'tabCert' + name);
+      var on = t.id === 'tabCert' + name;
+      t.classList.toggle('active', on);
+      // A tab that is not selected must not be reachable by Tab and must say
+      // so to assistive technology; otherwise the visual state and the
+      // announced state disagree.
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
     });
     panels.forEach(function(p) {
       var on = p.id === 'panelCert' + name;
       p.classList.toggle('active', on);
       p.classList.toggle('hidden', !on);
+      p.setAttribute('aria-hidden', on ? 'false' : 'true');
     });
     if (name === 'History') certLoadHistory();
   }
-  tabs.forEach(function(t) {
+  var initialTab = document.querySelector('.cert-tab.active');
+  if (initialTab) showTab(initialTab.id.replace('tabCert', ''));
+  tabs.forEach(function(t, i) {
     t.addEventListener('click', function() {
       showTab(t.id.replace('tabCert', ''));
+    });
+    t.addEventListener('keydown', function(e) {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      var next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      if (next) { next.focus(); showTab(next.id.replace('tabCert', '')); }
     });
   });
 
@@ -728,19 +728,19 @@ function certDownloadApi(id, format) {
 /* ---- Verify: POST /api/certificate/verify ---- */
 function certVerifyFile(file) {
   if (!file) return;
+  var name = String(file.name || '').toLowerCase();
+  var isPDF = name.endsWith('.pdf') || file.type === 'application/pdf';
+  var isHTML = name.endsWith('.html') || name.endsWith('.htm') || file.type === 'text/html';
   var reader = new FileReader();
   reader.onload = function() {
-    var raw = String(reader.result || '');
-    var obj;
-    try { obj = JSON.parse(raw); } catch (e) {
-      certVerifyStatusMsg('That file is not JSON.', 'bad');
-      return;
+    var raw = reader.result, contentType = 'application/json', body = raw;
+    if (isPDF) { contentType = 'application/pdf'; }
+    else {
+      var text = String(raw || ''), trimmed = text.trim();
+      if (isHTML || trimmed.charAt(0) === '<') { contentType = 'text/html'; body = text; }
+      else { try { JSON.parse(text); } catch (e) { certVerifyStatusMsg('Unsupported file. Upload signed certificate JSON, PDF, or Sift HTML.', 'bad'); return; } body = text; }
     }
-    fetch(API + '/api/certificate/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: raw
-    }).then(function(r) {
+    fetch(API + '/api/certificate/verify', { method: 'POST', headers: { 'Content-Type': contentType }, body: body }).then(function(r) {
       if (typeof guardStatus === 'function' && guardStatus(r)) return null;
       return r.json().catch(function() { return null; }).then(function(j) {
         return { ok: r.ok, status: r.status, body: j };
@@ -783,7 +783,7 @@ function certVerifyFile(file) {
           chainEl.textContent = 'Local store hash chain: ' + (res.chain_intact ? 'INTACT' : 'BROKEN') + ' (global integrity of stored certificates)';
           chain.appendChild(chainEl);
         }
-        var qrCert = obj && obj.assessment ? obj : { certificate_id: res.certificate_id, version: res.version, assessment: { document_sha: res.document_sha } };
+        var qrCert = { certificate_id: res.certificate_id, version: res.version, assessment: { document_sha: res.document_sha } };
         certDrawQr('certVerifyQr', 'certVerifyQrHint', qrCert);
         certVerifyStatusMsg('Certificate is valid.', 'ok');
         toast('Certificate verified — VALID', 'ok');
@@ -803,7 +803,8 @@ function certVerifyFile(file) {
       certVerifyStatusMsg('Could not reach the dashboard API.', 'bad');
     });
   };
-  reader.readAsText(file);
+  if (isPDF) reader.readAsArrayBuffer(file);
+  else reader.readAsText(file);
 }
 
 function certVerifyStatusMsg(msg, cls) {

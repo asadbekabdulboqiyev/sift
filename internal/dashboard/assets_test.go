@@ -30,15 +30,32 @@ func TestAppJSHasNoShellComments(t *testing.T) {
 }
 
 // TestAppJSBalancedDelimiters catches truncation and stray fragments after an
-// edit. It is not a parser, but it fails loudly on the obvious cases and never
-// reports a false positive on the shipped asset.
+// edit. It is not a full parser, but it understands line/block comments,
+// quoted and template strings, and regex literals. The regex handling matters:
+// a character class such as /[^\s"'<>]/ contains quote and bracket bytes that
+// a naive scanner would read as an unterminated string, reporting a failure on
+// perfectly valid JavaScript.
 func TestAppJSBalancedDelimiters(t *testing.T) {
 	src := string(dashboardJS)
 
 	var braces, parens, brackets int
-	inLine, inBlock := false, false
+	inLine, inBlock, inRegex, regexClass := false, false, false, false
 	var quote byte
 	var escaped bool
+	// lastSig is the last significant byte outside strings/comments/regex,
+	// used to decide whether '/' opens a regex literal or divides.
+	var lastSig byte
+
+	// regexAllowed reports whether a '/' here starts a regex literal rather
+	// than division: true after an operator, opening delimiter or block close,
+	// false after an identifier, number, ')' or ']' (an expression just ended).
+	regexAllowed := func() bool {
+		switch lastSig {
+		case 0, '(', '[', '{', ',', ';', ':', '=', '!', '&', '|', '?', '+', '-', '*', '%', '<', '>', '~', '^', '}':
+			return true
+		}
+		return false
+	}
 
 	for i := 0; i < len(src); i++ {
 		c := src[i]
@@ -68,15 +85,41 @@ func TestAppJSBalancedDelimiters(t *testing.T) {
 				quote = 0
 			}
 			continue
+		case inRegex:
+			if escaped {
+				escaped = false
+				continue
+			}
+			if c == '\\' {
+				escaped = true
+				continue
+			}
+			if c == '[' {
+				regexClass = true
+				continue
+			}
+			if c == ']' {
+				regexClass = false
+				continue
+			}
+			if c == '/' && !regexClass {
+				inRegex = false
+			}
+			continue
 		}
 
 		switch {
 		case c == '/' && i+1 < len(src) && src[i+1] == '/':
 			inLine = true
 			i++
+			continue
 		case c == '/' && i+1 < len(src) && src[i+1] == '*':
 			inBlock = true
 			i++
+			continue
+		case c == '/' && regexAllowed():
+			inRegex = true
+			regexClass = false
 		case c == '\'' || c == '"' || c == '`':
 			quote = c
 		case c == '{':
@@ -93,6 +136,10 @@ func TestAppJSBalancedDelimiters(t *testing.T) {
 			brackets--
 		}
 
+		if c != ' ' && c != '\t' && c != '\n' && c != '\r' {
+			lastSig = c
+		}
+
 		if braces < 0 || parens < 0 || brackets < 0 {
 			line := strings.Count(src[:i], "\n") + 1
 			t.Fatalf("app.js:%d closes a delimiter that was never opened", line)
@@ -101,6 +148,9 @@ func TestAppJSBalancedDelimiters(t *testing.T) {
 
 	if braces != 0 || parens != 0 || brackets != 0 {
 		t.Fatalf("app.js has unbalanced delimiters: braces=%d parens=%d brackets=%d", braces, parens, brackets)
+	}
+	if inRegex {
+		t.Fatal("app.js ends inside a regex literal")
 	}
 }
 

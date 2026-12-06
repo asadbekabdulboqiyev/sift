@@ -56,6 +56,13 @@ func (b *runCommandBudget) allow(now time.Time) bool {
 }
 
 func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
+	// A browser always sends Origin on a WebSocket handshake. Accepting one
+	// from another site would let that page open a socket to this dashboard
+	// (cross-site WebSocket hijacking), so it is refused before the upgrade.
+	if !sameOrigin(r) {
+		http.Error(w, "cross-origin websocket is not allowed", http.StatusForbidden)
+		return
+	}
 	// Cap concurrent sockets so a flood of tabs cannot exhaust descriptors,
 	// memory or goroutines on the host running the dashboard.
 	select {

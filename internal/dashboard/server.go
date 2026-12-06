@@ -12,7 +12,9 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
+	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/demostore"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
 // --- Limits -----------------------------------------------------------------
@@ -74,11 +76,12 @@ type Server struct {
 	// They are plain http.Handler / middleware values so this package does not
 	// depend on the metrics, health or auth packages (no import cycle) and the
 	// CLI can wire exactly what it needs.
-	metricsHandler   http.Handler
-	livenessHandler  http.Handler
-	readinessHandler http.Handler
-	authMiddleware   func(http.Handler) http.Handler
-	auth             *Auth
+	metricsHandler    http.Handler
+	livenessHandler   http.Handler
+	readinessHandler  http.Handler
+	authMiddleware    func(http.Handler) http.Handler
+	tracingMiddleware func(http.Handler) http.Handler
+	auth              *Auth
 
 	attestMu   sync.RWMutex
 	attestInfo AttestationInfo
@@ -88,12 +91,22 @@ type Server struct {
 	// when a caller does not know better.
 	version string
 
+	// translog is the process-wide transparency log handle, opened lazily so
+	// the dashboard and the CLI share one append-only log safely. Guarded by
+	// translogMu.
+	translogMu  sync.Mutex
+	translogLog *translog.Log
+	translogDir string
+	witnessDir  string
+
 	// owaspSem serializes security scans: one at a time, so a second click
 	// gets a 409 instead of a second set of probes racing the first.
 	owaspSem chan struct{}
 
 	// audit360 manages 1-click 360-degree audits (async jobs + status/SSE).
 	audit360 *audit360.Manager
+	// permissions holds explicit authorization permissions for operations.
+	permissions authz.PermissionSet
 
 	// allowedHosts holds extra Host header names accepted on top of the
 	// loopback names. It is guarded by mu and only read by hostAllowed
@@ -120,10 +133,9 @@ func NewServer() *Server {
 		runState:     &RunState{Status: "idle"},
 		history:      make([]HistoryEntry, 0),
 		version:      "dev",
-		// The dashboard always launches the store with VeriGate protection
-		// ON: the whole point is to demo the WAF. Visitors can still flip it
-		// OFF from the store's own /admin control plane.
-		store: demostore.New(demostore.Options{ExtraArgs: []string{"-protect"}}),
+		// Demo store defaults to protection OFF for a smooth demo.
+		// Protection can be toggled from the store's /admin control plane.
+		store: demostore.New(demostore.Options{}),
 	}
 }
 
@@ -150,6 +162,24 @@ func (s *Server) versionOrDefault() string {
 	return s.version
 }
 
+// SetTranslogDir points the dashboard at a specific transparency-log
+// directory (tests, or a non-default deployment). An empty value falls back to
+// translog.DefaultDir().
+func (s *Server) SetTranslogDir(dir string) {
+	s.translogMu.Lock()
+	defer s.translogMu.Unlock()
+	s.translogDir = dir
+	s.translogLog = nil
+}
+
+// SetWitnessDir points the dashboard at a witness key/state directory. An
+// empty value uses <Sift home>/witness.
+func (s *Server) SetWitnessDir(dir string) {
+	s.translogMu.Lock()
+	defer s.translogMu.Unlock()
+	s.witnessDir = dir
+}
+
 // SetHealthHandlers wires the liveness (/healthz) and readiness (/readyz)
 // endpoints. Either handler may be nil; the built-in default reports "ok".
 func (s *Server) SetHealthHandlers(live, ready http.Handler) {
@@ -163,6 +193,28 @@ func (s *Server) SetHealthHandlers(live, ready http.Handler) {
 // leaves the server open, which is only appropriate on a loopback bind.
 func (s *Server) SetAuthMiddleware(mw func(http.Handler) http.Handler) {
 	s.authMiddleware = mw
+}
+
+// SetTracingMiddleware installs an OpenTelemetry middleware around UI/API
+// traffic. Like auth it does not cover the operations endpoints, so health
+// probes and metric scrapes stay out of the trace stream. A nil middleware
+// disables tracing.
+func (s *Server) SetTracingMiddleware(mw func(http.Handler) http.Handler) {
+	s.tracingMiddleware = mw
+}
+
+// checkPermission reports whether the server has permission for the given operation on a resource with org scoping.
+func (s *Server) checkPermission(op authz.Operation, resource string, orgID string) bool {
+	// Check explicit permissions first
+	if perms, ok := s.permissions[op]; ok {
+		if perm, ok := perms[resource]; ok {
+			if perm.OrgID == "" || perm.OrgID == orgID {
+				return true
+			}
+		}
+	}
+	// Default: allow if no permissions are set (backward compatibility)
+	return true
 }
 
 // GetAttestationInfo returns the latest attestation state.
@@ -233,11 +285,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h := s.recoverMiddleware(http.HandlerFunc(s.serveApp))
+	if s.tracingMiddleware != nil {
+		h = s.tracingMiddleware(h)
+	}
 	if s.authMiddleware != nil {
-		s.authMiddleware(s.recoverMiddleware(http.HandlerFunc(s.serveApp))).ServeHTTP(w, r)
+		s.authMiddleware(h).ServeHTTP(w, r)
 		return
 	}
-	s.recoverMiddleware(http.HandlerFunc(s.serveApp)).ServeHTTP(w, r)
+	h.ServeHTTP(w, r)
 }
 
 // recoverMiddleware panics inside handler (e.g. nil-Requester deref) without

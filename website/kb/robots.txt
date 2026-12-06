@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sift-kb.netlify.app/sitemap.xml

@@ -455,12 +455,35 @@ func permForPath(path, method string) string {
 		// Covers /api/admin/status, /unlock, /lock and the stricter
 		// /api/admin/lock/unlock surface for GET and POST alike.
 		return rbac.PermAdmin
+	case strings.HasPrefix(path, "/api/certificate"):
+		// Only issue/revoke/generate are state-changing and need tests:run.
+		// Downloads, get, history and verify are reads: a viewer must still
+		// be able to fetch and check a certificate artifact.
+		switch {
+		case strings.HasPrefix(path, "/api/certificate/issue"),
+			strings.HasPrefix(path, "/api/certificate/generate"),
+			strings.HasPrefix(path, "/api/certificate/revoke"):
+			return rbac.PermRun
+		default:
+			return rbac.PermView
+		}
 	case strings.HasPrefix(path, "/api/audit"):
+		// Revocation mutates state; the rest of the audit surface is a read.
+		if strings.HasPrefix(path, "/api/audit-360/revoke") {
+			return rbac.PermRun
+		}
 		// Covers /api/audit, /api/audit-360 and its /status, /stream and
 		// /download sub-resources regardless of method.
 		return rbac.PermAuditRead
 	case strings.HasPrefix(path, "/api/run"):
 		return rbac.PermRun
+	case strings.HasPrefix(path, "/api/translog"):
+		// Reading proofs is safe for any viewer; appending evidence mutates
+		// the log and needs the run permission.
+		if method == http.MethodPost {
+			return rbac.PermRun
+		}
+		return rbac.PermView
 	case method == http.MethodPost, method == http.MethodPut,
 		method == http.MethodPatch, method == http.MethodDelete:
 		return rbac.PermRun
