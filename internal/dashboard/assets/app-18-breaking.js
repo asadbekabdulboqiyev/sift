@@ -6,6 +6,12 @@
  * load-to-crash curve. No manual fitting, no inputs.
  */
 
+// bpT translates a label when the i18n part is loaded, and falls back to the
+// English text so the card never renders a raw key.
+function bpT(key, fallback) {
+  return (typeof t === 'function') ? t(key, fallback) : fallback;
+}
+
 function bpEsc(v) {
   return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\x22/g, '&quot;');
 }
@@ -59,24 +65,24 @@ function bpCurveSVG(bp) {
 // and injected into the run summary and the Insights card.
 function bpCardHTML(bp) {
   if (!bp) {
-    return '<div class="bp-card"><div class="bp-head">Breaking Point &amp; Crash Forecast</div><div class="bp-empty">No forecast yet — complete a load test and it appears here automatically.</div></div>';
+    return '<div class="bp-card"><div class="bp-head">' + bpEsc(bpT('bp.title', 'Breaking Point & Crash Forecast')) + '</div><div class="bp-empty">' + bpEsc(bpT('bp.noForecast', 'No forecast yet — complete a load test and it appears here automatically.')) + '</div></div>';
   }
   var html = '<div class="bp-card">';
-  html += '<div class="bp-head">Breaking Point &amp; Crash Forecast <span class="bp-badge">automatic</span></div>';
+  html += '<div class="bp-head">' + bpEsc(bpT('bp.title', 'Breaking Point & Crash Forecast')) + ' <span class="bp-badge">' + bpEsc(bpT('bp.auto', 'automatic')) + '</span></div>';
   if (bp.status !== 'measurable') {
-    html += '<div class="bp-empty"><strong>Not measurable.</strong> ' + bpEsc(bp.reason || 'insufficient samples') + '</div>';
+    html += '<div class="bp-empty"><strong>' + bpEsc(bpT('bp.notMeasurable', 'Not measurable.')) + '</strong> ' + bpEsc(bp.reason || 'insufficient samples') + '</div>';
     html += '</div>';
     return html;
   }
   html += '<div class="bp-numbers">';
-  html += '<div class="bp-num bp-safe"><div class="bp-n">' + bpNum(bp.max_safe_users) + '</div><div class="bp-l">Safe limit · users</div><div class="bp-s">' + bpNum(bp.max_safe_rps, 1) + ' req/s</div></div>';
-  html += '<div class="bp-num bp-crash"><div class="bp-n">' + bpNum(bp.estimated_crash_users) + '</div><div class="bp-l">Crash point · users</div><div class="bp-s">' + bpNum(bp.estimated_crash_rps, 1) + ' req/s</div></div>';
-  html += '<div class="bp-num bp-headroom"><div class="bp-n">' + bpNum(bp.headroom_multiplier, 1) + 'x</div><div class="bp-l">Headroom</div><div class="bp-s">' + bpEsc(bp.headroom_label || '') + '</div></div>';
+  html += '<div class="bp-num bp-safe"><div class="bp-n">' + bpNum(bp.max_safe_users) + '</div><div class="bp-l">' + bpEsc(bpT('bp.safe', 'Safe limit · users')) + '</div><div class="bp-s">' + bpNum(bp.max_safe_rps, 1) + ' req/s</div></div>';
+  html += '<div class="bp-num bp-crash"><div class="bp-n">' + bpNum(bp.estimated_crash_users) + '</div><div class="bp-l">' + bpEsc(bpT('bp.crash', 'Crash point · users')) + '</div><div class="bp-s">' + bpNum(bp.estimated_crash_rps, 1) + ' req/s</div></div>';
+  html += '<div class="bp-num bp-headroom"><div class="bp-n">' + bpNum(bp.headroom_multiplier, 1) + 'x</div><div class="bp-l">' + bpEsc(bpT('bp.headroom', 'Headroom')) + '</div><div class="bp-s">' + bpEsc(bp.headroom_label || '') + '</div></div>';
   html += '</div>';
-  html += '<div class="bp-meta">Bottleneck signal: <strong>' + bpEsc(bp.bottleneck_signal || 'unknown') + '</strong> · tested at ' + bpNum(bp.current_users) + ' users, p99 ' + bpNum(bp.p99_ms, 0) + ' ms, errors ' + bpNum(bp.error_rate_pct, 1) + '%</div>';
+  html += '<div class="bp-meta">' + bpEsc(bpT('bp.signal', 'Bottleneck signal')) + ': <strong>' + bpEsc(bp.bottleneck_signal || 'unknown') + '</strong> · ' + bpEsc(bpT('bp.testedAt', 'tested at')) + ' ' + bpNum(bp.current_users) + ' users, p99 ' + bpNum(bp.p99_ms, 0) + ' ms, errors ' + bpNum(bp.error_rate_pct, 1) + '%</div>';
   html += bpCurveSVG(bp);
-  html += '<div class="bp-legend"><span class="bp-lg bp-lg-safe">Safe zone</span><span class="bp-lg bp-lg-warn">Warning</span><span class="bp-lg bp-lg-crash">Crash</span><span class="bp-lg bp-lg-cur">Projected p99</span></div>';
-  html += '<div class="bp-note">Model-based estimate (' + bpEsc(bp.model || 'tail approximation') + '), not a guarantee. Thresholds: p99 500 ms / 1% errors = safe, p99 2000 ms / 5% errors = crash.</div>';
+  html += '<div class="bp-legend"><span class="bp-lg bp-lg-safe">' + bpEsc(bpT('bp.safeZone', 'Safe zone')) + '</span><span class="bp-lg bp-lg-warn">' + bpEsc(bpT('bp.warnZone', 'Warning')) + '</span><span class="bp-lg bp-lg-crash">' + bpEsc(bpT('bp.crashZone', 'Crash')) + '</span><span class="bp-lg bp-lg-cur">' + bpEsc(bpT('bp.projected', 'Projected p99')) + '</span></div>';
+  html += '<div class="bp-note">' + bpEsc(bpT('bp.modelNote', 'Model-based estimate, not a guarantee. Thresholds: p99 500 ms / 1% errors = safe, p99 2000 ms / 5% errors = crash.')) + ' (' + bpEsc(bp.model || 'tail approximation') + ')</div>';
   html += '</div>';
   return html;
 }
@@ -108,4 +114,9 @@ window.__siftAutoTwinPredict = function() {
 
 (function() {
   if (document.getElementById('bpOut')) bpRenderLatest('bpOut');
+  // Re-render the card in the new language without a page reload.
+  document.addEventListener('sift:lang', function() {
+    bpRenderLatest('bpOut');
+    bpRenderLatest('runTwinPrediction');
+  });
 })();

@@ -20,22 +20,22 @@
     </div>
     <nav class="sb-nav">
       <button class="sb-link active" type="button" data-view="viewOverview">
-        <span class="sb-ico" aria-hidden="true">▦</span><span>Overview</span><span class="sb-key">1</span>
+        <span class="sb-ico" aria-hidden="true">▦</span><span data-i18n="nav.overview">Overview</span><span class="sb-key">1</span>
       </button>
       <button class="sb-link" type="button" data-view="viewSecurity">
-        <span class="sb-ico" aria-hidden="true">◈</span><span>Security</span><span class="sb-key">2</span>
+        <span class="sb-ico" aria-hidden="true">◈</span><span data-i18n="nav.security">Security</span><span class="sb-key">2</span>
       </button>
       <button class="sb-link" type="button" data-view="viewCertificate">
-        <span class="sb-ico" aria-hidden="true">✥</span><span>Certificate</span><span class="sb-key">3</span>
+        <span class="sb-ico" aria-hidden="true">✥</span><span data-i18n="nav.certificate">Certificate</span><span class="sb-key">3</span>
       </button>
       <button class="sb-link" type="button" data-view="viewHistory">
-        <span class="sb-ico" aria-hidden="true">↻</span><span>Report</span><span class="sb-key">4</span>
+        <span class="sb-ico" aria-hidden="true">↻</span><span data-i18n="nav.report">Report</span><span class="sb-key">4</span>
       </button>
       <button class="sb-link" type="button" data-view="viewInsights">
-        <span class="sb-ico" aria-hidden="true">✦</span><span>Insights</span><span class="sb-key">5</span>
+        <span class="sb-ico" aria-hidden="true">✦</span><span data-i18n="nav.insights">Insights</span><span class="sb-key">5</span>
       </button>
       <button class="sb-link sb-link--admin tip tp-58" type="button" data-view="viewAdmin" id="navAdmin" data-tip="Open admin area">
-        <span class="sb-ico" aria-hidden="true">⚙</span><span>Admin</span><span class="sb-key">A</span>
+        <span class="sb-ico" aria-hidden="true">⚙</span><span data-i18n="nav.admin">Admin</span><span class="sb-key">A</span>
       </button>
     </nav>
     <div class="sb-foot">
@@ -52,6 +52,10 @@
       <span class="badge badge-idle" id="statusBadge" role="status" aria-live="polite">idle</span>
     </div>
     <div class="header-right">
+      <div class="lang-switch" role="group" aria-label="Language / Til">
+        <button type="button" class="lang-btn" data-lang-btn="uz">UZ</button>
+        <button type="button" class="lang-btn" data-lang-btn="en">EN</button>
+      </div>
       <button class="btn btn-demo tip tp-58" id="btnDemoStore" type="button"
         title="Launch the bundled VoltStore demo (VeriGate protection OFF by default; toggle in /admin) and open it in a new tab"
         aria-label="Launch or open the VoltStore demo site" data-tip="Launch the bundled VoltStore demo (protection OFF by default; toggle in /admin) and open it in a new tab">
@@ -1087,9 +1091,9 @@
     </div>
 
     <div class="cert-tabs" role="tablist" aria-label="Certificate views">
-      <button type="button" role="tab" class="cert-tab active tip tp-58" id="tabCertIssue" data-tip="Issue">Issue</button>
-      <button type="button" role="tab" class="cert-tab tip tp-58" id="tabCertVerify" data-tip="Verify">Verify</button>
-      <button type="button" role="tab" class="cert-tab tip tp-58" id="tabCertHistory" data-tip="History">History</button>
+      <button type="button" role="tab" class="cert-tab active tip tp-58" id="tabCertIssue" data-tip="Issue" data-i18n="cert.tab.issue">Issue</button>
+      <button type="button" role="tab" class="cert-tab tip tp-58" id="tabCertVerify" data-tip="Verify" data-i18n="cert.tab.verify">Verify</button>
+      <button type="button" role="tab" class="cert-tab tip tp-58" id="tabCertHistory" data-tip="History" data-i18n="cert.tab.history">History</button>
     </div>
 
     <!-- Issue: pentest report → signed certificate -->
@@ -1097,40 +1101,40 @@
       <!-- Supplementary trust material is collapsed by default: it is
            evidence you consult, not the everyday certificate flow. -->
       <details class="ins-details cert-extra">
-        <summary>Additional information: issuer, trust store, lifecycle</summary>
+        <summary data-i18n="cert.extra">Additional information: issuer, trust store, lifecycle</summary>
       <!-- Issuer identity: the signed key set that explains this dashboard's certificates. -->
       <div class="panel">
-        <div class="panel-title"><span class="dot dot-blue"></span> <span>Issuer identity</span></div>
+        <div class="panel-title"><span class="dot dot-blue"></span> <span data-i18n="issuer.title">Issuer identity</span></div>
         <div class="cert-facts mt-12" id="issuerFacts"></div>
         <div class="cert-latest-actions mt-12">
-          <button class="btn btn-ghost" id="btnIssuerPublish" type="button">Publish statement</button>
-          <button class="btn btn-ghost" id="btnIssuerRotate" type="button">Rotate key</button>
+          <button class="btn btn-ghost" id="btnIssuerPublish" type="button" data-i18n="issuer.publish">Publish statement</button>
+          <button class="btn btn-ghost" id="btnIssuerRotate" type="button" data-i18n="issuer.rotate">Rotate key</button>
         </div>
         <div class="cert-status" id="issuerStatus" role="status" aria-live="polite"></div>
       </div>
       <!-- Trust store: the issuer keys this verifier accepts, with status and windows. -->
       <div class="panel">
-        <div class="panel-title"><span class="dot dot-blue"></span> <span>Trust store</span></div>
+        <div class="panel-title"><span class="dot dot-blue"></span> <span data-i18n="trust.title">Trust store</span></div>
         <div class="cert-facts mt-12" id="trustFacts"></div>
         <div class="cert-field">
-          <label class="field-label" for="trustStatement">Issuer statement (JSON)</label>
+          <label class="field-label" for="trustStatement" data-i18n="trust.statement">Issuer statement (JSON)</label>
           <textarea id="trustStatement" rows="4" placeholder="Paste issuer.json (one statement, an array, or JSONL)"></textarea>
         </div>
         <div class="cert-latest-actions mt-12">
-          <button class="btn btn-ghost" id="btnTrustImport" type="button">Import / pin</button>
-          <button class="btn btn-ghost" id="btnTrustSync" type="button">Sync rotation</button>
+          <button class="btn btn-ghost" id="btnTrustImport" type="button" data-i18n="trust.import">Import / pin</button>
+          <button class="btn btn-ghost" id="btnTrustSync" type="button" data-i18n="trust.sync">Sync rotation</button>
         </div>
         <div class="cert-status" id="trustStatus" role="status" aria-live="polite"></div>
       </div>
       <!-- Unified lifecycle: issued -> anchored -> witness -> trust -> active/revoked. -->
       <div class="panel">
-        <div class="panel-title"><span class="dot dot-blue"></span> <span>Lifecycle timeline</span></div>
+        <div class="panel-title"><span class="dot dot-blue"></span> <span data-i18n="timeline.title">Lifecycle timeline</span></div>
         <div class="cert-field">
-          <label class="field-label" for="timelineId">Certificate ID</label>
+          <label class="field-label" for="timelineId" data-i18n="timeline.id">Certificate ID</label>
           <input id="timelineId" type="text" placeholder="ss-cert-…">
         </div>
         <div class="cert-latest-actions mt-12">
-          <button class="btn btn-ghost" id="btnTimelineLoad" type="button">Load timeline</button>
+          <button class="btn btn-ghost" id="btnTimelineLoad" type="button" data-i18n="timeline.load">Load timeline</button>
         </div>
         <ol class="timeline" id="timelineList"></ol>
         <div class="cert-status" id="timelineStatus" role="status" aria-live="polite"></div>

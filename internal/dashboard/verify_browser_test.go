@@ -25,8 +25,8 @@ const src = fs.readFileSync(process.argv[2], 'utf8');
 const bundle = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const stub = new Proxy({}, {get: (t, k) => k === 'style' ? {} : (k === 'addEventListener' ? () => {} : undefined), set: () => true});
 const ctx = {crypto: globalThis.crypto, TextEncoder, URLSearchParams, console,
-  location: {search: ''}, document: {getElementById: () => stub, querySelector: () => stub},
-  window: {}, fetch: async () => ({ok: false, status: 0, json: async () => ({})})};
+  location: {search: ''}, document: {getElementById: () => stub, querySelector: () => stub, querySelectorAll: () => [], addEventListener: () => {}, documentElement: {}, dispatchEvent: () => {}}, localStorage: {getItem: () => null, setItem: () => {}},
+  window: {localStorage: {getItem: () => null, setItem: () => {}}}, fetch: async () => ({ok: false, status: 0, json: async () => ({})})};
 vm.createContext(ctx);
 vm.runInContext(src, ctx);
 (async () => {

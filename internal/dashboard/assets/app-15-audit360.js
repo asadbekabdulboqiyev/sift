@@ -56,12 +56,13 @@
   function show(el, on) { if (!el) return; el.classList.toggle('hidden', !on); }
 
   function stageLabel(id) {
+    function tr(key, fallback) { return (typeof t === 'function') ? t(key, fallback) : fallback; }
     switch (id) {
-      case 'scan_security': return 'Scanning Security';
-      case 'test_load': return 'Testing Load Limit';
-      case 'calculate_resilience': return 'Calculating Resilience';
-      case 'seal_certificate': return 'Sealing VPMP Certificate';
-      default: return id || 'Working…';
+      case 'scan_security': return tr('a360.scan', 'Scanning Security');
+      case 'test_load': return tr('a360.load', 'Testing Load Limit');
+      case 'calculate_resilience': return tr('a360.resilience', 'Calculating Resilience');
+      case 'seal_certificate': return tr('a360.seal', 'Sealing VPMP Certificate');
+      default: return id || tr('a360.working', 'Working…');
     }
   }
 
