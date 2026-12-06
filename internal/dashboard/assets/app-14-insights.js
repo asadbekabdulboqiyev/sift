@@ -1272,6 +1272,41 @@
     }
     bind('btnA360CheckURLSafety', function(){ precheckURLSafetyFromInput('a360Target'); });
     bind('btnPentestCheckURLSafety', function(){ precheckURLSafetyFromInput('pentestTarget'); });
+
+    var __urlSafetyCache = Object.create(null);
+    async function softUrlSafetyWarn(inputId, warnId){
+      var inp = document.getElementById(inputId);
+      var warn = document.getElementById(warnId);
+      if (!inp || !warn) return;
+      var raw = String(inp.value||'').trim();
+      if (!raw) { warn.style.display='none'; warn.textContent=''; return; }
+      var u = extractFirstURL(raw) || raw;
+      if (!/^https?:\/\/[^\s]+/i.test(u)) { warn.style.display='none'; warn.textContent=''; return; }
+      var key = u.toLowerCase();
+      try {
+        var d = __urlSafetyCache[key];
+        if (!d) {
+          d = await api('/api/insights/url-check', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url:u}) });
+          __urlSafetyCache[key] = d || {verdict:'UNKNOWN'};
+        }
+        if (!d || (d.verdict !== 'RISKY' && d.verdict !== 'CAUTION')) { warn.style.display='none'; warn.textContent=''; return; }
+        warn.style.display='block';
+        var msg = 'URL Safety precheck: ' + (d.verdict||'') + ' (score ' + (d.risk_score||0) + '/100). ' + (d.simple_summary || d.summary || 'Check before testing.');
+        warn.textContent = msg + ' ';
+        var btn = document.createElement('button');
+        btn.type='button'; btn.className='btn btn-ghost btn-sm'; btn.style.marginLeft='8px'; btn.textContent='Open URL Safety';
+        btn.addEventListener('click', function(){ precheckURLSafetyFromInput(inputId); });
+        warn.appendChild(btn);
+      } catch(_) { /* silent */ }
+    }
+    function bindSoftWarn(inputId, warnId){
+      var inp = document.getElementById(inputId); if(!inp) return;
+      var t=null;
+      inp.addEventListener('blur', function(){ clearTimeout(t); t=setTimeout(function(){ softUrlSafetyWarn(inputId,warnId); }, 150); });
+      inp.addEventListener('change', function(){ clearTimeout(t); t=setTimeout(function(){ softUrlSafetyWarn(inputId,warnId); }, 150); });
+    }
+    bindSoftWarn('a360Target','a360UrlSafetyWarn');
+    bindSoftWarn('pentestTarget','pentestUrlSafetyWarn');
     bind('btnXrayCaps', loadXrayCaps);
     bind('btnTwinFit', doTwinFit);
     bind('btnTwinLoadLatest', doTwinLoadLatest);
