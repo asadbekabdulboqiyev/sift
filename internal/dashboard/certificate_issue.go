@@ -145,12 +145,26 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	cert = storedCert
+	orgName := strings.TrimSpace(req.Organization)
+	if orgName != "" {
+		if _, err := certStoreRegisterOrg(orgName, cert.CertificateID); err != nil {
+			log.Printf("dashboard: register org: %v", err)
+		}
+	}
 
-	// Audit log: record certificate issuance (hash-chained, tamper-evident).
+
+	
+	// Permission check: certificate issuance requires PermRun
+	if !s.checkPermission(authz.Operation(authz.OpCertIssue), "certificate", orgName) {
+		writeCertificateJSONError(w, http.StatusForbidden, "missing PermRun permission for certificate issuance")
+		return
+	}// Audit log: record certificate issuance (hash-chained, tamper-evident).
 	org := cert.Organization
 	if org == "" {
 		org = "(default)"
 	}
+	// Record org-scoped audit entry
+	s.recordOrgAuditEntry(authz.Operation(authz.OpCertIssue), org, cert.CertificateID)
 	if err := owaspAudit(authz.Entry{
 		Actor:   req.Issuer,
 		Action:  authz.OpCertIssue.String(),

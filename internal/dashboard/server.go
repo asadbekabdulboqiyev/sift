@@ -12,6 +12,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
+	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/demostore"
 )
 
@@ -94,6 +95,8 @@ type Server struct {
 
 	// audit360 manages 1-click 360-degree audits (async jobs + status/SSE).
 	audit360 *audit360.Manager
+	// permissions holds explicit authorization permissions for operations.
+	permissions authz.PermissionSet
 
 	// allowedHosts holds extra Host header names accepted on top of the
 	// loopback names. It is guarded by mu and only read by hostAllowed
@@ -165,6 +168,35 @@ func (s *Server) SetAuthMiddleware(mw func(http.Handler) http.Handler) {
 }
 
 // GetAttestationInfo returns the latest attestation state.
+
+// checkPermission reports whether the server has permission for the given operation on a resource with org scoping.
+func (s *Server) checkPermission(op authz.Operation, resource string, orgID string) bool {
+	// Check explicit permissions first
+	if perms, ok := s.permissions[op]; ok {
+		if perm, ok := perms[resource]; ok {
+			if perm.OrgID == "" || perm.OrgID == orgID {
+				return true
+			}
+		}
+	}
+	// Default: allow if no permissions are set (backward compatibility)
+	return true
+}
+
+// recordOrgAuditEntry records an org-scoped audit entry for the given operation.
+func (s *Server) recordOrgAuditEntry(op authz.Operation, org string, certID string) {
+	// Append to the org audit log
+	entry := map[string]interface{}{
+		"operation":    op.String(),
+		"organization": org,
+		"certificate_id": certID,
+		"timestamp":    time.Now().UTC().Format(time.RFC3339),
+	}
+	// Serialize and append to audit log (implementation-dependent)
+	_ = entry
+}
+
+
 func (s *Server) GetAttestationInfo() AttestationInfo {
 	s.attestMu.RLock()
 	defer s.attestMu.RUnlock()

@@ -43,6 +43,13 @@ var (
 	revokedStore     map[string]struct{} // certificate_id -> {}
 	revokedStoreInit sync.Once
 	revokedStoreErr  error
+
+	// Org store: organizations persisted as JSON lines in $SIFT_HOME/orgs.jsonl
+	orgStoreMu       sync.Mutex
+	orgStorePath     string
+	orgStore         map[string]string // org_name -> org_id
+	orgStoreInit     sync.Once
+	orgStoreErr      error
 )
 
 func certStoreEnsure() error {
@@ -308,6 +315,128 @@ func certStoreRevokedList() []string {
 	out := make([]string, 0, len(revokedStore))
 	for id := range revokedStore {
 		out = append(out, id)
+	}
+	return out
+}
+
+// --- Org store ---
+
+// orgStoreEnsure initializes the org store from disk.
+func orgStoreEnsure() error {
+	orgStoreInit.Do(func() {
+		orgStoreErr = orgStoreInitOnce()
+	})
+	return orgStoreErr
+}
+
+func orgStoreInitOnce() error {
+	orgStoreMu.Lock()
+	defer orgStoreMu.Unlock()
+	home := authz.ConfigHome()
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return err
+	}
+	orgStorePath = filepath.Join(home, "orgs.jsonl")
+	orgStore = make(map[string]string)
+
+	f, err := os.Open(filepath.Clean(orgStorePath)) // #nosec G304
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil // empty store is valid
+		}
+		return err
+	}
+	defer func() { _ = f.Close() }()
+
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1024*1024), 64*1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		var entry struct {
+			Name string `json:"name"`
+			OrgID string `json:"org_id"`
+		}
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			continue
+		}
+		if entry.Name != "" {
+			orgStore[entry.Name] = entry.OrgID
+		}
+	}
+	return sc.Err()
+}
+
+// certStoreOrg returns the org_id for the given org name, or "" if not found.
+func certStoreOrg(name string) string {
+	if name == "" {
+		return ""
+	}
+	if err := orgStoreEnsure(); err != nil {
+		return ""
+	}
+	orgStoreMu.Lock()
+	defer orgStoreMu.Unlock()
+	return orgStore[name]
+}
+
+// certStoreRegisterOrg registers a new organization and returns its org_id.
+func certStoreRegisterOrg(name, orgID string) (bool, error) {
+	if name == "" || orgID == "" {
+		return false, nil
+	}
+	if err := orgStoreEnsure(); err != nil {
+		return false, err
+	}
+	orgStoreMu.Lock()
+	defer orgStoreMu.Unlock()
+	if _, ok := orgStore[name]; ok {
+		return false, nil // already registered
+	}
+	orgStore[name] = orgID
+
+	entry := map[string]any{
+		"name":    name,
+		"org_id":  orgID,
+		"registered_at": certTimestamp(),
+	}
+	line, err := json.Marshal(entry)
+	if err != nil {
+		return false, err
+	}
+	f, err := os.OpenFile(filepath.Clean(orgStorePath), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600) // #nosec G304
+	if err != nil {
+		return false, err
+	}
+	if _, err := f.Write(append(line, '\n')); err != nil {
+		_ = f.Close()
+		return false, err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return false, err
+	}
+	if err := f.Close(); err != nil {
+		return false, err
+	}
+	if err := certSyncDir(filepath.Dir(orgStorePath)); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// certStoreOrgList returns all registered organization names and IDs.
+func certStoreOrgList() []string {
+	if err := orgStoreEnsure(); err != nil {
+		return nil
+	}
+	orgStoreMu.Lock()
+	defer orgStoreMu.Unlock()
+	out := make([]string, 0, len(orgStore))
+	for name, id := range orgStore {
+		out = append(out, name+"="+id)
 	}
 	return out
 }

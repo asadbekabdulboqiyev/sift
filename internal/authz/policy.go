@@ -143,6 +143,67 @@ func (r Rule) active(now time.Time) bool {
 }
 
 // MarshalJSON omits `until` when there is no expiry.
+
+// Permission is an authorization permission entry. Permissions are explicit
+// authorization entries that allow specific operations on specific resources.
+// Unlike Rules which match targets, Permissions match operation/resource combinations.
+type Permission struct {
+	// Operation is the operation this permission allows.
+	Operation Operation `json:"operation"`
+	// Resource is the resource this permission applies to.
+	// Supported: "certificate", "organization", "run", "scan", "pentest"
+	Resource string `json:"resource,omitempty"`
+	// OrgID is the optional organization ID this permission scopes to.
+	// If empty, the permission applies globally.
+	OrgID string `json:"org_id,omitempty"`
+	// Approver names the person or team that granted authorization.
+	Approver string `json:"approver,omitempty"`
+	// Ticket links the authorization to a change/incident record.
+	Ticket string `json:"ticket,omitempty"`
+	// Reason is a human-readable justification.
+	Reason string `json:"reason,omitempty"`
+	// Until is the expiry. Zero means no expiry.
+	Until time.Time `json:"until,omitempty"`
+}
+
+// PermissionSet is a collection of permissions.
+type PermissionSet map[Operation]map[string]Permission // Op -> Resource -> Permission
+
+// Add adds a permission to the set.
+func (ps PermissionSet) Add(p Permission) {
+	if ps[p.Operation] == nil {
+		ps[p.Operation] = make(map[string]Permission)
+	}
+	ps[p.Operation][p.Resource] = p
+}
+
+// Check reports whether a permission allows the given operation on a resource.
+func (ps PermissionSet) Check(op Operation, resource string, orgID string) bool {
+	if ps[op] == nil {
+		return false
+	}
+	// Check exact resource match
+	if perm, ok := ps[op][resource]; ok {
+		if perm.OrgID == "" || perm.OrgID == orgID {
+			return true
+		}
+	}
+	// Check wildcard/resource matches
+	for _, perm := range ps[op] {
+		if perm.OrgID == orgID {
+			return true
+		}
+	}
+ return false
+}
+
+// String returns the name used in audit records.
+func (p Permission) String() string {
+	if p.OrgID != "" {
+		return fmt.Sprintf("perm(%s/%s/%s)", p.Operation, p.Resource, p.OrgID)
+	}
+ return fmt.Sprintf("perm(%s/%s)", p.Operation, p.Resource)
+}
 //
 // encoding/json's omitempty does not apply to a struct such as time.Time, so a
 // rule with no expiry was written as "until": "0001-01-01T00:00:00Z" — a date
