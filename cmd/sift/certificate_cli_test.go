@@ -115,7 +115,8 @@ func TestCertificateCLITransparencyLifecycle(t *testing.T) {
 	}
 
 	out := filepath.Join(dir, "cert")
-	res := runCommandFn(t, cmdCertificate, "certificate", "--out", out, "--transparency", "--witness", reportPath)
+	bundlePath := filepath.Join(dir, "cert.bundle.json")
+	res := runCommandFn(t, cmdCertificate, "certificate", "--out", out, "--transparency", "--witness", "--bundle-out", bundlePath, reportPath)
 	if res.code != 0 {
 		t.Fatalf("issue exit = %d, stdout = %s, stderr = %s", res.code, res.stdout, res.stderr)
 	}
@@ -144,6 +145,23 @@ func TestCertificateCLITransparencyLifecycle(t *testing.T) {
 	if !rep.Valid || rep.Transparency == nil || !rep.Transparency.Verified || !rep.Transparency.Anchored {
 		t.Errorf("json report = %+v (transparency %+v)", rep, rep.Transparency)
 	}
+
+	// Offline: the bundle proves inclusion on a machine with no log at all.
+	offline := t.TempDir()
+	t.Setenv("SIFT_HOME", offline)
+	res = runCommandFn(t, cmdCertificate, "certificate", certPath, "--allow-unpinned", "--bundle", bundlePath, "--require-transparency")
+	if res.code != 0 {
+		t.Fatalf("offline bundle verify exit = %d, stdout = %s, stderr = %s", res.code, res.stdout, res.stderr)
+	}
+	if !strings.Contains(res.stdout, "LOGGED") || !strings.Contains(res.stdout, "inclusion verified") {
+		t.Errorf("offline verify output = %q", res.stdout)
+	}
+	// Without the bundle that home has no log, so the required policy fails.
+	res = runCommandFn(t, cmdCertificate, "certificate", certPath, "--allow-unpinned", "--require-transparency")
+	if res.code != 1 {
+		t.Fatalf("no-log required verify exit = %d, want 1", res.code)
+	}
+	t.Setenv("SIFT_HOME", home)
 
 	// A certificate issued without anchoring must fail the required policy.
 	plain := filepath.Join(dir, "plain")

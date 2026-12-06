@@ -144,6 +144,8 @@ function proveTranslog() {
   if (p) p.addEventListener('click', proveTranslog);
   if (an) an.addEventListener('click', anchorTranslog);
   if (va) va.addEventListener('click', verifyAnchoredTranslog);
+  var bu = document.getElementById('btnTranslogBundle');
+  if (bu) bu.addEventListener('click', exportTranslogBundle);
   var wi = document.getElementById('btnTranslogWitness');
   if (wi) wi.addEventListener('click', witnessTranslog);
   fetchTranslog();
@@ -252,6 +254,36 @@ function anchorTranslog() {
       fetchTranslog();
     });
   });
+}
+
+// exportTranslogBundle downloads a portable proof for the leaf index in the
+// input above. Index-addressed on purpose: a certificate is anchored by its
+// canonical signed payload, whose digest differs from the file's bytes, so a
+// digest lookup from the selected file would miss it.
+function exportTranslogBundle() {
+  var idxEl = document.getElementById('translogIndex');
+  var raw = idxEl ? String(idxEl.value || '').trim() : '';
+  if (!/^\d+$/.test(raw)) {
+    setAnchorStatus('Enter a leaf index first', false);
+    return;
+  }
+  fetch(API + '/api/translog/bundle?index=' + raw + '&witness=1', {credentials: 'same-origin'})
+    .then(function(r) {
+      if (!r.ok) throw new Error('bundle request failed (' + r.status + ')');
+      return r.json();
+    })
+    .then(function(b) {
+      var blob = new Blob([JSON.stringify(b, null, 2)], {type: 'application/json'});
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'sift-bundle-' + b.leaf_index + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setAnchorStatus('Bundle exported: leaf ' + b.leaf_index + ' of tree ' +
+        b.tree_head.tree_size + (b.witness_cosignature ? ' · witness cosigned' : ''), true);
+    })
+    .catch(function(e) { setAnchorStatus('FAIL  ' + e.message, false); });
 }
 
 function verifyAnchoredTranslog() {

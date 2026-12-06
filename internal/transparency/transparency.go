@@ -98,6 +98,44 @@ func (c Config) Cosign() (translog.Cosignature, bool, error) {
 	return cosig, true, nil
 }
 
+// Bundle exports an offline-verifiable proof for the anchor at index. When
+// witness cosigning is enabled the exported head is cosigned too, so the
+// bundle can be checked with --require-witness on a machine that has no log.
+func (c Config) Bundle(index int64) (translog.Bundle, error) {
+	l, err := c.Open()
+	if err != nil {
+		return translog.Bundle{}, err
+	}
+	head := l.TreeHead()
+	var cosig *translog.Cosignature
+	if c.Witness {
+		w, err := translog.OpenWitness(c.WitnessDir)
+		if err != nil {
+			return translog.Bundle{}, err
+		}
+		var proof []translog.Hash
+		if st, ok, err := w.State(); err != nil {
+			return translog.Bundle{}, err
+		} else if ok && head.TreeSize > st.TreeHead.TreeSize {
+			cons, err := l.ConsistencyProof(st.TreeHead.TreeSize)
+			if err != nil {
+				return translog.Bundle{}, err
+			}
+			var okProof bool
+			proof, okProof = hashesFromHex(cons.Proof)
+			if !okProof {
+				return translog.Bundle{}, errBadProof
+			}
+		}
+		cc, err := w.Cosign(head, proof)
+		if err != nil {
+			return translog.Bundle{}, err
+		}
+		cosig = &cc
+	}
+	return l.Bundle(index, &head, cosig)
+}
+
 // Status is the transparency verdict for one artifact.
 type Status struct {
 	Present  bool // a log exists on this machine

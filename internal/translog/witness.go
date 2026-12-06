@@ -136,7 +136,11 @@ func (w *Witness) Cosign(head TreeHead, proof []Hash) (Cosignature, error) {
 			if head.RootHash != old.RootHash {
 				return Cosignature{}, fmt.Errorf("translog: split view: two different roots at size %d", head.TreeSize)
 			}
-			return prev.Cosignature, nil
+			if head.Timestamp == old.Timestamp && head.PublicKey == old.PublicKey {
+				return prev.Cosignature, nil
+			}
+			// Same tree, freshly signed head: re-sign so the cosignature
+			// covers this head's timestamp and can travel in a bundle.
 		default:
 			oldRoot := mustHash(old.RootHash)
 			newRoot := mustHash(head.RootHash)

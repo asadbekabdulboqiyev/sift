@@ -25,6 +25,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
@@ -376,4 +377,82 @@ func (s *Server) handleTranslogWitnessCosign(w http.ResponseWriter, r *http.Requ
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, cosig)
+}
+
+// handleTranslogBundle exports a portable inclusion proof for an anchor,
+// addressed by leaf index or by the artifact's SHA-256 digest. The bundle
+// verifies offline, so it is how a recipient without this log checks the
+// claim. witness=1 attaches a witness cosignature over the exported head.
+func (s *Server) handleTranslogBundle(w http.ResponseWriter, r *http.Request) {
+	if !requireGET(w, r) {
+		return
+	}
+	l, err := s.translogFresh()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	q := r.URL.Query()
+	var idx int64
+	if raw := strings.TrimSpace(q.Get("index")); raw != "" {
+		n, perr := strconv.ParseInt(raw, 10, 64)
+		if perr != nil || n < 0 {
+			http.Error(w, "index must be a non-negative integer", http.StatusBadRequest)
+			return
+		}
+		idx = n
+	} else if digest := strings.TrimSpace(q.Get("sha256")); digest != "" {
+		idxs := l.FindAnchors(digest)
+		if len(idxs) == 0 {
+			http.Error(w, "no anchor for that digest", http.StatusNotFound)
+			return
+		}
+		idx = idxs[len(idxs)-1]
+	} else {
+		http.Error(w, "index or sha256 is required", http.StatusBadRequest)
+		return
+	}
+
+	var head *translog.TreeHead
+	var cosig *translog.Cosignature
+	if q.Get("witness") == "1" {
+		wt, err := translog.OpenWitness(s.witnessDirOrDefault())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		h := l.TreeHead()
+		var proof []translog.Hash
+		if st, ok, err := wt.State(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		} else if ok && h.TreeSize > st.TreeHead.TreeSize {
+			cons, err := l.ConsistencyProof(st.TreeHead.TreeSize)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			var okProof bool
+			proof, okProof = hexToHashes(cons.Proof)
+			if !okProof {
+				http.Error(w, "bad consistency proof", http.StatusInternalServerError)
+				return
+			}
+		}
+		c, err := wt.Cosign(h, proof)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		head, cosig = &h, &c
+	}
+
+	b, err := l.Bundle(idx, head, cosig)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, b)
 }

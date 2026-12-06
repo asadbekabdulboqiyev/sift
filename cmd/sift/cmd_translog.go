@@ -38,6 +38,11 @@ func cmdTranslog() {
 	keyFile := fs.String("key", "", "pinned tree head public key for verify-anchor (hex or PEM)")
 	witnessDir := fs.String("witness-dir", filepath.Join(translog.DefaultDir(), "witness"), "witness key and state directory")
 	cosigFile := fs.String("cosig", "", "cosignature JSON file (cosign-verify)")
+	artifactFile := fs.String("artifact", "", "artifact file (bundle / verify-bundle)")
+	bundleFile := fs.String("bundle", "", "bundle JSON file (verify-bundle)")
+	witnessKeyFile := fs.String("witness-key", "", "pinned witness public key (hex or PEM) for verify-bundle")
+	requireWitness := fs.Bool("require-witness", false, "verify-bundle fails unless a witness cosignature is present")
+	witnessCosign := fs.Bool("witness-cosign", false, "attach a witness cosignature to the bundle")
 
 	args := os.Args[2:]
 	sub := ""
@@ -271,6 +276,91 @@ func cmdTranslog() {
 		}
 		fmt.Fprintf(os.Stderr, "PASS  anchored at index %d (tree size %d)\n", st.Index, st.TreeHead.TreeSize)
 
+	case "bundle":
+		if *artifactFile == "" {
+			die(fmt.Errorf("--artifact is required"))
+		}
+		payload, err := os.ReadFile(filepath.Clean(*artifactFile)) // #nosec G304 -- operator-selected artifact
+		if err != nil {
+			die(err)
+		}
+		l, err := translog.Open(*dir)
+		if err != nil {
+			die(err)
+		}
+		idxs := l.FindAnchors(translog.ArtifactDigest(payload))
+		if len(idxs) == 0 {
+			die(fmt.Errorf("artifact is not anchored in this log"))
+		}
+		idx := idxs[len(idxs)-1] // newest anchor wins
+		var head *translog.TreeHead
+		var cosig *translog.Cosignature
+		if *witnessCosign {
+			w, err := translog.OpenWitness(*witnessDir)
+			if err != nil {
+				die(err)
+			}
+			h := l.TreeHead()
+			var proof []translog.Hash
+			if st, ok, err := w.State(); err != nil {
+				die(err)
+			} else if ok && h.TreeSize > st.TreeHead.TreeSize {
+				c, err := l.ConsistencyProof(st.TreeHead.TreeSize)
+				if err != nil {
+					die(err)
+				}
+				var okProof bool
+				proof, okProof = hashListFromHex(c.Proof)
+				if !okProof {
+					die(fmt.Errorf("bad consistency proof from the log"))
+				}
+			}
+			c, err := w.Cosign(h, proof)
+			if err != nil {
+				die(err)
+			}
+			head, cosig = &h, &c
+		}
+		b, err := l.Bundle(idx, head, cosig)
+		if err != nil {
+			die(err)
+		}
+		printJSON(b)
+
+	case "verify-bundle":
+		if *bundleFile == "" || *artifactFile == "" {
+			die(fmt.Errorf("--bundle and --artifact are required"))
+		}
+		payload, err := os.ReadFile(filepath.Clean(*artifactFile)) // #nosec G304 -- operator-selected artifact
+		if err != nil {
+			die(err)
+		}
+		var b translog.Bundle
+		readJSONFile(*bundleFile, &b, die)
+		var logKey ed25519.PublicKey
+		if *keyFile != "" {
+			logKey, err = loadPublicKey(*keyFile)
+			if err != nil {
+				die(err)
+			}
+		}
+		var witnessKey ed25519.PublicKey
+		if *witnessKeyFile != "" {
+			witnessKey, err = loadPublicKey(*witnessKeyFile)
+			if err != nil {
+				die(err)
+			}
+		}
+		if err := translog.VerifyBundle(b, payload, logKey, witnessKey, *requireWitness); err != nil {
+			fmt.Println("FAIL  " + err.Error())
+			os.Exit(1)
+		}
+		extra := ""
+		if b.Witnessed() {
+			extra = " · witness cosigned"
+		}
+		fmt.Fprintf(os.Stderr, "PASS  artifact is leaf %d of tree %d (inclusion verified%s)\n", b.LeafIndex, b.TreeHead.TreeSize, extra)
+
 	default:
 		usageTranslog()
 		os.Exit(2)
@@ -278,7 +368,7 @@ func cmdTranslog() {
 }
 
 func usageTranslog() {
-	fmt.Fprint(os.Stderr, `usage: sift translog <append|sth|prove|verify|consistency|verify-consistency|anchor|verify-anchor|anchors|witness|witness-state|cosign-verify|entries> [flags]
+	fmt.Fprint(os.Stderr, `usage: sift translog <append|sth|prove|verify|consistency|verify-consistency|anchor|verify-anchor|anchors|witness|witness-state|cosign-verify|bundle|verify-bundle|entries> [flags]
 
   append                      add an entry (--data, --file or stdin)
   sth                         print the signed tree head
@@ -292,6 +382,8 @@ func usageTranslog() {
   witness                     cosign the current tree head (refuses forks/rollbacks)
   witness-state               print the last head this witness cosigned
   cosign-verify --cosig F     verify a witness cosignature (--key to pin the witness)
+  bundle    --artifact F      export an offline proof that an artifact is logged
+  verify-bundle --bundle F --artifact F   verify a proof with no log access
   entries                     print the number of entries
 
   --dir PATH                  log directory (default $SIFT_HOME or ~/.Sift)

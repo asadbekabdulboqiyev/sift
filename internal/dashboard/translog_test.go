@@ -50,6 +50,7 @@ func newTranslogTestServer(t *testing.T) (*Server, http.Handler) {
 	mux.HandleFunc("/api/translog/anchors", s.handleTranslogAnchors)
 	mux.HandleFunc("/api/translog/witness", s.handleTranslogWitnessState)
 	mux.HandleFunc("/api/translog/witness/cosign", s.handleTranslogWitnessCosign)
+	mux.HandleFunc("/api/translog/bundle", s.handleTranslogBundle)
 	return s, mux
 }
 
@@ -376,6 +377,7 @@ func TestTranslogWitnessRefusesFork(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/translog/append", s.handleTranslogAppend)
 	mux.HandleFunc("/api/translog/witness/cosign", s.handleTranslogWitnessCosign)
+	mux.HandleFunc("/api/translog/bundle", s.handleTranslogBundle)
 
 	if rr := doReq(mux, http.MethodPost, "/api/translog/append", "one"); rr.Code != http.StatusCreated {
 		t.Fatalf("append: %d", rr.Code)
@@ -411,5 +413,63 @@ func TestTranslogWitnessMethodErrors(t *testing.T) {
 	}
 	if rr := doReq(mux, http.MethodGet, "/api/translog/witness/cosign", ""); rr.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("GET cosign = %d", rr.Code)
+	}
+}
+
+func TestTranslogBundleAPI(t *testing.T) {
+	_, mux := newTranslogTestServer(t)
+	artifact := []byte(`{"certificate_id":"ss-cert-bundle"}`)
+	b64 := base64.StdEncoding.EncodeToString(artifact)
+
+	if rr := doReq(mux, http.MethodPost, "/api/translog/append", "noise"); rr.Code != http.StatusCreated {
+		t.Fatalf("append: %d", rr.Code)
+	}
+	anchorBody := `{"kind":"certificate","id":"ss-cert-bundle","artifact":"` + b64 + `"}`
+	rr := doReq(mux, http.MethodPost, "/api/translog/anchor", anchorBody)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("anchor: %d %s", rr.Code, rr.Body.String())
+	}
+	var anchored struct {
+		Index int64 `json:"index"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &anchored); err != nil {
+		t.Fatal(err)
+	}
+
+	// Witness cosigning is part of the exported proof.
+	if rr := doReq(mux, http.MethodPost, "/api/translog/witness/cosign", ""); rr.Code != http.StatusOK {
+		t.Fatalf("cosign: %d %s", rr.Code, rr.Body.String())
+	}
+
+	digest := translog.ArtifactDigest(artifact)
+	for _, path := range []string{
+		"/api/translog/bundle?index=" + strconv.FormatInt(anchored.Index, 10) + "&witness=1",
+		"/api/translog/bundle?sha256=" + digest + "&witness=1",
+	} {
+		rr := doReq(mux, http.MethodGet, path, "")
+		if rr.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, rr.Code, rr.Body.String())
+		}
+		var b translog.Bundle
+		if err := json.Unmarshal(rr.Body.Bytes(), &b); err != nil {
+			t.Fatal(err)
+		}
+		if !b.Witnessed() {
+			t.Fatalf("%s: bundle has no witness cosignature", path)
+		}
+		if err := translog.VerifyBundle(b, artifact, nil, nil, true); err != nil {
+			t.Fatalf("%s: bundle does not verify offline: %v", path, err)
+		}
+	}
+
+	// Guards.
+	if rr := doReq(mux, http.MethodGet, "/api/translog/bundle", ""); rr.Code != http.StatusBadRequest {
+		t.Fatalf("missing selector = %d, want 400", rr.Code)
+	}
+	if rr := doReq(mux, http.MethodGet, "/api/translog/bundle?sha256="+strings.Repeat("0", 64), ""); rr.Code != http.StatusNotFound {
+		t.Fatalf("unknown digest = %d, want 404", rr.Code)
+	}
+	if rr := doReq(mux, http.MethodPost, "/api/translog/bundle?index=0", ""); rr.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST = %d, want 405", rr.Code)
 	}
 }

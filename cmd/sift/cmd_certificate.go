@@ -30,6 +30,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
@@ -58,6 +59,8 @@ func cmdCertificate() {
 		trEnabled     bool
 		trRequire     bool
 		trWitness     bool
+		bundlePath    string
+		bundleOut     string
 	)
 
 	fs := flag.NewFlagSet("certificate", flag.ContinueOnError)
@@ -81,6 +84,8 @@ func cmdCertificate() {
 	fs.BoolVar(&trEnabled, "transparency", false, "anchor the certificate in the transparency log when issuing, and check it when verifying")
 	fs.BoolVar(&trRequire, "require-transparency", false, "verification fails unless the certificate is anchored and its inclusion proof verifies")
 	fs.BoolVar(&trWitness, "witness", false, "cosign the transparency tree head with the local witness after anchoring")
+	fs.StringVar(&bundlePath, "bundle", "", "offline transparency proof bundle to check the certificate against (verify)")
+	fs.StringVar(&bundleOut, "bundle-out", "", "write an offline transparency proof bundle for this certificate")
 
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		if err == flag.ErrHelp {
@@ -179,7 +184,7 @@ func cmdCertificate() {
 	}
 
 	if certPath != "" {
-		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue, tr)
+		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue, tr, bundlePath)
 		return
 	}
 
@@ -187,7 +192,7 @@ func cmdCertificate() {
 		fatal(fmt.Errorf("no input file. Try:\n  Sift certificate pentest.json    # issue\n  Sift certificate cert.json       # verify\n  Sift certificate --explain      # what is this?"))
 	}
 
-	issueCertificate(from, out, format, keyPath, issuer, quiet, tr)
+	issueCertificate(from, out, format, keyPath, issuer, quiet, tr, bundleOut)
 }
 
 // hasCertFlags reports whether the operator passed any flag at all, so a bare
@@ -244,7 +249,7 @@ func detectCertificateInput(path string) (certificateInput, error) {
 	return inputUnknown, fmt.Errorf("%s is JSON but not a file we can use — expected a pentest report (needs \"target\"), a certificate (needs \"assessment\"+\"signature\"), or an attestation bundle (needs \"format\":%q)", path, attest.FormatID)
 }
 
-func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue string, tr transparency.Config) {
+func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue string, tr transparency.Config, bundlePath string) {
 	data, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- path is an operator-selected certificate file
 	if err != nil {
 		fatal(fmt.Errorf("read certificate: %w", err))
@@ -261,7 +266,7 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	if bytes.HasPrefix(data, []byte("%PDF-")) {
 		// A PDF already is the printable copy; re-issuing it would only
 		// re-render the same pages.
-		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON, tr)
+		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON, tr, bundlePath)
 		return
 	}
 
@@ -280,7 +285,7 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	// Second axis of validity: the signature must hold AND, when required,
 	// the certificate must be provably logged. A forged log entry cannot
 	// satisfy the inclusion proof against the signed tree head.
-	st, stErr := certificateTransparency(c, tr)
+	st, stErr := certificateTransparency(c, tr, bundlePath)
 	if stErr != nil {
 		fatal(fmt.Errorf("transparency: %w", stErr))
 	}
@@ -346,7 +351,7 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 // JSON must verify, and the text drawn on the pages must hash to the value in
 // the seal. The second check is what makes the paper copy answerable — without
 // it a valid JSON could be pasted into a PDF that says something else.
-func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, tr transparency.Config) {
+func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, tr transparency.Config, bundlePath string) {
 	res, err := certificate.VerifyPDF(data, store, requireAnchor)
 	if err != nil {
 		if asJSON {
@@ -359,7 +364,7 @@ func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore
 		exitProcess(1)
 	}
 
-	st, stErr := certificateTransparency(res.Certificate, tr)
+	st, stErr := certificateTransparency(res.Certificate, tr, bundlePath)
 	if stErr != nil {
 		fatal(fmt.Errorf("transparency: %w", stErr))
 	}
@@ -523,8 +528,9 @@ func emitCertificatePDFVerifyJSON(path string, res *certificate.PDFVerifyResult,
 
 // certificateTransparency checks whether c is anchored in the log and its
 // inclusion proof holds. It never creates a log, so a plain verification is
-// side-effect free.
-func certificateTransparency(c *certificate.Certificate, tr transparency.Config) (transparency.Status, error) {
+// side-effect free. When bundlePath is set the proof is checked offline from
+// the bundle instead, which works on a machine that has no log at all.
+func certificateTransparency(c *certificate.Certificate, tr transparency.Config, bundlePath string) (transparency.Status, error) {
 	if c == nil {
 		return transparency.Status{}, nil
 	}
@@ -532,7 +538,28 @@ func certificateTransparency(c *certificate.Certificate, tr transparency.Config)
 	if err != nil {
 		return transparency.Status{}, err
 	}
-	return tr.Check(payload)
+	if bundlePath == "" {
+		return tr.Check(payload)
+	}
+	raw, err := os.ReadFile(filepath.Clean(bundlePath)) // #nosec G304 -- operator-selected bundle file
+	if err != nil {
+		return transparency.Status{}, fmt.Errorf("read bundle: %w", err)
+	}
+	var b translog.Bundle
+	if err := json.Unmarshal(raw, &b); err != nil {
+		return transparency.Status{}, fmt.Errorf("parse bundle: %w", err)
+	}
+	st := transparency.Status{
+		Present:  true,
+		Anchored: true,
+		Index:    b.LeafIndex,
+		TreeSize: b.TreeHead.TreeSize,
+	}
+	if err := translog.VerifyBundle(b, payload, nil, nil, false); err != nil {
+		return st, err
+	}
+	st.Verified = true
+	return st, nil
 }
 
 func transparencyJSONOf(st transparency.Status, tr transparency.Config) *transparencyJSON {
@@ -586,7 +613,7 @@ func writeCertificateVerifyJSON(out certificateVerifyJSON) error {
 	return enc.Encode(out)
 }
 
-func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr transparency.Config) {
+func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr transparency.Config, bundleOut string) {
 	raw, err := os.ReadFile(filepath.Clean(from)) // #nosec G304 -- path is an operator-selected pentest report file
 	if err != nil {
 		fatal(fmt.Errorf("read report: %w", err))
@@ -617,6 +644,7 @@ func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr 
 	// appended to the log in the same operation. The anchor commits to the
 	// canonical signed payload, so it survives re-serialization.
 	anchorLine := ""
+	anchorIdx := int64(-1)
 	if tr.Enabled {
 		payload, perr := certificate.SignedPayload(cert)
 		if perr != nil {
@@ -627,6 +655,7 @@ func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr 
 			fatal(fmt.Errorf("anchor certificate: %w", aerr))
 		}
 		if did {
+			anchorIdx = idx
 			anchorLine = fmt.Sprintf("  anchored   leaf %d in the transparency log", idx)
 			if cosig, ok, cerr := tr.Cosign(); cerr != nil {
 				fmt.Fprintf(os.Stderr, "warning: witness refused to cosign: %v\n", cerr)
@@ -649,6 +678,24 @@ func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr 
 	jdata, err := json.MarshalIndent(cert, "", "  ")
 	if err != nil {
 		fatal(fmt.Errorf("marshal json: %w", err))
+	}
+
+	if bundleOut != "" {
+		if anchorIdx < 0 {
+			fatal(fmt.Errorf("cannot export a bundle: the certificate was not anchored (pass --transparency)"))
+		}
+		b, berr := tr.Bundle(anchorIdx)
+		if berr != nil {
+			fatal(fmt.Errorf("export bundle: %w", berr))
+		}
+		bdata, berr := json.MarshalIndent(b, "", "  ")
+		if berr != nil {
+			fatal(fmt.Errorf("marshal bundle: %w", berr))
+		}
+		if err := atomicWriteFile(bundleOut, bdata, 0o644); err != nil { // #nosec G306 G703 -- out path is the caller's own CLI output target
+			fatal(fmt.Errorf("write %s: %w", bundleOut, err))
+		}
+		written = append(written, bundleOut)
 	}
 
 	switch strings.ToLower(format) {
