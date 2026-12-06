@@ -3,7 +3,12 @@ package dashboard
 import (
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 )
 
 type evidenceGatePolicy struct {
@@ -174,8 +179,10 @@ func (s *Server) handleEvidenceGate(w http.ResponseWriter, r *http.Request) {
 	if len(checks) == 0 {
 		checks = append(checks, "no evidence provided")
 	}
+	resp := evidenceGateResponse{OK: true, Pass: pass, Preset: preset, Reasons: reasons, Checks: checks, Policy: pol, Summary: summary}
+	_ = saveLastEvidenceGate(resp)
 	w.Header().Set("Content-Type", "application/json")
-	writeJSON(w, evidenceGateResponse{OK: true, Pass: pass, Preset: preset, Reasons: reasons, Checks: checks, Policy: pol, Summary: summary})
+	writeJSON(w, resp)
 }
 
 func defaultEvidenceGatePolicy() evidenceGatePolicyOut {
@@ -452,4 +459,60 @@ func maxInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+type lastEvidenceGateRecord struct {
+	EvaluatedAt string               `json:"evaluated_at"`
+	Result      evidenceGateResponse `json:"result"`
+}
+
+func lastEvidenceGatePath() string {
+	return filepath.Join(authz.ConfigHome(), "last-evidence-gate.json")
+}
+
+func saveLastEvidenceGate(resp evidenceGateResponse) error {
+	rec := lastEvidenceGateRecord{EvaluatedAt: time.Now().UTC().Format(time.RFC3339), Result: resp}
+	b, err := json.MarshalIndent(rec, "", "  ")
+	if err != nil { return err }
+	path := lastEvidenceGatePath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil { return err }
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil { return err }
+	return os.Rename(tmp, path)
+}
+
+func loadLastEvidenceGate() (lastEvidenceGateRecord, error) {
+	var rec lastEvidenceGateRecord
+	b, err := os.ReadFile(lastEvidenceGatePath())
+	if err != nil { return rec, err }
+	err = json.Unmarshal(b, &rec)
+	return rec, err
+}
+
+func (s *Server) handleEvidenceGateLatest(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		writeJSON(w, map[string]any{"ok": false, "error": "GET required"})
+		return
+	}
+	if !sameOrigin(r) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(w, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
+		return
+	}
+	rec, err := loadLastEvidenceGate()
+	w.Header().Set("Content-Type", "application/json")
+	if err != nil {
+		if os.IsNotExist(err) {
+			writeJSON(w, map[string]any{"exists": false})
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"exists": true, "evaluated_at": rec.EvaluatedAt, "result": rec.Result})
 }
