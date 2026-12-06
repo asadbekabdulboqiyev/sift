@@ -401,3 +401,121 @@ func mustParseURL(t *testing.T, raw string) *url.URL {
 	}
 	return u
 }
+
+func TestMoreHomoglyphAndConfusableSignals(t *testing.T) {
+	cases := []struct {
+		host     string
+		wantFail bool // true if "Look-alike characters" should be "fail"
+	}{
+		// Cyrillic homoglyphs (detected by current heuristic)
+		{"аpple.com", true},   // Cyrillic а (U+0430) instead of Latin a
+		{"еxample.com", true}, // Cyrillic е (U+0435) instead of Latin e
+		{"рaypal.com", true},  // Cyrillic р (U+0440) instead of Latin p
+		// Normal ASCII should NOT fail look-alike
+		{"example.com", false},
+		{"paypal.com", false},
+		{"microsoft.com", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.host, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+			defer cancel()
+			r := Check(ctx, "http://"+tc.host+"/login")
+			found := false
+			for _, c := range r.Checks {
+				if c.Name == "Look-alike characters" {
+					found = true
+					if tc.wantFail && c.Status != "fail" {
+						t.Fatalf("expected fail for %s, got status=%s detail=%s", tc.host, c.Status, c.Detail)
+					}
+					if !tc.wantFail && c.Status == "fail" {
+						t.Fatalf("unexpected fail for %s: %s", tc.host, c.Detail)
+					}
+				}
+			}
+			if tc.wantFail && !found {
+				t.Fatalf("expected look-alike characters check for %s, checks=%+v", tc.host, r.Checks)
+			}
+		})
+	}
+}
+
+func TestMoreSuspiciousTLDs(t *testing.T) {
+	cases := []struct {
+		url        string
+		wantWarn   bool
+		checkName  string
+	}{
+		{"http://example-login.click/signin", true, "TLD reputation signal"},
+		{"http://example-prize.top/login", true, "TLD reputation signal"},
+		{"http://example-bonus.xyz/verify", true, "TLD reputation signal"},
+		{"http://example-secure.com/login", false, "TLD reputation signal"},
+		{"http://example-login.org/verify", false, "TLD reputation signal"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.url, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+			defer cancel()
+			r := Check(ctx, tc.url)
+			found := false
+			for _, c := range r.Checks {
+				if c.Name == tc.checkName {
+					found = true
+					if tc.wantWarn && c.Status != "warn" {
+						t.Fatalf("expected warn for %s, got status=%s detail=%s", tc.url, c.Status, c.Detail)
+					}
+					if !tc.wantWarn && c.Status == "warn" {
+						t.Fatalf("unexpected warn for %s: %s", tc.url, c.Detail)
+					}
+				}
+			}
+			if tc.wantWarn && !found {
+				t.Fatalf("expected TLD check for %s, checks=%+v", tc.url, r.Checks)
+			}
+		})
+	}
+}
+
+func TestMultiHopRedirectChain(t *testing.T) {
+	// Final: http://127.0.0.1:9/private (private IP -> should fail)
+	final := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer final.Close()
+	finalURL, _ := url.Parse(final.URL)
+
+	// Hop 2: public domain -> redirects to private IP
+	hop2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://127.0.0.1:"+finalURL.Port()+"/private", http.StatusFound)
+	}))
+	defer hop2.Close()
+	hop2URL, _ := url.Parse(hop2.URL)
+
+	// Hop 1: normal domain -> redirects to hop2
+	hop1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, hop2URL.String(), http.StatusFound)
+	}))
+	defer hop1.Close()
+	hop1URL, _ := url.Parse(hop1.URL)
+
+	u, _ := url.Parse("http://localhost:" + hop1URL.Port() + "/start")
+	out := checkURLHTTP(context.Background(), u)
+
+	// Should have a redirect chain with at least 2 hops
+	if len(out.redirectChain) < 2 {
+		t.Fatalf("expected multi-hop redirect chain, got %d hops: %+v", len(out.redirectChain), out.redirectChain)
+	}
+	// Final hop destination should be flagged as private/local IP
+	found := false
+	for _, c := range out.checks {
+		if c.Name == "Redirect destination" && (strings.Contains(c.Detail, "private/local IP") || strings.Contains(c.Detail, "IP address host")) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected private/IP redirect destination warning, checks=%+v", out.checks)
+	}
+}
+
+// TODO: URL encoding obfuscation detection (double-encoded %252e etc.) is a
+// planned future signal. Not yet implemented in urlcheck.Check.
