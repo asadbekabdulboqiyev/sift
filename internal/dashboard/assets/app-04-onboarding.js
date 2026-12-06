@@ -103,6 +103,11 @@ function showSummary(kind) {
     title.textContent = 'Test complete';
     note.textContent = '';
     note.appendChild(buildNote('Results available below \u00b7 JSON/TXT copies written to '));
+    try {
+      var rp = document.getElementById('runTwinPrediction');
+      if (rp) { rp.style.display='block'; rp.textContent='Building capacity prediction from this load test…'; }
+      setTimeout(function(){ if (window.__siftAutoTwinPredict) { window.__siftAutoTwinPredict().catch(function(){}); } }, 350);
+    } catch(_){}
   } else if (kind === 'stopped') {
     el.classList.add('warn');
     title.textContent = 'Run stopped';
@@ -131,6 +136,7 @@ function showSummary(kind) {
 function hideSummary() {
   var el = document.getElementById('runSummary');
   if (el && !el.classList.contains('hidden')) el.classList.add('hidden');
+  try { var rp=document.getElementById('runTwinPrediction'); if(rp){ rp.style.display='none'; rp.textContent=''; } } catch(_){}
   S.summaryVisible = false;
 }
 function viewReport() {

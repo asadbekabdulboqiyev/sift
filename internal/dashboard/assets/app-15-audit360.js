@@ -143,6 +143,8 @@
       show(runningEl, false);
       renderResult(report, status);
       setBusy(false);
+      // Auto-integrate: refresh capacity prediction from latest load evidence.
+      try { if (window.__siftAutoTwinPredict) setTimeout(function(){ window.__siftAutoTwinPredict().catch(function(){}); }, 500); } catch(_){}
     } else if ((data.type === 'failed') || (status && status.state === 'failed')) {
       stopTracking();
       show(runningEl, false);

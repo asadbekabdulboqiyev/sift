@@ -1128,13 +1128,20 @@
       var html = '<div class="ins-subtitle">Failure prediction (best / likely / worst)</div>';
       html += '<div style="padding:12px;border:1px solid rgba(245,158,11,.25);border-radius:12px;background:rgba(245,158,11,.06);margin-bottom:10px">' +
         '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Simple answer</div>' +
-        '<div style="font-size:16px;font-weight:800;margin-top:6px;color:#e5e7eb">If traffic grows, worst-case estimate shows p99 ~' + num(worstP99) + ' ms, error ~' + pct(worstErr) + ', saturation probability ~' + pct(worstSat) + '.</div>' +
-        '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Use this as a planning estimate. Validate with a real load test before production decisions.</div>' +
+        '<div style="font-size:16px;font-weight:800;margin-top:6px;color:#e5e7eb">' +
+          (sustainable != null ? ('Estimated safe limit: ~' + num(sustainable) + ' RPS. ') : '') +
+          'If traffic grows, worst-case estimate shows p99 ~' + num(worstP99) + ' ms, error ~' + pct(worstErr) + ', saturation probability ~' + pct(worstSat) + '.' +
+        '</div>' +
+        '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Above this range the system may slow down, freeze, or return errors (estimate). Validate with a real load test before production decisions.</div>' +
       '</div>';
       html += '<table class="ins-table"><thead><tr><th>Scenario</th><th>Target load</th><th>p99 (bad-case draw)</th><th>Error % (bad-case)</th><th>Saturation probability</th><th>SLA breach probability</th><th>Risk</th></tr></thead><tbody>' + rows + '</tbody></table>';
       html += '<p class="ins-note">Deterministic seeded simulation (seed=42). All values are model estimates, not guarantees.</p>';
       html += '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnTwinGo360" type="button">Open 360° Audit</button><button class="btn btn-ghost btn-sm" id="btnTwinGoRun" type="button">Open Run (load test)</button><button class="btn btn-primary btn-sm" id="btnTwinCompare360Now" type="button">Compare with 360° result</button></div>';
       setOut('twinSimOut', html, 'ok');
+      try {
+        var rp = document.getElementById('runTwinPrediction');
+        if (rp) { rp.style.display='block'; rp.innerHTML = '<div class="ins-subtitle">Auto prediction (Digital Twin)</div>' + fitHtml + html; }
+      } catch(_){}
       bind('btnTwinGo360', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('audit360Hero'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }, 120); });
       bind('btnTwinGoRun', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('btnRunAgain')||document.getElementById('runForm')||document.getElementById('targetUrl'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); if(el && el.focus) try{el.focus();}catch(_){} }, 120); });
       bind('btnTwinCompare360Now', doTwinCompare360);
@@ -1220,6 +1227,7 @@
   }
 
   function wire() {
+    window.__siftAutoTwinPredict = doTwinPredictLatest;
     bind('btnXrayCaps', loadXrayCaps);
     bind('btnTwinFit', doTwinFit);
     bind('btnTwinLoadLatest', doTwinLoadLatest);
