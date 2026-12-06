@@ -34,6 +34,15 @@ var (
 	certStoreHash []string // sha256 of each line, newest first (index 0 = newest)
 	certStoreErr  error    // persistent init error, if any
 	certStoreInit sync.Once
+
+	// Revocation store: revoked certificate IDs persisted as JSON lines in
+	// $SIFT_HOME/revoked.jsonl. A revoked certificate fails verification even
+	// if its signature is valid.
+	revokedStoreMu   sync.Mutex
+	revokedStorePath string
+	revokedStore     map[string]struct{} // certificate_id -> {}
+	revokedStoreInit sync.Once
+	revokedStoreErr  error
 )
 
 func certStoreEnsure() error {
@@ -176,6 +185,131 @@ func certStoreVerifyChain() int {
 		}
 	}
 	return -1
+}
+
+// --- Revocation store ---
+
+// revokedStoreEnsure initializes the revocation store from disk.
+func revokedStoreEnsure() error {
+	revokedStoreInit.Do(func() {
+		revokedStoreErr = revokedStoreInitOnce()
+	})
+	return revokedStoreErr
+}
+
+func revokedStoreInitOnce() error {
+	revokedStoreMu.Lock()
+	defer revokedStoreMu.Unlock()
+	home := authz.ConfigHome()
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return err
+	}
+	revokedStorePath = filepath.Join(home, "revoked.jsonl")
+	revokedStore = make(map[string]struct{})
+
+	f, err := os.Open(filepath.Clean(revokedStorePath)) // #nosec G304
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil // empty store is valid
+		}
+		return err
+	}
+	defer func() { _ = f.Close() }()
+
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1024*1024), 64*1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		var entry struct {
+			CertificateID string `json:"certificate_id"`
+			Reason        string `json:"reason,omitempty"`
+			RevokedAt     string `json:"revoked_at,omitempty"`
+		}
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			continue
+		}
+		if entry.CertificateID != "" {
+			revokedStore[entry.CertificateID] = struct{}{}
+		}
+	}
+	return sc.Err()
+}
+
+// certStoreIsRevoked returns true if the given certificate ID is revoked.
+func certStoreIsRevoked(id string) bool {
+	if id == "" {
+		return false
+	}
+	if err := revokedStoreEnsure(); err != nil {
+		return false
+	}
+	revokedStoreMu.Lock()
+	defer revokedStoreMu.Unlock()
+	_, ok := revokedStore[id]
+	return ok
+}
+
+// certStoreRevoke marks a certificate as revoked and appends to the revocation
+// store. Returns false (no-op) if already revoked.
+func certStoreRevoke(id, reason string) (bool, error) {
+	if id == "" {
+		return false, nil
+	}
+	if err := revokedStoreEnsure(); err != nil {
+		return false, err
+	}
+	revokedStoreMu.Lock()
+	defer revokedStoreMu.Unlock()
+	if _, ok := revokedStore[id]; ok {
+		return false, nil // already revoked
+	}
+	revokedStore[id] = struct{}{}
+
+	entry := map[string]any{
+		"certificate_id": id,
+		"reason":         reason,
+		"revoked_at":     certTimestamp(),
+	}
+	line, err := json.Marshal(entry)
+	if err != nil {
+		return false, err
+	}
+	f, err := os.OpenFile(filepath.Clean(revokedStorePath), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600) // #nosec G304
+	if err != nil {
+		return false, err
+	}
+	if _, err := f.Write(append(line, '\n')); err != nil {
+		_ = f.Close()
+		return false, err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return false, err
+	}
+	if err := f.Close(); err != nil {
+		return false, err
+	}
+	if err := certSyncDir(filepath.Dir(revokedStorePath)); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// certStoreRevokedList returns all revoked certificate IDs.
+func certStoreRevokedList() []string {
+	if err := revokedStoreEnsure(); err != nil {
+		return nil
+	}
+	revokedStoreMu.Lock()
+	defer revokedStoreMu.Unlock()
+	out := make([]string, 0, len(revokedStore))
+	for id := range revokedStore {
+		out = append(out, id)
+	}
+	return out
 }
 
 // CertificateSummary is a lightweight view for the history list.

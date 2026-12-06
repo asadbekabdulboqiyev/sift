@@ -290,8 +290,12 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 	chainBreak := certStoreVerifyChain()
 	chainIntact := chainBreak == -1
 
+	// Revocation check: even a validly-signed certificate must fail if revoked.
+	revoked := certStoreIsRevoked(cert.CertificateID)
+
 	resp := map[string]interface{}{
-		"valid":                     true,
+		"valid":                     true && !revoked,
+		"revoked":                   revoked,
 		"certificate_id":            cert.CertificateID,
 		"target":                    cert.Assessment.Target,
 		"grade":                     cert.Assessment.Grade,
@@ -306,8 +310,60 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 		"findings_count":            len(cert.Assessment.Findings),
 		"covered":                   cert.Assessment.Covered,
 	}
+	if revoked {
+		resp["reason"] = "certificate has been revoked"
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// handleCertificateRevoke marks a certificate as revoked. Revoked certificates
+// fail verification even if their signature is valid. Body: {"certificate_id": "...", "reason": "..."}
+func (s *Server) handleCertificateRevoke(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeCertificateJSONError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+	if !sameOrigin(r) {
+		writeCertificateJSONError(w, http.StatusForbidden, "cross-origin requests are not allowed")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxCertificateBody)
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeCertificateJSONError(w, http.StatusBadRequest, "unable to read request body")
+		return
+	}
+	var req struct {
+		CertificateID string `json:"certificate_id"`
+		Reason        string `json:"reason,omitempty"`
+	}
+	if err := json.Unmarshal(raw, &req); err != nil {
+		writeCertificateJSONError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	req.CertificateID = strings.TrimSpace(req.CertificateID)
+	if req.CertificateID == "" {
+		writeCertificateJSONError(w, http.StatusBadRequest, "certificate_id is required")
+		return
+	}
+	revoked, err := certStoreRevoke(req.CertificateID, req.Reason)
+	if err != nil {
+		writeCertificateJSONError(w, http.StatusInternalServerError, "revocation store error: "+err.Error())
+		return
+	}
+	if !revoked {
+		writeCertificateJSONError(w, http.StatusConflict, "certificate already revoked or unknown")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":           true,
+		"revoked":      true,
+		"certificate_id": req.CertificateID,
+		"reason":       req.Reason,
+	})
 }
 
 // handleCertificateHistory returns the list of issued certificates (newest
