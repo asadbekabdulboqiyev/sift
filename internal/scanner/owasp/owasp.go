@@ -470,6 +470,38 @@ func (c *OWASPChecker) checkA01() *OWASPCategory {
 		}
 	}
 
+	// Sensitive file exposure (.git, .env, config, etc.)
+	sensitivePaths := []string{
+		"/.git/config", "/.env", "/.env.local", "/web.config",
+		"/.htaccess", "/config.php", "/.env.production",
+		"/.git/HEAD", "/.svn/wc.db", "/.idea/workspace.xml",
+	}
+	for _, p := range sensitivePaths {
+		resp, body := c.makeRequest("GET", p, nil, nil)
+		if resp != nil && resp.StatusCode == 200 {
+			lowerBody := strings.ToLower(body)
+			sensitive := false
+			switch {
+			case strings.Contains(lowerBody, "repository") || strings.Contains(lowerBody, "core.repositoryformatversion"):
+				sensitive = true
+			case strings.Contains(lowerBody, "database_url") || strings.Contains(lowerBody, "secret_key") ||
+				strings.Contains(lowerBody, "api_key") || strings.Contains(lowerBody, "password"):
+				sensitive = true
+			case strings.Contains(lowerBody, "<configuration") || strings.Contains(lowerBody, "connectionstrings"):
+				sensitive = true
+			case strings.Contains(lowerBody, "RewriteEngine") || strings.Contains(lowerBody, "Options"):
+				sensitive = true
+			}
+			if sensitive {
+				c.addFinding(cat,
+					fmt.Sprintf("Sensitive file exposed: %s", p),
+					"Restrict access to sensitive configuration and version-control files",
+					"critical")
+				break
+			}
+		}
+	}
+
 	return cat
 }
 
@@ -564,6 +596,35 @@ func (c *OWASPChecker) checkA02() *OWASPCategory {
 					fmt.Sprintf("Deprecated TLS version supported: %s", tv.name),
 					fmt.Sprintf("Disable %s and enforce TLS 1.2 or higher", tv.name),
 					"high")
+			}
+		}
+	}
+
+	// Cookie security flags (only meaningful when Set-Cookie is present)
+	if resp != nil {
+		cookies := resp.Header.Values("Set-Cookie")
+		for _, cookie := range cookies {
+			lower := strings.ToLower(cookie)
+			if !strings.Contains(lower, "httponly") {
+				c.addFinding(cat,
+					"Cookie missing HttpOnly flag",
+					"Set HttpOnly on all session/sensitive cookies",
+					"medium")
+				break
+			}
+			if !strings.Contains(lower, "secure") {
+				c.addFinding(cat,
+					"Cookie missing Secure flag",
+					"Set Secure flag on all session/sensitive cookies (HTTPS only)",
+					"medium")
+				break
+			}
+			if !strings.Contains(lower, "samesite") {
+				c.addFinding(cat,
+					"Cookie missing SameSite attribute",
+					"Set SameSite=Lax or Strict on session cookies",
+					"low")
+				break
 			}
 		}
 	}
@@ -923,6 +984,28 @@ func (c *OWASPChecker) checkA05() *OWASPCategory {
 					"medium")
 				break
 			}
+		}
+	}
+
+	// Missing security headers
+	if resp != nil {
+		if resp.Header.Get("X-Frame-Options") == "" && resp.Header.Get("Content-Security-Policy") == "" {
+			c.addFinding(cat,
+				"Missing X-Frame-Options and Content-Security-Policy headers",
+				"Add X-Frame-Options (DENY/SAMEORIGIN) and CSP to prevent clickjacking",
+				"medium")
+		}
+		if resp.Header.Get("X-Content-Type-Options") == "" {
+			c.addFinding(cat,
+				"Missing X-Content-Type-Options: nosniff header",
+				"Add X-Content-Type-Options: nosniff to prevent MIME sniffing",
+				"low")
+		}
+		if resp.Header.Get("Referrer-Policy") == "" {
+			c.addFinding(cat,
+				"Missing Referrer-Policy header",
+				"Add Referrer-Policy to control referrer information leakage",
+				"low")
 		}
 	}
 
@@ -1380,8 +1463,17 @@ func (c *OWASPChecker) checkA10() *OWASPCategory {
 	}{
 		{"http://127.0.0.1", "(root:x:0:0|uid=|localhost)"},
 		{"http://localhost", "(root:x:0:0|uid=|localhost)"},
-		{"http://169.254.169.254/latest/meta-data/", "(ami-id|instance-id|local-ipv4)"},
 		{"http://[::1]", "(root:x:0:0|uid=)"},
+		{"http://169.254.169.254/latest/meta-data/", "(ami-id|instance-id|local-ipv4)"},
+		{"http://169.254.169.254/latest/dynamic/instance-identity/document", "(accountId|instanceId|region)"},
+		{"http://100.100.100.200/latest/meta-data/", "(instance-id|image-id)"},
+		{"http://169.254.169.254/metadata/identity/oauth2/token", "(access_token|expires_in)"},
+		{"http://127.0.0.1:8080", "(root:x:0:0|uid=|jenkins|gitlab)"},
+		{"http://127.0.0.1:3000", "(root:x:0:0|uid=|express|react)"},
+		{"http://127.0.0.1:5432", "(postgres|PostgreSQL)"},
+		{"http://127.0.0.1:3306", "(MySQL|mysql)"},
+		{"http://127.0.0.1:6379", "(redis_version|redis)"},
+		{"http://0.0.0.0", "(root:x:0:0|uid=|localhost)"},
 	}
 
 	for _, param := range urlParams {
