@@ -14,6 +14,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/demostore"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
 // --- Limits -----------------------------------------------------------------
@@ -89,6 +90,13 @@ type Server struct {
 	// when a caller does not know better.
 	version string
 
+	// translog is the process-wide transparency log handle, opened lazily so
+	// the dashboard and the CLI share one append-only log safely. Guarded by
+	// translogMu.
+	translogMu  sync.Mutex
+	translogLog *translog.Log
+	translogDir string
+
 	// owaspSem serializes security scans: one at a time, so a second click
 	// gets a 409 instead of a second set of probes racing the first.
 	owaspSem chan struct{}
@@ -150,6 +158,16 @@ func (s *Server) versionOrDefault() string {
 		return "dev"
 	}
 	return s.version
+}
+
+// SetTranslogDir points the dashboard at a specific transparency-log
+// directory (tests, or a non-default deployment). An empty value falls back to
+// translog.DefaultDir().
+func (s *Server) SetTranslogDir(dir string) {
+	s.translogMu.Lock()
+	defer s.translogMu.Unlock()
+	s.translogDir = dir
+	s.translogLog = nil
 }
 
 // SetHealthHandlers wires the liveness (/healthz) and readiness (/readyz)

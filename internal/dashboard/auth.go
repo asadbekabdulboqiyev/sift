@@ -473,6 +473,13 @@ func permForPath(path, method string) string {
 		return rbac.PermAuditRead
 	case strings.HasPrefix(path, "/api/run"):
 		return rbac.PermRun
+	case strings.HasPrefix(path, "/api/translog"):
+		// Reading proofs is safe for any viewer; appending evidence mutates
+		// the log and needs the run permission.
+		if method == http.MethodPost {
+			return rbac.PermRun
+		}
+		return rbac.PermView
 	case method == http.MethodPost, method == http.MethodPut,
 		method == http.MethodPatch, method == http.MethodDelete:
 		return rbac.PermRun

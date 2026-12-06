@@ -34,5 +34,11 @@ func coreRoutes() []appRoute {
 		{path: "/api/demo-store/start", handler: (*Server).handleDemoStoreStart},
 		{path: "/api/demo-store/stop", handler: (*Server).handleDemoStoreStop},
 		{path: "/api/demo-store/status", handler: (*Server).handleDemoStoreStatus},
+
+		{path: "/api/translog/sth", handler: (*Server).handleTranslogSTH},
+		{path: "/api/translog/entries", handler: (*Server).handleTranslogEntries},
+		{path: "/api/translog/inclusion", handler: (*Server).handleTranslogInclusion},
+		{path: "/api/translog/consistency", handler: (*Server).handleTranslogConsistency},
+		{path: "/api/translog/append", handler: (*Server).handleTranslogAppend},
 	}
 }

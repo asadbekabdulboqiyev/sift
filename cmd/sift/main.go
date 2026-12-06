@@ -22,7 +22,7 @@ var knownCommands = []string{
 	"fuzz", "dirbust", "jwt", "graphql", "websocket",
 	"crawl", "subdomain", "portscan", "sslscan",
 	"authorize", "audit", "healthcheck", "keygen", "trust", "verify", "certificate", "audit360", "admin",
-	"baseline",
+	"baseline", "translog",
 	"test", "secure", "evidence", // alias groups; see commandGroups
 	"help", "version",
 }
@@ -61,7 +61,7 @@ var commandGroups = map[string]commandGroup{
 	},
 	"evidence": {
 		summary:  "cryptographic evidence, baselines and authorization handling",
-		commands: []string{"keygen", "trust", "verify", "certificate", "audit", "authorize", "baseline", "audit360", "urlcheck"},
+		commands: []string{"keygen", "trust", "verify", "certificate", "audit", "authorize", "baseline", "audit360", "urlcheck", "translog"},
 	},
 }
 
@@ -164,6 +164,9 @@ func main() {
 			return
 		case "urlcheck":
 			cmdURLCheck()
+			return
+		case "translog":
+			cmdTranslog()
 			return
 		case "admin":
 			cmdAdmin()
@@ -300,6 +303,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    certificate Issue/verify an Ed25519-signed security assessment certificate
    audit360    Verify or gate a sealed Sift 360° audit report (verify|gate)
    urlcheck    Check a URL for phishing/safety signals (local heuristics)
+   translog    Append-only signed evidence log (RFC 6962): append|sth|prove|verify|consistency|entries
    admin       Local admin area: code, status, unlock/lock the bypass switch
    help        Show this help
    version     Show version

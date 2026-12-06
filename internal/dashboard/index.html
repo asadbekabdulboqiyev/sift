@@ -386,6 +386,36 @@
     </div>
   </section>
 
+  <!-- Transparency log (RFC 6962 Merkle log with signed tree heads) -->
+  <section class="attestation" id="translogCard" role="region" aria-labelledby="translogTitle">
+    <div class="panel">
+      <div class="panel-title" id="translogTitle"><span class="dot dot-cyan"></span> Transparency Log</div>
+      <div class="attest-body">
+        <div class="attest-row">
+          <span class="attest-label">Tree size</span>
+          <span class="attest-value" id="translogSize">—</span>
+        </div>
+        <div class="attest-row">
+          <span class="attest-label">Root hash</span>
+          <span class="attest-value" id="translogRoot">—</span>
+        </div>
+        <div class="attest-row">
+          <span class="attest-label">Tree head signature</span>
+          <span class="attest-value" id="translogSig">—</span>
+        </div>
+        <div class="attest-actions">
+          <input id="translogEvidence" type="text" placeholder="Evidence to append" spellcheck="false" autocomplete="off" aria-label="Evidence to append">
+          <button class="btn btn-ghost" id="btnTranslogAppend" type="button">Append</button>
+        </div>
+        <div class="attest-actions">
+          <input id="translogIndex" type="number" min="0" placeholder="Leaf index" aria-label="Leaf index">
+          <button class="btn btn-ghost" id="btnTranslogProve" type="button">Verify inclusion (browser)</button>
+        </div>
+        <div class="attest-status" id="translogStatus">—</div>
+      </div>
+    </div>
+  </section>
+
 
 
 
