@@ -342,6 +342,15 @@
       var lvlTxt = '';
       try { if (window.__siftEvidenceLevel) { var lv=window.__siftEvidenceLevel(); lvlTxt = ' Evidence Level: ' + lv.level + '/' + lv.max + '.'; } } catch(_){}
       if (simpleText) simpleText.textContent = 'Risk: ' + risk + '. Overall score: ' + score + '/100. Findings: ' + findingsCount + '.' + capLine + actionLine + lvlTxt;
+      try {
+        if (window.__siftEvidenceLevel) {
+          var lv = window.__siftEvidenceLevel();
+          var bar = document.getElementById('a360LevelBar'); var t=document.getElementById('a360LevelBarText'); var f=document.getElementById('a360LevelBarFill');
+          if (bar) bar.style.display='block';
+          if (t) t.textContent = 'Level ' + lv.level + '/' + lv.max;
+          if (f) f.style.width = Math.round((lv.level/lv.max)*100) + '%';
+        }
+      } catch(_){}
       if (simpleFacts) {
         var facts = [
           {k:'Overall score', v: score + '/100'},

@@ -1421,6 +1421,13 @@
         '<div style="margin-top:8px;height:10px;border-radius:999px;background:rgba(148,163,184,.18);overflow:hidden"><div style="height:100%;width:'+pctLevel+'%;background:linear-gradient(90deg,#22c55e,#38bdf8);border-radius:999px"></div></div>' +
         '<div style="margin-top:8px;font-size:12px;color:#cbd5e1">Progress: '+pctLevel+'%. '+(level>=20?'Max level reached — evidence pack is complete.':'Next: '+esc(next3.join(' | ')))+'</div>' +
         (actionHints.length?('<div style="margin-top:8px;font-size:12px;color:#94a3b8">Quick actions: '+esc(actionHints.slice(0,4).join(' → '))+'</div>'):'') +
+        '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
+          '<button class="btn btn-ghost btn-sm" id="lvlGoUrl" type="button">URL Safety</button>' +
+          '<button class="btn btn-ghost btn-sm" id="lvlGoPentest" type="button">Pentest</button>' +
+          '<button class="btn btn-ghost btn-sm" id="lvlGoRun" type="button">Load Test</button>' +
+          '<button class="btn btn-ghost btn-sm" id="lvlGoTwin" type="button">Predict</button>' +
+          '<button class="btn btn-ghost btn-sm" id="lvlGo360" type="button">360° Audit</button>' +
+        '</div>' +
       '</div>');
       lines.push('<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+ready.join('')+'</div>');
       var cmdLines = [];
@@ -1456,6 +1463,11 @@
       if (copyCmd) copyCmd.addEventListener('click', function(){ copyText(window.__trustSnapshotCommands || '', copyCmd, 'Copied'); });
       var copySimple = document.getElementById('btnCopyTrustSnapshotSimple');
       if (copySimple) copySimple.addEventListener('click', function(){ copyText(simple.join(' '), copySimple, 'Copied'); });
+      bind('lvlGoUrl', function(){ var el=document.getElementById('urlCheckInput'); if(el){ if(typeof showView==='function') showView('viewInsights'); setTimeout(function(){ el.scrollIntoView({behavior:'smooth',block:'center'}); try{el.focus();}catch(_){} },120);} });
+      bind('lvlGoPentest', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('pentestSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); });
+      bind('lvlGoRun', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('targetUrl'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); try{el.focus();}catch(_){} },120); });
+      bind('lvlGoTwin', function(){ if(typeof showView==='function') showView('viewInsights'); setTimeout(function(){ var el=document.getElementById('twinScenarioTable'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); if(window.__siftAutoTwinPredict) window.__siftAutoTwinPredict().catch(function(){}); });
+      bind('lvlGo360', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('audit360Hero'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); });
     } catch(e) {
       if (out) out.innerHTML = '<p class="ins-empty" style="color:#fca5a5">Snapshot error: '+esc(e && e.message ? e.message : String(e))+'</p>';
     }
