@@ -35,7 +35,17 @@ vm.runInContext(src, ctx);
   bad.audit_path = bad.audit_path.map((x, i) => i ? x : '00'.repeat(32));
   if (bad.audit_path.length === 0) bad.tree_head.root_hash = '00'.repeat(32);
   const tampered = await ctx.verifyEmbeddedProof(bad);
-  console.log(JSON.stringify({good, tampered}));
+  const at = Date.parse('2026-06-01T00:00:00Z');
+  const issuer = {
+    activeInWindow: ctx.issuerKeyUsable({status: 'active', not_before: '2026-01-01T00:00:00Z', not_after: '2026-12-01T00:00:00Z'}, at),
+    expired: ctx.issuerKeyUsable({status: 'active', not_after: '2026-05-01T00:00:00Z'}, at),
+    supersededBefore: ctx.issuerKeyUsable({status: 'superseded', not_after: '2026-06-02T00:00:00Z'}, at),
+    supersededAt: ctx.issuerKeyUsable({status: 'superseded', not_after: '2026-06-01T00:00:00Z'}, at),
+    compromised: ctx.issuerKeyUsable({status: 'compromised'}, at),
+    malformed: ctx.issuerKeyUsable({status: 'active', not_after: 'nope'}, at),
+    unlisted: ctx.issuerKeyUsable(null, at)
+  };
+  console.log(JSON.stringify({good, tampered, issuer}));
 })();
 `
 
@@ -121,6 +131,9 @@ func TestBrowserVerifierUnderNode(t *testing.T) {
 		Tampered struct {
 			Inclusion bool `json:"inclusion"`
 		} `json:"tampered"`
+		Issuer map[string]struct {
+			Usable bool `json:"usable"`
+		} `json:"issuer"`
 	}
 	if err := json.Unmarshal(out, &res); err != nil {
 		t.Fatalf("parse harness output: %v\n%s", err, out)
@@ -136,5 +149,15 @@ func TestBrowserVerifierUnderNode(t *testing.T) {
 	}
 	if res.Tampered.Inclusion {
 		t.Error("browser verifier accepted a tampered audit path")
+	}
+	// The browser's key rule must agree with the Go trust store, including the
+	// fail-closed cases.
+	for name, want := range map[string]bool{
+		"activeInWindow": true, "expired": false, "supersededBefore": true,
+		"supersededAt": false, "compromised": false, "malformed": false, "unlisted": false,
+	} {
+		if got := res.Issuer[name].Usable; got != want {
+			t.Errorf("issuer %s usable = %v, want %v", name, got, want)
+		}
 	}
 }

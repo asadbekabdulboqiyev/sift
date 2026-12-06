@@ -766,11 +766,45 @@ function issuerMsgJS(st) {
   return new TextEncoder().encode(out + st.signer_key);
 }
 
+// issuerAt is the time to judge a key at: the artifact's own signing time when
+// it has one, so a certificate signed before a rotation is not refused just
+// because it is verified later.
+function issuerAt(cert) {
+  var s = cert && cert.signed_at;
+  if (s) { var t = Date.parse(s); if (!isNaN(t)) return t; }
+  return Date.now();
+}
+
+// issuerKeyUsable mirrors the Go trust-store rule in the browser: a
+// compromised key never, an expired key never, a retired key only for
+// signatures made before retirement (exclusive, because certificate
+// timestamps have second precision), and an unreadable window fails closed.
+function issuerKeyUsable(entry, at) {
+  if (!entry) return {usable: false, why: 'not listed'};
+  if (entry.status === 'compromised') return {usable: false, why: 'compromised'};
+  if (entry.not_before) {
+    var nb = Date.parse(entry.not_before);
+    if (isNaN(nb) || at < nb) return {usable: false, why: 'before its validity window'};
+  }
+  if (entry.not_after) {
+    var na = Date.parse(entry.not_after);
+    if (isNaN(na)) return {usable: false, why: 'unreadable validity window'};
+    if (entry.status === 'superseded') {
+      na = Math.floor(na / 1000) * 1000;
+      if (at >= na) return {usable: false, why: 'retired before this signature'};
+    } else if (at > na) {
+      return {usable: false, why: 'expired'};
+    }
+  }
+  return {usable: true, why: entry.status || 'listed'};
+}
+
 async function verifyIssuerStatementJS(st, cert) {
   var signature = await ed25519VerifyJS(st.signer_key, issuerMsgJS(st), st.signature);
   var entry = null;
   (st.keys || []).forEach(function(k) { if (k.key === cert.public_key) entry = k; });
-  return {signature: signature, listed: entry !== null, status: entry ? entry.status : 'unknown'};
+  var use = issuerKeyUsable(entry, issuerAt(cert));
+  return {signature: signature, listed: entry !== null, status: entry ? entry.status : 'unknown', usable: use.usable, why: use.why};
 }
 
 function renderIssuerStatement(cert, extra) {
@@ -779,8 +813,10 @@ function renderIssuerStatement(cert, extra) {
   verifyIssuerStatementJS(st, cert).then(function(r) {
     var msg = 'Issuer statement ' + st.sequence + ': signature ' + (r.signature ? 'OK' : 'FAIL') +
       ', signer key ' + (r.listed ? (r.status || 'listed') : 'NOT LISTED');
-    if (r.signature && r.listed && r.status !== 'active' && r.status !== 'superseded') {
-      msg += ' (do not trust)';
+    if (r.listed && !r.usable) {
+      msg += ' (' + r.why + '; do not trust)';
+    } else if (r.listed && r.status === 'superseded') {
+      msg += ' (retired after this signature)';
     }
     var el = document.getElementById('proofNote');
     if (el) el.textContent += ' · ' + msg;
