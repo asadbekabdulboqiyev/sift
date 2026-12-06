@@ -544,7 +544,11 @@ var cveDatabase = []cveSignature{
 		CVSS: 9.8, CWE: "CWE-22", Product: "Apache httpd", Version: "2.4.49", FixedIn: "2.4.51",
 		Impact: "Remote code execution via path traversal", Remediation: "Upgrade Apache to 2.4.51 or later",
 		References: []string{"https://nvd.nist.gov/vuln/detail/CVE-2021-41773"},
-		Patterns:   []cvePattern{{Type: "header", Match: `(?i)apache/2\.4\.4[0-9]`}, {Type: "body", Match: `(?i)apache|httpd`}},
+		// The CVE is version-specific (2.4.49/2.4.50). A generic body match on
+		// "apache" flagged any page that merely mentions Apache - a documentation
+		// page explaining its config scored a critical CVE - so body evidence must
+		// name the vulnerable version too.
+		Patterns: []cvePattern{{Type: "header", Match: `(?i)apache/2\.4\.4[0-9]`}, {Type: "body", Match: `(?i)apache/2\.4\.4[0-9]|httpd/2\.4\.4[0-9]`}},
 		PoCTemplate: ExploitPoC{Type: "request", Description: "Apache path traversal via URL encoding",
 			Steps:      []string{"Send crafted GET request", "Access /cgi-bin/.%2e/.%2e/.%2e/.%2e/etc/passwd", "Read sensitive files"},
 			Request:    "GET /cgi-bin/.%2e/.%2e/.%2e/.%2e/etc/passwd HTTP/1.1\r\nHost: TARGET\r\n\r\n",

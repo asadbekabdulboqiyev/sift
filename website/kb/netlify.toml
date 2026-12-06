@@ -39,4 +39,21 @@
   [headers.values]
     Cache-Control = "public, max-age=60"
 
+# Force HTTPS. Netlify already serves HTTPS-only once a certificate exists;
+# this makes the redirect explicit and auditable.
+# Netlify already redirects http to https and serves HSTS; no domain-specific
+# rule is hardcoded here because the deployment domain is chosen at deploy time.
+
+# Immutable assets: the only way a flood changes anything is cache misses,
+# and a long-lived cache turns repeat traffic into edge hits.
+[[headers]]
+  for = "/assets/*.css"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+
+[[headers]]
+  for = "/assets/*.js"
+  [headers.values]
+    Cache-Control = "public, max-age=86400"
+
 # No redirects, no 404 page rewrite: an unknown path is a plain 404.

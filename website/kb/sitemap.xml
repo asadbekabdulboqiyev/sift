@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://sift-kb.netlify.app/</loc></url>
+  <url><loc>https://sift-kb.netlify.app/#missing-csp</loc></url>
+  <url><loc>https://sift-kb.netlify.app/#missing-hsts</loc></url>
+  <url><loc>https://sift-kb.netlify.app/#clickjacking</loc></url>
+  <url><loc>https://sift-kb.netlify.app/#weak-tls</loc></url>
+  <url><loc>https://sift-kb.netlify.app/#cors</loc></url>
+  <url><loc>https://sift-kb.netlify.app/#exposed-env-git</loc></url>
+  <url><loc>https://sift-kb.netlify.app/#sql-injection</loc></url>
+  <url><loc>https://sift-kb.netlify.app/#xss</loc></url>
+  <url><loc>https://sift-kb.netlify.app/#jwt</loc></url>
+  <url><loc>https://sift-kb.netlify.app/#open-ports</loc></url>
+  <url><loc>https://sift-kb.netlify.app/#rate-limit</loc></url>
+</urlset>
