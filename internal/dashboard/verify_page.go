@@ -289,6 +289,43 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     } else {
       setStatus('bad','NOT VERIFIED',(v.data && (v.data.error||v.data.reason)) || 'Verification failed.');
     }
+    // Cross-link with the source 360° audit report (same certificate ID).
+    try {
+      var certId = obj && obj.certificate_id ? String(obj.certificate_id) : '';
+      if(certId){
+        var ar = await fetch('/api/audit-360/by-certificate?certificate_id=' + encodeURIComponent(certId), {cache:'no-store'});
+        if(ar.ok){
+          var ad = await ar.json().catch(function(){return {};});
+          if(ad && ad.ok && ad.report){
+            var report = ad.report;
+            var orig = JSON.stringify({report: report});
+            var vr = await fetch('/api/audit-360/verify', {method:'POST', headers:{'Content-Type':'application/json'}, body: orig});
+            var vd = await vr.json().catch(function(){return {};});
+            var box = $('gateBox');
+            if(box){ box.style.display='block'; }
+            var gv = $('gateVerdict'), gr = $('gateReason');
+            var aok = !!(vd && (vd.valid||vd.ok));
+            if(gv){ gv.textContent = aok ? 'PASS' : 'FAIL'; gv.style.color = aok ? '#22c55e' : '#ef4444'; }
+            if(box){ box.style.borderColor = aok ? 'rgba(34,197,94,.35)' : 'rgba(239,68,68,.35)'; box.style.background = aok ? 'rgba(34,197,94,.06)' : 'rgba(239,68,68,.06)'; }
+            var reasons=[];
+            reasons.push('certificate=' + (v.data && v.data.valid ? 'valid':'invalid'));
+            reasons.push('audit360=' + (aok ? 'signed':'unsigned'));
+            reasons.push('target=' + (report.target_url||obj.assessment&&obj.assessment.target||'—'));
+            reasons.push('score=' + (report.resilience_score!=null?report.resilience_score:'—') + '/100');
+            reasons.push('risk=' + (report.risk_level||obj.assessment&&obj.assessment.risk_level||'—'));
+            if(gr){ gr.textContent = 'Combined gate: certificate signature AND audit360 seal must both be valid. ' + reasons.join(' • '); }
+            $('details').textContent = JSON.stringify({certificate: v.data, audit360: vd, report: report}, null, 2);
+            if(aok && (v.data && v.data.valid)){
+              setStatus('ok','VERIFIED','Certificate + 360° audit report both cryptographically verified. This release is attested and untampered.');
+            } else if(!aok){
+              setStatus('warn','PARTIAL','Certificate verified, but no signed 360° audit report found for this certificate ID.');
+            }
+          }
+        }
+      }
+    } catch(e){
+      // Non-fatal: certificate verification result stands on its own.
+    }
   }
 
   function tamper(){

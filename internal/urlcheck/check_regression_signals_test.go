@@ -517,5 +517,39 @@ func TestMultiHopRedirectChain(t *testing.T) {
 	}
 }
 
-// TODO: URL encoding obfuscation detection (double-encoded %252e etc.) is a
-// planned future signal. Not yet implemented in urlcheck.Check.
+func TestURLEncodingObfuscationSignals(t *testing.T) {
+	cases := []struct {
+		url        string
+		wantSignal bool
+		signalName string
+	}{
+		// Double-encoded path traversal attempt
+		{"http://127.0.0.1:9/%252e%252e%252fetc/passwd", true, "URL encoding obfuscation"},
+		// Normal percent-encoded URL should not trigger
+		{"http://127.0.0.1:9/search?q=hello+world", false, "URL encoding obfuscation"},
+		// Single-encoded dot is normal, not obfuscation
+		{"http://127.0.0.1:9/file.%2ename", false, "URL encoding obfuscation"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.url, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+			defer cancel()
+			r := Check(ctx, tc.url)
+			found := false
+			for _, c := range r.Checks {
+				if c.Name == tc.signalName {
+					found = true
+					if tc.wantSignal && c.Status != "warn" && c.Status != "fail" {
+						t.Fatalf("expected signal for %s, got status=%s detail=%s", tc.url, c.Status, c.Detail)
+					}
+					if !tc.wantSignal && (c.Status == "warn" || c.Status == "fail") {
+						t.Fatalf("unexpected signal for %s: %s", tc.url, c.Detail)
+					}
+				}
+			}
+			if tc.wantSignal && !found {
+				t.Fatalf("expected %s signal for %s, checks=%+v", tc.signalName, tc.url, r.Checks)
+			}
+		})
+	}
+}

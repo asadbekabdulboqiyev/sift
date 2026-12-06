@@ -141,6 +141,12 @@ type OWASPCategory struct {
 	// FindingsEvidence is aligned by index with Findings. Short repro or
 	// signal text so an IT specialist can verify the claim manually.
 	FindingsEvidence []string
+	// FindingsRequest is aligned by index with Findings. Raw request sent
+	// for repro (if any).
+	FindingsRequest []string
+	// FindingsResponse is aligned by index with Findings. Raw response
+	// observed for repro (if any).
+	FindingsResponse []string
 }
 
 var owaspCategories = map[string]string{
@@ -277,18 +283,21 @@ func (c *OWASPChecker) newCategory(id string) *OWASPCategory {
 }
 
 func (c *OWASPChecker) addFinding(cat *OWASPCategory, finding, remediation, severity string) {
-	c.addFindingWithConfidence(cat, finding, remediation, severity, "", "")
+	c.addFindingWithConfidence(cat, finding, remediation, severity, "", "", "", "")
 }
 
 // addFindingWithConfidence is like addFinding but records a confidence level
-// (High/Medium/Low/Heuristic) and short evidence text so results are auditable
-// and false positives on static/non-auth targets can be downgraded instead of
-// presented as confirmed findings.
-func (c *OWASPChecker) addFindingWithConfidence(cat *OWASPCategory, finding, remediation, severity, confidence, evidence string) {
+// (High/Medium/Low/Heuristic), short evidence text, and optional request/
+// response repro so results are auditable and false positives on
+// static/non-auth targets can be downgraded instead of presented as confirmed
+// findings.
+func (c *OWASPChecker) addFindingWithConfidence(cat *OWASPCategory, finding, remediation, severity, confidence, evidence, request, response string) {
 	cat.Findings = append(cat.Findings, fmt.Sprintf("[%s] %s", strings.ToUpper(severity), finding))
 	cat.Remediation = append(cat.Remediation, remediation)
 	cat.FindingsConfidence = append(cat.FindingsConfidence, confidence)
 	cat.FindingsEvidence = append(cat.FindingsEvidence, evidence)
+	cat.FindingsRequest = append(cat.FindingsRequest, request)
+	cat.FindingsResponse = append(cat.FindingsResponse, response)
 
 	switch severity {
 	case "critical":
@@ -1164,7 +1173,8 @@ func (c *OWASPChecker) checkA07() *OWASPCategory {
 				"Use generic error messages that don't reveal whether username exists",
 				"medium",
 				"Heuristic",
-				"Different status/body for an existing vs. invalid username on /api/login. Verify manually: login page exists, error messages differ per username, and this is not a static/SPA shell.")
+				"Different status/body for an existing vs. invalid username on /api/login. Verify manually: login page exists, error messages differ per username, and this is not a static/SPA shell.",
+				"", "")
 		}
 	}
 

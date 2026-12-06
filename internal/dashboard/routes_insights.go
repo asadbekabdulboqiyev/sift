@@ -27,5 +27,6 @@ func insightsRoutes() []appRoute {
 		{path: "/api/audit-360/stream", handler: (*Server).handleAudit360Stream},
 		{path: "/api/audit-360/download", handler: (*Server).handleAudit360Download},
 		{path: "/api/audit-360/verify", handler: (*Server).handleAudit360Verify},
+		{path: "/api/audit-360/by-certificate", handler: (*Server).handleAudit360ByCertificate},
 	}
 }

@@ -311,6 +311,44 @@ func (s *Server) handleAudit360Verify(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
+// handleAudit360ByCertificate returns the audit360 job/report associated with a
+// given certificate ID. Used by the verify page to cross-link certificate
+// verification with its source 360° audit report.
+func (s *Server) handleAudit360ByCertificate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		writeAudit360JSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
+		return
+	}
+	if !sameOrigin(r) {
+		writeAudit360JSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
+		return
+	}
+	certID := strings.TrimSpace(r.URL.Query().Get("certificate_id"))
+	if certID == "" {
+		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "certificate_id is required"})
+		return
+	}
+	mgr := s.ensureAudit360Manager()
+	jobID := mgr.FindJobIDByCertificateID(certID)
+	if jobID == "" {
+		writeAudit360JSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "no audit360 job found for certificate " + certID})
+		return
+	}
+	st, ok := mgr.Get(jobID)
+	if !ok {
+		writeAudit360JSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "audit360 job not found"})
+		return
+	}
+	writeAudit360JSON(w, http.StatusOK, map[string]any{
+		"ok":          true,
+		"job_id":      jobID,
+		"certificate_id": certID,
+		"state":       st.State,
+		"report":      st.Report,
+	})
+}
+
 func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")

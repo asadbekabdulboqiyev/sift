@@ -110,6 +110,11 @@ type OWASPFinding struct {
 	CWE        string `json:"cwe,omitempty"`
 	Confidence string `json:"confidence,omitempty"`
 	Evidence   string `json:"evidence,omitempty"`
+	// Request / Response are the raw repro request/response (if any), so IT
+	// specialists can verify the finding manually instead of trusting the
+	// scanner output blindly.
+	Request  string `json:"request,omitempty"`
+	Response string `json:"response,omitempty"`
 }
 
 // OWASPScanResult is the /api/owasp/scan response.
@@ -655,16 +660,26 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 			for i, f := range cat.Findings {
 				conf := ""
 				ev := ""
+				req := ""
+				resp := ""
 				if i < len(cat.FindingsConfidence) {
 					conf = cat.FindingsConfidence[i]
 				}
 				if i < len(cat.FindingsEvidence) {
 					ev = cat.FindingsEvidence[i]
 				}
+				if i < len(cat.FindingsRequest) {
+					req = cat.FindingsRequest[i]
+				}
+				if i < len(cat.FindingsResponse) {
+					resp = cat.FindingsResponse[i]
+				}
 				findings[id] = append(findings[id], OWASPFinding{
 					Title:      f,
 					Confidence: conf,
 					Evidence:   ev,
+					Request:    req,
+					Response:   resp,
 				})
 			}
 			remediation[id] = append(remediation[id], cat.Remediation...)

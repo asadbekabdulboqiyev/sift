@@ -110,6 +110,13 @@ func Check(ctx context.Context, raw string) Result {
 			resp.Signals = append(resp.Signals, name+": "+detail)
 		}
 	}
+	// URL encoding obfuscation: double-encoded traversal characters (%252e / %252f).
+	// These are commonly used to hide directory traversal behind encoding layers.
+	if strings.Contains(raw, "%252e") || strings.Contains(raw, "%252E") ||
+		strings.Contains(raw, "%252f") || strings.Contains(raw, "%252F") {
+		resp.Signals = append(resp.Signals, "URL encoding obfuscation: double-encoded path traversal characters detected")
+		add("URL encoding obfuscation", "warn", "Double-encoded path traversal characters (%252e/%252f) detected in URL. Often used to hide directory traversal.", 6)
+	}
 	if u.Scheme == "https" {
 		add("HTTPS", "pass", "Uses HTTPS.", 0)
 	} else {
