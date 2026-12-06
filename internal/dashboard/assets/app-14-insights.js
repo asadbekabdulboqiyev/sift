@@ -1164,6 +1164,13 @@
         '• Alert when error rate exceeds <strong>~'+pct(recErr)+'</strong>.<br>' +
         '• If alerts fire, scale/check DB/cache and re-run load test. (Estimates, not guarantees.)' +
         '</div></div>';
+      var prom = [];
+      prom.push('# Sift Digital Twin alert starting points (estimates, validate before production)');
+      if (recRps!=null) prom.push('- alert: SiftTrafficAboveSafeRPS\n  expr: app_rps > '+recRps+'\n  for: 5m\n  labels: {severity: "warning"}\n  annotations: {summary: "Traffic above estimated safe RPS ('+recRps+')"}');
+      if (recP99!=null) prom.push('- alert: SiftLatencyP99High\n  expr: histogram_quantile(0.99, rate(http_request_duration_seconds_bucket[5m])) > '+(recP99/1000).toFixed(3)+'\n  for: 5m\n  labels: {severity: "warning"}\n  annotations: {summary: "p99 latency above estimated threshold ('+recP99+'ms)"}');
+      prom.push('- alert: SiftErrorRateHigh\n  expr: (rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m])) * 100 > '+recErr+'\n  for: 5m\n  labels: {severity: "critical"}\n  annotations: {summary: "Error rate above estimated threshold ('+recErr+'%)"}');
+      window.__twinAlertRules = prom.join('\n\n');
+      html += '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnCopyTwinAlerts" type="button">Copy alert rules (Prometheus)</button><button class="btn btn-ghost btn-sm" id="btnCopyTwinJSON" type="button">Copy prediction JSON</button></div>';
       html += '<p class="ins-note">Deterministic seeded simulation (seed=42). All values are model estimates, not guarantees.</p>';
       html += '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnTwinGo360" type="button">Open 360° Audit</button><button class="btn btn-ghost btn-sm" id="btnTwinGoRun" type="button">Open Run (load test)</button><button class="btn btn-primary btn-sm" id="btnTwinCompare360Now" type="button">Compare with 360° result</button></div>';
       setOut('twinSimOut', html, 'ok');
@@ -1182,6 +1189,8 @@
       bind('btnTwinGo360', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('audit360Hero'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }, 120); });
       bind('btnTwinGoRun', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('btnRunAgain')||document.getElementById('runForm')||document.getElementById('targetUrl'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); if(el && el.focus) try{el.focus();}catch(_){} }, 120); });
       bind('btnTwinCompare360Now', doTwinCompare360);
+      bind('btnCopyTwinAlerts', function(){ var b=document.getElementById('btnCopyTwinAlerts'); copyText(window.__twinAlertRules||'', b, 'Copied'); });
+      bind('btnCopyTwinJSON', function(){ var b=document.getElementById('btnCopyTwinJSON'); copyText(JSON.stringify(window.__twinLastModel||model||{}, null, 2), b, 'Copied'); });
     } catch (e) {
       if (e && e.message === 'locked') return;
       setText('twinFitOut', 'Error: ' + (e && e.message ? e.message : String(e)), 'err');
@@ -1255,6 +1264,13 @@
         '• Alert when error rate exceeds <strong>~'+pct(recErr)+'</strong>.<br>' +
         '• If alerts fire, scale/check DB/cache and re-run load test. (Estimates, not guarantees.)' +
         '</div></div>';
+      var prom = [];
+      prom.push('# Sift Digital Twin alert starting points (estimates, validate before production)');
+      if (recRps!=null) prom.push('- alert: SiftTrafficAboveSafeRPS\n  expr: app_rps > '+recRps+'\n  for: 5m\n  labels: {severity: "warning"}\n  annotations: {summary: "Traffic above estimated safe RPS ('+recRps+')"}');
+      if (recP99!=null) prom.push('- alert: SiftLatencyP99High\n  expr: histogram_quantile(0.99, rate(http_request_duration_seconds_bucket[5m])) > '+(recP99/1000).toFixed(3)+'\n  for: 5m\n  labels: {severity: "warning"}\n  annotations: {summary: "p99 latency above estimated threshold ('+recP99+'ms)"}');
+      prom.push('- alert: SiftErrorRateHigh\n  expr: (rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m])) * 100 > '+recErr+'\n  for: 5m\n  labels: {severity: "critical"}\n  annotations: {summary: "Error rate above estimated threshold ('+recErr+'%)"}');
+      window.__twinAlertRules = prom.join('\n\n');
+      html += '<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnCopyTwinAlerts" type="button">Copy alert rules (Prometheus)</button><button class="btn btn-ghost btn-sm" id="btnCopyTwinJSON" type="button">Copy prediction JSON</button></div>';
       html += '<p class="ins-note">Deterministic seeded simulation (seed=42). All values are model estimates, not guarantees.</p>';
       html += '<table class="ins-table"><thead><tr><th>Scenario</th><th>Mode</th><th>Target load</th><th>Response time p99 (median)</th><th>Response time p99 (bad case)</th><th>Error % (bad case)</th><th>SLA breach probability</th><th>Saturation probability</th><th>Risk</th></tr></thead><tbody>' + rows + '</tbody></table>';
       html += '<details class="ins-details"><summary>Compare JSON</summary><pre>' + esc(JSON.stringify(results, null, 2)) + '</pre></details>';
@@ -1349,7 +1365,8 @@
       if (pent && (pent.report||pent.score!==undefined)) { var pp=pent.report||pent; summary.push('Pentest: '+(pp.score!=null?pp.score:'—')+'/100.'); }
       if (url) summary.push('URL safety: '+(url.verdict||'—')+' '+((url.risk_score!=null?url.risk_score:url.score)!=null?(url.risk_score!=null?url.risk_score:url.score):'—')+'/100.');
       if (twin) { var cap2=twin.capacity||{}; var safe2=(cap2.sustainable_rps!=null?cap2.sustainable_rps:cap2.SustainableRPS); if(safe2!=null) summary.push('Estimated safe capacity: ~'+Math.round(safe2)+' RPS.'); }
-      var snap = { generated_at: new Date().toISOString(), summary: summary.join(' '), sources: { audit360: a360 ? {target:a360.target_url,risk:a360.risk_level,score:a360.resilience_score,certificate_id:a360.certificate_id,capacity_summary:a360.capacity_summary} : null, pentest: (pent?(pent.report||pent):null), url_safety: url || null, digital_twin: twin ? {sustainable_rps:(twin.capacity&&(twin.capacity.sustainable_rps!=null?twin.capacity.sustainable_rps:twin.capacity.SustainableRPS)), observed_rps:(twin.capacity&&(twin.capacity.observed_rps!=null?twin.capacity.observed_rps:twin.capacity.ObservedRPS))} : null } };
+      var verifyCmd = a360 && a360.certificate_id ? ('sift audit360 verify report.json') : '';
+      var snap = { generated_at: new Date().toISOString(), tool:'sift', summary: summary.join(' '), sources: { audit360: a360 ? {target:a360.target_url,risk:a360.risk_level,score:a360.resilience_score,certificate_id:a360.certificate_id,vpmp_signature:a360.vpmp_signature,raw_evidence_hash:a360.raw_evidence_hash,capacity_summary:a360.capacity_summary,verify_command:verifyCmd} : null, pentest: (pent?(pent.report||pent):null), url_safety: url || null, digital_twin: twin ? {sustainable_rps:(twin.capacity&&(twin.capacity.sustainable_rps!=null?twin.capacity.sustainable_rps:twin.capacity.SustainableRPS)), observed_rps:(twin.capacity&&(twin.capacity.observed_rps!=null?twin.capacity.observed_rps:twin.capacity.ObservedRPS)), p99_ms_at_ref:(twin.p99_ms_curve?null:null)} : null } };
       window.__trustSnapshot = snap;
       lines.push('<div style="margin-top:12px;padding:12px;border:1px solid rgba(56,189,248,.2);border-radius:12px;background:rgba(2,132,199,.06)">');
       lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Executive summary</div>');
@@ -1361,11 +1378,21 @@
       ready.push('<span style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,.2);font-size:12px">'+(twin?'✅':'⬜')+' Capacity Prediction</span>');
       ready.push('<span style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,.2);font-size:12px">'+((a360 && a360.vpmp_signature)?'✅':'⬜')+' Signed 360°</span>');
       lines.push('<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+ready.join('')+'</div>');
-      lines.push('<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshot" type="button">Copy summary</button></div>');
+      var cmdLines = [];
+      if (a360 && a360.certificate_id) cmdLines.push('sift audit360 verify &lt;report.json&gt;');
+      cmdLines.push('sift pentest --help');
+      cmdLines.push('curl -s http://127.0.0.1:8787/api/insights/url-check -H "Content-Type: application/json" -d "{\"url\":\"https://example.com\"}"');
+      lines.push('<div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(148,163,184,.18);border-radius:10px;background:rgba(255,255,255,.02)">' +
+        '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Operator / CI quick commands</div>' +
+        '<pre style="margin:8px 0 0;white-space:pre-wrap;font-size:12px;color:#cbd5e1;line-height:1.7">'+cmdLines.join('\n')+'</pre></div>');
+      lines.push('<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshot" type="button">Copy summary</button><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshotCmds" type="button">Copy commands</button></div>');
       lines.push('</div>');
+      window.__trustSnapshotCommands = cmdLines.join('\n').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
       if (out) out.innerHTML = lines.join('');
       var copyBtn = document.getElementById('btnCopyTrustSnapshot');
       if (copyBtn) copyBtn.addEventListener('click', function(){ copyText('Sift Executive Trust Snapshot\n' + summary.join('\n'), copyBtn, 'Copied'); });
+      var copyCmd = document.getElementById('btnCopyTrustSnapshotCmds');
+      if (copyCmd) copyCmd.addEventListener('click', function(){ copyText(window.__trustSnapshotCommands || '', copyCmd, 'Copied'); });
     } catch(e) {
       if (out) out.innerHTML = '<p class="ins-empty" style="color:#fca5a5">Snapshot error: '+esc(e && e.message ? e.message : String(e))+'</p>';
     }
