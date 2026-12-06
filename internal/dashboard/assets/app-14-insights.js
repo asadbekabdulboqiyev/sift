@@ -841,7 +841,9 @@
         '<button class="btn btn-ghost btn-sm" id="btnUrlCheckUse360" type="button">Use this URL in 360° Audit</button>' +
         '<button class="btn btn-ghost btn-sm" id="btnUrlCheckUsePentest" type="button">Use this URL in Pentest</button>' +
       '</div>';
-      setOut('urlCheckOut', r.html + quickActions, r.tone === 'ok' ? 'ok' : (r.tone === 'warn' ? 'warn' : 'err'));
+      var lvlHtml = '';
+      try { if (window.__siftEvidenceLevel) { var lv=window.__siftEvidenceLevel(); lvlHtml = '<div style="margin-top:8px;font-size:12px;color:#94a3b8">Trust Evidence Level: <strong style="color:#fde68a">Level '+lv.level+'/'+lv.max+'</strong> (build Executive Snapshot for full picture)</div>'; } } catch(_){}
+      setOut('urlCheckOut', r.html + quickActions + lvlHtml, r.tone === 'ok' ? 'ok' : (r.tone === 'warn' ? 'warn' : 'err'));
       var copySummaryBtn = document.getElementById('btnUrlCheckCopySummary');
       if (copySummaryBtn) copySummaryBtn.addEventListener('click', function(){
         var rep = window.__urlCheckLast || d;
