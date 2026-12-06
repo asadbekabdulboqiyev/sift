@@ -133,13 +133,24 @@ type Bindings struct {
 	Webhook      *string
 }
 
-// BindFlags registers the shared authorization flags against b.
+// BindFlags registers the shared authorization flags against b. A nil field in
+// b is skipped, so a caller may bind only the flags it actually exposes.
 func BindFlags(fs *flag.FlagSet, b Bindings) {
-	fs.StringVar(b.Authorized, "authorized", "", "authorization ticket id granted by an approver (required for pentest)")
-	fs.BoolVar(b.AllowPrivate, "allow-private", false, "allow RFC1918/private targets without an explicit authorization entry")
-	fs.StringVar(b.PolicyPath, "policy", "", "authorization policy JSON (default ~/.Sift/authz.json)")
-	fs.StringVar(b.AuditPath, "audit-log", "", "append-only audit log path (default ~/.Sift/audit.jsonl)")
-	fs.StringVar(b.Webhook, "notify-webhook", "", "webhook URL to notify on every authorization decision")
+	if b.Authorized != nil {
+		fs.StringVar(b.Authorized, "authorized", "", "authorization ticket id granted by an approver (required for pentest)")
+	}
+	if b.AllowPrivate != nil {
+		fs.BoolVar(b.AllowPrivate, "allow-private", false, "allow RFC1918/private targets without an explicit authorization entry")
+	}
+	if b.PolicyPath != nil {
+		fs.StringVar(b.PolicyPath, "policy", "", "authorization policy JSON (default ~/.Sift/authz.json)")
+	}
+	if b.AuditPath != nil {
+		fs.StringVar(b.AuditPath, "audit-log", "", "append-only audit log path (default ~/.Sift/audit.jsonl)")
+	}
+	if b.Webhook != nil {
+		fs.StringVar(b.Webhook, "notify-webhook", "", "webhook URL to notify on every authorization decision")
+	}
 }
 
 // AddFlags registers the five shared authorization flags on fs.
