@@ -18,6 +18,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -130,6 +131,8 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 		writeCertificateJSONError(w, http.StatusInternalServerError, "unable to sign certificate")
 		return
 	}
+	cert.VerifyURL = verifyURLFromRequest(r, cert.CertificateID)
+	cert.HTML = certificate.HTML(cert)
 
 	// Atomic: sets PreviousCertificateHash to current newest hash and appends.
 	// Two concurrent issues cannot receive the same predecessor hash.
@@ -147,6 +150,18 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 	if err := json.NewEncoder(w).Encode(cert); err != nil {
 		log.Printf("dashboard: encode certificate response: %v", err)
 	}
+}
+
+func verifyURLFromRequest(r *http.Request, certID string) string {
+	scheme := "http"
+	if r.TLS != nil { scheme = "https" }
+	if xf := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); xf != "" {
+		parts := strings.Split(xf, ",")
+		if len(parts) > 0 && strings.TrimSpace(parts[0]) != "" { scheme = strings.TrimSpace(parts[0]) }
+	}
+	host := strings.TrimSpace(r.Host)
+	if host == "" { host = "127.0.0.1:8787" }
+	return scheme + "://" + host + "/verify?id=" + url.QueryEscape(strings.TrimSpace(certID))
 }
 
 func writeCertificateJSONError(w http.ResponseWriter, status int, msg string) {

@@ -271,7 +271,9 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     if(hasUrlVerdict) return;
     var jobId = params.get('audit360_job') || params.get('job') || '';
     if(jobId){ return loadAuditJob(jobId); }
-    if(!id){ setStatus('bad','Missing certificate ID','Open this page from a QR code or add ?id=<certificate_id>. You can also upload a signed URL verdict JSON below.'); return; }
+    var certId = params.get('cert') || id || '';
+    if(!certId){ setStatus('bad','Missing certificate ID','Open this page from a QR code or add ?id=<certificate_id>. You can also upload a signed URL verdict JSON below.'); return; }
+    id = certId;
     $('btnJson').href = '/api/certificate/download/' + encodeURIComponent(id) + '?format=json';
     $('btnPdf').href = '/api/certificate/download/' + encodeURIComponent(id) + '?format=pdf';
     var gc=$('gateCmd'); if(gc) gc.textContent='sift audit360 gate report.json --min-score 80 --max-risk moderate  # (certificate verify uses: sift certificate verify cert.json)';

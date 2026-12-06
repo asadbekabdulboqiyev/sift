@@ -140,6 +140,7 @@ type Certificate struct {
 	PreviousCertificateHash string     `json:"previous_certificate_hash"` // sha256 of previous certificate JSON
 	ExperimentReference     string     `json:"experiment_reference"`      // source experiment/run id this cert attests to
 	ValidityPeriod          string     `json:"validity_period"`           // e.g. "90 days"
+	VerifyURL               string     `json:"verify_url,omitempty"`       // live verification URL (when available)
 }
 
 // NewFromPentest builds an Assessment from a pentest report's summary fields.

@@ -66,6 +66,7 @@ type DocumentMeta struct {
 	CertificateID           string
 	PreviousCertificateHash string
 	ValidityPeriod          string
+	VerifyURL               string
 	// CertificateJSON embeds the signed certificate JSON inside the seal so the
 	// rendered HTML can be cryptographically verified by extracting it. The seal
 	// is excluded from the document hash, so embedding does not affect signing.
@@ -104,6 +105,9 @@ func certHTMLQRBlock(m DocumentMeta, a Assessment) string {
 }
 
 func certQRPayloadMeta(cMeta DocumentMeta, a Assessment) string {
+	if v := strings.TrimSpace(cMeta.VerifyURL); v != "" {
+		return v
+	}
 	payload := map[string]any{"v": 1, "type": "sift.certificate", "id": strings.TrimSpace(cMeta.CertificateID), "sha": strings.TrimSpace(a.DocumentSHA), "target": strings.TrimSpace(a.Target)}
 	b, _ := json.Marshal(payload)
 	if len(b) > 280 {
@@ -532,6 +536,7 @@ func HTML(c *Certificate) string {
 		CertificateID:           c.CertificateID,
 		PreviousCertificateHash: c.PreviousCertificateHash,
 		ValidityPeriod:          c.ValidityPeriod,
+		VerifyURL:               c.VerifyURL,
 		CertificateJSON:         string(b),
 	})
 }

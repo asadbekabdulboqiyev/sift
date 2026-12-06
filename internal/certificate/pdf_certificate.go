@@ -292,6 +292,9 @@ func certQRPayload(c *Certificate) string {
 	if c == nil {
 		return ""
 	}
+	if v := strings.TrimSpace(c.VerifyURL); v != "" {
+		return v
+	}
 	a := c.Assessment
 	payload := map[string]any{"v": 1, "type": "sift.certificate", "id": strings.TrimSpace(c.CertificateID), "sha": strings.TrimSpace(a.DocumentSHA), "ver": strings.TrimSpace(c.Version), "target": strings.TrimSpace(a.Target)}
 	b, _ := json.Marshal(payload)
