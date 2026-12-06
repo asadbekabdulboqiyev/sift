@@ -12,7 +12,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/attest"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
@@ -35,7 +38,9 @@ func cmdTranslog() {
 	proofFile := fs.String("proof", "", "proof JSON file (verify / verify-consistency)")
 	kind := fs.String("kind", "artifact", "artifact kind for anchor (certificate, audit360, attest, ...)")
 	id := fs.String("id", "", "artifact id for anchor (certificate id, report id, ...)")
-	keyFile := fs.String("key", "", "pinned tree head public key for verify-anchor (hex or PEM)")
+	keyFile := fs.String("key", "", "pinned tree head public key for verify-anchor (hex or PEM); issuer key for revoke")
+	reason := fs.String("reason", "", "revocation reason (revoke)")
+	outFile := fs.String("out", "", "write JSON output to this file (revoke)")
 	witnessDir := fs.String("witness-dir", filepath.Join(translog.DefaultDir(), "witness"), "witness key and state directory")
 	cosigFile := fs.String("cosig", "", "cosignature JSON file (cosign-verify)")
 	artifactFile := fs.String("artifact", "", "artifact file (bundle / verify-bundle)")
@@ -276,6 +281,76 @@ func cmdTranslog() {
 		}
 		fmt.Fprintf(os.Stderr, "PASS  anchored at index %d (tree size %d)\n", st.Index, st.TreeHead.TreeSize)
 
+	case "revoke":
+		if *artifactFile == "" || *id == "" || *keyFile == "" {
+			die(fmt.Errorf("--artifact, --id and --key are required"))
+		}
+		payload, err := os.ReadFile(filepath.Clean(*artifactFile)) // #nosec G304 -- operator-selected artifact
+		if err != nil {
+			die(err)
+		}
+		kp, _, err := attest.LoadOrCreateKeypairPEM(*keyFile)
+		if err != nil {
+			die(err)
+		}
+		stmt, err := revocation.Sign(kp, *kind, *id, payload, *reason, time.Now())
+		if err != nil {
+			die(err)
+		}
+		l, err := translog.Open(*dir)
+		if err != nil {
+			die(err)
+		}
+		idx, _, err := l.Anchor("revocation", *id, stmt.Marshal())
+		if err != nil {
+			die(err)
+		}
+		proof := revocation.Proof{Statement: stmt}
+		head := l.TreeHead()
+		var cosig *translog.Cosignature
+		var proofPath []translog.Hash
+		if *witnessCosign {
+			w, err := translog.OpenWitness(*witnessDir)
+			if err != nil {
+				die(err)
+			}
+			if st, ok, err := w.State(); err != nil {
+				die(err)
+			} else if ok && head.TreeSize > st.TreeHead.TreeSize {
+				c, err := l.ConsistencyProof(st.TreeHead.TreeSize)
+				if err != nil {
+					die(err)
+				}
+				var okProof bool
+				proofPath, okProof = hashListFromHex(c.Proof)
+				if !okProof {
+					die(fmt.Errorf("bad consistency proof from the log"))
+				}
+			}
+			c, err := w.Cosign(head, proofPath)
+			if err != nil {
+				die(err)
+			}
+			cosig = &c
+		}
+		b, err := l.Bundle(idx, &head, cosig)
+		if err != nil {
+			die(err)
+		}
+		proof.Bundle = &b
+		data, err := json.MarshalIndent(proof, "", "  ")
+		if err != nil {
+			die(err)
+		}
+		if *outFile != "" {
+			if err := os.WriteFile(*outFile, data, 0o644); err != nil { // #nosec G306 -- operator-selected output
+				die(err)
+			}
+			fmt.Fprintf(os.Stderr, "revocation proof written to %s (leaf %d)\n", *outFile, idx)
+		} else {
+			fmt.Println(string(data))
+		}
+
 	case "bundle":
 		if *artifactFile == "" {
 			die(fmt.Errorf("--artifact is required"))
@@ -368,7 +443,7 @@ func cmdTranslog() {
 }
 
 func usageTranslog() {
-	fmt.Fprint(os.Stderr, `usage: sift translog <append|sth|prove|verify|consistency|verify-consistency|anchor|verify-anchor|anchors|witness|witness-state|cosign-verify|bundle|verify-bundle|entries> [flags]
+	fmt.Fprint(os.Stderr, `usage: sift translog <append|sth|prove|verify|consistency|verify-consistency|anchor|verify-anchor|anchors|witness|witness-state|cosign-verify|revoke|bundle|verify-bundle|entries> [flags]
 
   append                      add an entry (--data, --file or stdin)
   sth                         print the signed tree head
@@ -382,6 +457,7 @@ func usageTranslog() {
   witness                     cosign the current tree head (refuses forks/rollbacks)
   witness-state               print the last head this witness cosigned
   cosign-verify --cosig F     verify a witness cosignature (--key to pin the witness)
+  revoke    --artifact F --id ID --key K   sign a revocation and anchor it
   bundle    --artifact F      export an offline proof that an artifact is logged
   verify-bundle --bundle F --artifact F   verify a proof with no log access
   entries                     print the number of entries

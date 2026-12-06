@@ -2,11 +2,13 @@ package dashboard
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
@@ -587,5 +589,93 @@ func TestCertificateEmbeddedProofVerifiesWithoutLog(t *testing.T) {
 	}
 	if resp["valid"] != false {
 		t.Fatalf("tampered embedded proof accepted: %v", resp)
+	}
+}
+
+// TestCertificateRevokeEmbedsProof proves the dashboard revocation loop: the
+// issuer signs a statement, anchors it, stores it, downloads embed it, and
+// verification reports REVOKED even on a server with no log.
+func TestCertificateRevokeEmbedsProof(t *testing.T) {
+	home := resetCertStoreForTest(t)
+	revokedStoreMu.Lock()
+	revokedStoreInit = sync.Once{}
+	revokedStore = nil
+	revocationProofs = nil
+	revokedStorePath = ""
+	revokedStoreErr = nil
+	revokedStoreMu.Unlock()
+
+	s := NewServer()
+	s.SetTranslogDir(filepath.Join(home, "translog"))
+	s.SetWitnessDir(filepath.Join(home, "witness"))
+	t.Setenv("SIFT_TRANSPARENCY", "true")
+
+	body, err := json.Marshal(map[string]any{"report": pentestReportJSON(), "issuer": "test-issuer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	s.handleCertificateIssue(w, httptest.NewRequest(http.MethodPost, "/api/certificate/issue", bytes.NewReader(body)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("issue = %d: %s", w.Code, w.Body.String())
+	}
+	var issued certificate.Certificate
+	if err := json.Unmarshal(w.Body.Bytes(), &issued); err != nil {
+		t.Fatal(err)
+	}
+
+	revokeBody, _ := json.Marshal(map[string]any{"certificate_id": issued.CertificateID, "reason": "key compromise"})
+	rw := httptest.NewRecorder()
+	s.handleCertificateRevoke(rw, httptest.NewRequest(http.MethodPost, "/api/certificate/revoke", bytes.NewReader(revokeBody)))
+	if rw.Code != http.StatusOK {
+		t.Fatalf("revoke = %d: %s", rw.Code, rw.Body.String())
+	}
+	var revokedResp map[string]any
+	if err := json.Unmarshal(rw.Body.Bytes(), &revokedResp); err != nil {
+		t.Fatal(err)
+	}
+	if revokedResp["revocation_logged"] != true {
+		t.Fatalf("revocation was not anchored: %v", revokedResp)
+	}
+
+	// Downloads carry the proof.
+	dw := httptest.NewRecorder()
+	s.handleCertificateDownload(dw, httptest.NewRequest(http.MethodGet, "/api/certificate/download/"+issued.CertificateID+"?format=json", nil))
+	if dw.Code != http.StatusOK {
+		t.Fatalf("download = %d: %s", dw.Code, dw.Body.String())
+	}
+	var downloaded certificate.Certificate
+	if err := json.Unmarshal(dw.Body.Bytes(), &downloaded); err != nil {
+		t.Fatal(err)
+	}
+	if downloaded.Revocation == nil {
+		t.Fatal("downloaded certificate has no revocation proof")
+	}
+	payload, err := certificate.SignedPayload(&downloaded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := hex.DecodeString(downloaded.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := downloaded.Revocation.Verify("certificate", downloaded.CertificateID, payload, pub, nil, nil); err != nil {
+		t.Fatalf("embedded revocation does not verify: %v", err)
+	}
+
+	// A server with an empty log still reports REVOKED from the embedded proof.
+	offline := NewServer()
+	offline.SetTranslogDir(t.TempDir())
+	vw := httptest.NewRecorder()
+	offline.handleCertificateVerify(vw, httptest.NewRequest(http.MethodPost, "/api/certificate/verify", bytes.NewReader(dw.Body.Bytes())))
+	var resp map[string]any
+	if err := json.Unmarshal(vw.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp["valid"] != false || resp["revoked"] != true {
+		t.Fatalf("verify response = %v", resp)
+	}
+	if reason, _ := resp["reason"].(string); !strings.Contains(reason, "key compromise") {
+		t.Errorf("reason = %q", reason)
 	}
 }

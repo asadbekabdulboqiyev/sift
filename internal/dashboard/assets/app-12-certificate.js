@@ -366,36 +366,6 @@ function certLoadLatest() {
     });
 }
 
-function certRenderLatest(d) {
-  var facts = document.getElementById('certLatestFacts');
-  var note = document.getElementById('certLatestNote');
-  if (facts) {
-    certClear(facts);
-    facts.appendChild(certFact('Target', d.target));
-    facts.appendChild(certFact('Scanned', d.scanned_at));
-    facts.appendChild(certFact('Grade', (d.grade || '\u2014') + ' \u00b7 risk ' + (d.risk_score || 0) + '/100'));
-    facts.appendChild(certFact('Coverage', (d.tested || 0) + ' of ' + (d.total || 0) + ' categories'));
-    facts.appendChild(certFact('Findings', (d.findings || 0) + ' \u2014 ' +
-      (d.critical || 0) + ' critical, ' + (d.high || 0) + ' high, ' +
-      (d.medium || 0) + ' medium, ' + (d.low || 0) + ' low, ' + (d.info || 0) + ' info'));
-    facts.appendChild(certFact('Certificate', d.certificate_id || 'not issued'));
-  }
-  if (note) {
-    note.textContent = d.certificate_note ||
-      (d.dry_run ? 'This was a dry run \u2014 nothing was sent, so there is no evidence to certify.' : '');
-  }
-
-  var issued = !!d.certificate_id;
-  var issue = document.getElementById('btnCertLatestIssue');
-  var view = document.getElementById('btnCertLatestView');
-  var pdf = document.getElementById('btnCertLatestPdf');
-  var html = document.getElementById('btnCertLatestHtml');
-  if (issue) issue.classList.toggle('hidden', issued);
-  if (view) view.classList.toggle('hidden', !issued);
-  if (pdf) pdf.classList.toggle('hidden', !issued);
-  if (html) html.classList.toggle('hidden', !issued);
-}
-
 /* Issue a certificate from the remembered scan. The report travels as the
    request body, exactly like a dropped file would. */
 function certIssueLatest() {
@@ -563,6 +533,8 @@ function wireCertificate() {
   if (latestHtml) latestHtml.addEventListener('click', function() {
     if (certLatest && certLatest.certificate_id) certDownloadApi(certLatest.certificate_id, 'html');
   });
+  var latestRevoke = document.getElementById('btnCertLatestRevoke');
+  if (latestRevoke) latestRevoke.addEventListener('click', certRevokeLatest);
 
   /* ---- Tabs ---- */
   var tabs = document.querySelectorAll('.cert-tab');

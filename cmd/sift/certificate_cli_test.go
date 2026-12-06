@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
@@ -244,5 +245,76 @@ func TestCertificateCLITransparencyLifecycle(t *testing.T) {
 	}
 	if !strings.Contains(res.stdout, "not anchored") {
 		t.Errorf("optional verify output = %q", res.stdout)
+	}
+}
+
+// TestCertificateCLIRevoke proves the revocation loop: an issuer-signed
+// statement is embedded in the certificate, and verification reports REVOKED.
+func TestCertificateCLIRevoke(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SIFT_HOME", home)
+	dir := t.TempDir()
+
+	report := []byte(`{
+		"target": "https://example.com",
+		"started_at": "2026-11-07T08:00:00Z",
+		"duration": 60000000000,
+		"risk_score": 12,
+		"grade": "B",
+		"verdict": "PASS",
+		"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0,
+		"owasp_pass": 0
+	}`)
+	reportPath := filepath.Join(dir, "pentest.json")
+	if err := os.WriteFile(reportPath, report, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "cert")
+	if res := runCommandFn(t, cmdCertificate, "certificate", "--out", out, "--transparency", reportPath); res.code != 0 {
+		t.Fatalf("issue exit = %d, stderr = %s", res.code, res.stderr)
+	}
+
+	revokedPath := filepath.Join(dir, "revoked.json")
+	res := runCommandFn(t, cmdCertificate, "certificate", "revoke", out+".json", "--reason", "key compromise", "--transparency", "--out", revokedPath)
+	if res.code != 0 {
+		t.Fatalf("revoke exit = %d, stdout = %s, stderr = %s", res.code, res.stdout, res.stderr)
+	}
+	if !strings.Contains(res.stdout, "logged: true") {
+		t.Errorf("revocation was not anchored: %q", res.stdout)
+	}
+
+	// The revoked copy fails with REVOKED, in human and JSON form.
+	res = runCommandFn(t, cmdCertificate, "certificate", revokedPath, "--allow-unpinned")
+	if res.code != 1 {
+		t.Fatalf("revoked verify exit = %d, want 1 (stderr=%s)", res.code, res.stderr)
+	}
+	if !strings.Contains(res.stderr, "REVOKED") || !strings.Contains(res.stderr, "key compromise") {
+		t.Errorf("revoked output = %q", res.stderr)
+	}
+	res = runCommandFn(t, cmdCertificate, "certificate", revokedPath, "--allow-unpinned", "--json")
+	if res.code != 1 {
+		t.Fatalf("revoked json exit = %d, want 1", res.code)
+	}
+	var rep certificateVerifyJSON
+	if err := json.Unmarshal([]byte(res.stdout), &rep); err != nil {
+		t.Fatalf("parse json: %v (%s)", err, res.stdout)
+	}
+	if !rep.Revoked || rep.Valid {
+		t.Errorf("json report = %+v", rep)
+	}
+
+	// The original (unrevoked) file still verifies.
+	if res := runCommandFn(t, cmdCertificate, "certificate", out+".json", "--allow-unpinned"); res.code != 0 {
+		t.Fatalf("original verify exit = %d, stderr = %s", res.code, res.stderr)
+	}
+
+	// A revocation signed by a different key is ignored with a warning.
+	otherKey := filepath.Join(dir, "other.pem")
+	if _, _, err := attest.LoadOrCreateKeypairPEM(otherKey); err != nil {
+		t.Fatal(err)
+	}
+	res = runCommandFn(t, cmdCertificate, "certificate", "revoke", out+".json", "--key", otherKey, "--out", filepath.Join(dir, "bad.json"))
+	if res.code == 0 {
+		t.Fatal("revoke with the wrong key succeeded")
 	}
 }

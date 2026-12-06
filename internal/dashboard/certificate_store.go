@@ -25,6 +25,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 	"github.com/asadbekabdulboqiyev/sift/internal/fsutil"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 )
 
 var (
@@ -41,7 +42,8 @@ var (
 	// if its signature is valid.
 	revokedStoreMu   sync.Mutex
 	revokedStorePath string
-	revokedStore     map[string]struct{} // certificate_id -> {}
+	revokedStore     map[string]struct{}          // certificate_id -> {}
+	revocationProofs map[string]*revocation.Proof // certificate_id -> signed proof
 	revokedStoreInit sync.Once
 	revokedStoreErr  error
 
@@ -230,6 +232,7 @@ func revokedStoreInitOnce() error {
 	}
 	revokedStorePath = filepath.Join(home, "revoked.jsonl")
 	revokedStore = make(map[string]struct{})
+	revocationProofs = make(map[string]*revocation.Proof)
 
 	f, err := os.Open(filepath.Clean(revokedStorePath)) // #nosec G304
 	if err != nil {
@@ -248,15 +251,19 @@ func revokedStoreInitOnce() error {
 			continue
 		}
 		var entry struct {
-			CertificateID string `json:"certificate_id"`
-			Reason        string `json:"reason,omitempty"`
-			RevokedAt     string `json:"revoked_at,omitempty"`
+			CertificateID string            `json:"certificate_id"`
+			Reason        string            `json:"reason,omitempty"`
+			RevokedAt     string            `json:"revoked_at,omitempty"`
+			Proof         *revocation.Proof `json:"proof,omitempty"`
 		}
 		if err := json.Unmarshal([]byte(line), &entry); err != nil {
 			continue
 		}
 		if entry.CertificateID != "" {
 			revokedStore[entry.CertificateID] = struct{}{}
+			if entry.Proof != nil {
+				revocationProofs[entry.CertificateID] = entry.Proof
+			}
 		}
 	}
 	return sc.Err()
@@ -320,6 +327,52 @@ func certStoreRevoke(id, reason string) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// certStoreRevocationProof returns the signed revocation proof for id, if any.
+func certStoreRevocationProof(id string) *revocation.Proof {
+	if id == "" {
+		return nil
+	}
+	if err := revokedStoreEnsure(); err != nil {
+		return nil
+	}
+	revokedStoreMu.Lock()
+	defer revokedStoreMu.Unlock()
+	return revocationProofs[id]
+}
+
+// certStoreStoreRevocation persists a signed revocation proof for id.
+func certStoreStoreRevocation(id string, p *revocation.Proof) error {
+	if id == "" || p == nil {
+		return nil
+	}
+	if err := revokedStoreEnsure(); err != nil {
+		return err
+	}
+	revokedStoreMu.Lock()
+	defer revokedStoreMu.Unlock()
+	revocationProofs[id] = p
+	line, err := json.Marshal(map[string]any{"certificate_id": id, "proof": p})
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(filepath.Clean(revokedStorePath), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600) // #nosec G304
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(append(line, '\n')); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return certSyncDir(filepath.Dir(revokedStorePath))
 }
 
 // --- Org store ---

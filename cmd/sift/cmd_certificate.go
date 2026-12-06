@@ -20,6 +20,7 @@ package main
 import (
 	"bytes"
 	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -27,10 +28,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
@@ -43,6 +46,10 @@ func defaultCertificateKeyPath() string {
 }
 
 func cmdCertificate() {
+	if len(os.Args) > 2 && os.Args[2] == "revoke" {
+		cmdCertificateRevoke()
+		return
+	}
 	var (
 		from           string
 		out            string
@@ -64,6 +71,7 @@ func cmdCertificate() {
 		bundleOut      string
 		logKeyFile     string
 		witnessKeyFile string
+		revocationPath string
 	)
 
 	fs := flag.NewFlagSet("certificate", flag.ContinueOnError)
@@ -91,6 +99,7 @@ func cmdCertificate() {
 	fs.StringVar(&bundleOut, "bundle-out", "", "write an offline transparency proof bundle for this certificate")
 	fs.StringVar(&logKeyFile, "log-key", "", "pin the transparency log public key (hex or PEM) when checking an embedded/bundle proof")
 	fs.StringVar(&witnessKeyFile, "witness-key", "", "pin the witness public key (hex or PEM) when checking an embedded/bundle proof")
+	fs.StringVar(&revocationPath, "revocation", "", "external revocation proof to check against this certificate")
 
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		if err == flag.ErrHelp {
@@ -189,7 +198,7 @@ func cmdCertificate() {
 	}
 
 	if certPath != "" {
-		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue, tr, bundlePath, logKeyFile, witnessKeyFile)
+		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath)
 		return
 	}
 
@@ -262,7 +271,7 @@ func detectCertificateInput(path string) (certificateInput, error) {
 	return inputUnknown, fmt.Errorf("%s is JSON but not a file we can use — expected a pentest report (needs \"target\"), a certificate (needs \"assessment\"+\"signature\"), or an attestation bundle (needs \"format\":%q)", path, attest.FormatID)
 }
 
-func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue string, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile string) {
+func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue string, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath string) {
 	data, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- path is an operator-selected certificate file
 	if err != nil {
 		fatal(fmt.Errorf("read certificate: %w", err))
@@ -289,14 +298,14 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	if bytes.HasPrefix(data, []byte("%PDF-")) {
 		// A PDF already is the printable copy; re-issuing it would only
 		// re-render the same pages.
-		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON, tr, bundlePath, logKeyFile, witnessKeyFile)
+		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath)
 		return
 	}
 
 	c, check, err := certificate.VerifyBytesWithTrust(data, store, requireAnchor)
 	if err != nil {
 		if asJSON {
-			if emitErr := emitCertificateVerifyJSON(path, nil, check, err, transparency.Status{}, tr); emitErr != nil {
+			if emitErr := emitCertificateVerifyJSON(path, nil, check, err, transparency.Status{}, tr, revocationVerdict{}); emitErr != nil {
 				fmt.Fprintln(os.Stderr, emitErr)
 			}
 			exitProcess(1)
@@ -312,6 +321,26 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	if kerr != nil {
 		fatal(kerr)
 	}
+	rev := checkCertificateRevocation(c, revocationPath, logKey, witnessKey)
+	if rev.Present && rev.Error != "" {
+		fmt.Fprintln(os.Stderr, "warning: revocation proof ignored:", rev.Error)
+	}
+	if rev.Revoked {
+		if asJSON {
+			if err := emitCertificateVerifyJSON(path, c, check, nil, transparency.Status{}, tr, rev); err != nil {
+				fatal(err)
+			}
+		} else {
+			fmt.Fprintf(os.Stderr, "REVOKED — certificate %s was revoked at %s\n", c.CertificateID, displayTime(rev.RevokedAt))
+			if rev.Reason != "" {
+				fmt.Fprintf(os.Stderr, "  reason: %s\n", rev.Reason)
+			}
+			if rev.Logged {
+				fmt.Fprintln(os.Stderr, "  the revocation statement is logged in the transparency log")
+			}
+		}
+		exitProcess(1)
+	}
 	st, stErr := certificateTransparency(c, tr, bundlePath, logKey, witnessKey)
 	if stErr != nil {
 		fatal(fmt.Errorf("transparency: %w", stErr))
@@ -323,7 +352,7 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	}
 
 	if asJSON {
-		if err := emitCertificateVerifyJSON(path, c, check, nil, st, tr); err != nil {
+		if err := emitCertificateVerifyJSON(path, c, check, nil, st, tr, rev); err != nil {
 			fatal(err)
 		}
 		if !tr.OK(st) {
@@ -378,11 +407,11 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 // JSON must verify, and the text drawn on the pages must hash to the value in
 // the seal. The second check is what makes the paper copy answerable — without
 // it a valid JSON could be pasted into a PDF that says something else.
-func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile string) {
+func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath string) {
 	res, err := certificate.VerifyPDF(data, store, requireAnchor)
 	if err != nil {
 		if asJSON {
-			if emitErr := emitCertificatePDFVerifyJSON(path, res, err, transparency.Status{}, tr); emitErr != nil {
+			if emitErr := emitCertificatePDFVerifyJSON(path, res, err, transparency.Status{}, tr, revocationVerdict{}); emitErr != nil {
 				fmt.Fprintln(os.Stderr, emitErr)
 			}
 			exitProcess(1)
@@ -395,6 +424,23 @@ func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore
 	if kerr != nil {
 		fatal(kerr)
 	}
+	rev := checkCertificateRevocation(res.Certificate, revocationPath, logKey, witnessKey)
+	if rev.Present && rev.Error != "" {
+		fmt.Fprintln(os.Stderr, "warning: revocation proof ignored:", rev.Error)
+	}
+	if rev.Revoked {
+		if asJSON {
+			if err := emitCertificatePDFVerifyJSON(path, res, nil, transparency.Status{}, tr, rev); err != nil {
+				fatal(err)
+			}
+		} else {
+			fmt.Fprintf(os.Stderr, "REVOKED — certificate %s was revoked at %s\n", res.Certificate.CertificateID, displayTime(rev.RevokedAt))
+			if rev.Reason != "" {
+				fmt.Fprintf(os.Stderr, "  reason: %s\n", rev.Reason)
+			}
+		}
+		exitProcess(1)
+	}
 	st, stErr := certificateTransparency(res.Certificate, tr, bundlePath, logKey, witnessKey)
 	if stErr != nil {
 		fatal(fmt.Errorf("transparency: %w", stErr))
@@ -406,7 +452,7 @@ func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore
 	}
 
 	if asJSON {
-		if err := emitCertificatePDFVerifyJSON(path, res, nil, st, tr); err != nil {
+		if err := emitCertificatePDFVerifyJSON(path, res, nil, st, tr, rev); err != nil {
 			fatal(err)
 		}
 		if !tr.OK(st) {
@@ -493,7 +539,14 @@ type certificateVerifyJSON struct {
 	// Transparency reports whether the certificate is provably logged. It is
 	// present when a log exists on this machine or the operator asked for it.
 	Transparency *transparencyJSON `json:"transparency,omitempty"`
-	Error        string            `json:"error,omitempty"`
+	// Revocation is present when the artifact carries or was given a
+	// revocation proof. Revoked is only true when that proof verifies.
+	Revoked          bool   `json:"revoked"`
+	RevocationReason string `json:"revocation_reason,omitempty"`
+	RevokedAt        string `json:"revoked_at,omitempty"`
+	RevocationLogged bool   `json:"revocation_logged,omitempty"`
+	RevocationError  string `json:"revocation_error,omitempty"`
+	Error            string `json:"error,omitempty"`
 }
 
 // transparencyJSON is the inclusion-proof verdict for one certificate.
@@ -528,22 +581,22 @@ type pdfVerifyJSON struct {
 	ObjectsChecked int `json:"objects_checked,omitempty"`
 }
 
-func emitCertificateVerifyJSON(path string, c *certificate.Certificate, check certificate.TrustCheck, verifyErr error, st transparency.Status, tr transparency.Config) error {
-	return writeCertificateVerifyJSON(certificateVerifyReport(path, c, check, verifyErr, st, tr))
+func emitCertificateVerifyJSON(path string, c *certificate.Certificate, check certificate.TrustCheck, verifyErr error, st transparency.Status, tr transparency.Config, rev revocationVerdict) error {
+	return writeCertificateVerifyJSON(certificateVerifyReport(path, c, check, verifyErr, st, tr, rev))
 }
 
 // emitCertificatePDFVerifyJSON is the same report for a printed certificate,
 // with the page-text binding attached. `valid` stays the verdict on the whole
 // file: a page whose text no longer matches the seal is not valid, even though
 // its embedded certificate is.
-func emitCertificatePDFVerifyJSON(path string, res *certificate.PDFVerifyResult, verifyErr error, st transparency.Status, tr transparency.Config) error {
+func emitCertificatePDFVerifyJSON(path string, res *certificate.PDFVerifyResult, verifyErr error, st transparency.Status, tr transparency.Config, rev revocationVerdict) error {
 	var c *certificate.Certificate
 	check := certificate.TrustCheck{}
 	if res != nil {
 		c = res.Certificate
 		check = res.Check
 	}
-	out := certificateVerifyReport(path, c, check, verifyErr, st, tr)
+	out := certificateVerifyReport(path, c, check, verifyErr, st, tr, rev)
 	out.PDF = &pdfVerifyJSON{}
 	if res != nil {
 		out.PDF.RenderedSHA256 = res.RenderedSHA256
@@ -619,16 +672,77 @@ func transparencyJSONOf(st transparency.Status, tr transparency.Config) *transpa
 	}
 }
 
+// revocationVerdict is the result of checking a revocation proof.
+type revocationVerdict struct {
+	Present   bool
+	Revoked   bool
+	Reason    string
+	RevokedAt string
+	Logged    bool
+	Error     string
+}
+
+// checkCertificateRevocation verifies an embedded or externally supplied
+// revocation proof. A statement only counts when it matches this certificate,
+// is signed by the certificate's own issuer key, and any inclusion proof holds.
+func checkCertificateRevocation(c *certificate.Certificate, proofPath string, logKey, witnessKey ed25519.PublicKey) revocationVerdict {
+	var p *revocation.Proof
+	if proofPath != "" {
+		raw, err := os.ReadFile(filepath.Clean(proofPath)) // #nosec G304 -- operator-selected proof file
+		if err != nil {
+			return revocationVerdict{Present: true, Error: err.Error()}
+		}
+		var ext revocation.Proof
+		if err := json.Unmarshal(raw, &ext); err != nil {
+			return revocationVerdict{Present: true, Error: "parse revocation proof: " + err.Error()}
+		}
+		p = &ext
+	} else if c.Revocation != nil {
+		p = c.Revocation
+	}
+	if p == nil {
+		return revocationVerdict{}
+	}
+	payload, err := certificate.SignedPayload(c)
+	if err != nil {
+		return revocationVerdict{Present: true, Error: err.Error()}
+	}
+	return verifyRevocationProof(p, "certificate", c.CertificateID, payload, c.PublicKey, logKey, witnessKey)
+}
+
+// verifyRevocationProof checks a loaded proof against one artifact.
+func verifyRevocationProof(p *revocation.Proof, kind, id string, payload []byte, issuerKeyHex string, logKey, witnessKey ed25519.PublicKey) revocationVerdict {
+	v := revocationVerdict{Present: true, Reason: p.Statement.Reason, RevokedAt: p.Statement.RevokedAt, Logged: p.Logged()}
+	pub, err := hex.DecodeString(issuerKeyHex)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		v.Error = "artifact signer key is malformed"
+		return v
+	}
+	if err := p.Verify(kind, id, payload, ed25519.PublicKey(pub), logKey, witnessKey); err != nil {
+		v.Error = err.Error()
+		return v
+	}
+	v.Revoked = true
+	return v
+}
+
 // certificateVerifyReport fills the fields shared by the JSON and PDF reports.
-func certificateVerifyReport(path string, c *certificate.Certificate, check certificate.TrustCheck, verifyErr error, st transparency.Status, tr transparency.Config) certificateVerifyJSON {
+func certificateVerifyReport(path string, c *certificate.Certificate, check certificate.TrustCheck, verifyErr error, st transparency.Status, tr transparency.Config, rev revocationVerdict) certificateVerifyJSON {
 	out := certificateVerifyJSON{
-		Valid:             verifyErr == nil && tr.OK(st),
+		Valid:             verifyErr == nil && tr.OK(st) && !rev.Revoked,
 		Format:            certificate.Version,
 		Certificate:       path,
 		SignerKey:         check.Key,
 		SignerFingerprint: check.Fingerprint(),
 		IssuerTrust:       string(check.Status),
 		IssuerLabel:       check.Label,
+	}
+	if rev.Present {
+		out.Revoked = rev.Revoked
+		out.RevocationReason = rev.Reason
+		out.RevokedAt = rev.RevokedAt
+		out.RevocationLogged = rev.Logged
+		out.RevocationError = rev.Error
 	}
 	if st.Present || tr.Enabled || tr.Require {
 		out.Transparency = transparencyJSONOf(st, tr)
@@ -976,4 +1090,112 @@ func loadTransparencyPins(logKeyFile, witnessKeyFile string) (ed25519.PublicKey,
 		witnessKey = k
 	}
 	return logKey, witnessKey, nil
+}
+
+// cmdCertificateRevoke implements `sift certificate revoke <cert.json>`: it
+// signs a revocation statement with the issuer key, anchors it when
+// transparency is on, and writes the certificate with the proof embedded.
+func cmdCertificateRevoke() {
+	fs := flag.NewFlagSet("certificate revoke", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.Usage = func() {}
+	var (
+		keyPath   string
+		reason    string
+		out       string
+		trEnabled bool
+		trWitness bool
+	)
+	fs.StringVar(&keyPath, "key", "", "issuer Ed25519 keypair PEM (default: persistent key in the Sift home)")
+	fs.StringVar(&reason, "reason", "", "why the certificate is revoked")
+	fs.StringVar(&out, "out", "", "output file (default: <certificate>.revoked.json)")
+	fs.BoolVar(&trEnabled, "transparency", false, "anchor the revocation statement in the transparency log")
+	fs.BoolVar(&trWitness, "witness", false, "cosign the transparency tree head after anchoring")
+	if err := fs.Parse(os.Args[3:]); err != nil {
+		fatal(fmt.Errorf("certificate revoke: %w", err))
+	}
+	path := fs.Arg(0)
+	// Go's flag package stops at the first positional, so flags written after
+	// the certificate path must be parsed again.
+	if trailing := fs.Args(); len(trailing) > 1 && strings.HasPrefix(trailing[1], "-") {
+		if err := fs.Parse(trailing[1:]); err != nil {
+			fatal(fmt.Errorf("certificate revoke: %w", err))
+		}
+	}
+	if path == "" {
+		fatal(fmt.Errorf("usage: sift certificate revoke <cert.json> --key <issuer.pem> [--reason R] [--out F] [--transparency]"))
+	}
+	raw, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- operator-selected certificate
+	if err != nil {
+		fatal(fmt.Errorf("read certificate: %w", err))
+	}
+	var cert certificate.Certificate
+	if err := json.Unmarshal(raw, &cert); err != nil {
+		fatal(fmt.Errorf("parse certificate: %w", err))
+	}
+	if err := certificate.Verify(&cert); err != nil {
+		fatal(fmt.Errorf("refusing to revoke an invalid certificate: %w", err))
+	}
+	if keyPath == "" {
+		keyPath = defaultCertificateKeyPath()
+	}
+	kp, _, err := attest.LoadOrCreateKeypairPEM(keyPath)
+	if err != nil {
+		fatal(fmt.Errorf("load issuer key: %w", err))
+	}
+	if hex.EncodeToString(kp.Public) != cert.PublicKey {
+		fatal(fmt.Errorf("this key did not issue the certificate (issuer %s…)", firstN(cert.PublicKey, 16)))
+	}
+	payload, err := certificate.SignedPayload(&cert)
+	if err != nil {
+		fatal(err)
+	}
+	stmt, err := revocation.Sign(kp, "certificate", cert.CertificateID, payload, reason, time.Now())
+	if err != nil {
+		fatal(err)
+	}
+	tr := transparency.FromEnv()
+	if trEnabled {
+		tr.Enabled = true
+	}
+	if trWitness {
+		tr.Witness = true
+	}
+	proof := revocation.Proof{Statement: stmt}
+	if tr.Enabled {
+		idx, _, did, aerr := tr.Anchor("revocation", cert.CertificateID, stmt.Marshal())
+		if aerr != nil {
+			fatal(fmt.Errorf("anchor revocation: %w", aerr))
+		}
+		if did {
+			if _, _, cerr := tr.Cosign(); cerr != nil {
+				fmt.Fprintf(os.Stderr, "warning: witness refused to cosign: %v\n", cerr)
+			}
+			b, berr := tr.Bundle(idx)
+			if berr != nil {
+				fatal(fmt.Errorf("revocation bundle: %w", berr))
+			}
+			proof.Bundle = &b
+		}
+	}
+	cert.Revocation = &proof
+	cert.HTML = certificate.HTML(&cert)
+
+	outPath := out
+	if outPath == "" {
+		outPath = strings.TrimSuffix(path, filepath.Ext(path)) + ".revoked.json"
+	}
+	data, err := json.MarshalIndent(cert, "", "  ")
+	if err != nil {
+		fatal(err)
+	}
+	if err := atomicWriteFile(outPath, data, 0o644); err != nil { // #nosec G306 G703 -- caller-selected output
+		fatal(err)
+	}
+	fmt.Printf("Revoked %s\n", cert.CertificateID)
+	if reason != "" {
+		fmt.Printf("  reason: %s\n", reason)
+	}
+	fmt.Printf("  proof:  %s\n", outPath)
+	fmt.Printf("  logged: %v\n", proof.Logged())
 }

@@ -196,6 +196,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     var vd = await v.json().catch(function(){return {};});
     showCert(obj, vd);
     renderEmbeddedProof(report.transparency);
+    renderEmbeddedRevocation(report);
     if(vd && (vd.valid || vd.ok)){
       var amsg = 'VPMP signature and certificate ID match the sealed audit report. This report was not modified after signing.';
       var at = vd.transparency;
@@ -294,6 +295,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     var v = await verifyRaw(original);
     showCert(obj, v.data);
     renderEmbeddedProof(obj.transparency);
+    renderEmbeddedRevocation(obj);
     if(v.data && v.data.valid){
       var tmsg = 'Signature and document hash match. This certificate was not modified after signing.';
       var t = v.data.transparency;
@@ -612,15 +614,15 @@ function verifyInclusionJS2(index, size, leaf, proof, root) {
           while (fn % 2 === 0 && fn !== 0) { fn >>= 1; sn >>= 1; }
         });
       }
-      return nodeHashJS2(r, p).then(function(nr) {
-        r = nr; fn >>= 1; sn >>= 1;
-      });
+      return nodeHashJS2(r, p).then(function(nr) { r = nr; });
+    }).then(function() {
+      fn >>= 1; sn >>= 1;
     });
   });
   return chain.then(function() {
     var a = r, b = root, ok = a.length === b.length;
     for (var i = 0; ok && i < a.length; i++) if (a[i] !== b[i]) ok = false;
-    return ok && fn === 0;
+    return ok && sn === 0;
   });
 }
 
@@ -680,6 +682,76 @@ async function verifyEmbeddedProof(b) {
     witness = await ed25519VerifyJS(c.witness_key, wMsg, c.signature);
   }
   return {inclusion: inclusion, head: head, witness: witness};
+}
+
+/* ---- Embedded revocation ---- */
+
+function revocationMsgJS(st) {
+  return new TextEncoder().encode(st.version + '\n' + st.artifact_kind + '\n' + st.artifact_id + '\n' +
+    st.artifact_sha256 + '\n' + st.revoked_at + '\n' + (st.reason || '') + '\n' + st.issuer_key);
+}
+
+function bytesToHexJS(b) {
+  var out = '';
+  for (var i = 0; i < b.length; i++) out += ('0' + b[i].toString(16)).slice(-2);
+  return out;
+}
+
+function statementBytesJS(st) {
+  var out = '{"version":' + goJSONString(st.version) +
+    ',"artifact_kind":' + goJSONString(st.artifact_kind) +
+    ',"artifact_id":' + goJSONString(st.artifact_id) +
+    ',"artifact_sha256":' + goJSONString(st.artifact_sha256);
+  if (st.reason) out += ',"reason":' + goJSONString(st.reason);
+  out += ',"revoked_at":' + goJSONString(st.revoked_at) +
+    ',"issuer_key":' + goJSONString(st.issuer_key) +
+    ',"signature":' + goJSONString(st.signature) + '}';
+  return new TextEncoder().encode(out);
+}
+
+async function verifyRevocationProofJS(rev, cert) {
+  var st = rev.statement;
+  var signature = await ed25519VerifyJS(st.issuer_key, revocationMsgJS(st), st.signature);
+  var matches = (!cert.certificate_id || st.artifact_id === cert.certificate_id) &&
+    (!cert.public_key || st.issuer_key === cert.public_key);
+  var logged = null;
+  if (rev.bundle && rev.bundle.tree_head) {
+    // The log anchors the ANCHOR RECORD, whose sha256 commits to the statement.
+    var stmtHash = bytesToHexJS(await sha256JS(statementBytesJS(st)));
+    var anchorOK = rev.bundle.anchor.kind === 'revocation' &&
+      rev.bundle.anchor.id === st.artifact_id && rev.bundle.anchor.sha256 === stmtHash;
+    var leaf = await sha256JS((function() {
+      var ab = anchorBytesJS(rev.bundle.anchor);
+      var buf = new Uint8Array(1 + ab.length);
+      buf[0] = 0; buf.set(ab, 1); return buf;
+    })());
+    var included = await verifyInclusionJS2(rev.bundle.leaf_index, rev.bundle.tree_head.tree_size, leaf,
+      (rev.bundle.audit_path || []).map(hexToBytesJS), hexToBytesJS(rev.bundle.tree_head.root_hash));
+    logged = anchorOK && included;
+  }
+  return {signature: signature, matches: matches, logged: logged};
+}
+
+function renderEmbeddedRevocation(cert) {
+  var rev = cert && cert.revocation;
+  if (!rev || !rev.statement) return;
+  var st = rev.statement;
+  verifyRevocationProofJS(rev, cert).then(function(r) {
+    var msg = 'Revocation: signature ' + (r.signature ? 'OK' : 'FAIL') +
+      ', ' + (r.matches ? 'matches this artifact' : 'DOES NOT match this artifact') +
+      (rev.bundle ? ', logged: ' + (r.logged ? 'PASS' : 'FAIL') : ', not logged');
+    if (r.signature && r.matches) {
+      setStatus('bad', 'REVOKED', 'This artifact was revoked at ' + st.revoked_at +
+        (st.reason ? (' (' + st.reason + ')') : '') + '. ' + msg);
+      var pill = document.getElementById('pill');
+      if (pill) { pill.className = 'pill bad'; pill.textContent = 'REVOKED'; }
+    }
+    var el = document.getElementById('proofNote');
+    if (el) el.textContent = (el.textContent ? el.textContent + ' · ' : '') + msg;
+  }).catch(function(e) {
+    var el = document.getElementById('proofNote');
+    if (el) el.textContent += ' · revocation check failed: ' + e;
+  });
 }
 
 function renderEmbeddedProof(b) {

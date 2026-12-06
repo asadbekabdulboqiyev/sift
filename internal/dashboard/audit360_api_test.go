@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
@@ -277,6 +279,25 @@ func TestAudit360VerifyTransparency(t *testing.T) {
 	trm, _ := resp["transparency"].(map[string]any)
 	if trm == nil || trm["verified"] != true || trm["anchored"] != true {
 		t.Fatalf("transparency = %v", trm)
+	}
+
+	// A signed revocation from the report's signer makes it REVOKED.
+	stmt, err := revocation.Sign(kp, "audit360", rep.CertificateID, payload, "seal key compromised", time.Now())
+	if err != nil {
+		t.Fatalf("Sign revocation: %v", err)
+	}
+	revokedReport := *rep
+	revokedReport.Revocation = &revocation.Proof{Statement: stmt}
+	body, err = json.Marshal(map[string]any{"report": &revokedReport})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp = verify()
+	if resp["valid"] != false || resp["revoked"] != true {
+		t.Fatalf("revoked report accepted: %v", resp)
+	}
+	if reason, _ := resp["reason"].(string); !strings.Contains(reason, "seal key compromised") {
+		t.Errorf("reason = %q", reason)
 	}
 }
 

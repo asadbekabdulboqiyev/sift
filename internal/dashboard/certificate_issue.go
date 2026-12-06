@@ -13,6 +13,8 @@ package dashboard
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"log"
@@ -22,10 +24,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
@@ -249,6 +253,7 @@ func (s *Server) certificateWithTransparency(cert certificate.Certificate) certi
 		return cert
 	}
 	cert.Transparency = &b
+	cert.Revocation = certStoreRevocationProof(cert.CertificateID)
 	cert.HTML = certificate.HTML(&cert)
 	return cert
 }
@@ -375,7 +380,25 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 	chainIntact := chainBreak == -1
 
 	// Revocation check: even a validly-signed certificate must fail if revoked.
+	// A signed proof is authoritative; the local store is the fallback.
 	revoked := certStoreIsRevoked(cert.CertificateID)
+	revocationReason := ""
+	if p := cert.Revocation; p != nil {
+		if ok, reason := verifyCertificateRevocation(cert, p); ok {
+			revoked = true
+			revocationReason = reason
+		} else {
+			log.Printf("dashboard: embedded revocation proof ignored: %s", reason)
+		}
+	} else if p := certStoreRevocationProof(cert.CertificateID); p != nil {
+		if ok, reason := verifyCertificateRevocation(cert, p); ok {
+			revoked = true
+			revocationReason = reason
+		}
+	}
+	if revoked && revocationReason == "" {
+		revocationReason = "certificate has been revoked"
+	}
 
 	resp := map[string]interface{}{
 		"valid":                     true && !revoked,
@@ -428,7 +451,7 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 		resp["reason"] = "certificate is not anchored in the transparency log (required)"
 	}
 	if revoked {
-		resp["reason"] = "certificate has been revoked"
+		resp["reason"] = revocationReason
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
@@ -474,12 +497,49 @@ func (s *Server) handleCertificateRevoke(w http.ResponseWriter, r *http.Request)
 		writeCertificateJSONError(w, http.StatusConflict, "certificate already revoked or unknown")
 		return
 	}
+	// Sign a portable revocation statement with the issuer key and anchor it,
+	// so the revocation travels inside downloaded certificates.
+	logged := false
+	if cert, ok := certStoreGet(req.CertificateID); ok {
+		if kp, _, kerr := loadDashboardSealingKey(); kerr != nil {
+			log.Printf("dashboard: revocation key: %v", kerr)
+		} else if hex.EncodeToString(kp.Public) != cert.PublicKey {
+			log.Printf("dashboard: revocation not signed: stored certificate was issued by another key")
+		} else if payload, perr := certificate.SignedPayload(&cert); perr != nil {
+			log.Printf("dashboard: revocation payload: %v", perr)
+		} else if stmt, serr := revocation.Sign(kp, "certificate", req.CertificateID, payload, req.Reason, time.Now()); serr != nil {
+			log.Printf("dashboard: sign revocation: %v", serr)
+		} else {
+			p := revocation.Proof{Statement: stmt}
+			tr := s.transparencyConfig()
+			if tr.Enabled {
+				if idx, _, did, aerr := tr.Anchor("revocation", req.CertificateID, stmt.Marshal()); aerr != nil {
+					log.Printf("dashboard: anchor revocation: %v", aerr)
+				} else if did {
+					if _, _, cerr := tr.Cosign(); cerr != nil {
+						log.Printf("dashboard: witness cosign: %v", cerr)
+					}
+					if b, berr := tr.Bundle(idx); berr != nil {
+						log.Printf("dashboard: revocation bundle: %v", berr)
+					} else {
+						p.Bundle = &b
+					}
+				}
+			}
+			if serr := certStoreStoreRevocation(req.CertificateID, &p); serr != nil {
+				log.Printf("dashboard: store revocation proof: %v", serr)
+			} else {
+				logged = p.Logged()
+			}
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"ok":             true,
-		"revoked":        true,
-		"certificate_id": req.CertificateID,
-		"reason":         req.Reason,
+		"ok":                true,
+		"revoked":           true,
+		"certificate_id":    req.CertificateID,
+		"reason":            req.Reason,
+		"revocation_logged": logged,
 	})
 
 	// Audit log: record certificate revocation (hash-chained, tamper-evident).
@@ -567,4 +627,26 @@ func boolString(v bool) string {
 		return "true"
 	}
 	return "false"
+}
+
+// verifyCertificateRevocation checks a signed revocation proof against the
+// certificate's own issuer key. It returns (true, reason) only when the proof
+// matches this certificate and verifies.
+func verifyCertificateRevocation(cert *certificate.Certificate, p *revocation.Proof) (bool, string) {
+	payload, err := certificate.SignedPayload(cert)
+	if err != nil {
+		return false, err.Error()
+	}
+	pub, err := hex.DecodeString(cert.PublicKey)
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return false, "certificate signer key is malformed"
+	}
+	if err := p.Verify("certificate", cert.CertificateID, payload, ed25519.PublicKey(pub), nil, nil); err != nil {
+		return false, err.Error()
+	}
+	reason := p.Statement.Reason
+	if reason == "" {
+		reason = "certificate has been revoked"
+	}
+	return true, reason
 }

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/finding"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
@@ -156,6 +157,10 @@ type Audit360Report struct {
 	// the transparency log. It is excluded from the seal payload, so attaching
 	// it after sealing cannot invalidate the seal.
 	Transparency *translog.Bundle `json:"transparency,omitempty"`
+
+	// Revocation is an unsigned, issuer-signed statement that this sealed
+	// report is no longer valid. It is excluded from the seal payload.
+	Revocation *revocation.Proof `json:"revocation,omitempty"`
 }
 
 // JobStatus is returned by polling/SSE status endpoint.

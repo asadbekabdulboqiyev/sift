@@ -468,6 +468,10 @@ func permForPath(path, method string) string {
 			return rbac.PermView
 		}
 	case strings.HasPrefix(path, "/api/audit"):
+		// Revocation mutates state; the rest of the audit surface is a read.
+		if strings.HasPrefix(path, "/api/audit-360/revoke") {
+			return rbac.PermRun
+		}
 		// Covers /api/audit, /api/audit-360 and its /status, /stream and
 		// /download sub-resources regardless of method.
 		return rbac.PermAuditRead

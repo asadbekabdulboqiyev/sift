@@ -13,9 +13,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
@@ -295,5 +297,28 @@ func TestAudit360VerifyEmbeddedTransparency(t *testing.T) {
 	res = runCommandFn(t, cmdAudit360, "audit360", "verify", "--require-transparency", badPath)
 	if res.code != 1 {
 		t.Fatalf("tampered embedded proof exit = %d, want 1", res.code)
+	}
+
+	// A signed revocation embedded in the report makes it REVOKED.
+	stmt, err := revocation.Sign(kp, "audit360", rep.CertificateID, payload, "seal key compromised", time.Now())
+	if err != nil {
+		t.Fatalf("Sign revocation: %v", err)
+	}
+	revoked := *rep
+	revoked.Revocation = &revocation.Proof{Statement: stmt}
+	revRaw, err := json.Marshal(&revoked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revPath := filepath.Join(t.TempDir(), "revoked.json")
+	if err := os.WriteFile(revPath, revRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res = runCommandFn(t, cmdAudit360, "audit360", "verify", revPath)
+	if res.code != 1 {
+		t.Fatalf("revoked verify exit = %d, want 1 (stderr=%s)", res.code, res.stderr)
+	}
+	if !strings.Contains(res.stderr, "REVOKED") || !strings.Contains(res.stderr, "seal key compromised") {
+		t.Errorf("revoked output = %q", res.stderr)
 	}
 }
