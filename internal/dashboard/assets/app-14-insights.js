@@ -1409,10 +1409,18 @@
       ready.push('<span style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,.2);font-size:12px">'+((a360 && a360.vpmp_signature)?'✅':'⬜')+' Signed 360°</span>');
       var missing = checks.filter(function(c){ return !c[1]; }).map(function(c){ return c[0]; });
       var next3 = missing.slice(0,3);
+      var actionHints = [];
+      if (!url) actionHints.push('Run URL Safety check');
+      if (!pent) actionHints.push('Run Pentest');
+      if (!(twin && twin.fit)) actionHints.push('Run Load Test');
+      if (!twin) actionHints.push('Predict from latest load test');
+      if (!a360) actionHints.push('Run 360° Audit');
+      if (a360 && !a360.vpmp_signature) actionHints.push('Re-run 360° to seal signed report');
       lines.push('<div style="margin-top:12px;padding:12px;border:1px solid rgba(250,204,21,.25);border-radius:12px;background:rgba(250,204,21,.06)">' +
         '<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Trust Evidence Level</div><div style="font-size:18px;font-weight:900;color:#fde68a">Level '+level+' / 20</div></div>' +
         '<div style="margin-top:8px;height:10px;border-radius:999px;background:rgba(148,163,184,.18);overflow:hidden"><div style="height:100%;width:'+pctLevel+'%;background:linear-gradient(90deg,#22c55e,#38bdf8);border-radius:999px"></div></div>' +
         '<div style="margin-top:8px;font-size:12px;color:#cbd5e1">Progress: '+pctLevel+'%. '+(level>=20?'Max level reached — evidence pack is complete.':'Next: '+esc(next3.join(' | ')))+'</div>' +
+        (actionHints.length?('<div style="margin-top:8px;font-size:12px;color:#94a3b8">Quick actions: '+esc(actionHints.slice(0,4).join(' → '))+'</div>'):'') +
       '</div>');
       lines.push('<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+ready.join('')+'</div>');
       var cmdLines = [];
