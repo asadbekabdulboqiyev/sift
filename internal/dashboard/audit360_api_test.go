@@ -11,6 +11,7 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
 func TestAudit360StartMethodAndOriginGuards(t *testing.T) {
@@ -276,5 +277,67 @@ func TestAudit360VerifyTransparency(t *testing.T) {
 	trm, _ := resp["transparency"].(map[string]any)
 	if trm == nil || trm["verified"] != true || trm["anchored"] != true {
 		t.Fatalf("transparency = %v", trm)
+	}
+}
+
+// TestAudit360WithTransparency proves the export helper embeds a verifiable
+// bundle without mutating the manager's report, and reuses an existing anchor
+// instead of growing the log on every download.
+func TestAudit360WithTransparency(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SIFT_HOME", home)
+	s := NewServer()
+	s.SetTranslogDir(filepath.Join(home, "translog"))
+
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatalf("GenerateKeypair: %v", err)
+	}
+	rep := &audit360.Audit360Report{
+		TargetURL:       "https://example.test/app",
+		Timestamp:       "2026-01-02T03:04:05Z",
+		RiskLevel:       "low",
+		ResilienceScore: 82,
+	}
+	if _, _, _, err := audit360.SealWithKey(rep, kp); err != nil {
+		t.Fatalf("SealWithKey: %v", err)
+	}
+
+	// Transparency off: the report is returned untouched.
+	out, idx := s.audit360WithTransparency(rep, true)
+	if idx != -1 || out.Transparency != nil {
+		t.Fatalf("unanchored export = idx %d, bundle %v", idx, out.Transparency)
+	}
+
+	t.Setenv("SIFT_TRANSPARENCY", "true")
+	out, idx = s.audit360WithTransparency(rep, true)
+	if idx < 0 || out.Transparency == nil {
+		t.Fatalf("anchored export = idx %d, bundle %v", idx, out.Transparency)
+	}
+	payload, err := audit360.SealPayload(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := translog.VerifyBundle(*out.Transparency, payload, nil, nil, false); err != nil {
+		t.Fatalf("embedded bundle does not verify: %v", err)
+	}
+	if rep.Transparency != nil {
+		t.Fatal("helper mutated the manager's report")
+	}
+
+	// A second export reuses the anchor: the log does not grow.
+	l, err := translog.Open(filepath.Join(home, "translog"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := l.Size()
+	out2, idx2 := s.audit360WithTransparency(rep, true)
+	if idx2 != idx || out2.Transparency == nil {
+		t.Fatalf("second export = idx %d (want %d)", idx2, idx)
+	}
+	if l2, err := translog.Open(filepath.Join(home, "translog")); err != nil {
+		t.Fatal(err)
+	} else if l2.Size() != size {
+		t.Fatalf("log grew on re-export: %d -> %d", size, l2.Size())
 	}
 }

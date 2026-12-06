@@ -136,6 +136,28 @@ func (c Config) Bundle(index int64) (translog.Bundle, error) {
 	return l.Bundle(index, &head, cosig)
 }
 
+// Embed finds the newest anchor for artifact and returns a portable bundle for
+// it. It never creates a log: ok is false when nothing is anchored on this
+// machine. The bundle is suitable for embedding in the artifact's JSON.
+func (c Config) Embed(artifact []byte) (translog.Bundle, bool, error) {
+	if len(artifact) == 0 {
+		return translog.Bundle{}, false, nil
+	}
+	l, present, err := translog.OpenExisting(c.LogDir)
+	if err != nil || !present {
+		return translog.Bundle{}, false, err
+	}
+	idxs := l.FindAnchors(translog.ArtifactDigest(artifact))
+	if len(idxs) == 0 {
+		return translog.Bundle{}, false, nil
+	}
+	b, err := c.Bundle(idxs[len(idxs)-1])
+	if err != nil {
+		return translog.Bundle{}, false, err
+	}
+	return b, true, nil
+}
+
 // Status is the transparency verdict for one artifact.
 type Status struct {
 	Present  bool // a log exists on this machine

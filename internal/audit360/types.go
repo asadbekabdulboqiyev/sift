@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/finding"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
 // Stage identifiers for progress reporting.
@@ -150,6 +151,11 @@ type Audit360Report struct {
 	RawEvidenceHash   string             `json:"raw_evidence_hash,omitempty"`
 	RawEvidenceFormat string             `json:"raw_evidence_format,omitempty"`
 	CapacitySummary   string             `json:"capacity_summary,omitempty"`
+
+	// Transparency is an unsigned, portable proof that this sealed report is in
+	// the transparency log. It is excluded from the seal payload, so attaching
+	// it after sealing cannot invalidate the seal.
+	Transparency *translog.Bundle `json:"transparency,omitempty"`
 }
 
 // JobStatus is returned by polling/SSE status endpoint.

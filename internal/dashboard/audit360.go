@@ -424,22 +424,16 @@ func (s *Server) handleAudit360Download(w http.ResponseWriter, r *http.Request) 
 	safeID := sanitizeAudit360DownloadID(certID)
 	base := "sift-audit360-signed-" + safeID
 
+	// Embed the portable proof in every exported form. A JSON download may
+	// anchor first (when transparency is on); HTML/PDF only reuse an existing
+	// anchor so rendering a document never grows the log.
+	report, anchorIdx := s.audit360WithTransparency(report, format == "json" || format == "signed-json")
+	if anchorIdx >= 0 {
+		w.Header().Set("X-Audit360-Anchor", strconv.FormatInt(anchorIdx, 10))
+	}
+
 	switch format {
 	case "json", "signed-json":
-		// Lifecycle: the sealed report is anchored before it leaves the server
-		// when transparency is on. The anchor commits to the seal payload, so
-		// the download wrapper and indentation do not matter to verification.
-		tr := s.transparencyConfig()
-		if payload, perr := audit360.SealPayload(report); perr != nil {
-			log.Printf("dashboard: audit360 seal payload: %v", perr)
-		} else if idx, _, did, aerr := tr.Anchor("audit360", certID, payload); aerr != nil {
-			log.Printf("dashboard: anchor audit360 report: %v", aerr)
-		} else if did {
-			w.Header().Set("X-Audit360-Anchor", strconv.FormatInt(idx, 10))
-			if _, _, cerr := tr.Cosign(); cerr != nil {
-				log.Printf("dashboard: witness cosign: %v", cerr)
-			}
-		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.json"`, base))
@@ -516,4 +510,42 @@ func sanitizeAudit360DownloadID(s string) string {
 		out = out[:80]
 	}
 	return out
+}
+
+// audit360WithTransparency returns a copy of report carrying an embedded
+// bundle when it is anchored. With anchorIfEnabled and transparency on, it
+// anchors the sealed report first so the exported file is self-verifying. It
+// never mutates the manager's report.
+func (s *Server) audit360WithTransparency(report *audit360.Audit360Report, anchorIfEnabled bool) (*audit360.Audit360Report, int64) {
+	tr := s.transparencyConfig()
+	payload, err := audit360.SealPayload(report)
+	if err != nil {
+		log.Printf("dashboard: audit360 seal payload: %v", err)
+		return report, -1
+	}
+	b, ok, err := tr.Embed(payload)
+	if err != nil {
+		log.Printf("dashboard: audit360 bundle: %v", err)
+	}
+	if !ok && anchorIfEnabled && tr.Enabled {
+		idx, _, did, aerr := tr.Anchor("audit360", report.CertificateID, payload)
+		if aerr != nil {
+			log.Printf("dashboard: anchor audit360 report: %v", aerr)
+		} else if did {
+			if _, _, cerr := tr.Cosign(); cerr != nil {
+				log.Printf("dashboard: witness cosign: %v", cerr)
+			}
+			if bb, berr := tr.Bundle(idx); berr != nil {
+				log.Printf("dashboard: audit360 bundle: %v", berr)
+			} else {
+				b, ok = bb, true
+			}
+		}
+	}
+	if !ok {
+		return report, -1
+	}
+	out := *report
+	out.Transparency = &b
+	return &out, b.LeafIndex
 }

@@ -539,6 +539,19 @@ func certificateTransparency(c *certificate.Certificate, tr transparency.Config,
 		return transparency.Status{}, err
 	}
 	if bundlePath == "" {
+		if c.Transparency != nil {
+			st := transparency.Status{
+				Present:  true,
+				Anchored: true,
+				Index:    c.Transparency.LeafIndex,
+				TreeSize: c.Transparency.TreeHead.TreeSize,
+			}
+			if err := translog.VerifyBundle(*c.Transparency, payload, nil, nil, false); err != nil {
+				return st, err
+			}
+			st.Verified = true
+			return st, nil
+		}
 		return tr.Check(payload)
 	}
 	raw, err := os.ReadFile(filepath.Clean(bundlePath)) // #nosec G304 -- operator-selected bundle file
@@ -662,6 +675,16 @@ func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr 
 			} else if ok {
 				anchorLine += fmt.Sprintf(" · witness cosigned size %d", cosig.TreeSize)
 			}
+			// Embed the portable proof in the artifact itself, so one shared
+			// file verifies with no log access. The bundle is outside the
+			// signed payload and the HTML seal is outside the document hash,
+			// so re-rendering after embedding keeps the certificate valid.
+			b, berr := tr.Bundle(idx)
+			if berr != nil {
+				fatal(fmt.Errorf("build transparency bundle: %w", berr))
+			}
+			cert.Transparency = &b
+			cert.HTML = certificate.HTML(cert)
 		}
 	}
 
@@ -684,10 +707,7 @@ func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr 
 		if anchorIdx < 0 {
 			fatal(fmt.Errorf("cannot export a bundle: the certificate was not anchored (pass --transparency)"))
 		}
-		b, berr := tr.Bundle(anchorIdx)
-		if berr != nil {
-			fatal(fmt.Errorf("export bundle: %w", berr))
-		}
+		b := *cert.Transparency
 		bdata, berr := json.MarshalIndent(b, "", "  ")
 		if berr != nil {
 			fatal(fmt.Errorf("marshal bundle: %w", berr))

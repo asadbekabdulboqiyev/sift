@@ -29,6 +29,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/finding"
 	"github.com/asadbekabdulboqiyev/sift/internal/shared"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
 // Version is the original ss-cert envelope format. This build issues VersionV2;
@@ -141,7 +142,12 @@ type Certificate struct {
 	ExperimentReference     string     `json:"experiment_reference"`      // source experiment/run id this cert attests to
 	ValidityPeriod          string     `json:"validity_period"`           // e.g. "90 days"
 	VerifyURL               string     `json:"verify_url,omitempty"`      // live verification URL (when available)
-	Organization            string     `json:"organization,omitempty"`    // owning organization (multi-tenant scoping)
+	Organization            string     `json:"organization,omitempty"`
+	// Transparency is an unsigned, portable proof that this certificate is in
+	// the transparency log. It is excluded from the signed payload, so it can
+	// be attached after signing without invalidating the seal, and a recipient
+	// with no access to the log can still verify the inclusion proof offline.
+	Transparency *translog.Bundle `json:"transparency,omitempty"` // owning organization (multi-tenant scoping)
 }
 
 // NewFromPentest builds an Assessment from a pentest report's summary fields.
@@ -935,16 +941,17 @@ func VerifyBytesWithTrust(data []byte, store *attest.TrustStore, requireAnchor b
 // MarshalJSON writes the certificate as JSON.
 func (c *Certificate) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
-		Assessment              Assessment `json:"assessment"`
-		Signature               string     `json:"signature"`
-		PublicKey               string     `json:"public_key"`
-		SignedAt                string     `json:"signed_at"`
-		Version                 string     `json:"version"`
-		HTML                    string     `json:"html"`
-		CertificateID           string     `json:"certificate_id"`
-		PreviousCertificateHash string     `json:"previous_certificate_hash"`
-		ExperimentReference     string     `json:"experiment_reference"`
-		ValidityPeriod          string     `json:"validity_period"`
+		Assessment              Assessment       `json:"assessment"`
+		Signature               string           `json:"signature"`
+		PublicKey               string           `json:"public_key"`
+		SignedAt                string           `json:"signed_at"`
+		Version                 string           `json:"version"`
+		HTML                    string           `json:"html"`
+		CertificateID           string           `json:"certificate_id"`
+		PreviousCertificateHash string           `json:"previous_certificate_hash"`
+		ExperimentReference     string           `json:"experiment_reference"`
+		ValidityPeriod          string           `json:"validity_period"`
+		Transparency            *translog.Bundle `json:"transparency,omitempty"`
 	}{
 		Assessment:              c.Assessment,
 		Signature:               c.Signature,
@@ -956,5 +963,6 @@ func (c *Certificate) MarshalJSON() ([]byte, error) {
 		PreviousCertificateHash: c.PreviousCertificateHash,
 		ExperimentReference:     c.ExperimentReference,
 		ValidityPeriod:          c.ValidityPeriod,
+		Transparency:            c.Transparency,
 	})
 }

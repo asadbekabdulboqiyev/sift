@@ -27,6 +27,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
@@ -160,6 +161,15 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 		if _, _, cerr := tr.Cosign(); cerr != nil {
 			log.Printf("dashboard: witness cosign: %v", cerr)
 		}
+		if b, berr := tr.Bundle(idx); berr != nil {
+			log.Printf("dashboard: certificate bundle: %v", berr)
+		} else {
+			// Response only: the stored certificate stays exactly as signed.
+			out := *cert
+			out.Transparency = &b
+			out.HTML = certificate.HTML(&out)
+			cert = &out
+		}
 	}
 
 	orgName := strings.TrimSpace(req.Organization)
@@ -226,6 +236,24 @@ func writeCertificateJSONError(w http.ResponseWriter, status int, msg string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": msg})
 }
 
+// certificateWithTransparency returns a copy of cert carrying an embedded
+// transparency bundle when it is anchored on this machine. It never mutates
+// the store and never creates a log, so downloading a certificate is a read.
+func (s *Server) certificateWithTransparency(cert certificate.Certificate) certificate.Certificate {
+	tr := s.transparencyConfig()
+	payload, err := certificate.SignedPayload(&cert)
+	if err != nil {
+		return cert
+	}
+	b, ok, err := tr.Embed(payload)
+	if err != nil || !ok {
+		return cert
+	}
+	cert.Transparency = &b
+	cert.HTML = certificate.HTML(&cert)
+	return cert
+}
+
 // handleCertificateDownload returns a stored certificate in the requested
 // format: json (default), html or pdf.
 func (s *Server) handleCertificateDownload(w http.ResponseWriter, r *http.Request) {
@@ -253,6 +281,7 @@ func (s *Server) handleCertificateDownload(w http.ResponseWriter, r *http.Reques
 		writeCertificateJSONError(w, http.StatusNotFound, "certificate not found")
 		return
 	}
+	cert = s.certificateWithTransparency(cert)
 
 	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
 	if format == "" {
@@ -372,6 +401,13 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 	var st transparency.Status
 	if payload, perr := certificate.SignedPayload(cert); perr != nil {
 		log.Printf("dashboard: certificate payload: %v", perr)
+	} else if cert.Transparency != nil {
+		st = transparency.Status{Present: true, Anchored: true, Index: cert.Transparency.LeafIndex, TreeSize: cert.Transparency.TreeHead.TreeSize}
+		if berr := translog.VerifyBundle(*cert.Transparency, payload, nil, nil, false); berr != nil {
+			log.Printf("dashboard: embedded bundle: %v", berr)
+		} else {
+			st.Verified = true
+		}
 	} else if trs, terr := tr.Check(payload); terr != nil {
 		log.Printf("dashboard: transparency check: %v", terr)
 	} else {
@@ -528,6 +564,7 @@ func (s *Server) handleCertificateGet(w http.ResponseWriter, r *http.Request) {
 		writeCertificateJSONError(w, http.StatusNotFound, "certificate not found")
 		return
 	}
+	cert = s.certificateWithTransparency(cert)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(cert)

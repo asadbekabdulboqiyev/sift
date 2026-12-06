@@ -25,6 +25,7 @@ import (
 	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
@@ -184,7 +185,23 @@ func verifyAudit360File(path, pinnedKey string, asJSON, quiet bool, trRequire bo
 		emitAudit360Verify(out, fmt.Errorf("transparency: %w", perr), asJSON, quiet)
 		exitProcess(1)
 	}
-	st, terr := tr.Check(payload)
+	var st transparency.Status
+	var terr error
+	if report.Transparency != nil {
+		st = transparency.Status{
+			Present:  true,
+			Anchored: true,
+			Index:    report.Transparency.LeafIndex,
+			TreeSize: report.Transparency.TreeHead.TreeSize,
+		}
+		if err := translog.VerifyBundle(*report.Transparency, payload, nil, nil, false); err != nil {
+			terr = err
+		} else {
+			st.Verified = true
+		}
+	} else {
+		st, terr = tr.Check(payload)
+	}
 	if terr != nil {
 		emitAudit360Verify(out, fmt.Errorf("transparency: %w", terr), asJSON, quiet)
 		exitProcess(1)

@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
 const testSignerKey = "3b1f8a1e6d4c2b0a9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a3928"
@@ -426,5 +428,42 @@ func TestRenderPDFPaginatesLongReports(t *testing.T) {
 	}
 	if !bytes.HasSuffix(out, []byte("%%EOF\n")) {
 		t.Errorf("multi-page PDF does not end with %%%%EOF")
+	}
+}
+
+func TestRenderTransparencySection(t *testing.T) {
+	report := sealedReport()
+	report.Transparency = &translog.Bundle{
+		Version:   translog.BundleVersion,
+		LeafIndex: 7,
+		TreeHead: translog.TreeHead{
+			TreeSize:  9,
+			RootHash:  "ab12",
+			PublicKey: "cd34",
+		},
+	}
+
+	html := RenderHTML(report)
+	for _, want := range []string{"Transparency log proof", "Leaf index", "7", "Tree size", "9", "ab12", "not cosigned"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("RenderHTML missing %q", want)
+		}
+	}
+
+	pdf, err := RenderPDF(report)
+	if err != nil {
+		t.Fatalf("RenderPDF: %v", err)
+	}
+	if !bytes.Contains(pdf, []byte("%PDF-")) {
+		t.Fatal("RenderPDF did not produce a PDF")
+	}
+	if !strings.Contains(string(pdf), "Transparency log proof") && !bytes.Contains(pdf, []byte("Transparency")) {
+		// PDF text may be encoded; the HTML assertion above is the readable one.
+		t.Log("PDF transparency text not found plainly (text streams may be encoded)")
+	}
+
+	// Without a bundle the section is absent.
+	if strings.Contains(RenderHTML(sealedReport()), "Transparency log proof") {
+		t.Error("transparency section rendered without a bundle")
 	}
 }

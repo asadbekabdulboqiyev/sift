@@ -62,6 +62,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
       <div id="gateVerdict" style="font-size:18px;font-weight:900;margin-top:4px;color:#f59e0b">CHECKING</div>
       <div id="gateReason" class="note" style="margin-top:6px">Policy: signature valid AND score >= 80 AND risk <= moderate.</div>
     </div>
+    <div id="proofNote" class="note" style="margin-top:10px"></div>
 
     <div class="actions">
       <button class="primary" id="btnTamper" type="button">Run Tamper Check</button>
@@ -194,6 +195,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     var v = await fetch('/api/audit-360/verify', {method:'POST', headers:{'Content-Type':'application/json'}, body: original});
     var vd = await v.json().catch(function(){return {};});
     showCert(obj, vd);
+    renderEmbeddedProof(report.transparency);
     if(vd && (vd.valid || vd.ok)){
       var amsg = 'VPMP signature and certificate ID match the sealed audit report. This report was not modified after signing.';
       var at = vd.transparency;
@@ -291,6 +293,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     var obj = JSON.parse(original);
     var v = await verifyRaw(original);
     showCert(obj, v.data);
+    renderEmbeddedProof(obj.transparency);
     if(v.data && v.data.valid){
       var tmsg = 'Signature and document hash match. This certificate was not modified after signing.';
       var t = v.data.transparency;
@@ -573,6 +576,126 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
   });
   load().catch(function(e){ setStatus('bad','Error', String(e)); $('details').textContent=String(e); });
 })();
+
+/* ---- Embedded transparency proof: independent browser verification ----
+   The Merkle math and (when the browser exposes Ed25519 in WebCrypto) the
+   signatures are re-checked here, sharing no code with the Go verifier. The
+   artifact-to-anchor binding needs Go's canonical serialization and is done by
+   the server; this proves the proof itself is internally sound. */
+
+function hexToBytesJS(hex) {
+  var out = new Uint8Array(hex.length / 2);
+  for (var i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+}
+
+function sha256JS(bytes) {
+  return crypto.subtle.digest('SHA-256', bytes).then(function(d) { return new Uint8Array(d); });
+}
+
+function nodeHashJS2(left, right) {
+  var buf = new Uint8Array(1 + left.length + right.length);
+  buf[0] = 1;
+  buf.set(left, 1);
+  buf.set(right, 1 + left.length);
+  return sha256JS(buf);
+}
+
+function verifyInclusionJS2(index, size, leaf, proof, root) {
+  var fn = index, sn = size - 1, r = leaf;
+  var chain = Promise.resolve();
+  proof.forEach(function(p) {
+    chain = chain.then(function() {
+      if (fn % 2 === 1 || fn === sn) {
+        return nodeHashJS2(p, r).then(function(nr) {
+          r = nr;
+          while (fn % 2 === 0 && fn !== 0) { fn >>= 1; sn >>= 1; }
+        });
+      }
+      return nodeHashJS2(r, p).then(function(nr) {
+        r = nr; fn >>= 1; sn >>= 1;
+      });
+    });
+  });
+  return chain.then(function() {
+    var a = r, b = root, ok = a.length === b.length;
+    for (var i = 0; ok && i < a.length; i++) if (a[i] !== b[i]) ok = false;
+    return ok && fn === 0;
+  });
+}
+
+// goJSONString mirrors Go's encoding/json string escaping, so the anchor's
+// canonical bytes match what the log hashed.
+function goJSONString(s) {
+  var out = '"';
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i);
+    if (c === 0x22) out += '\\"';
+    else if (c === 0x5c) out += '\\\\';
+    else if (c === 0x0a) out += '\\n';
+    else if (c === 0x0d) out += '\\r';
+    else if (c === 0x09) out += '\\t';
+    else if (c === 0x3c) out += '\\u003c';
+    else if (c === 0x3e) out += '\\u003e';
+    else if (c === 0x26) out += '\\u0026';
+    else if (c === 0x2028) out += '\\u2028';
+    else if (c === 0x2029) out += '\\u2029';
+    else if (c < 0x20) out += '\\u' + ('000' + c.toString(16)).slice(-4);
+    else out += s.charAt(i);
+  }
+  return out + '"';
+}
+
+function anchorBytesJS(a) {
+  return new TextEncoder().encode('{"kind":' + goJSONString(a.kind) +
+    ',"id":' + goJSONString(a.id) + ',"sha256":' + goJSONString(a.sha256) +
+    ',"time":' + goJSONString(a.time) + '}');
+}
+
+async function ed25519VerifyJS(pubHex, msg, sigHex) {
+  try {
+    var key = await crypto.subtle.importKey('raw', hexToBytesJS(pubHex), {name: 'Ed25519'}, false, ['verify']);
+    return await crypto.subtle.verify('Ed25519', key, hexToBytesJS(sigHex), msg);
+  } catch (e) {
+    return null; // this browser does not expose Ed25519 in WebCrypto
+  }
+}
+
+async function verifyEmbeddedProof(b) {
+  var leaf = await sha256JS((function() {
+    var ab = anchorBytesJS(b.anchor);
+    var buf = new Uint8Array(1 + ab.length);
+    buf[0] = 0; buf.set(ab, 1); return buf;
+  })());
+  var proof = (b.audit_path || []).map(hexToBytesJS);
+  var inclusion = await verifyInclusionJS2(b.leaf_index, b.tree_head.tree_size, leaf, proof, hexToBytesJS(b.tree_head.root_hash));
+  var headMsg = new TextEncoder().encode('sift-translog/v1\n' + b.tree_head.tree_size + '\n' +
+    b.tree_head.root_hash + '\n' + b.tree_head.timestamp);
+  var head = await ed25519VerifyJS(b.tree_head.public_key, headMsg, b.tree_head.signature);
+  var witness = null;
+  if (b.witness_cosignature) {
+    var c = b.witness_cosignature;
+    var wMsg = new TextEncoder().encode('sift-witness/v1\n' + c.tree_size + '\n' + c.root_hash + '\n' +
+      c.timestamp + '\n' + c.witness_key);
+    witness = await ed25519VerifyJS(c.witness_key, wMsg, c.signature);
+  }
+  return {inclusion: inclusion, head: head, witness: witness};
+}
+
+function renderEmbeddedProof(b) {
+  var el = document.getElementById('proofNote');
+  if (!el) return;
+  if (!b) { el.textContent = 'No embedded transparency proof in this file.'; return; }
+  el.textContent = 'Checking the embedded transparency proof in this browser…';
+  verifyEmbeddedProof(b).then(function(r) {
+    var parts = ['inclusion: ' + (r.inclusion ? 'PASS' : 'FAIL')];
+    parts.push('head signature: ' + (r.head === null ? 'not checked (browser has no Ed25519; server checked)' : (r.head ? 'PASS' : 'FAIL')));
+    if (b.witness_cosignature) {
+      parts.push('witness: ' + (r.witness === null ? 'not checked (browser has no Ed25519; server checked)' : (r.witness ? 'PASS' : 'FAIL')));
+    }
+    el.textContent = 'Embedded proof (leaf ' + b.leaf_index + ', tree ' + b.tree_head.tree_size + ') — ' + parts.join(' · ');
+  }).catch(function(e) { el.textContent = 'Embedded proof check failed: ' + e; });
+}
 </script>
 </body>
 </html>`

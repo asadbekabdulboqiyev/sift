@@ -146,18 +146,45 @@ func TestCertificateCLITransparencyLifecycle(t *testing.T) {
 		t.Errorf("json report = %+v (transparency %+v)", rep, rep.Transparency)
 	}
 
-	// Offline: the bundle proves inclusion on a machine with no log at all.
+	// The proof is embedded in the certificate itself: the single file
+	// verifies on a machine with no log and no side bundle.
+	rawCert, err := os.ReadFile(certPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(rawCert), `"transparency"`) {
+		t.Fatal("issued certificate does not embed the transparency proof")
+	}
 	offline := t.TempDir()
 	t.Setenv("SIFT_HOME", offline)
-	res = runCommandFn(t, cmdCertificate, "certificate", certPath, "--allow-unpinned", "--bundle", bundlePath, "--require-transparency")
+	res = runCommandFn(t, cmdCertificate, "certificate", certPath, "--allow-unpinned", "--require-transparency")
 	if res.code != 0 {
-		t.Fatalf("offline bundle verify exit = %d, stdout = %s, stderr = %s", res.code, res.stdout, res.stderr)
+		t.Fatalf("embedded-proof verify exit = %d, stdout = %s, stderr = %s", res.code, res.stdout, res.stderr)
 	}
 	if !strings.Contains(res.stdout, "LOGGED") || !strings.Contains(res.stdout, "inclusion verified") {
-		t.Errorf("offline verify output = %q", res.stdout)
+		t.Errorf("embedded verify output = %q", res.stdout)
 	}
-	// Without the bundle that home has no log, so the required policy fails.
-	res = runCommandFn(t, cmdCertificate, "certificate", certPath, "--allow-unpinned", "--require-transparency")
+	// The printed copy carries the same proof and verifies the same way.
+	res = runCommandFn(t, cmdCertificate, "certificate", out+".pdf", "--allow-unpinned", "--require-transparency")
+	if res.code != 0 {
+		t.Fatalf("PDF embedded-proof verify exit = %d, stdout = %s, stderr = %s", res.code, res.stdout, res.stderr)
+	}
+	if !strings.Contains(res.stdout, "LOGGED") {
+		t.Errorf("PDF verify output = %q", res.stdout)
+	}
+
+	// A side bundle still works too.
+	res = runCommandFn(t, cmdCertificate, "certificate", certPath, "--allow-unpinned", "--bundle", bundlePath, "--require-transparency")
+	if res.code != 0 {
+		t.Fatalf("offline bundle verify exit = %d, stderr = %s", res.code, res.stderr)
+	}
+	// A certificate with no embedded proof in that home has no log, so the
+	// required policy fails.
+	unanchored := filepath.Join(dir, "unanchored")
+	if res := runCommandFn(t, cmdCertificate, "certificate", "--out", unanchored, reportPath); res.code != 0 {
+		t.Fatalf("unanchored issue exit = %d, stderr = %s", res.code, res.stderr)
+	}
+	res = runCommandFn(t, cmdCertificate, "certificate", unanchored+".json", "--allow-unpinned", "--require-transparency")
 	if res.code != 1 {
 		t.Fatalf("no-log required verify exit = %d, want 1", res.code)
 	}

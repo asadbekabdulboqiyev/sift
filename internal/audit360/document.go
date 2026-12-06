@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -204,6 +205,7 @@ li{margin:4px 0}
     </div>
   </div>
 
+  ` + renderTransparencyHTML(r) + `
   <div class="section">
     <h2>What to do next (simple)</h2>
     <div class="card">` + renderNextSteps(r) + `</div>
@@ -321,6 +323,8 @@ func RenderPDF(r *Audit360Report) ([]byte, error) {
 	d.y = qrY - qrSize - 28
 	d.label("VPMP signature (hex, Ed25519 over canonical sealed payload digest):")
 	d.monoBlock(displayDash(r.VPMPSignature))
+
+	renderTransparencyPDF(d, r)
 
 	d.section("What to do next (simple)")
 	for _, step := range nextStepLines(r) {
@@ -1204,4 +1208,57 @@ func sanitizePDFText(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// renderTransparencyHTML prints the embedded transparency proof, if any.
+func renderTransparencyHTML(r *Audit360Report) string {
+	b := r.Transparency
+	if b == nil {
+		return ""
+	}
+	witness := "not cosigned"
+	if b.Witness != nil {
+		witness = "cosigned by " + truncateHex(b.Witness.WitnessKey, 16) + "…"
+	}
+	return `<div class="section seal">
+    <h2>Transparency log proof</h2>
+    <div class="kv">
+      <div class="k">Leaf index</div><div class="v"><code>` + html.EscapeString(strconv.FormatInt(b.LeafIndex, 10)) + `</code></div>
+      <div class="k">Tree size</div><div class="v"><code>` + html.EscapeString(strconv.FormatInt(b.TreeHead.TreeSize, 10)) + `</code></div>
+      <div class="k">Signed root (SHA-256)</div><div class="v"><code>` + html.EscapeString(b.TreeHead.RootHash) + `</code></div>
+      <div class="k">Log public key</div><div class="v"><code>` + html.EscapeString(b.TreeHead.PublicKey) + `</code></div>
+      <div class="k">Witness</div><div class="v">` + html.EscapeString(witness) + `</div>
+    </div>
+    <p class="muted" style="margin:10px 0 0">This proof is embedded in the report and verifies offline against the signed tree head: <code>sift audit360 verify report.json</code>. No access to the log is needed.</p>
+  </div>
+
+  `
+}
+
+// renderTransparencyPDF prints the same proof in the PDF.
+func renderTransparencyPDF(d *a360PDF, r *Audit360Report) {
+	b := r.Transparency
+	if b == nil {
+		return
+	}
+	witness := "not cosigned"
+	if b.Witness != nil {
+		witness = "cosigned (" + truncatePDF(b.Witness.WitnessKey, 40) + ")"
+	}
+	d.section("Transparency log proof")
+	d.kvGrid([][2]string{
+		{"Leaf index", strconv.FormatInt(b.LeafIndex, 10)},
+		{"Tree size", strconv.FormatInt(b.TreeHead.TreeSize, 10)},
+		{"Signed root", truncatePDF(b.TreeHead.RootHash, 52)},
+		{"Log public key", truncatePDF(b.TreeHead.PublicKey, 52)},
+		{"Witness", witness},
+	})
+	d.label("The inclusion proof is embedded in the JSON report; verify offline with: sift audit360 verify report.json")
+}
+
+func truncateHex(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
 }
