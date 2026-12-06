@@ -777,6 +777,8 @@
     html += chainHtml;
     html += '<div class="ins-subtitle" style="margin-top:10px">Checks</div><table class="ins-table"><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tbody>'+rows+'</tbody></table>';
     if (recs) html += '<div class="ins-subtitle" style="margin-top:10px">Recommendations</div><ul class="ins-notes">'+recs+'</ul>';
+    var apiCurl = "curl -s http://127.0.0.1:8787/api/insights/url-check -H 'Content-Type: application/json' -d '{\"url\":\""+String(d.normalized_url||d.url||"").replace(/"/g,'')+"\"}'";
+    html += '<details style="margin-top:10px"><summary style="cursor:pointer;color:#94a3b8;font-size:12px">For IT specialists (API / automation)</summary><pre style="margin-top:8px;white-space:pre-wrap;font-size:12px;color:#cbd5e1;line-height:1.7">'+esc(apiCurl)+'</pre></details>';
     html += '<p class="ins-note">Checked: HTTPS, domain/typosquat, URL tricks, DNS, domain age (RDAP), redirects, HTTP response, and TLS certificate. This is a local signal-based check and cannot guarantee a website is safe or malicious.</p>';
     return {html:html, tone:tone};
   }

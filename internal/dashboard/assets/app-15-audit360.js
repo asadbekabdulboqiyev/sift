@@ -338,7 +338,8 @@
       var findingsCount = (report.findings || []).length;
       var recCount = (report.recommendations || []).length;
       var capLine = report.capacity_summary ? (' ' + report.capacity_summary) : '';
-      if (simpleText) simpleText.textContent = 'Risk: ' + risk + '. Overall score: ' + score + '/100. Findings: ' + findingsCount + '.' + capLine;
+      var actionLine = (risk.toLowerCase().indexOf('low') >= 0) ? ' Next step: download signed report and share verify link.' : ' Next step: review findings, fix issues, then re-run audit.';
+      if (simpleText) simpleText.textContent = 'Risk: ' + risk + '. Overall score: ' + score + '/100. Findings: ' + findingsCount + '.' + capLine + actionLine;
       if (simpleFacts) {
         var facts = [
           {k:'Overall score', v: score + '/100'},
