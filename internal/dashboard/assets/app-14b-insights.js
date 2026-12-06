@@ -270,7 +270,7 @@
       html += '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnTwinGo360b" type="button">Open 360° Audit</button><button class="btn btn-ghost btn-sm" id="btnTwinGoRunb" type="button">Open Run (load test)</button></div>';
       setOut('twinSimOut', html, 'ok');
       bind('btnTwinGo360b', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('audit360Hero'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }, 120); });
-      bind('btnTwinGoRunb', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('btnRunAgain')||document.getElementById('targetUrl'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); }, 120); });
+      bind('btnTwinGoRunb', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('btnRunAgain')||document.getElementById('inpUrl'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); }, 120); });
     } catch (e) {
       if (e && e.message === 'locked') return;
       setText('twinSimOut', 'Error: ' + (e && e.message ? e.message : String(e)), 'err');
@@ -391,7 +391,7 @@
         if (pnote) { pnote.innerHTML = '<strong>Capacity prediction (from latest load test / Digital Twin):</strong> estimated safe load ~' + (sustainable!=null?Math.round(sustainable):'—') + ' RPS' + (observed!=null?' (measured '+Math.round(observed)+' RPS)':'') + '. Worst-case: p99 ~' + num(worstP99) + ' ms, error ~' + pct(worstErr) + ', saturation ~' + pct(worstSat) + '. <span style="color:#94a3b8">Estimate only — validate with 360° Audit/load test.</span>'; }
       } catch(_){}
       bind('btnTwinGo360', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('audit360Hero'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }, 120); });
-      bind('btnTwinGoRun', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('btnRunAgain')||document.getElementById('runForm')||document.getElementById('targetUrl'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); if(el && el.focus) try{el.focus();}catch(_){} }, 120); });
+      bind('btnTwinGoRun', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('btnRunAgain')||document.getElementById('controlsForm')||document.getElementById('inpUrl'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); if(el && el.focus) try{el.focus();}catch(_){} }, 120); });
       bind('btnTwinCompare360Now', doTwinCompare360);
       bind('btnCopyTwinAlerts', function(){ var b=document.getElementById('btnCopyTwinAlerts'); copyText(window.__twinAlertRules||'', b, 'Copied'); });
       bind('btnCopyTwinJSON', function(){ var b=document.getElementById('btnCopyTwinJSON'); copyText(JSON.stringify(window.__twinLastModel||model||{}, null, 2), b, 'Copied'); });
@@ -684,8 +684,8 @@
       if (copySimple) copySimple.addEventListener('click', function(){ copyText(simple.join(' '), copySimple, 'Copied'); });
       bind('lvlGoUrl', function(){ var el=document.getElementById('urlCheckInput'); if(el){ if(typeof showView==='function') showView('viewInsights'); setTimeout(function(){ el.scrollIntoView({behavior:'smooth',block:'center'}); try{el.focus();}catch(_){} },120);} });
       bind('lvlGoPentest', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('pentestSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); });
-      bind('lvlGoRun', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('targetUrl'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); try{el.focus();}catch(_){} },120); });
-      bind('lvlGoTwin', function(){ if(typeof showView==='function') showView('viewInsights'); setTimeout(function(){ var el=document.getElementById('twinScenarioTable'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); if(window.__siftAutoTwinPredict) window.__siftAutoTwinPredict().catch(function(){}); });
+      bind('lvlGoRun', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('inpUrl'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); try{el.focus();}catch(_){} },120); });
+      bind('lvlGoTwin', function(){ if(typeof showView==='function') showView('viewInsights'); setTimeout(function(){ var el=document.getElementById('twinScenario'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); if(window.__siftAutoTwinPredict) window.__siftAutoTwinPredict().catch(function(){}); });
       bind('lvlGo360', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('audit360Hero'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); });
     } catch(e) {
       if (out) out.innerHTML = '<p class="ins-empty" style="color:#fca5a5">Snapshot error: '+esc(e && e.message ? e.message : String(e))+'</p>';
