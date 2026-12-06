@@ -97,6 +97,7 @@ type Server struct {
 	translogMu  sync.Mutex
 	translogLog *translog.Log
 	translogDir string
+	witnessDir  string
 
 	// owaspSem serializes security scans: one at a time, so a second click
 	// gets a 409 instead of a second set of probes racing the first.
@@ -169,6 +170,14 @@ func (s *Server) SetTranslogDir(dir string) {
 	defer s.translogMu.Unlock()
 	s.translogDir = dir
 	s.translogLog = nil
+}
+
+// SetWitnessDir points the dashboard at a witness key/state directory. An
+// empty value uses <Sift home>/witness.
+func (s *Server) SetWitnessDir(dir string) {
+	s.translogMu.Lock()
+	defer s.translogMu.Unlock()
+	s.witnessDir = dir
 }
 
 // SetHealthHandlers wires the liveness (/healthz) and readiness (/readyz)

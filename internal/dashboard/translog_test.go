@@ -38,6 +38,7 @@ func newTranslogTestServer(t *testing.T) (*Server, http.Handler) {
 	t.Helper()
 	s := NewServer()
 	s.SetTranslogDir(t.TempDir())
+	s.SetWitnessDir(t.TempDir())
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/translog/sth", s.handleTranslogSTH)
 	mux.HandleFunc("/api/translog/entries", s.handleTranslogEntries)
@@ -47,6 +48,8 @@ func newTranslogTestServer(t *testing.T) (*Server, http.Handler) {
 	mux.HandleFunc("/api/translog/anchor", s.handleTranslogAnchor)
 	mux.HandleFunc("/api/translog/verify-anchor", s.handleTranslogVerifyAnchor)
 	mux.HandleFunc("/api/translog/anchors", s.handleTranslogAnchors)
+	mux.HandleFunc("/api/translog/witness", s.handleTranslogWitnessState)
+	mux.HandleFunc("/api/translog/witness/cosign", s.handleTranslogWitnessCosign)
 	return s, mux
 }
 
@@ -299,5 +302,114 @@ func TestTranslogAnchorAPIErrors(t *testing.T) {
 				t.Fatalf("code = %d, want %d (body=%s)", rr.Code, tc.want, rr.Body.String())
 			}
 		})
+	}
+}
+
+func TestTranslogWitnessAPI(t *testing.T) {
+	_, mux := newTranslogTestServer(t)
+
+	rr := doReq(mux, http.MethodGet, "/api/translog/witness", "")
+	var initial struct {
+		Cosigned   bool   `json:"cosigned"`
+		WitnessKey string `json:"witness_key"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &initial); err != nil {
+		t.Fatal(err)
+	}
+	if initial.Cosigned || initial.WitnessKey == "" {
+		t.Fatalf("initial witness = %+v", initial)
+	}
+
+	for _, d := range []string{"a", "b"} {
+		if rr := doReq(mux, http.MethodPost, "/api/translog/append", d); rr.Code != http.StatusCreated {
+			t.Fatalf("append: %d", rr.Code)
+		}
+	}
+
+	cosign := func() translog.Cosignature {
+		rr := doReq(mux, http.MethodPost, "/api/translog/witness/cosign", "")
+		if rr.Code != http.StatusOK {
+			t.Fatalf("cosign: code=%d body=%s", rr.Code, rr.Body.String())
+		}
+		var c translog.Cosignature
+		if err := json.Unmarshal(rr.Body.Bytes(), &c); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+
+	c := cosign()
+	if c.TreeSize != 2 {
+		t.Fatalf("cosigned size = %d, want 2", c.TreeSize)
+	}
+	if err := translog.VerifyCosignature(c); err != nil {
+		t.Fatalf("cosignature does not verify: %v", err)
+	}
+
+	// Growth goes through the consistency-proof path.
+	if rr := doReq(mux, http.MethodPost, "/api/translog/append", "c"); rr.Code != http.StatusCreated {
+		t.Fatalf("append: %d", rr.Code)
+	}
+	if c2 := cosign(); c2.TreeSize != 3 {
+		t.Fatalf("cosigned size = %d, want 3", c2.TreeSize)
+	}
+
+	rr = doReq(mux, http.MethodGet, "/api/translog/witness", "")
+	var st struct {
+		Cosigned bool                  `json:"cosigned"`
+		State    translog.WitnessState `json:"state"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &st); err != nil {
+		t.Fatal(err)
+	}
+	if !st.Cosigned || st.State.TreeHead.TreeSize != 3 {
+		t.Fatalf("witness state = %+v", st)
+	}
+}
+
+func TestTranslogWitnessRefusesFork(t *testing.T) {
+	s := NewServer()
+	logDir := t.TempDir()
+	witDir := t.TempDir()
+	s.SetTranslogDir(logDir)
+	s.SetWitnessDir(witDir)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/translog/append", s.handleTranslogAppend)
+	mux.HandleFunc("/api/translog/witness/cosign", s.handleTranslogWitnessCosign)
+
+	if rr := doReq(mux, http.MethodPost, "/api/translog/append", "one"); rr.Code != http.StatusCreated {
+		t.Fatalf("append: %d", rr.Code)
+	}
+
+	// The witness first cosigns a DIFFERENT log, pinning that log's key.
+	w, err := translog.OpenWitness(witDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := translog.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.Append([]byte("other")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Cosign(other.TreeHead(), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// Cosigning this dashboard's log now conflicts: different log identity.
+	rr := doReq(mux, http.MethodPost, "/api/translog/witness/cosign", "")
+	if rr.Code != http.StatusConflict {
+		t.Fatalf("fork cosign = %d, want 409 (body=%s)", rr.Code, rr.Body.String())
+	}
+}
+
+func TestTranslogWitnessMethodErrors(t *testing.T) {
+	_, mux := newTranslogTestServer(t)
+	if rr := doReq(mux, http.MethodPost, "/api/translog/witness", ""); rr.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST witness state = %d", rr.Code)
+	}
+	if rr := doReq(mux, http.MethodGet, "/api/translog/witness/cosign", ""); rr.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET cosign = %d", rr.Code)
 	}
 }

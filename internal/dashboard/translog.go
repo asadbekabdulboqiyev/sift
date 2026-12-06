@@ -19,9 +19,11 @@ package dashboard
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strconv"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
@@ -260,4 +262,97 @@ func (s *Server) handleTranslogAnchors(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, l.Anchors())
+}
+
+// witnessDirOrDefault is where the dashboard's witness keeps its key and state.
+func (s *Server) witnessDirOrDefault() string {
+	s.translogMu.Lock()
+	dir := s.witnessDir
+	s.translogMu.Unlock()
+	if dir != "" {
+		return dir
+	}
+	return filepath.Join(translog.DefaultDir(), "witness")
+}
+
+func hexToHashes(in []string) ([]translog.Hash, bool) {
+	out := make([]translog.Hash, 0, len(in))
+	for _, s := range in {
+		var h translog.Hash
+		b, err := hex.DecodeString(s)
+		if err != nil || len(b) != translog.HashSize {
+			return nil, false
+		}
+		copy(h[:], b)
+		out = append(out, h)
+	}
+	return out, true
+}
+
+func (s *Server) handleTranslogWitnessState(w http.ResponseWriter, r *http.Request) {
+	if !requireGET(w, r) {
+		return
+	}
+	wt, err := translog.OpenWitness(s.witnessDirOrDefault())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	st, ok, err := wt.State()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if !ok {
+		writeJSON(w, map[string]any{"cosigned": false, "witness_key": hex.EncodeToString(wt.PublicKey())})
+		return
+	}
+	writeJSON(w, map[string]any{"cosigned": true, "witness_key": hex.EncodeToString(wt.PublicKey()), "state": st})
+}
+
+func (s *Server) handleTranslogWitnessCosign(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	l, err := s.translogFresh()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	wt, err := translog.OpenWitness(s.witnessDirOrDefault())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	head := l.TreeHead()
+	var proof []translog.Hash
+	if st, ok, err := wt.State(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	} else if ok && head.TreeSize > st.TreeHead.TreeSize {
+		c, err := l.ConsistencyProof(st.TreeHead.TreeSize)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		var okProof bool
+		proof, okProof = hexToHashes(c.Proof)
+		if !okProof {
+			http.Error(w, "bad consistency proof", http.StatusInternalServerError)
+			return
+		}
+	}
+	cosig, err := wt.Cosign(head, proof)
+	if err != nil {
+		// A fork or rollback is a conflict, not a server bug: the witness is
+		// doing exactly its job by refusing.
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, cosig)
 }

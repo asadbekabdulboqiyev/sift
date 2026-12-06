@@ -144,8 +144,52 @@ function proveTranslog() {
   if (p) p.addEventListener('click', proveTranslog);
   if (an) an.addEventListener('click', anchorTranslog);
   if (va) va.addEventListener('click', verifyAnchoredTranslog);
+  var wi = document.getElementById('btnTranslogWitness');
+  if (wi) wi.addEventListener('click', witnessTranslog);
   fetchTranslog();
+  fetchWitnessState();
 })();
+
+/* ---- Witness cosigning ---- */
+
+function setWitnessStatus(msg, ok) {
+  var el = document.getElementById('translogWitnessStatus');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = 'attest-status ' + (ok ? 'attest-ok' : 'attest-bad');
+}
+
+function fetchWitnessState() {
+  fetch(API + '/api/translog/witness').then(function(r) {
+    if (guardStatus && guardStatus(r)) return null;
+    return r.json();
+  }).then(function(d) {
+    if (!d) return;
+    if (!d.cosigned) {
+      setWitnessStatus('Witness ' + String(d.witness_key || '').slice(0, 16) + '… has not cosigned yet', true);
+      return;
+    }
+    setWitnessStatus('Cosigned head: size ' + d.state.tree_head.tree_size +
+      ' root ' + String(d.state.tree_head.root_hash).slice(0, 16) + '…', true);
+  }).catch(function() {});
+}
+
+function witnessTranslog() {
+  fetch(API + '/api/translog/witness/cosign', {
+    method: 'POST',
+    credentials: 'same-origin'
+  }).then(function(r) {
+    if (r.status === 409) {
+      return r.text().then(function(t) { throw new Error(t.trim() || 'witness refused'); });
+    }
+    if (!r.ok) throw new Error('cosign failed (' + r.status + ')');
+    return r.json();
+  }).then(function(c) {
+    setWitnessStatus('Cosigned size ' + c.tree_size + ' root ' + String(c.root_hash).slice(0, 16) + '…', true);
+  }).catch(function(e) {
+    setWitnessStatus('FAIL  ' + e.message, false);
+  });
+}
 
 /* ---- Artifact anchoring ---- */
 

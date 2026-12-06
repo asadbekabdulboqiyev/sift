@@ -43,5 +43,7 @@ func coreRoutes() []appRoute {
 		{path: "/api/translog/anchor", handler: (*Server).handleTranslogAnchor},
 		{path: "/api/translog/verify-anchor", handler: (*Server).handleTranslogVerifyAnchor},
 		{path: "/api/translog/anchors", handler: (*Server).handleTranslogAnchors},
+		{path: "/api/translog/witness", handler: (*Server).handleTranslogWitnessState},
+		{path: "/api/translog/witness/cosign", handler: (*Server).handleTranslogWitnessCosign},
 	}
 }

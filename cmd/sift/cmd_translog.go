@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
@@ -35,6 +36,8 @@ func cmdTranslog() {
 	kind := fs.String("kind", "artifact", "artifact kind for anchor (certificate, audit360, attest, ...)")
 	id := fs.String("id", "", "artifact id for anchor (certificate id, report id, ...)")
 	keyFile := fs.String("key", "", "pinned tree head public key for verify-anchor (hex or PEM)")
+	witnessDir := fs.String("witness-dir", filepath.Join(translog.DefaultDir(), "witness"), "witness key and state directory")
+	cosigFile := fs.String("cosig", "", "cosignature JSON file (cosign-verify)")
 
 	args := os.Args[2:]
 	sub := ""
@@ -169,6 +172,74 @@ func cmdTranslog() {
 		}
 		printJSON(l.Anchors())
 
+	case "witness":
+		l, err := translog.Open(*dir)
+		if err != nil {
+			die(err)
+		}
+		w, err := translog.OpenWitness(*witnessDir)
+		if err != nil {
+			die(err)
+		}
+		head := l.TreeHead()
+		var proof []translog.Hash
+		if st, ok, err := w.State(); err != nil {
+			die(err)
+		} else if ok && head.TreeSize > st.TreeHead.TreeSize {
+			c, err := l.ConsistencyProof(st.TreeHead.TreeSize)
+			if err != nil {
+				die(err)
+			}
+			var okProof bool
+			proof, okProof = hashListFromHex(c.Proof)
+			if !okProof {
+				die(fmt.Errorf("bad consistency proof from the log"))
+			}
+		}
+		cosig, err := w.Cosign(head, proof)
+		if err != nil {
+			die(err)
+		}
+		printJSON(cosig)
+		fmt.Fprintf(os.Stderr, "cosigned size=%d root=%s\n", cosig.TreeSize, shortHex(cosig.RootHash))
+
+	case "witness-state":
+		w, err := translog.OpenWitness(*witnessDir)
+		if err != nil {
+			die(err)
+		}
+		st, ok, err := w.State()
+		if err != nil {
+			die(err)
+		}
+		if !ok {
+			fmt.Println("no cosigned head yet")
+			return
+		}
+		printJSON(st)
+
+	case "cosign-verify":
+		if *cosigFile == "" {
+			die(fmt.Errorf("--cosig is required"))
+		}
+		var c translog.Cosignature
+		readJSONFile(*cosigFile, &c, die)
+		var verr error
+		if *keyFile != "" {
+			pub, err := loadPublicKey(*keyFile)
+			if err != nil {
+				die(err)
+			}
+			verr = translog.VerifyCosignatureWithKey(c, pub)
+		} else {
+			verr = translog.VerifyCosignature(c)
+		}
+		if verr != nil {
+			fmt.Println("FAIL  " + verr.Error())
+			os.Exit(1)
+		}
+		fmt.Fprintf(os.Stderr, "PASS  cosignature verifies (size %d)\n", c.TreeSize)
+
 	case "verify-anchor":
 		payload, err := readTranslogPayload(*data, *file)
 		if err != nil {
@@ -198,7 +269,7 @@ func cmdTranslog() {
 			fmt.Println("FAIL  anchor proof does not verify")
 			os.Exit(1)
 		}
-		fmt.Printf("PASS  anchored at index %d (tree size %d)\n", st.Index, st.TreeHead.TreeSize)
+		fmt.Fprintf(os.Stderr, "PASS  anchored at index %d (tree size %d)\n", st.Index, st.TreeHead.TreeSize)
 
 	default:
 		usageTranslog()
@@ -218,9 +289,13 @@ func usageTranslog() {
   anchor    --file F          anchor an artifact (--kind, --id) and print its index
   verify-anchor --file F      prove an artifact is anchored (--key to pin the log key)
   anchors                     list every anchored artifact
+  witness                     cosign the current tree head (refuses forks/rollbacks)
+  witness-state               print the last head this witness cosigned
+  cosign-verify --cosig F     verify a witness cosignature (--key to pin the witness)
   entries                     print the number of entries
 
   --dir PATH                  log directory (default $SIFT_HOME or ~/.Sift)
+  --witness-dir PATH          witness key/state directory (default <Sift home>/witness)
 `)
 }
 
@@ -277,6 +352,14 @@ func readJSONFile(path string, v any, die func(error)) {
 	if err := json.Unmarshal(b, v); err != nil {
 		die(err)
 	}
+}
+
+// shortHex abbreviates a hex digest for human-readable status lines.
+func shortHex(s string) string {
+	if len(s) <= 16 {
+		return s
+	}
+	return s[:16] + "…"
 }
 
 func hashFromHex(s string) (translog.Hash, bool) {
