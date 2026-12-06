@@ -88,11 +88,16 @@ type OWASPScanRequest struct {
 // OWASPCategoryResult is one OWASP Top 10 row as the browser sees it. Status is
 // PASS, WARNING, FAIL or NOT TESTED — the last of which is not a pass.
 type OWASPCategoryResult struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Status      string   `json:"status"`
-	Findings    []string `json:"findings,omitempty"`
-	Remediation []string `json:"remediation,omitempty"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Status      string          `json:"status"`
+	Findings    []string        `json:"findings,omitempty"`
+	Remediation []string        `json:"remediation,omitempty"`
+	// FindingsDetail carries confidence and evidence for each finding so IT
+	// specialists can audit claims and false positives can be downgraded
+	// (e.g. Heuristic on static/non-auth targets) instead of presented as
+	// confirmed vulnerabilities.
+	FindingsDetail []OWASPFinding `json:"findings_detail,omitempty"`
 }
 
 // OWASPFinding is a passive or intrusive finding. Confidence is lifted out of
@@ -625,7 +630,7 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 	}
 
 	statuses := make(map[string]string, len(owaspCategoryIDs))
-	findings := make(map[string][]string, len(owaspCategoryIDs))
+	findings := make(map[string][]OWASPFinding, len(owaspCategoryIDs))
 	remediation := make(map[string][]string, len(owaspCategoryIDs))
 	names := make(map[string]string, len(owaspCategoryIDs))
 	coverage := make(map[string]int, len(owaspCategoryIDs))
@@ -647,7 +652,21 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 			// Several paths are scanned: keep the worst verdict seen for the
 			// category, never the best one.
 			statuses[id] = owaspWorstStatus(statuses[id], cat.Status)
-			findings[id] = append(findings[id], cat.Findings...)
+			for i, f := range cat.Findings {
+				conf := ""
+				ev := ""
+				if i < len(cat.FindingsConfidence) {
+					conf = cat.FindingsConfidence[i]
+				}
+				if i < len(cat.FindingsEvidence) {
+					ev = cat.FindingsEvidence[i]
+				}
+				findings[id] = append(findings[id], OWASPFinding{
+					Title:      f,
+					Confidence: conf,
+					Evidence:   ev,
+				})
+			}
 			remediation[id] = append(remediation[id], cat.Remediation...)
 		}
 	}
@@ -696,12 +715,25 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 		if name == "" {
 			name = id
 		}
+		fs := findings[id]
+		seen := make(map[string]bool, len(fs))
+		var titles []string
+		var detail []OWASPFinding
+		for _, f := range fs {
+			if seen[f.Title] {
+				continue
+			}
+			seen[f.Title] = true
+			titles = append(titles, f.Title)
+			detail = append(detail, f)
+		}
 		cats = append(cats, OWASPCategoryResult{
-			ID:          id,
-			Name:        name,
-			Status:      status,
-			Findings:    dedupe(findings[id]),
-			Remediation: dedupe(remediation[id]),
+			ID:             id,
+			Name:           name,
+			Status:         status,
+			Findings:       titles,
+			Remediation:    dedupe(remediation[id]),
+			FindingsDetail: detail,
 		})
 	}
 

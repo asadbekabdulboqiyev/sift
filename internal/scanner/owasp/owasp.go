@@ -135,6 +135,12 @@ type OWASPCategory struct {
 	Score       int    // 0-100
 	Findings    []string
 	Remediation []string
+	// FindingsConfidence is aligned by index with Findings. Values: High,
+	// Medium, Low, Heuristic. Empty means unscored.
+	FindingsConfidence []string
+	// FindingsEvidence is aligned by index with Findings. Short repro or
+	// signal text so an IT specialist can verify the claim manually.
+	FindingsEvidence []string
 }
 
 var owaspCategories = map[string]string{
@@ -271,8 +277,18 @@ func (c *OWASPChecker) newCategory(id string) *OWASPCategory {
 }
 
 func (c *OWASPChecker) addFinding(cat *OWASPCategory, finding, remediation, severity string) {
+	c.addFindingWithConfidence(cat, finding, remediation, severity, "", "")
+}
+
+// addFindingWithConfidence is like addFinding but records a confidence level
+// (High/Medium/Low/Heuristic) and short evidence text so results are auditable
+// and false positives on static/non-auth targets can be downgraded instead of
+// presented as confirmed findings.
+func (c *OWASPChecker) addFindingWithConfidence(cat *OWASPCategory, finding, remediation, severity, confidence, evidence string) {
 	cat.Findings = append(cat.Findings, fmt.Sprintf("[%s] %s", strings.ToUpper(severity), finding))
 	cat.Remediation = append(cat.Remediation, remediation)
+	cat.FindingsConfidence = append(cat.FindingsConfidence, confidence)
+	cat.FindingsEvidence = append(cat.FindingsEvidence, evidence)
 
 	switch severity {
 	case "critical":
@@ -1143,10 +1159,12 @@ func (c *OWASPChecker) checkA07() *OWASPCategory {
 			}
 		}
 		if validUser != "" {
-			c.addFinding(cat,
+			c.addFindingWithConfidence(cat,
 				fmt.Sprintf("User enumeration possible: '%s' returns different response than invalid users", validUser),
 				"Use generic error messages that don't reveal whether username exists",
-				"medium")
+				"medium",
+				"Heuristic",
+				"Different status/body for an existing vs. invalid username on /api/login. Verify manually: login page exists, error messages differ per username, and this is not a static/SPA shell.")
 		}
 	}
 
