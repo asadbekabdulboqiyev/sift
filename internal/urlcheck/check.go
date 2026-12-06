@@ -57,7 +57,7 @@ var (
 	suspiciousTLDs      = map[string]struct{}{"zip": {}, "mov": {}, "top": {}, "xyz": {}, "click": {}, "country": {}, "gq": {}, "tk": {}, "ml": {}, "cf": {}, "work": {}, "support": {}, "cam": {}, "rest": {}}
 	shortenerHosts      = map[string]struct{}{"bit.ly": {}, "tinyurl.com": {}, "t.co": {}, "goo.gl": {}, "ow.ly": {}, "is.gd": {}, "cutt.ly": {}, "rb.gy": {}, "rebrand.ly": {}}
 	brandDomains        = map[string]string{
-		"google.com": "Google", "accounts.google.com": "Google", "apple.com": "Apple", "icloud.com": "Apple", "microsoft.com": "Microsoft", "live.com": "Microsoft",
+		"google.com": "Google", "accounts.google.com": "Google", "googleapis.com": "Google", "apple.com": "Apple", "icloud.com": "Apple", "microsoft.com": "Microsoft", "live.com": "Microsoft", "microsoftonline.com": "Microsoft",
 		"facebook.com": "Facebook", "instagram.com": "Instagram", "telegram.org": "Telegram", "paypal.com": "PayPal", "amazon.com": "Amazon", "github.com": "GitHub",
 		"netflix.com": "Netflix", "yahoo.com": "Yahoo", "binance.com": "Binance",
 	}
@@ -357,6 +357,50 @@ func checkURLHTTP(ctx context.Context, u *url.URL) httpCheckResult {
 		if len(hops) > 0 {
 			out.redirectChain = append([]RedirectHop{{URL: u.String(), Host: u.Hostname()}}, hops...)
 			out.finalURL = hops[len(hops)-1].URL
+			// Analyze redirect destinations even when the final hop failed to connect.
+			finalHost := hops[len(hops)-1].Host
+			crossHost := false
+			for _, h := range hops {
+				if h.Host != "" && h.Host != u.Hostname() {
+					crossHost = true
+					break
+				}
+			}
+			if crossHost {
+				status := "warn"
+				pts := 12
+				detail := "URL redirects to a different host: " + finalHost
+				if ip := net.ParseIP(finalHost); ip != nil {
+					status = "fail"
+					pts = 25
+					detail = "URL redirects to an IP address host: " + finalHost
+					if isPrivateIP(ip) {
+						pts = 30
+						detail = "URL redirects to a private/local IP address: " + finalHost
+						out.recommendations = append(out.recommendations, "Redirecting to a private/local IP is highly suspicious (local network lure/SSRF-style target).")
+					} else {
+						out.recommendations = append(out.recommendations, "Redirecting to an IP address is a strong phishing/malware signal.")
+					}
+				}
+				out.checks = append(out.checks, Item{Name: "Redirect destination", Status: status, Detail: detail, Points: pts})
+				out.recommendations = append(out.recommendations, "Check the final destination domain after redirect.")
+				if brand, legit, ok := detectBrandLookalike(finalHost); ok {
+					out.checks = append(out.checks, Item{Name: "Redirect brand look-alike", Status: "fail", Detail: fmt.Sprintf("Redirect lands on %s which looks like %s (%s).", finalHost, brand, legit), Points: 35})
+					out.recommendations = append(out.recommendations, "Redirect destination looks like "+brand+" but is not the official domain: "+legit)
+				}
+			} else {
+				out.checks = append(out.checks, Item{Name: "Redirect destination", Status: "pass", Detail: "No cross-host redirect detected.", Points: 0})
+			}
+			if len(out.redirectChain) > 2 {
+				out.checks = append(out.checks, Item{Name: "Redirect count", Status: "warn", Detail: fmt.Sprintf("Multiple redirects detected (%d hops).", len(out.redirectChain)-1), Points: 6})
+			}
+			for _, h := range hops {
+				if u.Scheme == "https" && strings.HasPrefix(strings.ToLower(h.URL), "http://") {
+					out.checks = append(out.checks, Item{Name: "HTTPS downgrade", Status: "fail", Detail: "Redirect downgrades HTTPS to HTTP.", Points: 20})
+					out.recommendations = append(out.recommendations, "Do not trust a secure URL that redirects to plain HTTP.")
+					break
+				}
+			}
 		}
 		return out
 	}
@@ -550,11 +594,8 @@ func detectBrandLookalike(host string) (brand string, legit string, ok bool) {
 		if host == legitDomain || strings.HasSuffix(host, "."+legitDomain) {
 			continue
 		}
-		if strings.Contains(host, legitBase) {
-			// avoid flagging domains where brand is just part of an unrelated word; require separator-boundary hint
-			if strings.Contains(host, legitBase+"-") || strings.Contains(host, "-"+legitBase) || strings.Contains(host, legitBase+".") || strings.Contains(host, "."+legitBase) {
-				return b, legitDomain, true
-			}
+		if strings.Contains(host, legitBase) && containsBoundedBrandToken(host, legitBase) {
+			return b, legitDomain, true
 		}
 	}
 	labels := strings.Split(host, ".")
@@ -577,6 +618,28 @@ func detectBrandLookalike(host string) (brand string, legit string, ok bool) {
 		}
 	}
 	return "", "", false
+}
+
+func containsBoundedBrandToken(host, brand string) bool {
+	// Match brand as a token bounded by start/end or '.' or '-' on BOTH sides.
+	// This avoids false positives like "microsoftonline" matching "microsoft".
+	for i := 0; ; {
+		j := strings.Index(host[i:], brand)
+		if j < 0 {
+			return false
+		}
+		j += i
+		leftOK := j == 0 || host[j-1] == '.' || host[j-1] == '-'
+		rightIdx := j + len(brand)
+		rightOK := rightIdx == len(host) || host[rightIdx] == '.' || host[rightIdx] == '-'
+		if leftOK && rightOK {
+			return true
+		}
+		i = j + 1
+		if i >= len(host) {
+			return false
+		}
+	}
 }
 
 func levenshtein(a, b string) int {
