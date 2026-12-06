@@ -1094,6 +1094,10 @@
 
     <!-- Issue: pentest report → signed certificate -->
     <div role="tabpanel" class="cert-panel active" id="panelCertIssue">
+      <!-- Supplementary trust material is collapsed by default: it is
+           evidence you consult, not the everyday certificate flow. -->
+      <details class="ins-details cert-extra">
+        <summary>Additional information: issuer, trust store, lifecycle</summary>
       <!-- Issuer identity: the signed key set that explains this dashboard's certificates. -->
       <div class="panel">
         <div class="panel-title"><span class="dot dot-blue"></span> <span>Issuer identity</span></div>
@@ -1131,6 +1135,7 @@
         <ol class="timeline" id="timelineList"></ol>
         <div class="cert-status" id="timelineStatus" role="status" aria-live="polite"></div>
       </div>
+      </details>
       <!-- The last pentest the dashboard ran, ready to certify or open. -->
       <div class="panel cert-latest hidden" id="certLatest">
         <div class="panel-title"><span class="dot dot-blue"></span> <span>Latest pentest</span></div>

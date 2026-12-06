@@ -3440,3 +3440,8 @@ html {
 .bp-lg-crash::before { background: #fee2e2; }
 .bp-lg-cur::before { background: #0f172a; }
 .bp-note { font-size: 11px; color: #64748b; margin-top: 8px; }
+
+/* Collapsed supplementary panels in the certificate tab. */
+.cert-extra { margin: 8px 0 4px; }
+.cert-extra > summary { cursor: pointer; font-weight: 600; padding: 8px 0; color: #334155; }
+.cert-extra .panel { margin-top: 10px; }
