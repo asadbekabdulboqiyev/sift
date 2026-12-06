@@ -561,7 +561,7 @@ jobs:
   # A security scanner's input is hostile by construction, and the replay tool
   # parses capture files and TCP streams nobody controls. Table tests sample
   # those parsers; this job explores them. Each target runs for 180s (three
-  # minutes; 45s mostly re-ran the seed corpus). The five targets run in
+  # minutes; 45s mostly re-ran the seed corpus). The nine targets run in
   # parallel, so the job still fits in its 20-minute budget. The corpus is
   # cached across runs instead of restarting from the seed set.
   fuzz:
@@ -587,6 +587,18 @@ jobs:
           - target: FuzzPassiveParseCSP
             package: ./internal/scanner/
             corpus: internal/scanner
+          - target: FuzzVerifyBytes
+            package: ./internal/certificate/
+            corpus: internal/certificate
+          - target: FuzzExtractCertMarker
+            package: ./internal/certificate/
+            corpus: internal/certificate
+          - target: FuzzPolicyUnmarshal
+            package: ./internal/authz/
+            corpus: internal/authz
+          - target: FuzzDetectBrandLookalike
+            package: ./internal/urlcheck/
+            corpus: internal/urlcheck
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 

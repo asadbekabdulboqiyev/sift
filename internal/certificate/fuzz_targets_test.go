@@ -1,0 +1,84 @@
+package certificate
+
+// fuzz_targets_test.go — coverage-guided fuzzing for the parsers that read
+// attacker-controlled certificate bytes.
+//
+// A certificate is untrusted input: it arrives over the web verify endpoint as
+// JSON or as a PDF/HTML with an embedded marker. A panic here is a denial of
+// service against the verifier, so these targets explore the JSON decoder, the
+// marker extractor and the pentest report parser with hostile bytes.
+
+import (
+	"testing"
+)
+
+// FuzzVerifyBytes feeds arbitrary bytes to the certificate verifier.
+func FuzzVerifyBytes(f *testing.F) {
+	seeds := [][]byte{
+		[]byte(`{}`),
+		[]byte(`null`),
+		[]byte(`[]`),
+		[]byte(`{"schema_version":"sift.certificate/v2"}`),
+		[]byte(`{"schema_version":"v1","assessment":{}}`),
+		[]byte(`{"signature":"AAAA","certificate_id":"x"}`),
+		[]byte(`{"payload":"%%%","alg":"ed25519"}`),
+		[]byte("\xff\xfe\x00\x01"),
+	}
+	for _, s := range seeds {
+		f.Add(s)
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 {
+			t.Skip()
+		}
+		// The result is irrelevant: the contract is "no panic".
+		_, _ = VerifyBytes(data)
+	})
+}
+
+// FuzzExtractCertMarker feeds arbitrary document bytes to the embedded marker
+// extractor that pulls the signed certificate out of a rendered PDF/HTML.
+func FuzzExtractCertMarker(f *testing.F) {
+	seeds := [][]byte{
+		[]byte("no marker here"),
+		[]byte(pdfCertMarkerPrefix + pdfCertMarkerSuffix),
+		[]byte(pdfCertMarkerPrefix + "!!not-base64!!" + pdfCertMarkerSuffix),
+		[]byte(pdfCertMarkerPrefix + "e30=" + pdfCertMarkerSuffix), // base64("{}")
+		[]byte("%PDF-1.4\n" + pdfCertMarkerPrefix + "AAAA" + pdfCertMarkerSuffix),
+		[]byte(pdfCertMarkerPrefix), // unterminated
+	}
+	for _, s := range seeds {
+		f.Add(s)
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 {
+			t.Skip()
+		}
+		_, _ = extractEmbeddedCertMarkerBytes(data)
+	})
+}
+
+// FuzzParsePentestReport feeds arbitrary bytes to the pentest report parser.
+func FuzzParsePentestReport(f *testing.F) {
+	seeds := [][]byte{
+		[]byte(`{}`),
+		[]byte(`[]`),
+		[]byte(`null`),
+		[]byte(`{"target":"https://example.com","findings":[]}`),
+		[]byte(`{"findings":[{"severity":"high","title":"x"}]}`),
+		[]byte(`{"overall_score":"not-a-number"}`),
+		[]byte("\x00\x01\x02"),
+	}
+	for _, s := range seeds {
+		f.Add(s)
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 {
+			t.Skip()
+		}
+		_, _ = ParsePentestReport(data)
+	})
+}
