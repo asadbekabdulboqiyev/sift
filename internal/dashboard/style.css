@@ -357,8 +357,11 @@ h1, h2, h3, h4, h5, h6 {
     grid-template-columns: 1fr;
     gap: 12px;
     padding: 12px;
+    min-width: 0;
   }
   .sidebar {
+    min-width: 0;
+    max-width: 100%;
     position: static;
     min-height: 0;
     flex-direction: row;
@@ -374,6 +377,7 @@ h1, h2, h3, h4, h5, h6 {
   .sb-nav {
     flex-direction: row;
     gap: 6px;
+    min-width: 0;
   }
   .sb-link {
     white-space: nowrap;
@@ -1881,6 +1885,8 @@ kbd {
   gap: 10px;
 }
 .toast {
+  max-width: calc(100vw - 36px);
+  overflow-wrap: anywhere;
   background: var(--bg-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -3448,3 +3454,10 @@ html {
 .cert-extra { margin: 8px 0 4px; }
 .cert-extra > summary { cursor: pointer; font-weight: 600; padding: 8px 0; color: #334155; }
 .cert-extra .panel { margin-top: 10px; }
+
+/* The demo button sits at the right edge: a centred tooltip would extend past
+   the viewport (and widen the whole document even while invisible). Anchor it
+   to the button's right edge instead. */
+#btnDemoStore.tp-58::after { left: auto; right: 0; transform: translate(0, -10px); }
+#btnDemoStore.tp-58:hover::after, #btnDemoStore.tp-58:focus-visible::after { transform: translate(0, 0); }
+#btnDemoStore.tp-58::before { display: none; }

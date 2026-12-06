@@ -394,7 +394,10 @@
   async function doTwinSensitivity() {
     setOut('twinSensitivityOut', 'Analyzing sensitivity…');
     try {
-      var model = parseJSONFrom('twinModelJson');
+      // The manual model field is gone; use the model from the latest run.
+      var model = window.__twinLastModel || null;
+      if (document.getElementById('twinModelJson')) model = parseJSONFrom('twinModelJson');
+      if (!model) throw new Error('no model yet: run a load test first so a capacity model exists');
       var scenario = (document.getElementById('twinScenario') || {}).value || 'normal';
       var payload = { model: model, scenario: scenario, seed: 42 };
       var d = await api('/api/insights/twin/sensitivity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
