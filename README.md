@@ -197,7 +197,6 @@ Sift process), capability detection, and correlation with workload signals (**co
 - **Automatic breaking-point forecast:** every completed run carries a `breaking_point` block (safe limit, crash point, headroom, bottleneck signal, projected curve), shown as a card with an SVG load-to-crash curve.
 - **Dashboard:** trust-store, issuer-lifecycle and unified certificate timeline panels, plus `/api/trust` and `/api/timeline`; supplementary panels are collapsed under "Additional information".
 - **Printed provenance:** certificate HTML/PDF and 360° reports show the signer key, issuer sequence/status/window, transparency leaf and Merkle root, witness status, revocation state and offline verification commands.
-- **`UZ | EN` switch** on the dashboard and `/verify` (display text only; signed documents stay English).
 - **Browser verifier** on `/verify`: an independent JavaScript implementation of the canonicalisation, Merkle path and Ed25519 checks, exercised by the test suite under node.
 - **OpenTelemetry** spans across the engine, dashboard and CLI.
 

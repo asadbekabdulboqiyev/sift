@@ -287,6 +287,17 @@ func (s *Server) handleCertificateDownload(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	cert = s.certificateWithTransparency(cert)
+	// A revocation can happen long after issuance, so the stored proof (not
+	// just whatever was attached at signing time) travels with every download.
+	if cert.Revocation == nil {
+		cert.Revocation = certStoreRevocationProof(cert.CertificateID)
+	}
+	if cert.IssuerStatement == nil {
+		if chain, cerr := loadIssuerChain(); cerr == nil && len(chain) > 0 {
+			last := chain[len(chain)-1]
+			cert.IssuerStatement = &last
+		}
+	}
 
 	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
 	if format == "" {

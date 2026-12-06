@@ -557,6 +557,8 @@ function wireCertificate() {
     });
     if (name === 'History') certLoadHistory();
   }
+  var initialTab = document.querySelector('.cert-tab.active');
+  if (initialTab) showTab(initialTab.id.replace('tabCert', ''));
   tabs.forEach(function(t, i) {
     t.addEventListener('click', function() {
       showTab(t.id.replace('tabCert', ''));

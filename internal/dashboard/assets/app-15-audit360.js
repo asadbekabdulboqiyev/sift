@@ -27,6 +27,7 @@
   var downloadJsonBtn = document.getElementById('a360DownloadJsonBtn');
   var downloadHtmlBtn = document.getElementById('a360DownloadHtmlBtn');
   var downloadPdfBtn = document.getElementById('a360DownloadPdfBtn');
+  var downloadPackBtn = document.getElementById('a360DownloadPackBtn');
   var modeBtns = Array.prototype.slice.call(document.querySelectorAll('.a360-mode[data-mode]'));
 
   var pollTimer = null;
