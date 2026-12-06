@@ -1449,6 +1449,17 @@
     }
   }
 
+  function computeEvidenceLevel(){
+    var a360 = window.__audit360LastReport || null;
+    var url = window.__urlCheckLast || null;
+    if (!url) { try { var h=loadUrlCheckHistory(); url = h && h[0] ? h[0] : null; } catch(_){} }
+    var twin = window.__twinLastModel || null;
+    var pent = window.__pentestLast || null; // may be unset
+    var checks = [!!url, !!(url && (url.verdict||url.Verdict)), !!pent, !!(pent && ((pent.report||pent).capacity_note || (pent.report||pent).capacity_note_simple)), !!(twin && twin.fit), !!twin, !!(twin && twin.capacity && ((twin.capacity.sustainable_rps!=null)||(twin.capacity.SustainableRPS!=null))), !!(twin && (twin.failure_simulation||twin.FailureSimulation)), !!a360, !!(a360 && a360.risk_level), !!(a360 && a360.capacity_summary), !!(a360 && (a360.max_safe_rps||a360.max_observed_rps||a360.breaking_point_users)), !!(a360 && a360.vpmp_signature), !!(a360 && a360.certificate_id), !!(a360 && a360.raw_evidence_hash), !!(a360 && a360.certificate_id), true, true, !!twin, true];
+    var level=0; checks.forEach(function(c){if(c) level++;}); return {level:level,max:20};
+  }
+  window.__siftEvidenceLevel = computeEvidenceLevel;
+
   function wire() {
     window.__siftAutoTwinPredict = doTwinPredictLatest;
     function precheckURLSafetyFromInput(inputId){
