@@ -65,3 +65,79 @@ function certRevokeLatest() {
   });
 }
 
+
+/* ---- Issuer identity ---- */
+
+function issuerStatus(msg, cls) {
+  var el = document.getElementById('issuerStatus');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = 'cert-status' + (cls ? (' ' + cls) : '');
+}
+
+function issuerLoad() {
+  var facts = document.getElementById('issuerFacts');
+  fetch(API + '/api/issuer', {credentials: 'same-origin'})
+    .then(function(r) {
+      if (typeof guardStatus === 'function' && guardStatus(r)) return null;
+      return r.json();
+    })
+    .then(function(d) {
+      if (!d || !facts) return;
+      certClear(facts);
+      if (!d.published) {
+        facts.appendChild(certFact('Statement', 'not published yet'));
+        return;
+      }
+      facts.appendChild(certFact('Issuer', d.issuer + ' (sequence ' + d.sequence + ')'));
+      facts.appendChild(certFact('Digest', String(d.digest).slice(0, 24) + '\u2026'));
+      (d.keys || []).forEach(function(k) {
+        facts.appendChild(certFact(k.status, String(k.key).slice(0, 16) + '\u2026' + (k.usable ? ' (usable)' : '')));
+      });
+      if (d.chain_error) facts.appendChild(certFact('Chain', 'INVALID: ' + d.chain_error));
+    })
+    .catch(function() {});
+}
+
+function issuerPublish() {
+  issuerStatus('Publishing a statement for the current key\u2026', 'busy');
+  fetch(API + '/api/issuer/publish-own', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: 'published from the dashboard' })
+  }).then(function(r) {
+    return r.json().catch(function() { return {}; }).then(function(b) {
+      if (!r.ok) throw new Error(b.error || ('HTTP ' + r.status));
+      return b;
+    });
+  }).then(function(d) {
+    issuerStatus('Published sequence ' + d.sequence + '.', 'ok');
+    issuerLoad();
+  }).catch(function(e) { issuerStatus('Could not publish: ' + e.message, 'bad'); });
+}
+
+function issuerRotate() {
+  if (!window.confirm('Rotate the certificate signing key? The old key stays archived for revocation.')) return;
+  issuerStatus('Rotating the certificate key\u2026', 'busy');
+  fetch(API + '/api/issuer/rotate', {
+    method: 'POST', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: 'rotated from the dashboard' })
+  }).then(function(r) {
+    return r.json().catch(function() { return {}; }).then(function(b) {
+      if (!r.ok) throw new Error(b.error || b.message || ('HTTP ' + r.status));
+      return b;
+    });
+  }).then(function(d) {
+    issuerStatus('Rotated: ' + String(d.new_key).slice(0, 16) + '\u2026 is now active (sequence ' + d.sequence + ').', 'ok');
+    issuerLoad();
+  }).catch(function(e) { issuerStatus('Could not rotate: ' + e.message, 'bad'); });
+}
+
+(function() {
+  var pub = document.getElementById('btnIssuerPublish');
+  if (pub) pub.addEventListener('click', issuerPublish);
+  var rot = document.getElementById('btnIssuerRotate');
+  if (rot) rot.addEventListener('click', issuerRotate);
+  if (document.getElementById('issuerFacts')) issuerLoad();
+})();

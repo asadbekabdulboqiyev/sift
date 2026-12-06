@@ -22,7 +22,7 @@ var knownCommands = []string{
 	"fuzz", "dirbust", "jwt", "graphql", "websocket",
 	"crawl", "subdomain", "portscan", "sslscan",
 	"authorize", "audit", "healthcheck", "keygen", "trust", "verify", "certificate", "audit360", "admin",
-	"baseline", "translog",
+	"baseline", "translog", "issuer",
 	"test", "secure", "evidence", // alias groups; see commandGroups
 	"help", "version",
 }
@@ -61,7 +61,7 @@ var commandGroups = map[string]commandGroup{
 	},
 	"evidence": {
 		summary:  "cryptographic evidence, baselines and authorization handling",
-		commands: []string{"keygen", "trust", "verify", "certificate", "audit", "authorize", "baseline", "audit360", "urlcheck", "translog"},
+		commands: []string{"keygen", "trust", "verify", "certificate", "audit", "authorize", "baseline", "audit360", "urlcheck", "translog", "issuer"},
 	},
 }
 
@@ -167,6 +167,9 @@ func main() {
 			return
 		case "translog":
 			cmdTranslog()
+			return
+		case "issuer":
+			cmdIssuer()
 			return
 		case "admin":
 			cmdAdmin()

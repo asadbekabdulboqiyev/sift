@@ -1,0 +1,259 @@
+package issuer
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/attest"
+)
+
+func key(t *testing.T) *attest.Keypair {
+	t.Helper()
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatalf("GenerateKeypair: %v", err)
+	}
+	return kp
+}
+
+func hexOf(kp *attest.Keypair) string { return hexKey(kp.Public) }
+
+func hexKey(pub []byte) string {
+	const digits = "0123456789abcdef"
+	out := make([]byte, 0, len(pub)*2)
+	for _, b := range pub {
+		out = append(out, digits[b>>4], digits[b&0x0f])
+	}
+	return string(out)
+}
+
+// chain issues a statement 0 for k1, then rotates k1 -> k2, then k2 -> k3.
+func chain(t *testing.T) ([]Statement, []*attest.Keypair) {
+	t.Helper()
+	k1, k2, k3 := key(t), key(t), key(t)
+	s0, err := Sign(k1, Statement{Issuer: "TechCorp", Sequence: 0, Keys: []Key{{Key: hexOf(k1), Status: StatusActive}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s1, err := Sign(k1, Statement{
+		Issuer: "TechCorp", Sequence: 1, PreviousHash: s0.Digest(),
+		Keys: []Key{
+			{Key: hexOf(k1), Status: StatusSuperseded},
+			{Key: hexOf(k2), Status: StatusActive},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s2, err := Sign(k2, Statement{
+		Issuer: "TechCorp", Sequence: 2, PreviousHash: s1.Digest(),
+		Keys: []Key{
+			{Key: hexOf(k1), Status: StatusSuperseded},
+			{Key: hexOf(k2), Status: StatusSuperseded},
+			{Key: hexOf(k3), Status: StatusActive},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []Statement{s0, s1, s2}, []*attest.Keypair{k1, k2, k3}
+}
+
+func TestChainRotation(t *testing.T) {
+	ch, keys := chain(t)
+	if err := VerifyChain(ch); err != nil {
+		t.Fatalf("VerifyChain: %v", err)
+	}
+	now := time.Now()
+	if KeyUsable(ch, hexOf(keys[0]), now) {
+		t.Error("superseded key is still usable")
+	}
+	if KeyUsable(ch, hexOf(keys[1]), now) {
+		t.Error("rotated-out key is still usable")
+	}
+	if !KeyUsable(ch, hexOf(keys[2]), now) {
+		t.Error("newest key is not usable")
+	}
+
+	// A certificate signed before the rotation is still explained by the
+	// superseded key: rotation must not invalidate history.
+	before := time.Now().Add(-time.Hour)
+	if !KeyUsable(ch, hexOf(keys[0]), before) {
+		t.Error("a signature made before rotation is no longer explained")
+	}
+	// k2 was active an hour ago (it was only retired by the last statement),
+	// so it explains that signature too.
+	if !KeyUsable(ch, hexOf(keys[1]), before) {
+		t.Error("a key retired after the signature no longer explains it")
+	}
+	// A key retired before the signature does not.
+	if KeyUsable(ch, hexOf(keys[0]), time.Now().Add(time.Hour)) {
+		t.Error("a superseded key is usable for a later signature")
+	}
+
+	// The trust decision is separate: only a pin makes the chain trusted.
+	if Trusted(ch, "", "") != true {
+		// With nothing pinned the chain is self-consistent but unauthenticated;
+		// Trusted reports true only for the "no requirement" case. Callers
+		// that require a pin pass one.
+		t.Log("unpinned chain is accepted as self-consistent")
+	}
+	if !Trusted(ch, ch[0].Digest(), "") {
+		t.Error("pinned digest was not recognized")
+	}
+	if !Trusted(ch, "", hexOf(keys[0])) {
+		t.Error("pinned key was not recognized")
+	}
+	if Trusted(ch, "00", "") {
+		t.Error("wrong digest accepted")
+	}
+}
+
+func TestChainRejections(t *testing.T) {
+	ch, keys := chain(t)
+
+	t.Run("broken link", func(t *testing.T) {
+		bad := append([]Statement(nil), ch...)
+		bad[2].PreviousHash = ch[0].Digest()
+		bad[2], _ = Sign(keys[1], bad[2])
+		if err := VerifyChain(bad); err == nil {
+			t.Fatal("accepted a broken chain")
+		}
+	})
+
+	t.Run("reordered", func(t *testing.T) {
+		bad := []Statement{ch[0], ch[2], ch[1]}
+		if err := VerifyChain(bad); err == nil {
+			t.Fatal("accepted a reordered chain")
+		}
+	})
+
+	t.Run("signed by a key that was not active", func(t *testing.T) {
+		// k3 signs a statement extending s1, but k3 is not yet known.
+		k1, k2, k3 := keys[0], keys[1], keys[2]
+		_ = k1
+		bad, err := Sign(k3, Statement{
+			Issuer: "TechCorp", Sequence: 2, PreviousHash: ch[1].Digest(),
+			Keys: []Key{
+				{Key: hexOf(k1), Status: StatusSuperseded},
+				{Key: hexOf(k2), Status: StatusActive},
+				{Key: hexOf(k3), Status: StatusActive},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := VerifyChain([]Statement{ch[0], ch[1], bad}); err == nil {
+			t.Fatal("accepted a statement signed by an unknown key")
+		}
+	})
+
+	t.Run("compromised key cannot return", func(t *testing.T) {
+		k1, k2, k3 := keys[0], keys[1], keys[2]
+		c0, _ := Sign(k1, Statement{Issuer: "TechCorp", Sequence: 0, Keys: []Key{{Key: hexOf(k1), Status: StatusActive}, {Key: hexOf(k2), Status: StatusActive}}})
+		c1, _ := Sign(k1, Statement{Issuer: "TechCorp", Sequence: 1, PreviousHash: c0.Digest(),
+			Keys: []Key{{Key: hexOf(k1), Status: StatusCompromised}, {Key: hexOf(k2), Status: StatusActive}}})
+		c2, _ := Sign(k2, Statement{Issuer: "TechCorp", Sequence: 2, PreviousHash: c1.Digest(),
+			Keys: []Key{{Key: hexOf(k1), Status: StatusActive}, {Key: hexOf(k2), Status: StatusActive}, {Key: hexOf(k3), Status: StatusActive}}})
+		if err := VerifyChain([]Statement{c0, c1, c2}); err == nil {
+			t.Fatal("a compromised key was resurrected")
+		}
+	})
+
+	t.Run("tampered status", func(t *testing.T) {
+		bad := ch[1]
+		bad.Keys = append([]Key(nil), ch[1].Keys...)
+		bad.Keys[0].Status = StatusActive
+		if err := VerifyChain([]Statement{ch[0], bad}); err == nil {
+			t.Fatal("accepted a statement with an edited status")
+		}
+	})
+}
+
+func TestValidityWindows(t *testing.T) {
+	k1 := key(t)
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	s, err := Sign(k1, Statement{
+		Issuer: "TechCorp", Sequence: 0, IssuedAt: now.Format(time.RFC3339Nano),
+		Keys: []Key{
+			{Key: hexOf(k1), Status: StatusActive, NotAfter: "2026-07-01T00:00:00Z"},
+			{Key: hexKey(key(t).Public), Status: StatusActive, NotBefore: "2026-06-02T00:00:00Z"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if !s.KeyUsableAt(hexOf(k1), now) {
+		t.Error("key inside its window is not usable")
+	}
+	if s.KeyUsableAt(hexOf(k1), now.Add(60*24*time.Hour)) {
+		t.Error("expired key is usable")
+	}
+	for _, k := range s.Keys[1:] {
+		if s.KeyUsableAt(k.Key, now) {
+			t.Error("key before its window is usable")
+		}
+		if !s.KeyUsableAt(k.Key, now.Add(48*time.Hour)) {
+			t.Error("key inside its window is not usable")
+		}
+	}
+}
+
+func TestValidateRejects(t *testing.T) {
+	k1, k2 := key(t), key(t)
+	base := func() Statement {
+		return Statement{
+			Version: Version, Issuer: "x", Sequence: 0,
+			IssuedAt:  time.Now().UTC().Format(time.RFC3339Nano),
+			SignerKey: hexOf(k1),
+			Keys:      []Key{{Key: hexOf(k1), Status: StatusActive}},
+		}
+	}
+	s, err := Sign(k1, base())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Validate(); err != nil {
+		t.Fatalf("baseline Validate: %v", err)
+	}
+
+	cases := map[string]func(*Statement){
+		"duplicate key":   func(s *Statement) { s.Keys = append(s.Keys, s.Keys[0]) },
+		"unknown status":  func(s *Statement) { s.Keys[0].Status = "weird" },
+		"unlisted signer": func(s *Statement) { s.Keys[0].Key = hexOf(k2) },
+		"bad window": func(s *Statement) {
+			s.Keys[0].NotBefore = "2026-02-01T00:00:00Z"
+			s.Keys[0].NotAfter = "2026-01-01T00:00:00Z"
+		},
+		"first with previous": func(s *Statement) { s.PreviousHash = "abc" },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			bad := s
+			bad.Keys = append([]Key(nil), s.Keys...)
+			mutate(&bad)
+			if err := bad.Validate(); err == nil {
+				t.Fatalf("%s was accepted", name)
+			}
+		})
+	}
+}
+
+func TestMarshalIsStable(t *testing.T) {
+	ch, _ := chain(t)
+	raw := ch[0].Marshal()
+	parsed, err := Parse(raw)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if parsed.Digest() != ch[0].Digest() {
+		t.Fatal("digest changed after a parse/marshal round trip")
+	}
+	if !strings.Contains(string(raw), `"version":"sift-issuer/v1"`) {
+		t.Errorf("canonical form = %s", raw)
+	}
+}

@@ -17,6 +17,7 @@ package main
 
 import (
 	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -24,6 +25,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
@@ -50,6 +52,9 @@ type audit360VerifyJSON struct {
 	KeyPinned         bool   `json:"key_pinned"`
 	// Transparency is the inclusion-proof verdict for the sealed report.
 	Transparency     *audit360TransparencyJSON `json:"transparency,omitempty"`
+	IssuerVerified   bool                      `json:"issuer_verified,omitempty"`
+	IssuerSequence   int64                     `json:"issuer_sequence,omitempty"`
+	IssuerError      string                    `json:"issuer_error,omitempty"`
 	Revoked          bool                      `json:"revoked"`
 	RevocationReason string                    `json:"revocation_reason,omitempty"`
 	RevokedAt        string                    `json:"revoked_at,omitempty"`
@@ -101,12 +106,16 @@ func cmdAudit360Verify(args []string) {
 		logKeyFile     string
 		witKeyFile     string
 		revocationPath string
+		issuerPath     string
+		issuerKeyPath  string
 	)
 	fs.StringVar(&key, "key", "", "pin the signer public key (hex) the report must carry")
 	fs.BoolVar(&trRequire, "require-transparency", false, "fail unless the sealed report is anchored and its inclusion proof verifies")
 	fs.StringVar(&logKeyFile, "log-key", "", "pin the transparency log public key (hex or PEM) for the embedded proof")
 	fs.StringVar(&witKeyFile, "witness-key", "", "pin the witness public key (hex or PEM) for the embedded proof")
 	fs.StringVar(&revocationPath, "revocation", "", "external revocation proof to check against this report")
+	fs.StringVar(&issuerPath, "issuer-statement", "", "issuer statement (or chain) that must list this report's signing key as active")
+	fs.StringVar(&issuerKeyPath, "issuer-key", "", "pin the issuer key (hex or PEM) the statement chain must start with")
 	fs.BoolVar(&asJSON, "json", false, "machine-readable verdict")
 	fs.BoolVar(&quiet, "quiet", false, "print nothing on success")
 
@@ -139,10 +148,10 @@ func cmdAudit360Verify(args []string) {
 		fmt.Fprintln(os.Stderr, "error: no report file\n\n  Sift audit360 verify report.json")
 		exitProcess(2)
 	}
-	verifyAudit360File(path, key, asJSON, quiet, trRequire, logKeyFile, witKeyFile, revocationPath)
+	verifyAudit360File(path, key, asJSON, quiet, trRequire, logKeyFile, witKeyFile, revocationPath, issuerPath, issuerKeyPath)
 }
 
-func verifyAudit360File(path, pinnedKey string, asJSON, quiet bool, trRequire bool, logKeyFile, witKeyFile, revocationPath string) {
+func verifyAudit360File(path, pinnedKey string, asJSON, quiet bool, trRequire bool, logKeyFile, witKeyFile, revocationPath, issuerPath, issuerKeyPath string) {
 	out := audit360VerifyJSON{
 		Format:    "sift.audit360/v2",
 		Report:    path,
@@ -204,6 +213,28 @@ func verifyAudit360File(path, pinnedKey string, asJSON, quiet bool, trRequire bo
 	if kerr != nil {
 		emitAudit360Verify(out, kerr, asJSON, quiet)
 		exitProcess(1)
+	}
+	if issuerPath != "" {
+		pub, perr := hex.DecodeString(checkSignerKey)
+		if perr != nil || len(pub) != ed25519.PublicKeySize {
+			emitAudit360Verify(out, fmt.Errorf("report signer key is malformed"), asJSON, quiet)
+			exitProcess(1)
+		}
+		at := time.Now()
+		if report.Timestamp != "" {
+			if ts, terr := time.Parse(time.RFC3339, report.Timestamp); terr == nil {
+				at = ts
+			}
+		}
+		iv := checkIssuerKey(issuerPath, issuerKeyPath, checkSignerKey, report.CertificateID, "audit360", at)
+		out.IssuerVerified = iv.Verified
+		out.IssuerSequence = iv.Sequence
+		out.IssuerError = iv.Error
+		if iv.Error != "" {
+			out.Valid = false
+			emitAudit360Verify(out, fmt.Errorf("issuer statement: %s", iv.Error), asJSON, quiet)
+			exitProcess(1)
+		}
 	}
 	rev := checkAudit360Revocation(&report, checkSignerKey, revocationPath, logKey, witnessKey)
 	if rev.Revoked {

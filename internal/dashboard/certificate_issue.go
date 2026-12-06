@@ -29,6 +29,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/issuer"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
@@ -452,6 +453,22 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 	}
 	if revoked {
 		resp["reason"] = revocationReason
+	}
+
+	// Issuer identity: when a statement is published, report whether this
+	// certificate's key is still explained by it. The browser re-checks the
+	// statement's signature independently.
+	if chain, cerr := loadIssuerChain(); cerr == nil && len(chain) > 0 {
+		at := time.Now()
+		if cert.SignedAt != "" {
+			if ts, terr := time.Parse(time.RFC3339, cert.SignedAt); terr == nil {
+				at = ts
+			}
+		}
+		last := chain[len(chain)-1]
+		resp["issuer_statement"] = last
+		resp["issuer_verified"] = issuer.KeyUsable(chain, cert.PublicKey, at)
+		resp["issuer_sequence"] = last.Sequence
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)

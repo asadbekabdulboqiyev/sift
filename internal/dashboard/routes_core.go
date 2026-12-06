@@ -46,5 +46,9 @@ func coreRoutes() []appRoute {
 		{path: "/api/translog/witness", handler: (*Server).handleTranslogWitnessState},
 		{path: "/api/translog/witness/cosign", handler: (*Server).handleTranslogWitnessCosign},
 		{path: "/api/translog/bundle", handler: (*Server).handleTranslogBundle},
+		{path: "/api/issuer", handler: (*Server).handleIssuerGet},
+		{path: "/api/issuer/publish", handler: (*Server).handleIssuerPublish},
+		{path: "/api/issuer/publish-own", handler: (*Server).handleIssuerPublishOwn},
+		{path: "/api/issuer/rotate", handler: (*Server).handleIssuerRotate},
 	}
 }

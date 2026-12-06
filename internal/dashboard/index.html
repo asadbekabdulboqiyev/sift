@@ -1094,6 +1094,16 @@
 
     <!-- Issue: pentest report → signed certificate -->
     <div class="cert-panel active" id="panelCertIssue">
+      <!-- Issuer identity: the signed key set that explains this dashboard's certificates. -->
+      <div class="panel">
+        <div class="panel-title"><span class="dot dot-blue"></span> <span>Issuer identity</span></div>
+        <div class="cert-facts mt-12" id="issuerFacts"></div>
+        <div class="cert-latest-actions mt-12">
+          <button class="btn btn-ghost" id="btnIssuerPublish" type="button">Publish statement</button>
+          <button class="btn btn-ghost" id="btnIssuerRotate" type="button">Rotate key</button>
+        </div>
+        <div class="cert-status" id="issuerStatus" role="status" aria-live="polite"></div>
+      </div>
       <!-- The last pentest the dashboard ran, ready to certify or open. -->
       <div class="panel cert-latest hidden" id="certLatest">
         <div class="panel-title"><span class="dot dot-blue"></span> <span>Latest pentest</span></div>

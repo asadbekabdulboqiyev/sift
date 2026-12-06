@@ -197,6 +197,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     showCert(obj, vd);
     renderEmbeddedProof(report.transparency);
     renderEmbeddedRevocation(report);
+    renderIssuerStatement(obj, vd);
     if(vd && (vd.valid || vd.ok)){
       var amsg = 'VPMP signature and certificate ID match the sealed audit report. This report was not modified after signing.';
       var at = vd.transparency;
@@ -296,6 +297,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     showCert(obj, v.data);
     renderEmbeddedProof(obj.transparency);
     renderEmbeddedRevocation(obj);
+    renderIssuerStatement(obj, v.data);
     if(v.data && v.data.valid){
       var tmsg = 'Signature and document hash match. This certificate was not modified after signing.';
       var t = v.data.transparency;
@@ -751,6 +753,40 @@ function renderEmbeddedRevocation(cert) {
   }).catch(function(e) {
     var el = document.getElementById('proofNote');
     if (el) el.textContent += ' · revocation check failed: ' + e;
+  });
+}
+
+/* ---- Issuer statement ---- */
+
+function issuerMsgJS(st) {
+  var out = st.version + '\n' + st.issuer + '\n' + st.sequence + '\n' + (st.previous_hash || '') + '\n' + st.issued_at + '\n';
+  (st.keys || []).forEach(function(k) {
+    out += k.key + '|' + k.status + '|' + (k.not_before || '') + '|' + (k.not_after || '') + '|' + (k.note || '') + '\n';
+  });
+  return new TextEncoder().encode(out + st.signer_key);
+}
+
+async function verifyIssuerStatementJS(st, cert) {
+  var signature = await ed25519VerifyJS(st.signer_key, issuerMsgJS(st), st.signature);
+  var entry = null;
+  (st.keys || []).forEach(function(k) { if (k.key === cert.public_key) entry = k; });
+  return {signature: signature, listed: entry !== null, status: entry ? entry.status : 'unknown'};
+}
+
+function renderIssuerStatement(cert, extra) {
+  var st = extra && extra.issuer_statement;
+  if (!st) return;
+  verifyIssuerStatementJS(st, cert).then(function(r) {
+    var msg = 'Issuer statement ' + st.sequence + ': signature ' + (r.signature ? 'OK' : 'FAIL') +
+      ', signer key ' + (r.listed ? (r.status || 'listed') : 'NOT LISTED');
+    if (r.signature && r.listed && r.status !== 'active' && r.status !== 'superseded') {
+      msg += ' (do not trust)';
+    }
+    var el = document.getElementById('proofNote');
+    if (el) el.textContent += ' · ' + msg;
+  }).catch(function(e) {
+    var el = document.getElementById('proofNote');
+    if (el) el.textContent += ' · issuer check failed: ' + e;
   });
 }
 
