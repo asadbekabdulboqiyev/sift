@@ -220,7 +220,6 @@ function fmtSmart(n) {
   return String(Math.round(n));
 }
 function fmtMs(v) { return (v || 0).toFixed(1) + ' ms'; }
-function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
 function updateConnStatus() {
   var dot = document.getElementById('connDot');
   var label = document.getElementById('connLabel');

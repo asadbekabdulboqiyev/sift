@@ -52,3 +52,12 @@ function setObError(msg) {
     i.classList.remove('invalid');
   }
 }
+
+// elementValue reads an input's value without assuming the element exists.
+// A missing control must degrade to the fallback, not throw and abort the
+// action that was reading it.
+function elementValue(id, fallback) {
+  var el = document.getElementById(id);
+  if (!el || el.value == null) return fallback == null ? '' : fallback;
+  return el.value;
+}

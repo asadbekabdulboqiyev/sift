@@ -541,18 +541,31 @@ function wireCertificate() {
   var panels = document.querySelectorAll('.cert-panel');
   function showTab(name) {
     tabs.forEach(function(t) {
-      t.classList.toggle('active', t.id === 'tabCert' + name);
+      var on = t.id === 'tabCert' + name;
+      t.classList.toggle('active', on);
+      // A tab that is not selected must not be reachable by Tab and must say
+      // so to assistive technology; otherwise the visual state and the
+      // announced state disagree.
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
     });
     panels.forEach(function(p) {
       var on = p.id === 'panelCert' + name;
       p.classList.toggle('active', on);
       p.classList.toggle('hidden', !on);
+      p.setAttribute('aria-hidden', on ? 'false' : 'true');
     });
     if (name === 'History') certLoadHistory();
   }
-  tabs.forEach(function(t) {
+  tabs.forEach(function(t, i) {
     t.addEventListener('click', function() {
       showTab(t.id.replace('tabCert', ''));
+    });
+    t.addEventListener('keydown', function(e) {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      var next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      if (next) { next.focus(); showTab(next.id.replace('tabCert', '')); }
     });
   });
 

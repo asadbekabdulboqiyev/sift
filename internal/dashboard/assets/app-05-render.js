@@ -476,7 +476,7 @@ async function renderGateHistory() {
     }
     body.innerHTML = rows.join('');
   } catch (err) {
-    body.innerHTML = '<tr><td colspan="7" class="empty-note">Error loading gate history: ' + String(err) + '</td></tr>';
+    body.innerHTML = '<tr><td colspan="7" class="empty-note">Error loading gate history: ' + esc(String(err)) + '</td></tr>';
   }
 }
 
@@ -511,7 +511,7 @@ async function renderUrlHistory() {
     }
     body.innerHTML = rows.join('');
   } catch (err) {
-    body.innerHTML = '<tr><td colspan="6" class="empty-note">Error loading URL history: ' + String(err) + '</td></tr>';
+    body.innerHTML = '<tr><td colspan="6" class="empty-note">Error loading URL history: ' + esc(String(err)) + '</td></tr>';
   }
 }
 

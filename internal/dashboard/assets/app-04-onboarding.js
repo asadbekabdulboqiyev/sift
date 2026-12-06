@@ -58,7 +58,8 @@ function obSubmit(e) {
     return;
   }
   setObError('');
-  document.getElementById('inpUrl').value = v;
+  var main = document.getElementById('inpUrl');
+  if (main) main.value = v;
   startRun();
 }
 

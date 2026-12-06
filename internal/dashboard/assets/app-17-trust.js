@@ -41,10 +41,14 @@ function trustLoad() {
     .catch(function() {});
 }
 
+var trustBusy = false;
+
 function trustPost(path) {
+  if (trustBusy) return;
   var box = document.getElementById('trustStatement');
   var statement = box ? String(box.value || '').trim() : '';
   if (!statement) { trustStatus('Paste an issuer statement first.', 'bad'); return; }
+  trustBusy = true;
   trustStatus(path.indexOf('sync') >= 0 ? 'Following the rotation…' : 'Verifying and pinning…', 'busy');
   fetch(API + path, {
     method: 'POST', credentials: 'same-origin',
@@ -59,7 +63,8 @@ function trustPost(path) {
     trustStatus('Pinned ' + d.issuer + ' at sequence ' + d.sequence + ' (' + d.added + ' keys).', 'ok');
     if (box) box.value = '';
     trustLoad();
-  }).catch(function(e) { trustStatus('Could not pin: ' + e.message, 'bad'); });
+  }).catch(function(e) { trustStatus('Could not pin: ' + e.message, 'bad'); })
+    .then(function() { trustBusy = false; });
 }
 
 function timelineRender(data) {

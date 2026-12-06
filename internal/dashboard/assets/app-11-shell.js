@@ -40,8 +40,13 @@ function showView(id, opts) {
 
   var links = document.querySelectorAll('.sb-link[data-view]');
   for (var i = 0; i < links.length; i++) {
-    if (links[i].getAttribute('data-view') === id) links[i].classList.add('active');
-    else links[i].classList.remove('active');
+    if (links[i].getAttribute('data-view') === id) {
+      links[i].classList.add('active');
+      links[i].setAttribute('aria-current', 'page');
+    } else {
+      links[i].classList.remove('active');
+      links[i].removeAttribute('aria-current');
+    }
   }
 
   if (!opts.silent) rememberView(id);

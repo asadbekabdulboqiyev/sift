@@ -704,7 +704,6 @@
   window.__siftEvidenceLevel = computeEvidenceLevel;
 
   function wire() {
-    window.__siftAutoTwinPredict = doTwinPredictLatest;
     function precheckURLSafetyFromInput(inputId){
       try {
         var t = document.getElementById(inputId);

@@ -15,13 +15,13 @@
    ========================================================================== */
 function collectConfig() {
   return {
-    target_url: document.getElementById('inpUrl').value.trim() || 'http://localhost:8080/health',
-    users: parseInt(document.getElementById('inpUsers').value, 10) || 10,
-    duration_seconds: parseInt(document.getElementById('inpDuration').value, 10) || 30,
-    method: document.getElementById('inpMethod').value || 'GET',
-    rate_limit: parseInt(document.getElementById('inpRate').value, 10) || 0,
-    profile: document.getElementById('inpProfile').value || 'steady',
-    tls_fingerprint: document.getElementById('inpFingerprint').value || ''
+    target_url: elementValue('inpUrl').trim() || 'http://localhost:8080/health',
+    users: parseInt(elementValue('inpUsers', '10'), 10) || 10,
+    duration_seconds: parseInt(elementValue('inpDuration', '30'), 10) || 30,
+    method: elementValue('inpMethod', 'GET') || 'GET',
+    rate_limit: parseInt(elementValue('inpRate', '0'), 10) || 0,
+    profile: elementValue('inpProfile', 'steady') || 'steady',
+    tls_fingerprint: elementValue('inpFingerprint')
   };
 }
 
@@ -32,7 +32,7 @@ function startRun() {
     toast('A run is already in progress', 'info');
     return;
   }
-  var url = (document.getElementById('inpUrl').value || '').trim();
+  var url = (elementValue('inpUrl') || '').trim();
   if (!url) {
     setUrlError('Target URL is required. Example: ' + DEMO_URL);
     document.getElementById('inpUrl').focus();
@@ -79,12 +79,15 @@ function startRun() {
 }
 
 function stopRun() {
+  if (S.stopping) return;
+  S.stopping = true;
   fetch(API + '/api/run/stop', { method: 'POST' }).then(function(r) {
     if (guardStatus(r)) throw new Error('authentication required');
     if (!r.ok) throw new Error('server returned ' + r.status);
     return r.json();
   }).then(function() { toast('Run stopped', 'error'); })
-    .catch(function() { if (!S.locked) toast('Failed to stop run', 'error'); });
+    .catch(function() { if (!S.locked) toast('Failed to stop run', 'error'); })
+    .then(function() { S.stopping = false; });
 }
 
 /* Two-step stop: first press arms the button, a second press (within 3s)
@@ -126,6 +129,7 @@ function updateStartButton() {
   if (!b) return;
   var running = S.run && S.run.status === 'running';
   b.disabled = running || S.starting;
+  b.setAttribute('aria-disabled', b.disabled ? 'true' : 'false');
   b.classList.toggle('loading', !!S.starting);
   b.setAttribute('aria-busy', S.starting ? 'true' : 'false');
 }
@@ -148,28 +152,29 @@ function restoreLastConfig() {
   var c;
   try { c = JSON.parse(raw); } catch (e) { return; }
   if (!c || typeof c !== 'object') return;
+  function setVal(id, v) { var el = document.getElementById(id); if (el) el.value = v; }
   if (typeof c.target_url === 'string' && validUrl(c.target_url)) {
-    document.getElementById('inpUrl').value = c.target_url;
+    setVal('inpUrl', c.target_url);
   }
   if (typeof c.users === 'number' && c.users > 0) {
-    document.getElementById('inpUsers').value = c.users;
-    document.getElementById('rngUsers').value = clampSlider('rngUsers', c.users);
+    setVal('inpUsers', c.users);
+    setVal('rngUsers', clampSlider('rngUsers', c.users));
   }
   if (typeof c.duration_seconds === 'number' && c.duration_seconds > 0) {
-    document.getElementById('inpDuration').value = c.duration_seconds;
-    document.getElementById('rngDuration').value = clampSlider('rngDuration', c.duration_seconds);
+    setVal('inpDuration', c.duration_seconds);
+    setVal('rngDuration', clampSlider('rngDuration', c.duration_seconds));
   }
   if (typeof c.method === 'string' && selectHasOption('inpMethod', c.method)) {
-    document.getElementById('inpMethod').value = c.method;
+    setVal('inpMethod', c.method);
   }
   if (typeof c.rate_limit === 'number' && c.rate_limit >= 0) {
-    document.getElementById('inpRate').value = c.rate_limit;
+    setVal('inpRate', c.rate_limit);
   }
   if (typeof c.profile === 'string' && selectHasOption('inpProfile', c.profile)) {
-    document.getElementById('inpProfile').value = c.profile;
+    setVal('inpProfile', c.profile);
   }
   if (typeof c.tls_fingerprint === 'string' && selectHasOption('inpFingerprint', c.tls_fingerprint)) {
-    document.getElementById('inpFingerprint').value = c.tls_fingerprint;
+    setVal('inpFingerprint', c.tls_fingerprint);
   }
   updateFieldHints();
 }

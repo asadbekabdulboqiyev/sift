@@ -1086,14 +1086,14 @@
       <p class="page-sub">Issue, download and verify ss-cert/v1 Ed25519-signed assessment certificates. No flags, no key hunting, no network.</p>
     </div>
 
-    <div class="cert-tabs">
-      <button class="cert-tab active tip tp-58" id="tabCertIssue" data-tip="Issue">Issue</button>
-      <button class="cert-tab tip tp-58" id="tabCertVerify" data-tip="Verify">Verify</button>
-      <button class="cert-tab tip tp-58" id="tabCertHistory" data-tip="History">History</button>
+    <div class="cert-tabs" role="tablist" aria-label="Certificate views">
+      <button type="button" role="tab" class="cert-tab active tip tp-58" id="tabCertIssue" data-tip="Issue">Issue</button>
+      <button type="button" role="tab" class="cert-tab tip tp-58" id="tabCertVerify" data-tip="Verify">Verify</button>
+      <button type="button" role="tab" class="cert-tab tip tp-58" id="tabCertHistory" data-tip="History">History</button>
     </div>
 
     <!-- Issue: pentest report → signed certificate -->
-    <div class="cert-panel active" id="panelCertIssue">
+    <div role="tabpanel" class="cert-panel active" id="panelCertIssue">
       <!-- Issuer identity: the signed key set that explains this dashboard's certificates. -->
       <div class="panel">
         <div class="panel-title"><span class="dot dot-blue"></span> <span>Issuer identity</span></div>
@@ -1195,7 +1195,7 @@
     </div>
 
     <!-- Verify: upload certificate JSON → validity result -->
-    <div class="cert-panel hidden" id="panelCertVerify">
+    <div role="tabpanel" class="cert-panel hidden" id="panelCertVerify">
       <div class="panel">
         <div class="panel-title"><span class="dot dot-blue"></span> Verify certificate</div>
         <p class="cert-note">Upload a certificate JSON to check its Ed25519 signature and document hash. Any byte-level edit makes it INVALID.</p>
@@ -1222,7 +1222,7 @@
     </div>
 
     <!-- History: list of issued certificates -->
-    <div class="cert-panel hidden" id="panelCertHistory">
+    <div role="tabpanel" class="cert-panel hidden" id="panelCertHistory">
       <div class="panel">
         <div class="panel-title"><span class="dot dot-purple"></span> Certificate history</div>
         <p class="cert-note">Every issued certificate is stored locally and forms a hash chain. <span id="certChainStatus"></span></p>
@@ -1516,7 +1516,7 @@ sift bounty status --log triage.jsonl</code></pre>
           </tbody>
         </table>
       </div>
-      <div style="margin-top:8px"><button class="btn btn-ghost btn-sm" id="btnRefreshGateHistory">Refresh</button></div>
+      <div style="margin-top:8px"><button type="button" class="btn btn-ghost btn-sm" id="btnRefreshGateHistory">Refresh</button></div>
     </div>
   </div>
 
@@ -1534,7 +1534,7 @@ sift bounty status --log triage.jsonl</code></pre>
           </tbody>
         </table>
       </div>
-      <div style="margin-top:8px"><button class="btn btn-ghost btn-sm" id="btnRefreshUrlHistory">Refresh</button></div>
+      <div style="margin-top:8px"><button type="button" class="btn btn-ghost btn-sm" id="btnRefreshUrlHistory">Refresh</button></div>
     </div>
   </div>
 
