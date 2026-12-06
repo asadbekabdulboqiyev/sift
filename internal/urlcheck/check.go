@@ -141,7 +141,12 @@ func Check(ctx context.Context, raw string) Result {
 		add("Brand look-alike", "fail", fmt.Sprintf("Domain looks similar to %s (%s) but is not the official domain.", brand, similar), 35)
 		resp.Recommendations = append(resp.Recommendations, "If you meant "+brand+", type the official domain manually: "+similar)
 	} else {
-		add("Brand look-alike", "pass", "No obvious brand look-alike pattern detected by local heuristic.", 0)
+		if officialBrand, ok := officialBrandMatch(host); ok {
+			resp.OfficialDomain = host
+			add("Official domain match", "pass", fmt.Sprintf("Domain matches a known official %s domain.", officialBrand), 0)
+		} else {
+			add("Brand look-alike", "pass", "No obvious brand look-alike pattern detected by local heuristic.", 0)
+		}
 	}
 	if _, ok := shortenerHosts[host]; ok {
 		add("URL shortener", "warn", "This is a shortened link. The real destination may be hidden.", 12)
@@ -517,10 +522,27 @@ func lookupDomainAgeDays(ctx context.Context, host string) (int, string, error) 
 	return days, source, nil
 }
 
+func officialBrandMatch(host string) (brand string, ok bool) {
+	host = strings.ToLower(strings.TrimSpace(host))
+	host = strings.TrimPrefix(host, "www.")
+	if b, exists := brandDomains[host]; exists {
+		return b, true
+	}
+	for d, b := range brandDomains {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return b, true
+		}
+	}
+	return "", false
+}
+
 func detectBrandLookalike(host string) (brand string, legit string, ok bool) {
 	host = strings.ToLower(strings.TrimSpace(host))
 	host = strings.TrimPrefix(host, "www.")
 	if _, exists := brandDomains[host]; exists {
+		return "", "", false
+	}
+	if _, ok := officialBrandMatch(host); ok {
 		return "", "", false
 	}
 	for legitDomain, b := range brandDomains {
