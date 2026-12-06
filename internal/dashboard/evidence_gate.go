@@ -18,6 +18,7 @@ type evidenceGateRequest struct {
 	Audit360 map[string]any     `json:"audit360"`
 	Pentest  map[string]any     `json:"pentest"`
 	URL      map[string]any     `json:"url"`
+	Preset   string             `json:"preset"` // strict|balanced|demo
 	Policy   evidenceGatePolicy `json:"policy"`
 }
 
@@ -78,7 +79,7 @@ func (s *Server) handleEvidenceGate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pol := resolveEvidenceGatePolicy(req.Policy)
+	pol := resolveEvidenceGatePolicy(req.Preset, req.Policy)
 
 	pentestSource := "none"
 	if req.Pentest != nil {
@@ -185,8 +186,16 @@ func defaultEvidenceGatePolicy() evidenceGatePolicyOut {
 	}
 }
 
-func resolveEvidenceGatePolicy(p evidenceGatePolicy) evidenceGatePolicyOut {
+func resolveEvidenceGatePolicy(preset string, p evidenceGatePolicy) evidenceGatePolicyOut {
 	out := defaultEvidenceGatePolicy()
+	switch strings.ToLower(strings.TrimSpace(preset)) {
+	case "strict":
+		out = evidenceGatePolicyOut{MaxAuditRisk:"Low Risk", MinAuditScore:90, MaxPentestHigh:0, MaxPentestCritical:0, DisallowRiskyURL:true}
+	case "balanced":
+		out = evidenceGatePolicyOut{MaxAuditRisk:"Moderate Risk", MinAuditScore:70, MaxPentestHigh:0, MaxPentestCritical:0, DisallowRiskyURL:true}
+	case "demo":
+		out = evidenceGatePolicyOut{MaxAuditRisk:"Critical Risk", MinAuditScore:0, MaxPentestHigh:5, MaxPentestCritical:1, DisallowRiskyURL:false}
+	}
 	if p.DisallowRiskyURL != nil {
 		out.DisallowRiskyURL = *p.DisallowRiskyURL
 	}
