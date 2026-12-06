@@ -28,6 +28,7 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/finding"
+	"github.com/asadbekabdulboqiyev/sift/internal/issuer"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
@@ -154,6 +155,11 @@ type Certificate struct {
 	// transparency bundle it is outside the signed payload: a revocation is
 	// only known after issuance.
 	Revocation *revocation.Proof `json:"revocation,omitempty"`
+	// IssuerStatement is an unsigned copy of the signed statement that explains
+	// the signer key (its sequence, status and validity window). Like the other
+	// post-signing proofs it lives outside the signed payload, so attaching it
+	// never invalidates the seal.
+	IssuerStatement *issuer.Statement `json:"issuer_statement,omitempty"`
 }
 
 // NewFromPentest builds an Assessment from a pentest report's summary fields.
@@ -966,6 +972,7 @@ func (c *Certificate) MarshalJSON() ([]byte, error) {
 		ValidityPeriod          string            `json:"validity_period"`
 		Transparency            *translog.Bundle  `json:"transparency,omitempty"`
 		Revocation              *revocation.Proof `json:"revocation,omitempty"`
+		IssuerStatement         *issuer.Statement `json:"issuer_statement,omitempty"`
 	}{
 		Assessment:              c.Assessment,
 		Signature:               c.Signature,
@@ -979,5 +986,6 @@ func (c *Certificate) MarshalJSON() ([]byte, error) {
 		ValidityPeriod:          c.ValidityPeriod,
 		Transparency:            c.Transparency,
 		Revocation:              c.Revocation,
+		IssuerStatement:         c.IssuerStatement,
 	})
 }

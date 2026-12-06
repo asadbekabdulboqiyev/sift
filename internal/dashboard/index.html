@@ -1104,6 +1104,33 @@
         </div>
         <div class="cert-status" id="issuerStatus" role="status" aria-live="polite"></div>
       </div>
+      <!-- Trust store: the issuer keys this verifier accepts, with status and windows. -->
+      <div class="panel">
+        <div class="panel-title"><span class="dot dot-blue"></span> <span>Trust store</span></div>
+        <div class="cert-facts mt-12" id="trustFacts"></div>
+        <div class="cert-field">
+          <label class="field-label" for="trustStatement">Issuer statement (JSON)</label>
+          <textarea id="trustStatement" rows="4" placeholder="Paste issuer.json (one statement, an array, or JSONL)"></textarea>
+        </div>
+        <div class="cert-latest-actions mt-12">
+          <button class="btn btn-ghost" id="btnTrustImport" type="button">Import / pin</button>
+          <button class="btn btn-ghost" id="btnTrustSync" type="button">Sync rotation</button>
+        </div>
+        <div class="cert-status" id="trustStatus" role="status" aria-live="polite"></div>
+      </div>
+      <!-- Unified lifecycle: issued -> anchored -> witness -> trust -> active/revoked. -->
+      <div class="panel">
+        <div class="panel-title"><span class="dot dot-blue"></span> <span>Lifecycle timeline</span></div>
+        <div class="cert-field">
+          <label class="field-label" for="timelineId">Certificate ID</label>
+          <input id="timelineId" type="text" placeholder="ss-cert-…">
+        </div>
+        <div class="cert-latest-actions mt-12">
+          <button class="btn btn-ghost" id="btnTimelineLoad" type="button">Load timeline</button>
+        </div>
+        <ol class="timeline" id="timelineList"></ol>
+        <div class="cert-status" id="timelineStatus" role="status" aria-live="polite"></div>
+      </div>
       <!-- The last pentest the dashboard ran, ready to certify or open. -->
       <div class="panel cert-latest hidden" id="certLatest">
         <div class="panel-title"><span class="dot dot-blue"></span> <span>Latest pentest</span></div>

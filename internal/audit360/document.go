@@ -1225,9 +1225,11 @@ func renderTransparencyHTML(r *Audit360Report) string {
     <div class="kv">
       <div class="k">Leaf index</div><div class="v"><code>` + html.EscapeString(strconv.FormatInt(b.LeafIndex, 10)) + `</code></div>
       <div class="k">Tree size</div><div class="v"><code>` + html.EscapeString(strconv.FormatInt(b.TreeHead.TreeSize, 10)) + `</code></div>
-      <div class="k">Signed root (SHA-256)</div><div class="v"><code>` + html.EscapeString(b.TreeHead.RootHash) + `</code></div>
+      <div class="k">Merkle root (SHA-256)</div><div class="v"><code>` + html.EscapeString(b.TreeHead.RootHash) + `</code></div>
       <div class="k">Log public key</div><div class="v"><code>` + html.EscapeString(b.TreeHead.PublicKey) + `</code></div>
       <div class="k">Witness</div><div class="v">` + html.EscapeString(witness) + `</div>
+      <div class="k">Issuer key</div><div class="v"><code>` + html.EscapeString(displayDash(extractSignerPublicKey(r.Notes))) + `</code></div>
+      <div class="k">Revocation</div><div class="v">` + audit360RevocationHTML(r) + `</div>
     </div>
     <p class="muted" style="margin:10px 0 0">This proof is embedded in the report and verifies offline against the signed tree head: <code>sift audit360 verify report.json</code>. No access to the log is needed.</p>
   </div>
@@ -1246,14 +1248,35 @@ func renderTransparencyPDF(d *a360PDF, r *Audit360Report) {
 		witness = "cosigned (" + truncatePDF(b.Witness.WitnessKey, 40) + ")"
 	}
 	d.section("Transparency log proof")
+	rev := "active (no revocation statement)"
+	if r.Revocation != nil {
+		rev = "REVOKED at " + r.Revocation.Statement.RevokedAt
+		if r.Revocation.Statement.Reason != "" {
+			rev += " (" + r.Revocation.Statement.Reason + ")"
+		}
+	}
 	d.kvGrid([][2]string{
 		{"Leaf index", strconv.FormatInt(b.LeafIndex, 10)},
 		{"Tree size", strconv.FormatInt(b.TreeHead.TreeSize, 10)},
-		{"Signed root", truncatePDF(b.TreeHead.RootHash, 52)},
+		{"Merkle root", truncatePDF(b.TreeHead.RootHash, 52)},
 		{"Log public key", truncatePDF(b.TreeHead.PublicKey, 52)},
 		{"Witness", witness},
+		{"Issuer key", truncatePDF(extractSignerPublicKey(r.Notes), 52)},
+		{"Revocation", rev},
 	})
 	d.label("The inclusion proof is embedded in the JSON report; verify offline with: sift audit360 verify report.json")
+}
+
+// audit360RevocationHTML states whether the report has been revoked.
+func audit360RevocationHTML(r *Audit360Report) string {
+	if r.Revocation == nil {
+		return `<span class="badge ok">active</span> no revocation statement`
+	}
+	reason := r.Revocation.Statement.Reason
+	if reason == "" {
+		reason = "no reason given"
+	}
+	return `<span class="badge bad">REVOKED</span> at ` + html.EscapeString(displayDash(r.Revocation.Statement.RevokedAt)) + ` (` + html.EscapeString(reason) + `)`
 }
 
 func truncateHex(s string, n int) string {

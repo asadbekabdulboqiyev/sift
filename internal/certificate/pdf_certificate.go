@@ -110,6 +110,53 @@ func PDFLines(a Assessment, cert *Certificate) []string {
 		"Signer public key:",
 		pdfTextOrDash(publicKey),
 		"Document SHA-256: "+pdfTextOrDash(a.DocumentSHA),
+	)
+
+	// Cryptographic provenance: the post-signing trust chain, printed so the
+	// paper copy carries the same evidence as the JSON.
+	if cert != nil {
+		lines = append(lines, "", "Cryptographic provenance")
+		if cert.IssuerStatement != nil {
+			status, window := "", ""
+			for _, k := range cert.IssuerStatement.Keys {
+				if k.Key == cert.PublicKey {
+					status = string(k.Status)
+					switch {
+					case k.NotBefore != "" && k.NotAfter != "":
+						window = k.NotBefore + " -> " + k.NotAfter
+					case k.NotAfter != "":
+						window = "until " + k.NotAfter
+					case k.NotBefore != "":
+						window = "from " + k.NotBefore
+					default:
+						window = "unbounded"
+					}
+				}
+			}
+			lines = append(lines, fmt.Sprintf("Issuer statement: sequence %d, %s, %s", cert.IssuerStatement.Sequence, pdfTextOrDash(status), pdfTextOrDash(window)))
+		} else {
+			lines = append(lines, "Issuer statement: none attached")
+		}
+		if cert.Transparency != nil {
+			witness := "not cosigned"
+			if cert.Transparency.Witness != nil {
+				witness = "witness cosignature present"
+			}
+			lines = append(lines,
+				fmt.Sprintf("Transparency log: leaf #%d, tree size %d", cert.Transparency.LeafIndex, cert.Transparency.TreeHead.TreeSize),
+				"Merkle root: "+pdfTextOrDash(cert.Transparency.TreeHead.RootHash),
+				"Witness: "+witness)
+		} else {
+			lines = append(lines, "Transparency log: not anchored")
+		}
+		if cert.Revocation != nil {
+			lines = append(lines, fmt.Sprintf("Revocation: REVOKED at %s (%s)", pdfTextOrDash(cert.Revocation.Statement.RevokedAt), pdfTextOrDash(cert.Revocation.Statement.Reason)))
+		} else {
+			lines = append(lines, "Revocation: active (no revocation statement)")
+		}
+	}
+
+	lines = append(lines,
 		"",
 		"This document is tamper-evident, not a warranty: it proves that the",
 		"assessment above was sealed by the key named here, and that this page",

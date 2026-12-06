@@ -21,6 +21,9 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/issuer"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
 func pdfTestAssessment() certificate.Assessment {
@@ -161,5 +164,54 @@ func TestRenderedPDFDetectsEditedPage(t *testing.T) {
 	_, err := certificate.VerifyPDF(edited, nil, false)
 	if err == nil {
 		t.Fatal("an edited printed certificate verified")
+	}
+}
+
+// TestRenderedProvenanceVerifies proves the new provenance block stays inside
+// the seal: attaching an issuer statement, a transparency proof and a
+// revocation changes the printed page without breaking either the HTML or the
+// object-level PDF verification.
+func TestRenderedProvenanceVerifies(t *testing.T) {
+	c, a := pdfTestCertificate(t)
+	c.IssuerStatement = &issuer.Statement{
+		Version: issuer.Version, Issuer: "TechCorp", Sequence: 2,
+		Keys: []issuer.Key{{Key: c.PublicKey, Status: issuer.StatusActive, NotAfter: "2027-01-01T00:00:00Z"}},
+	}
+	c.Transparency = &translog.Bundle{
+		LeafIndex: 4,
+		TreeHead:  translog.TreeHead{TreeSize: 7, RootHash: strings.Repeat("ab", 32), PublicKey: strings.Repeat("cd", 32)},
+		Witness:   &translog.Cosignature{TreeSize: 7, RootHash: strings.Repeat("ab", 32), WitnessKey: strings.Repeat("ef", 32)},
+	}
+	c.Revocation = &revocation.Proof{Statement: revocation.Statement{
+		ArtifactKind: "certificate", ArtifactID: c.CertificateID, Reason: "test reason", RevokedAt: "2026-12-01T00:00:00Z",
+	}}
+	c.HTML = certificate.HTML(c)
+
+	html := certificate.HTML(c)
+	for _, want := range []string{"Cryptographic provenance", "Issuer statement", "sequence 2", "Merkle root", "witness cosignature", "REVOKED", "test reason"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("HTML provenance is missing %q", want)
+		}
+	}
+	if err := certificate.Verify(c); err != nil {
+		t.Fatalf("certificate with attached provenance no longer verifies: %v", err)
+	}
+
+	doc := renderPDF(a, c)
+	res, err := certificate.VerifyPDF(doc, nil, false)
+	if err != nil {
+		t.Fatalf("VerifyPDF: %v", err)
+	}
+	if res.Certificate == nil || res.Certificate.CertificateID != c.CertificateID {
+		t.Fatal("the PDF did not carry the certificate it was rendered from")
+	}
+	// The styled renderer compresses its content streams, so the text is
+	// checked at the renderer's input; the object-level verification above is
+	// what proves the rendered PDF matches it.
+	lines := strings.Join(certificate.PDFLines(c.Assessment, c), "\n")
+	for _, want := range []string{"Cryptographic provenance", "Issuer statement: sequence 2", "Transparency log: leaf #4", "Revocation: REVOKED"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("PDF provenance is missing %q", want)
+		}
 	}
 }

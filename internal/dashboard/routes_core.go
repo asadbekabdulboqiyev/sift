@@ -50,5 +50,9 @@ func coreRoutes() []appRoute {
 		{path: "/api/issuer/publish", handler: (*Server).handleIssuerPublish},
 		{path: "/api/issuer/publish-own", handler: (*Server).handleIssuerPublishOwn},
 		{path: "/api/issuer/rotate", handler: (*Server).handleIssuerRotate},
+		{path: "/api/trust", handler: (*Server).handleTrustGet},
+		{path: "/api/trust/import", handler: (*Server).handleTrustImport},
+		{path: "/api/trust/sync", handler: (*Server).handleTrustSync},
+		{path: "/api/timeline", handler: (*Server).handleTimeline},
 	}
 }

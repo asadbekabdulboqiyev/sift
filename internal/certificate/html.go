@@ -71,6 +71,22 @@ type DocumentMeta struct {
 	// rendered HTML can be cryptographically verified by extracting it. The seal
 	// is excluded from the document hash, so embedding does not affect signing.
 	CertificateJSON string
+
+	// Provenance is the post-signing trust chain shown in the seal: the
+	// issuer's statement about the key, the transparency-log position and the
+	// revocation state. Every field is optional and lives inside the seal, so
+	// it never affects the signed document hash.
+	IssuerSequence     int64
+	IssuerKeyStatus    string
+	IssuerKeyNotBefore string
+	IssuerKeyNotAfter  string
+	TransparencyLeaf   int64
+	TransparencySize   int64
+	TransparencyRoot   string
+	WitnessCosigned    bool
+	Revoked            bool
+	RevokedAt          string
+	RevocationReason   string
 }
 
 // RenderHTML renders the certificate as a self-contained, printable A4
@@ -360,6 +376,13 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
   .seal .stamp .big { font-size: 6.4pt; letter-spacing: .22em; font-weight: 700; }
   .seal .sigline { border-top: 0.2mm solid #1c2a33; margin-top: 0.8mm; padding-top: 0.8mm; font-size: 6.6pt; }
   .seal .sigline .role { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.8pt; letter-spacing: .12em; text-transform: uppercase; color: #6b7785; }
+  .seal .prov { margin-top: 2.4mm; border-top: 0.2mm solid #d8cfae; padding-top: 1.6mm; }
+  .seal .prov .h { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6.2pt; letter-spacing: .16em; text-transform: uppercase; color: #6b7785; margin-bottom: 1mm; }
+  .seal .prov table { width: 100%; border-collapse: collapse; }
+  .seal .prov td { padding: 0.5mm 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.6pt; color: #0d2b45; vertical-align: top; }
+  .seal .prov td.k { width: 22%; color: #6b7785; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.2pt; letter-spacing: .1em; text-transform: uppercase; }
+  .seal .prov .ok { color: #1d6b4f; font-weight: 700; }
+  .seal .prov .bad { color: #8c2b2b; font-weight: 700; }
   .seal .finger { margin-top: 1.6mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.5pt; line-height: 1.35; color: #0d2b45; word-break: break-all; }
   .seal .finger .l, .footnote .l { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.2pt; letter-spacing: .12em; text-transform: uppercase; color: #6b7785; }
   .footnote { margin-top: 1.8mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.2pt; line-height: 1.3; color: #45525c; word-break: break-all; }
@@ -501,6 +524,7 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
       </div>
     </div>
     ` + certHTMLDataBlock(m) + `
+    ` + certHTMLProvenance(m) + `
     <div class="footnote">
       <span class="l">Ed25519 signature</span><br>
       ` + html.EscapeString(m.Signature) + `<br>
@@ -538,7 +562,148 @@ func HTML(c *Certificate) string {
 		ValidityPeriod:          c.ValidityPeriod,
 		VerifyURL:               c.VerifyURL,
 		CertificateJSON:         string(b),
+		IssuerSequence:          provenanceSequence(c),
+		IssuerKeyStatus:         provenanceStatus(c),
+		IssuerKeyNotBefore:      provenanceWindow(c, false),
+		IssuerKeyNotAfter:       provenanceWindow(c, true),
+		TransparencyLeaf:        provenanceLeaf(c),
+		TransparencySize:        provenanceSize(c),
+		TransparencyRoot:        provenanceRoot(c),
+		WitnessCosigned:         c.Transparency != nil && c.Transparency.Witness != nil,
+		Revoked:                 c.Revocation != nil,
+		RevokedAt:               provenanceRevokedAt(c),
+		RevocationReason:        provenanceRevokeReason(c),
 	})
+}
+
+// provenanceKey returns the issuer statement entry for the certificate's
+// signer, if a statement is attached.
+func provenanceStatus(c *Certificate) string {
+	if c == nil || c.IssuerStatement == nil {
+		return ""
+	}
+	for _, k := range c.IssuerStatement.Keys {
+		if k.Key == c.PublicKey {
+			return string(k.Status)
+		}
+	}
+	return ""
+}
+
+func provenanceSequence(c *Certificate) int64 {
+	if c == nil || c.IssuerStatement == nil {
+		return 0
+	}
+	return c.IssuerStatement.Sequence
+}
+
+func provenanceWindow(c *Certificate, end bool) string {
+	if c == nil || c.IssuerStatement == nil {
+		return ""
+	}
+	for _, k := range c.IssuerStatement.Keys {
+		if k.Key == c.PublicKey {
+			if end {
+				return k.NotAfter
+			}
+			return k.NotBefore
+		}
+	}
+	return ""
+}
+
+func provenanceLeaf(c *Certificate) int64 {
+	if c == nil || c.Transparency == nil {
+		return 0
+	}
+	return c.Transparency.LeafIndex
+}
+
+func provenanceSize(c *Certificate) int64 {
+	if c == nil || c.Transparency == nil {
+		return 0
+	}
+	return c.Transparency.TreeHead.TreeSize
+}
+
+func provenanceRoot(c *Certificate) string {
+	if c == nil || c.Transparency == nil {
+		return ""
+	}
+	return c.Transparency.TreeHead.RootHash
+}
+
+func provenanceRevokedAt(c *Certificate) string {
+	if c == nil || c.Revocation == nil {
+		return ""
+	}
+	return c.Revocation.Statement.RevokedAt
+}
+
+func provenanceRevokeReason(c *Certificate) string {
+	if c == nil || c.Revocation == nil {
+		return ""
+	}
+	return c.Revocation.Statement.Reason
+}
+
+// certHTMLProvenance renders the trust chain block inside the seal. It is
+// deliberately inside the seal: every value here only exists after signing.
+func certHTMLProvenance(m DocumentMeta) string {
+	var rows strings.Builder
+	add := func(label, value string) {
+		if strings.TrimSpace(value) == "" {
+			return
+		}
+		_, _ = fmt.Fprintf(&rows, `<tr><td class="k">%s</td><td>%s</td></tr>`, html.EscapeString(label), value)
+	}
+
+	// Abbreviated on purpose: the full grouped fingerprint is printed in the
+	// seal's key block, and repeating it verbatim would let a tampered copy hide
+	// behind the intact one during verification.
+	add("Signer key", html.EscapeString(shortHex(m.PublicKey, 16)))
+	if m.IssuerSequence > 0 || m.IssuerKeyStatus != "" {
+		window := "unbounded"
+		switch {
+		case m.IssuerKeyNotBefore != "" && m.IssuerKeyNotAfter != "":
+			window = m.IssuerKeyNotBefore + " → " + m.IssuerKeyNotAfter
+		case m.IssuerKeyNotAfter != "":
+			window = "until " + m.IssuerKeyNotAfter
+		case m.IssuerKeyNotBefore != "":
+			window = "from " + m.IssuerKeyNotBefore
+		}
+		add("Issuer statement", html.EscapeString(fmt.Sprintf("sequence %d · %s · %s", m.IssuerSequence, displayOrDash(m.IssuerKeyStatus), window)))
+	} else {
+		add("Issuer statement", "none attached")
+	}
+
+	if m.TransparencyRoot != "" {
+		add("Transparency log", html.EscapeString(fmt.Sprintf("leaf #%d · tree size %d · Merkle root %s", m.TransparencyLeaf, m.TransparencySize, shortHex(m.TransparencyRoot, 24))))
+		witness := `<span class="bad">not cosigned</span>`
+		if m.WitnessCosigned {
+			witness = `<span class="ok">witness cosignature verified</span>`
+		}
+		add("Witness", witness)
+	} else {
+		add("Transparency log", "not anchored")
+	}
+
+	if m.Revoked {
+		reason := m.RevocationReason
+		if reason == "" {
+			reason = "no reason given"
+		}
+		add("Revocation", html.EscapeString(fmt.Sprintf(`<span class="bad">REVOKED</span> at %s (%s)`, displayOrDash(m.RevokedAt), reason)))
+	} else {
+		add("Revocation", `<span class="ok">active</span> · no revocation statement`)
+	}
+	add("Offline verification", `<code>sift certificate cert.json</code> · <code>sift certificate cert.pdf</code>`)
+
+	return `
+    <div class="prov">
+      <div class="h">Cryptographic provenance &amp; trust chain</div>
+      <table>` + rows.String() + `</table>
+    </div>`
 }
 
 // severityClass maps a free-text severity to a badge class. Unknown values fall
