@@ -186,6 +186,23 @@ Sift process), capability detection, and correlation with workload signals (**co
 
 ## What's Included in 0.18.7
 
+**Verifiable trust end to end: transparency log, revocation and issuer identity**
+
+- **Transparency log (`sift translog`):** an RFC 6962 Merkle log with Ed25519 signed tree heads, inclusion and consistency proofs, a persistent hash-chained store, and witness cosigning that refuses rollback, same-size forks and changed log keys.
+- **Portable proof bundles:** `sift translog bundle|verify-bundle` prove an artifact is logged without access to the log. Bundles are embedded in certificates and 360° reports, so each artifact carries its own proof.
+- **Lifecycle anchoring:** `sift certificate` and `sift audit360 verify` anchor at issuance and check inclusion at verification (`--transparency`, `--require-transparency`, `--witness`, `--log-key`, `--witness-key`).
+- **Revocation:** signed revocation statements (`sift certificate revoke`, `sift translog revoke`) with embedded proofs; a revoked artifact reports `REVOKED` (exit 1) in the CLI, the dashboard and the browser verifier.
+- **Issuer statements and key rotation:** `sift issuer init|rotate|verify|show` publish a signed, chained key set with per-key status (active / superseded / compromised) and validity windows.
+- **Trust store follows statements:** `sift trust add --statement` pins an issuer once, `sift trust sync` follows later rotations, and keys are accepted only inside their window: a retired key explains signatures made before retirement, a compromised or expired one never.
+- **Automatic breaking-point forecast:** every completed run carries a `breaking_point` block (safe limit, crash point, headroom, bottleneck signal, projected curve), shown as a card with an SVG load-to-crash curve.
+- **Dashboard:** trust-store, issuer-lifecycle and unified certificate timeline panels, plus `/api/trust` and `/api/timeline`; supplementary panels are collapsed under "Additional information".
+- **Printed provenance:** certificate HTML/PDF and 360° reports show the signer key, issuer sequence/status/window, transparency leaf and Merkle root, witness status, revocation state and offline verification commands.
+- **`UZ | EN` switch** on the dashboard and `/verify` (display text only; signed documents stay English).
+- **Browser verifier** on `/verify`: an independent JavaScript implementation of the canonicalisation, Merkle path and Ed25519 checks, exercised by the test suite under node.
+- **OpenTelemetry** spans across the engine, dashboard and CLI.
+
+## What's Included in 0.18.6
+
 **URL Safety (Anti-Phishing) + Verifiable Verdict (SafeLink Shield)**
 
 - **URL Safety Check (dashboard + CLI):** paste a suspicious link or full message and get a simple `SAFE / CAUTION / RISKY` result with risk score, clear reasons, and "What to do now" guidance.
@@ -195,9 +212,7 @@ Sift process), capability detection, and correlation with workload signals (**co
 - **New command:** `sift urlcheck <url> [--json] [--timeout]` for quick terminal checks.
 - **Demo readiness helpers:** dashboard "Demo readiness" system check, `scripts/demo-smoke.sh`, and `docs/DEMO-RUNBOOK.md`.
 
-Safety note: URL Safety is signal-based and does **not** guarantee a site is safe or malicious. Signed verdicts prove the Sift v0.18.7
-
-Sift result was not modified after signing.
+Safety note: URL Safety is signal-based and does **not** guarantee a site is safe or malicious. Signed verdicts prove the Sift result was not modified after signing.
 
 ![URL Safety RISKY check](docs/images/08-url-safety-risky.png)
 
@@ -207,7 +222,7 @@ Sift result was not modified after signing.
 
 ![Tampered URL verdict detected](docs/images/11-url-verdict-tampered.png)
 
-## What's Included in 0.18.7
+## What's Included in 0.18.5
 
 **QR / certificate verification fixes (real-scan fix)**
 
