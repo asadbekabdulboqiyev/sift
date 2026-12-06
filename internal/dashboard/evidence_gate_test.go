@@ -320,3 +320,38 @@ func TestEvidenceGatePresetStrict(t *testing.T) {
 	if got.Pass { t.Fatalf("strict preset should fail moderate/85: %+v", got) }
 	if got.Policy.MaxAuditRisk != "Low Risk" { t.Fatalf("policy not strict: %+v", got.Policy) }
 }
+
+func TestEvidenceGateHistoryEmpty(t *testing.T) {
+	s := &Server{}
+	req := httptest.NewRequest(http.MethodGet, "/api/evidence/gate/history", nil)
+	w := httptest.NewRecorder()
+	s.handleEvidenceGateHistory(w, req)
+	if w.Code != 200 {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil { t.Fatal(err) }
+	if got["ok"] != true { t.Fatalf("expected ok=true: %+v", got) }
+}
+
+func TestEvidenceGateHistoryAfterEval(t *testing.T) {
+	s := &Server{}
+	body := []byte(`{"preset":"balanced","audit360":{"risk_level":"Low Risk","resilience_score":95},"pentest":{"critical":0,"high":0},"url":{"verdict":"SAFE"}}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/evidence/gate", bytes.NewReader(body))
+	w := httptest.NewRecorder()
+	s.handleEvidenceGate(w, req)
+	if w.Code != 200 {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	req2 := httptest.NewRequest(http.MethodGet, "/api/evidence/gate/history", nil)
+	w2 := httptest.NewRecorder()
+	s.handleEvidenceGateHistory(w2, req2)
+	if w2.Code != 200 {
+		t.Fatalf("status=%d body=%s", w2.Code, w2.Body.String())
+	}
+	var got map[string]any
+	if err := json.Unmarshal(w2.Body.Bytes(), &got); err != nil { t.Fatal(err) }
+	if got["ok"] != true { t.Fatalf("expected ok=true: %+v", got) }
+	count, _ := got["count"].(float64)
+	if count < 1 { t.Fatalf("expected at least 1 history record, got %v", count) }
+}

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -181,6 +182,7 @@ func (s *Server) handleEvidenceGate(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := evidenceGateResponse{OK: true, Pass: pass, Preset: preset, Reasons: reasons, Checks: checks, Policy: pol, Summary: summary}
 	_ = saveLastEvidenceGate(resp)
+	appendEvidenceGateHistory(resp, preset)
 	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, resp)
 }
@@ -487,6 +489,99 @@ func loadLastEvidenceGate() (lastEvidenceGateRecord, error) {
 	if err != nil { return rec, err }
 	err = json.Unmarshal(b, &rec)
 	return rec, err
+}
+
+// type evidenceGateHistoryEntry is one CI/audit-traceable record of a gate
+// evaluation. Append-only JSONL: each line is a self-contained JSON object.
+type evidenceGateHistoryEntry struct {
+	EvaluatedAt string               `json:"evaluated_at"`
+	Preset      string               `json:"preset"`
+	Pass        bool                 `json:"pass"`
+	Policy      evidenceGatePolicyOut `json:"policy"`
+	Summary     evidenceGateSummary   `json:"summary"`
+	Checks      []string             `json:"checks"`
+	Reasons     []string             `json:"reasons"`
+}
+
+func evidenceGateHistoryPath() string {
+	return filepath.Join(authz.ConfigHome(), "evidence-gate-history.jsonl")
+}
+
+// appendEvidenceGateHistory appends one JSONL line for CI/audit traceability.
+// It never fails the request if the append itself fails.
+func appendEvidenceGateHistory(resp evidenceGateResponse, preset string) {
+	entry := evidenceGateHistoryEntry{
+		EvaluatedAt: time.Now().UTC().Format(time.RFC3339),
+		Preset:      preset,
+		Pass:        resp.Pass,
+		Policy:      resp.Policy,
+		Summary:     resp.Summary,
+		Checks:      resp.Checks,
+		Reasons:     resp.Reasons,
+	}
+	b, err := json.Marshal(entry)
+	if err != nil { return }
+	b = append(b, '\n')
+	path := evidenceGateHistoryPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil { return }
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil { return }
+	defer f.Close()
+	_, _ = f.Write(b)
+}
+
+// handleEvidenceGateHistory returns the last N gate history records (newest
+// first) for CI/audit review. Defaults to 50; capped at 1000.
+func (s *Server) handleEvidenceGateHistory(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		writeJSON(w, map[string]any{"ok": false, "error": "GET required"})
+		return
+	}
+	if !sameOrigin(r) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		writeJSON(w, map[string]any{"ok": false, "error": "cross-origin requests are not allowed"})
+		return
+	}
+	limit := 50
+	if v := strings.TrimSpace(r.URL.Query().Get("limit")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 1000 {
+			limit = n
+		}
+	}
+	path := evidenceGateHistoryPath()
+	w.Header().Set("Content-Type", "application/json")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			writeJSON(w, map[string]any{"ok": true, "history": []any{}, "count": 0, "path": path})
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	var out []any
+	start := 0
+	if len(lines) > limit {
+		start = len(lines) - limit
+	}
+	for i := start; i < len(lines); i++ {
+		line := strings.TrimSpace(lines[i])
+		if line == "" { continue }
+		var entry evidenceGateHistoryEntry
+		if err := json.Unmarshal([]byte(line), &entry); err != nil { continue }
+		out = append(out, entry)
+	}
+	// newest first
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	writeJSON(w, map[string]any{"ok": true, "history": out, "count": len(out), "path": path})
 }
 
 func (s *Server) handleEvidenceGateLatest(w http.ResponseWriter, r *http.Request) {

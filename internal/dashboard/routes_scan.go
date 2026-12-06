@@ -11,6 +11,7 @@ func scanRoutes() []appRoute {
 		{path: "/api/pentest/latest", handler: (*Server).handlePentestLatest},
 		{path: "/api/evidence/gate", handler: (*Server).handleEvidenceGate},
 		{path: "/api/evidence/gate/latest", handler: (*Server).handleEvidenceGateLatest},
+		{path: "/api/evidence/gate/history", handler: (*Server).handleEvidenceGateHistory},
 		{path: "/api/crawl/scan", handler: (*Server).handleCrawlScan},
 		{path: "/api/fuzz/scan", handler: (*Server).handleFuzzScan},
 		{path: "/api/subdomain/scan", handler: (*Server).handleSubdomainScan},
