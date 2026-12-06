@@ -448,7 +448,11 @@ func renderFindings(findings []Finding) string {
 		b.WriteString(`<tr><td><span class="badge ` + cls + `">` + html.EscapeString(strings.ToUpper(displayDash(f.Severity))) + `</span></td>`)
 		b.WriteString(`<td><b>` + html.EscapeString(displayDash(f.Title)) + `</b></td>`)
 		b.WriteString(`<td>` + html.EscapeString(displayDash(f.ImpactSummary)) + `</td>`)
-		b.WriteString(`<td>` + html.EscapeString(displayDash(f.Remediation)) + `</td>`)
+		rem := html.EscapeString(displayDash(f.Remediation))
+		if u := strings.TrimSpace(f.RemediationURL); u != "" {
+			rem += `<br><a class="kb-link" href="` + html.EscapeString(u) + `" target="_blank" rel="noopener noreferrer">How to fix &rarr;</a>`
+		}
+		b.WriteString(`<td>` + rem + `</td>`)
 		b.WriteString(`<td>` + html.EscapeString(displayDash(f.Evidence)) + `</td></tr>`)
 	}
 	b.WriteString(`</tbody></table>`)
@@ -995,6 +999,9 @@ func (d *a360PDF) findingsTable(findings []Finding) {
 		lines := d.wrap(displayDash(f.Title), 8.5, colW[1]-10)
 		linesI := d.wrap(displayDash(f.ImpactSummary), 8.5, colW[2]-10)
 		linesR := d.wrap(displayDash(f.Remediation), 8.5, colW[3]-10)
+		if u := strings.TrimSpace(f.RemediationURL); u != "" {
+			linesR = append(linesR, d.wrap("Fix guide: "+u, 8, colW[3]-10)...)
+		}
 		maxL := len(lines)
 		if len(linesI) > maxL {
 			maxL = len(linesI)

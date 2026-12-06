@@ -22,4 +22,7 @@ type Finding struct {
 	Confidence  Confidence `json:"confidence,omitempty"`
 	CWE         string     `json:"cwe,omitempty"`
 	Digests     []string   `json:"digests,omitempty"` // SHA-256 hex digests of supporting artifacts
+	// RemediationURL deep-links to the matching Knowledge Base entry. It is
+	// empty when no entry matches, never a link to the wrong page.
+	RemediationURL string `json:"remediation_url,omitempty"`
 }

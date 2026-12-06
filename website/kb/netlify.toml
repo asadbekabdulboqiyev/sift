@@ -1,0 +1,42 @@
+# Netlify configuration for the Sift Knowledge Base.
+#
+# The site is plain static files: no build step, no functions, no forms.
+# Security headers are declared here (Netlify applies [[headers]] to every
+# response) so that a Sift 360-degree audit of the deployed site can only
+# find a fully hardened response.
+
+[build]
+  publish = "."
+  command = ""
+
+# Netlify's edge serves this directory as-is. Nothing is proxied.
+[dev]
+  framework = ""
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    # Strict CSP: no inline script or style is allowed, and the site contains
+    # none. Every resource is same-origin.
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; upgrade-insecure-requests"
+    Strict-Transport-Security = "max-age=63072000; includeSubDomains; preload"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "no-referrer"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Resource-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "require-corp"
+
+# Long-lived caching for the fingerprinted-by-content assets, short for HTML.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=3600"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "public, max-age=60"
+
+# No redirects, no 404 page rewrite: an unknown path is a plain 404.

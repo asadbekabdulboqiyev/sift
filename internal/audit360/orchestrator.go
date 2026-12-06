@@ -260,6 +260,14 @@ func Run(ctx context.Context, opt Options, sink progressSink) (*Audit360Report, 
 	}
 	rep.Notes = append(rep.Notes, RecommendedActionNotes(rep)...)
 
+	// Deep-link every finding to its remediation entry before sealing, so the
+	// link is part of the payload a reader verifies rather than UI decoration.
+	for i := range rep.Findings {
+		canon := rep.Findings[i].Canonical()
+		canon.AttachRemediationURL()
+		rep.Findings[i].RemediationURL = canon.RemediationURL
+	}
+
 	// Seal the finalized report state. The signature/certificate are derived
 	// from the payload, so the final returned report must be the exact attested
 	// state (no post-seal mutations). To include signer identity context in Notes

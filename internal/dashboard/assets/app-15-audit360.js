@@ -265,6 +265,11 @@
       var sevText = uz ? a360UzSev(f.severity) : sev;
       var src = f.source ? ('<p><strong>' + (uz ? 'Manba' : 'Source') + ':</strong> ' + esc(f.source) + '</p>') : '';
       var ev = f.evidence ? ('<p><strong>' + (uz ? 'Dalil' : 'Evidence') + ':</strong> ' + esc(f.evidence) + '</p>') : '';
+      var kb = '';
+      if (f.remediation_url) {
+        kb = '<p><a class="kb-link" href="' + esc(f.remediation_url) + '" target="_blank" rel="noopener noreferrer">' +
+          (uz ? 'Qanday tuzatish kerak \u2192' : 'How to fix \u2192') + '</a></p>';
+      }
       var expl = '';
       if (uz) {
         var key = String(f.severity || 'info').toLowerCase();
@@ -275,7 +280,7 @@
         expl + src +
         '<p><strong>' + (uz ? 'Biznes ta\u2019siri' : 'Business impact') + ':</strong> ' + esc(f.impact_summary || (uz ? 'Ta\u2019sir ko\u2018rsatilmagan.' : 'Impact not specified.')) + '</p>' +
         '<p><strong>' + (uz ? 'Qanday tuzatish' : 'How to fix') + ':</strong> ' + esc(f.remediation || (uz ? 'Ushbu muammoni ko\u2018rib chiqing va tuzating.' : 'Review and remediate this issue.')) + '</p>' +
-        ev +
+        kb + ev +
         '</article>';
     }).join('');
     findingsEl.appendChild(list);

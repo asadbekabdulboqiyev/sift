@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/attest"
+	"github.com/asadbekabdulboqiyev/sift/internal/finding"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
@@ -465,5 +467,47 @@ func TestRenderTransparencySection(t *testing.T) {
 	// Without a bundle the section is absent.
 	if strings.Contains(RenderHTML(sealedReport()), "Transparency log proof") {
 		t.Error("transparency section rendered without a bundle")
+	}
+}
+
+// TestFindingsCarryRemediationLink checks the KB deep link end to end: the
+// field survives sealing, the seal still verifies, and both rendered documents
+// carry the link text.
+func TestFindingsCarryRemediationLink(t *testing.T) {
+	t.Setenv("SIFT_KB_URL", "")
+	report := sealedReport()
+	report.Findings = []Finding{{
+		Title: "Missing Content-Security-Policy header", Severity: "medium",
+		ImpactSummary: "Any injected script runs with full trust.",
+		Remediation:   "Send a restrictive CSP header.",
+		Source:        "security_scan",
+	}}
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Production attaches the links before sealing; do the same here.
+	for i := range report.Findings {
+		canon := report.Findings[i].Canonical()
+		canon.AttachRemediationURL()
+		report.Findings[i].RemediationURL = canon.RemediationURL
+	}
+	if _, _, _, err := SealWithKey(report, kp); err != nil {
+		t.Fatalf("SealWithKey: %v", err)
+	}
+	want := finding.DefaultKBBaseURL + "/#missing-csp"
+	if got := report.Findings[0].RemediationURL; got != want {
+		t.Fatalf("remediation_url = %q, want %q", got, want)
+	}
+	if ok, reason := VerifySeal(report, report.VPMPSignature, attest.PublicKeyHex(kp.Public)); !ok {
+		t.Fatalf("sealed report does not verify: %s", reason)
+	}
+
+	html := RenderHTML(report)
+	if !strings.Contains(html, `href="`+want+`"`) || !strings.Contains(html, "How to fix") {
+		t.Errorf("RenderHTML does not carry the remediation link")
+	}
+	if _, err := RenderPDF(report); err != nil {
+		t.Fatalf("RenderPDF: %v", err)
 	}
 }

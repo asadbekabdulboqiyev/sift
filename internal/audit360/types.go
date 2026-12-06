@@ -52,18 +52,23 @@ type Finding struct {
 	Remediation   string `json:"remediation"`
 	Evidence      string `json:"evidence,omitempty"` // measured/observed evidence supporting the finding
 	Source        string `json:"source,omitempty"`   // security_scan|load_test|system|evidence_quality
+	// RemediationURL deep-links to the Sift Knowledge Base entry for this
+	// finding (see internal/finding). It is part of the sealed report, so a
+	// reader can always trace a finding to its remediation.
+	RemediationURL string `json:"remediation_url,omitempty"`
 }
 
 // Canonical converts an audit360 finding into the shared model. ImpactSummary
 // is the audit360 spelling of the canonical impact field.
 func (f Finding) Canonical() finding.Finding {
 	return finding.Finding{
-		Title:       f.Title,
-		Severity:    f.Severity,
-		Impact:      f.ImpactSummary,
-		Remediation: f.Remediation,
-		Evidence:    f.Evidence,
-		Source:      f.Source,
+		Title:          f.Title,
+		Severity:       f.Severity,
+		Impact:         f.ImpactSummary,
+		Remediation:    f.Remediation,
+		Evidence:       f.Evidence,
+		Source:         f.Source,
+		RemediationURL: f.RemediationURL,
 	}
 }
 
@@ -74,12 +79,13 @@ func ToCanonical(f Finding) finding.Finding { return f.Canonical() }
 // Canonical-only fields have no audit360 representation and are dropped.
 func FromCanonical(f finding.Finding) Finding {
 	return Finding{
-		Title:         f.Title,
-		Severity:      f.Severity,
-		ImpactSummary: f.Impact,
-		Remediation:   f.Remediation,
-		Evidence:      f.Evidence,
-		Source:        f.Source,
+		Title:          f.Title,
+		Severity:       f.Severity,
+		ImpactSummary:  f.Impact,
+		Remediation:    f.Remediation,
+		Evidence:       f.Evidence,
+		Source:         f.Source,
+		RemediationURL: f.RemediationURL,
 	}
 }
 
