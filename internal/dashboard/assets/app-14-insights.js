@@ -1158,6 +1158,7 @@
       var recRps = (sustainable!=null && sustainable>0) ? Math.round(sustainable) : null;
       html += '<div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(56,189,248,.22);border-radius:10px;background:rgba(56,189,248,.05)">' +
         '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Recommended monitoring alerts (starting point)</div>' +
+        '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Simple meaning: if numbers go above these limits, your system may be getting overloaded.</div>' +
         '<div style="font-size:13px;color:#e5e7eb;margin-top:6px;line-height:1.7">' +
         (recRps!=null ? ('• Alert when sustained traffic exceeds <strong>~'+num(recRps)+' RPS</strong>.<br>') : '') +
         (recP99!=null ? ('• Alert when p99 latency exceeds <strong>~'+num(recP99)+' ms</strong>.<br>') : '') +
@@ -1258,6 +1259,7 @@
       var recRps = (sustainable!=null && sustainable>0) ? Math.round(sustainable) : null;
       html += '<div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(56,189,248,.22);border-radius:10px;background:rgba(56,189,248,.05)">' +
         '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Recommended monitoring alerts (starting point)</div>' +
+        '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Simple meaning: if numbers go above these limits, your system may be getting overloaded.</div>' +
         '<div style="font-size:13px;color:#e5e7eb;margin-top:6px;line-height:1.7">' +
         (recRps!=null ? ('• Alert when sustained traffic exceeds <strong>~'+num(recRps)+' RPS</strong>.<br>') : '') +
         (recP99!=null ? ('• Alert when p99 latency exceeds <strong>~'+num(recP99)+' ms</strong>.<br>') : '') +
@@ -1382,6 +1384,22 @@
       if (a360 && a360.certificate_id) cmdLines.push('sift audit360 verify &lt;report.json&gt;');
       cmdLines.push('sift pentest --help');
       cmdLines.push('curl -s http://127.0.0.1:8787/api/insights/url-check -H "Content-Type: application/json" -d "{\"url\":\"https://example.com\"}"');
+      var simple = [];
+      if (a360) {
+        if (String(a360.risk_level||'').toLowerCase().indexOf('low')>=0) simple.push('Website/security check: overall risk looks low based on this scan.');
+        else simple.push('Website/security check: there are risks that should be reviewed.');
+        if (a360.capacity_summary) simple.push('Capacity: ' + a360.capacity_summary);
+      }
+      if (url) {
+        if (url.verdict==='RISKY') simple.push('Link check: this link looks dangerous. Do not enter password/code.');
+        else if (url.verdict==='CAUTION') simple.push('Link check: be careful. Check the domain before logging in.');
+        else if (url.verdict==='SAFE') simple.push('Link check: no strong scam signs found.');
+      }
+      if (twin) { simple.push('Load prediction: this is an estimate of when the system may slow down or freeze under more traffic.'); }
+      if (!simple.length) simple.push('No results yet. Start with URL Safety check, then run Pentest/360 Audit.');
+      lines.push('<div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(34,197,94,.18);border-radius:10px;background:rgba(34,197,94,.05)">' +
+        '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Simple explanation (for everyone)</div>' +
+        '<div style="margin-top:6px;font-size:13px;color:#e5e7eb;line-height:1.7">' + esc(simple.join(' ')) + '</div></div>');
       lines.push('<div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(148,163,184,.18);border-radius:10px;background:rgba(255,255,255,.02)">' +
         '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Operator / CI quick commands</div>' +
         '<pre style="margin:8px 0 0;white-space:pre-wrap;font-size:12px;color:#cbd5e1;line-height:1.7">'+cmdLines.join('\n')+'</pre></div>');
