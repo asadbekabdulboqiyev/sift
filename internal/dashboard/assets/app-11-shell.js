@@ -48,6 +48,8 @@ function showView(id, opts) {
 
   if (id === 'viewHistory') {
     renderHistory();
+    renderGateHistory();
+    renderUrlHistory();
   }
   if (id === 'viewCertificate') {
     certRefreshReset();
@@ -142,4 +144,10 @@ function wireAdminReveal() {
       }
     });
   }
+
+  // Refresh buttons for history tables on viewHistory.
+  var btnGh = document.getElementById('btnRefreshGateHistory');
+  if (btnGh) btnGh.addEventListener('click', function () { renderGateHistory(); });
+  var btnUh = document.getElementById('btnRefreshUrlHistory');
+  if (btnUh) btnUh.addEventListener('click', function () { renderUrlHistory(); });
 }

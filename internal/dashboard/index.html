@@ -1466,6 +1466,42 @@ sift bounty status --log triage.jsonl</code></pre>
     </div>
   </div>
 
+  <!-- Evidence Gate History -->
+  <div class="history-section hidden" id="gateHistorySection">
+    <div class="panel">
+      <div class="panel-title"><span class="dot dot-blue"></span> Evidence Gate History</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>At</th><th>Preset</th><th>Result</th><th>Min Score</th><th>Max Risk</th><th>Disallow Risky URL</th><th>Reasons</th></tr>
+          </thead>
+          <tbody id="gateHistoryBody">
+            <tr><td colspan="7" class="empty-note">No gate evaluations yet — run Executive Snapshot to evaluate.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:8px"><button class="btn btn-ghost btn-sm" id="btnRefreshGateHistory">Refresh</button></div>
+    </div>
+  </div>
+
+  <!-- URL Check History -->
+  <div class="history-section hidden" id="urlHistorySection">
+    <div class="panel">
+      <div class="panel-title"><span class="dot dot-green"></span> URL Check History</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>At</th><th>URL</th><th>Verdict</th><th>Risk</th><th>Score</th><th>Host</th></tr>
+          </thead>
+          <tbody id="urlHistoryBody">
+            <tr><td colspan="6" class="empty-note">No URL checks yet — run URL Safety check to record.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:8px"><button class="btn btn-ghost btn-sm" id="btnRefreshUrlHistory">Refresh</button></div>
+    </div>
+  </div>
+
   </section><!-- /viewHistory -->
   </main>
 
