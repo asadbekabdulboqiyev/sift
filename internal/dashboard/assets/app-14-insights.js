@@ -1046,7 +1046,10 @@
         '<tr><td>Measured (360°)</td><td>Peak p99 / error</td><td>' + esc((report.peak_p99_ms?num(report.peak_p99_ms)+' ms':'—') + ' / ' + ((report.peak_error_rate_pct!=null)?pct(report.peak_error_rate_pct):'—')) + '</td></tr>' +
       '</tbody></table>';
       html += '<p class="ins-note">Measured values come from the 360° audit evidence. Predicted values are model-based estimates. A difference is expected; use measured breaking point for go/no-go decisions.</p>';
+      html += '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnTwinGo360b" type="button">Open 360° Audit</button><button class="btn btn-ghost btn-sm" id="btnTwinGoRunb" type="button">Open Run (load test)</button></div>';
       setOut('twinSimOut', html, 'ok');
+      bind('btnTwinGo360b', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('audit360Hero'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }, 120); });
+      bind('btnTwinGoRunb', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('btnRunAgain')||document.getElementById('targetUrl'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); }, 120); });
     } catch (e) {
       if (e && e.message === 'locked') return;
       setText('twinSimOut', 'Error: ' + (e && e.message ? e.message : String(e)), 'err');
@@ -1130,7 +1133,11 @@
       '</div>';
       html += '<table class="ins-table"><thead><tr><th>Scenario</th><th>Target load</th><th>p99 (bad-case draw)</th><th>Error % (bad-case)</th><th>Saturation probability</th><th>SLA breach probability</th><th>Risk</th></tr></thead><tbody>' + rows + '</tbody></table>';
       html += '<p class="ins-note">Deterministic seeded simulation (seed=42). All values are model estimates, not guarantees.</p>';
+      html += '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnTwinGo360" type="button">Open 360° Audit</button><button class="btn btn-ghost btn-sm" id="btnTwinGoRun" type="button">Open Run (load test)</button><button class="btn btn-primary btn-sm" id="btnTwinCompare360Now" type="button">Compare with 360° result</button></div>';
       setOut('twinSimOut', html, 'ok');
+      bind('btnTwinGo360', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('audit360Hero'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }, 120); });
+      bind('btnTwinGoRun', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('btnRunAgain')||document.getElementById('runForm')||document.getElementById('targetUrl'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); if(el && el.focus) try{el.focus();}catch(_){} }, 120); });
+      bind('btnTwinCompare360Now', doTwinCompare360);
     } catch (e) {
       if (e && e.message === 'locked') return;
       setText('twinFitOut', 'Error: ' + (e && e.message ? e.message : String(e)), 'err');
