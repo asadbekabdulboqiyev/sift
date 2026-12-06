@@ -205,6 +205,11 @@ li{margin:4px 0}
   </div>
 
   <div class="section">
+    <h2>What to do next (simple)</h2>
+    <div class="card">` + renderNextSteps(r) + `</div>
+  </div>
+
+  <div class="section">
     <h2>Notes & transparency</h2>
     ` + notesHTML + `
   </div>
@@ -316,6 +321,11 @@ func RenderPDF(r *Audit360Report) ([]byte, error) {
 	d.y = qrY - qrSize - 28
 	d.label("VPMP signature (hex, Ed25519 over canonical sealed payload digest):")
 	d.monoBlock(displayDash(r.VPMPSignature))
+
+	d.section("What to do next (simple)")
+	for _, step := range nextStepLines(r) {
+		d.bullet(step)
+	}
 
 	d.section("Notes & transparency")
 	if len(r.Notes) == 0 {
@@ -438,6 +448,48 @@ func renderFindings(findings []Finding) string {
 		b.WriteString(`<td>` + html.EscapeString(displayDash(f.Evidence)) + `</td></tr>`)
 	}
 	b.WriteString(`</tbody></table>`)
+	return b.String()
+}
+
+func nextStepLines(r *Audit360Report) []string {
+	steps := []string{}
+	if r == nil { return []string{"No report."} }
+	risk := strings.ToLower(strings.TrimSpace(r.RiskLevel))
+	if strings.Contains(risk, "low") {
+		steps = append(steps, "Risk looks low in this scan. Keep monitoring and re-run after major changes.")
+	} else if strings.Contains(risk, "critical") || strings.Contains(risk, "high") {
+		steps = append(steps, "High/critical risk found. Fix top findings first, then re-run 360° audit.")
+	} else {
+		steps = append(steps, "Review findings and improve weak areas before production traffic grows.")
+	}
+	if r.CapacitySummary != "" { steps = append(steps, "Capacity: " + r.CapacitySummary) }
+	if strings.TrimSpace(r.VPMPSignature) != "" { steps = append(steps, "Verify this signed report in Sift /verify page or with: sift audit360 verify <report.json>.") }
+	if len(steps) == 0 { steps = append(steps, "Run a full 360° audit and review findings.") }
+	return steps
+}
+
+func renderNextSteps(r *Audit360Report) string {
+	steps := []string{}
+	if r == nil { return "<p class=\"muted\">No report.</p>" }
+	risk := strings.ToLower(strings.TrimSpace(r.RiskLevel))
+	if strings.Contains(risk, "low") {
+		steps = append(steps, "Risk looks low in this scan. Keep monitoring and re-run after major changes.")
+	} else if strings.Contains(risk, "critical") || strings.Contains(risk, "high") {
+		steps = append(steps, "High/critical risk found. Fix top findings first, then re-run 360° audit.")
+	} else {
+		steps = append(steps, "Review findings and improve weak areas before production traffic grows.")
+	}
+	if r.CapacitySummary != "" {
+		steps = append(steps, "Capacity: " + r.CapacitySummary)
+	}
+	if strings.TrimSpace(r.VPMPSignature) != "" {
+		steps = append(steps, "Verify this signed report in Sift /verify page or with: sift audit360 verify <report.json>.")
+	}
+	if len(steps) == 0 { steps = append(steps, "Run a full 360° audit and review findings.") }
+	var b strings.Builder
+	b.WriteString("<ul>")
+	for _, s := range steps { b.WriteString("<li>" + html.EscapeString(s) + "</li>") }
+	b.WriteString("</ul>")
 	return b.String()
 }
 
