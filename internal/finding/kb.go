@@ -36,14 +36,49 @@ var kbRules = []struct {
 	keywords []string
 	cwes     []string
 }{
+	// Injection and execution families first: their keywords are the most
+	// specific, and a generic "sql" or "xss" rule would otherwise swallow
+	// titles such as "NoSQL injection".
+	{"command-injection", []string{"command injection", "os command", "shell injection", "argument injection"}, []string{"CWE-78", "CWE-77"}},
+	{"ssti", []string{"template injection", "ssti", "server-side template"}, []string{"CWE-1336"}},
+	{"xxe", []string{"xxe", "xml external entity", "external entity"}, []string{"CWE-611"}},
+	{"nosql-injection", []string{"nosql", "mongo injection"}, []string{"CWE-943"}},
+	{"sql-injection", []string{"sql injection", "sqli"}, []string{"CWE-89"}},
+	{"ldap-injection", []string{"ldap"}, []string{"CWE-90"}},
+	{"insecure-deserialization", []string{"deserialization", "deserialize", "unserialize", "pickle", "objectinputstream"}, []string{"CWE-502"}},
+	{"path-traversal", []string{"path traversal", "directory traversal", "zip slip", "../"}, []string{"CWE-22", "CWE-23"}},
+	{"file-upload", []string{"file upload", "unrestricted upload", "upload"}, []string{"CWE-434"}},
+	{"ssrf", []string{"ssrf", "server-side request"}, []string{"CWE-918"}},
+	{"csrf", []string{"csrf", "cross-site request forgery"}, []string{"CWE-352"}},
+	{"broken-access-control", []string{"idor", "insecure direct object", "broken access control", "access control", "authorization bypass", "privilege escalation"}, []string{"CWE-639", "CWE-863", "CWE-285"}},
+	{"open-redirect", []string{"open redirect", "unvalidated redirect", "redirect_uri"}, []string{"CWE-601"}},
 	{"exposed-env-git", []string{".env", ".git", "exposed secret", "source disclosure", "backup file", "sensitive file"}, []string{"CWE-538", "CWE-200"}},
-	{"sql-injection", []string{"sql injection", "sqli", "sql"}, []string{"CWE-89"}},
+	{"default-credentials", []string{"default credential", "default password", "weak password", "admin:admin", "factory password"}, []string{"CWE-1392", "CWE-1188", "CWE-798"}},
+	{"session-management", []string{"session fixation", "session token", "predictable session", "session id", "logout"}, []string{"CWE-384", "CWE-613"}},
+	{"cookie-flags", []string{"cookie flag", "httponly", "samesite", "secure flag", "cookie without"}, []string{"CWE-1004", "CWE-614", "CWE-565"}},
 	{"jwt", []string{"jwt", "json web token", "alg:none", "bearer token"}, []string{"CWE-347", "CWE-345"}},
+	{"subdomain-takeover", []string{"subdomain takeover", "dangling", "unclaimed"}, []string{"CWE-350"}},
+	{"dns-zone-transfer", []string{"zone transfer", "axfr"}, nil},
+	{"email-spoofing", []string{"spf", "dmarc", "dkim", "email spoof"}, []string{"CWE-290"}},
+	{"exposed-admin-panel", []string{"admin panel", "phpmyadmin", "exposed admin", "jenkins", "actuator"}, []string{"CWE-284"}},
+	{"graphql-introspection", []string{"graphql", "introspection"}, nil},
+	{"host-header-injection", []string{"host header", "host injection"}, []string{"CWE-644"}},
+	{"request-smuggling", []string{"smuggling"}, []string{"CWE-444"}},
+	{"cache-poisoning", []string{"cache poisoning", "web cache"}, nil},
+	{"websocket-insecure", []string{"websocket", "ws://", "cross-site websocket"}, []string{"CWE-1385"}},
 	{"missing-csp", []string{"content-security-policy", "content security policy", "csp"}, []string{"CWE-693", "CWE-1021"}},
 	{"clickjacking", []string{"clickjacking", "x-frame-options", "frame-ancestors"}, []string{"CWE-1021"}},
 	{"missing-hsts", []string{"strict-transport-security", "hsts", "transport security"}, []string{"CWE-319"}},
-	{"cors", []string{"cors", "cross-origin", "access-control-allow-origin"}, []string{"CWE-942"}},
 	{"weak-tls", []string{"tls", "ssl", "cipher", "certificate expired", "weak protocol", "self-signed"}, []string{"CWE-327", "CWE-326", "CWE-295"}},
+	{"cors", []string{"cors", "cross-origin", "access-control-allow-origin"}, []string{"CWE-942"}},
+	{"security-headers", []string{"x-content-type-options", "referrer-policy", "permissions-policy", "security header"}, []string{"CWE-693"}},
+	{"mixed-content", []string{"mixed content"}, nil},
+	{"missing-sri", []string{"subresource integrity", "sri", "integrity attribute"}, []string{"CWE-353"}},
+	{"vulnerable-components", []string{"outdated component", "vulnerable dependency", "outdated dependency", "cve-"}, []string{"CWE-1104"}},
+	{"debug-mode", []string{"debug mode", "debug endpoint", "pprof", "django debug"}, []string{"CWE-489"}},
+	{"directory-listing", []string{"directory listing", "autoindex", "index of /"}, []string{"CWE-548"}},
+	{"information-disclosure", []string{"information disclosure", "server banner", "version disclosure", "stack trace", "x-powered-by"}, []string{"CWE-200"}},
+	{"http-methods", []string{"http method", "trace method", "put method", "options method"}, []string{"CWE-650"}},
 	{"xss", []string{"xss", "cross-site script", "cross site script"}, []string{"CWE-79"}},
 	{"rate-limit", []string{"rate limit", "capacity limit", "breaking point", "ddos", "exhaust", "too many requests"}, []string{"CWE-770", "CWE-799"}},
 	{"open-ports", []string{"open port", "port ", "exposed service", "unnecessary service"}, []string{"CWE-1327"}},
@@ -61,12 +96,32 @@ func KBSlug(f Finding) string {
 			}
 		}
 		for _, c := range rule.cwes {
-			if cwe != "" && strings.Contains(cwe, c) {
+			if cweMatches(cwe, c) {
 				return rule.slug
 			}
 		}
 	}
 	return ""
+}
+
+// cweMatches reports whether cwe is exactly want or carries it with a
+// separator suffix ("CWE-79: XSS"). A plain prefix test would let CWE-79 match
+// CWE-798 (hardcoded credentials), sending the reader to the wrong page.
+func cweMatches(cwe, want string) bool {
+	if cwe == "" {
+		return false
+	}
+	if cwe == want {
+		return true
+	}
+	if !strings.HasPrefix(cwe, want) || len(cwe) == len(want) {
+		return false
+	}
+	switch cwe[len(want)] {
+	case ':', ' ', '-', '/', ',':
+		return true
+	}
+	return false
 }
 
 // RemediationURL returns the deep link for a finding, or "" when nothing
