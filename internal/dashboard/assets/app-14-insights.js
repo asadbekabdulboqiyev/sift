@@ -1436,7 +1436,7 @@
       lines.push('<div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(148,163,184,.18);border-radius:10px;background:rgba(255,255,255,.02)">' +
         '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Operator / CI quick commands</div>' +
         '<pre style="margin:8px 0 0;white-space:pre-wrap;font-size:12px;color:#cbd5e1;line-height:1.7">'+cmdLines.join('\n')+'</pre></div>');
-      lines.push('<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshot" type="button">Copy summary</button><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshotCmds" type="button">Copy commands</button></div>');
+      lines.push('<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshot" type="button">Copy summary</button><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshotSimple" type="button">Copy simple explanation</button><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshotCmds" type="button">Copy commands</button></div>');
       lines.push('</div>');
       window.__trustSnapshotCommands = cmdLines.join('\n').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
       if (out) out.innerHTML = lines.join('');
@@ -1444,6 +1444,8 @@
       if (copyBtn) copyBtn.addEventListener('click', function(){ copyText('Sift Executive Trust Snapshot\n' + summary.join('\n'), copyBtn, 'Copied'); });
       var copyCmd = document.getElementById('btnCopyTrustSnapshotCmds');
       if (copyCmd) copyCmd.addEventListener('click', function(){ copyText(window.__trustSnapshotCommands || '', copyCmd, 'Copied'); });
+      var copySimple = document.getElementById('btnCopyTrustSnapshotSimple');
+      if (copySimple) copySimple.addEventListener('click', function(){ copyText(simple.join(' '), copySimple, 'Copied'); });
     } catch(e) {
       if (out) out.innerHTML = '<p class="ins-empty" style="color:#fca5a5">Snapshot error: '+esc(e && e.message ? e.message : String(e))+'</p>';
     }
