@@ -308,3 +308,15 @@ func TestEvidenceGateMissingRiskLevelFails(t *testing.T) {
 		t.Fatalf("expected fail when risk level missing: %+v", got)
 	}
 }
+
+func TestEvidenceGatePresetStrict(t *testing.T) {
+	s := &Server{}
+	body := []byte(`{"preset":"strict","audit360":{"risk_level":"Moderate Risk","resilience_score":85},"pentest":{"critical":0,"high":0},"url":{"verdict":"SAFE"}}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/evidence/gate", bytes.NewReader(body))
+	w := httptest.NewRecorder()
+	s.handleEvidenceGate(w, req)
+	var got evidenceGateResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil { t.Fatal(err) }
+	if got.Pass { t.Fatalf("strict preset should fail moderate/85: %+v", got) }
+	if got.Policy.MaxAuditRisk != "Low Risk" { t.Fatalf("policy not strict: %+v", got.Policy) }
+}

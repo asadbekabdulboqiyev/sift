@@ -57,6 +57,7 @@ type evidenceGateSummary struct {
 type evidenceGateResponse struct {
 	OK      bool                  `json:"ok"`
 	Pass    bool                  `json:"pass"`
+	Preset  string                `json:"preset,omitempty"`
 	Reasons []string              `json:"reasons,omitempty"`
 	Checks  []string              `json:"checks,omitempty"`
 	Policy  evidenceGatePolicyOut `json:"policy"`
@@ -79,7 +80,8 @@ func (s *Server) handleEvidenceGate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pol := resolveEvidenceGatePolicy(req.Preset, req.Policy)
+	preset := strings.ToLower(strings.TrimSpace(req.Preset))
+	pol := resolveEvidenceGatePolicy(preset, req.Policy)
 
 	pentestSource := "none"
 	if req.Pentest != nil {
@@ -173,7 +175,7 @@ func (s *Server) handleEvidenceGate(w http.ResponseWriter, r *http.Request) {
 		checks = append(checks, "no evidence provided")
 	}
 	w.Header().Set("Content-Type", "application/json")
-	writeJSON(w, evidenceGateResponse{OK: true, Pass: pass, Reasons: reasons, Checks: checks, Policy: pol, Summary: summary})
+	writeJSON(w, evidenceGateResponse{OK: true, Pass: pass, Preset: preset, Reasons: reasons, Checks: checks, Policy: pol, Summary: summary})
 }
 
 func defaultEvidenceGatePolicy() evidenceGatePolicyOut {
