@@ -216,39 +216,7 @@
     modeBtns.forEach(function (b) { b.disabled = !!busy; });
   }
 
-  /* Detail language for the findings list only. The English original stays
-     one click away. */
-  var A360_DETAIL_LANG = 'en';
-  var A360_UZ = {
-    severity: { critical: 'kritik', high: 'yuqori', medium: 'o‘rta', low: 'past', info: 'ma’lumot' },
-    explain: {
-      critical: 'Eng xavfli daraja: darhol choralar ko‘rish kerak.',
-      high: 'Jiddiy muammo: imkon qadar tez tuzating.',
-      medium: 'Muayyan sharoitda xavfli. Rejali tuzatish kerak.',
-      low: 'Ta’siri cheklangan, lekin tuzatish tavsiya etiladi.',
-      info: 'Xavf emas, qo‘shimcha ma’lumot.'
-    }
-  };
-  function a360UzSev(sev) {
-    var k = String(sev || 'info').toLowerCase();
-    return A360_UZ.severity[k] || k;
-  }
-  function a360DetailButtons(rerender) {
-    var wrap = document.createElement('div');
-    wrap.className = 'a360-lang-switch';
-    [['en', 'English'], ['uz', 'O‘zbekcha']].forEach(function (pair) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'btn btn-ghost btn-sm' + (A360_DETAIL_LANG === pair[0] ? ' active' : '');
-      b.textContent = pair[1];
-      b.setAttribute('aria-pressed', A360_DETAIL_LANG === pair[0] ? 'true' : 'false');
-      b.addEventListener('click', function () { A360_DETAIL_LANG = pair[0]; rerender(); });
-      wrap.appendChild(b);
-    });
-    return wrap;
-  }
-
-  // renderA360Findings draws the findings in the selected detail language.
+  // renderA360Findings draws the findings list.
   function renderA360Findings(findings) {
     var findingsEl = document.getElementById('a360Findings');
     if (!findingsEl) return;
@@ -257,29 +225,22 @@
       findingsEl.innerHTML = '<div class="a360-empty">No significant findings reported by the measured checks in this run.</div>';
       return;
     }
-    findingsEl.appendChild(a360DetailButtons(function () { renderA360Findings(findings); }));
-    var uz = A360_DETAIL_LANG === 'uz';
     var list = document.createElement('div');
     list.innerHTML = findings.map(function (f) {
       var sev = sevClass(f.severity);
-      var sevText = uz ? a360UzSev(f.severity) : sev;
-      var src = f.source ? ('<p><strong>' + (uz ? 'Manba' : 'Source') + ':</strong> ' + esc(f.source) + '</p>') : '';
-      var ev = f.evidence ? ('<p><strong>' + (uz ? 'Dalil' : 'Evidence') + ':</strong> ' + esc(f.evidence) + '</p>') : '';
+      var sevText = sev;
+      var src = f.source ? ('<p><strong>' + 'Source' + ':</strong> ' + esc(f.source) + '</p>') : '';
+      var ev = f.evidence ? ('<p><strong>' + 'Evidence' + ':</strong> ' + esc(f.evidence) + '</p>') : '';
       var kb = '';
       if (f.remediation_url) {
         kb = '<p><a class="kb-link" href="' + esc(f.remediation_url) + '" target="_blank" rel="noopener noreferrer">' +
-          (uz ? 'Qanday tuzatish kerak \u2192' : 'How to fix \u2192') + '</a></p>';
-      }
-      var expl = '';
-      if (uz) {
-        var key = String(f.severity || 'info').toLowerCase();
-        expl = '<p class="a360-finding-explain"><strong>Daraja izohi:</strong> ' + esc(A360_UZ.severity[key] || key) + '. ' + esc(A360_UZ.explain[key] || '') + ' Asl hisobot matni ingliz tilida o\u2018zgartirilmagan holda keltirilgan.</p>';
+          'How to fix \u2192' + '</a></p>';
       }
       return '<article class="a360-finding">' +
         '<div class="a360-finding-head"><div class="a360-finding-title">' + esc(f.title || 'Finding') + '</div><span class="a360-sev ' + sev + '">' + esc(sevText) + '</span></div>' +
-        expl + src +
-        '<p><strong>' + (uz ? 'Biznes ta\u2019siri' : 'Business impact') + ':</strong> ' + esc(f.impact_summary || (uz ? 'Ta\u2019sir ko\u2018rsatilmagan.' : 'Impact not specified.')) + '</p>' +
-        '<p><strong>' + (uz ? 'Qanday tuzatish' : 'How to fix') + ':</strong> ' + esc(f.remediation || (uz ? 'Ushbu muammoni ko\u2018rib chiqing va tuzating.' : 'Review and remediate this issue.')) + '</p>' +
+        src +
+        '<p><strong>' + 'Business impact' + ':</strong> ' + esc(f.impact_summary || 'Impact not specified.') + '</p>' +
+        '<p><strong>' + 'How to fix' + ':</strong> ' + esc(f.remediation || 'Review and remediate this issue.') + '</p>' +
         kb + ev +
         '</article>';
     }).join('');
