@@ -197,14 +197,15 @@
         <div class="wr-title"><span class="wr-live-dot" aria-hidden="true"></span> LIVE CYBER-AUDIT WAR ROOM</div>
         <div class="wr-status wr-status--live" id="wrStatus">LIVE</div>
       </div>
+      <div class="wr-focus-hint">Click a panel to focus it and watch its live processes below — Esc or ✕ to exit.</div>
       <div class="wr-grid">
-        <section class="wr-panel" aria-labelledby="wrThreatTitle">
-          <div class="wr-panel-head"><h4 id="wrThreatTitle">Threat Feed &amp; Attack Graph</h4><span class="wr-count" id="wrThreatCount">0 paths</span></div>
+        <section class="wr-panel" data-wr-panel="threat" aria-labelledby="wrThreatTitle">
+          <div class="wr-panel-head"><h4 id="wrThreatTitle">Threat Feed &amp; Attack Graph</h4><span class="wr-head-right"><span class="wr-count" id="wrThreatCount">0 paths</span><button type="button" class="wr-focus-btn" data-wr-focus="threat" aria-pressed="false" title="Focus this panel">Focus</button></span></div>
           <div class="wr-chains" id="wrGraph"></div>
           <ol class="wr-feed" id="wrFeed" aria-live="polite"></ol>
         </section>
-        <section class="wr-panel" aria-labelledby="wrLoadTitle">
-          <div class="wr-panel-head"><h4 id="wrLoadTitle">Load Pulse &amp; Breaking-Point Meter</h4><span class="wr-count" id="wrLoadCount">0 pts</span></div>
+        <section class="wr-panel" data-wr-panel="load" aria-labelledby="wrLoadTitle">
+          <div class="wr-panel-head"><h4 id="wrLoadTitle">Load Pulse &amp; Breaking-Point Meter</h4><span class="wr-head-right"><span class="wr-count" id="wrLoadCount">0 pts</span><button type="button" class="wr-focus-btn" data-wr-focus="load" aria-pressed="false" title="Focus this panel">Focus</button></span></div>
           <svg class="wr-spark" id="wrSpark" viewBox="0 0 320 90" role="img" aria-label="Live p99 latency and requests-per-second chart">
             <line id="wrSparkLimit" x1="10" y1="10" x2="310" y2="10" stroke="#7f1d1d" stroke-dasharray="4 4" stroke-width="1"></line>
             <polyline id="wrSparkRps" fill="none" stroke="#38bdf8" stroke-width="1.6" points=""></polyline>
@@ -218,8 +219,8 @@
           </div>
           <div class="wr-bp" id="wrBp">Breaking point: not reached</div>
         </section>
-        <section class="wr-panel" aria-labelledby="wrSealTitle">
-          <div class="wr-panel-head"><h4 id="wrSealTitle">Cryptographic Seal</h4></div>
+        <section class="wr-panel" data-wr-panel="seal" aria-labelledby="wrSealTitle">
+          <div class="wr-panel-head"><h4 id="wrSealTitle">Cryptographic Seal</h4><span class="wr-head-right"><button type="button" class="wr-focus-btn" data-wr-focus="seal" aria-pressed="false" title="Focus this panel">Focus</button></span></div>
           <ol class="wr-seal" id="wrSeal">
             <li class="wr-seal-step" data-step="signed"><span class="wr-seal-dot" aria-hidden="true"></span><span><strong>Signed</strong><small>Ed25519 signature</small></span></li>
             <li class="wr-seal-step" data-step="merkle"><span class="wr-seal-dot" aria-hidden="true"></span><span><strong>Merkle Logged</strong><small>STL anchor</small></span></li>
@@ -227,6 +228,10 @@
           </ol>
           <button type="button" class="btn btn-ghost wr-inspect hidden" id="wrInspect" disabled>Inspect / Verify Certificate</button>
         </section>
+      </div>
+      <div class="wr-focus-detail hidden" id="wrFocusDetail" role="region" aria-label="Focused panel details">
+        <div class="wr-focus-head"><span id="wrFocusTitle">Focus</span><button type="button" class="wr-focus-close" id="wrFocusClose">✕ Exit focus</button></div>
+        <div class="wr-focus-body" id="wrFocusBody"></div>
       </div>
     </div>
 

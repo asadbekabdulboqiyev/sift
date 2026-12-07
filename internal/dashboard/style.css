@@ -3661,3 +3661,54 @@ html {
   .wr-live-dot, .wr-feed-item, .wr-chain, .wr-seal-dot { animation: none !important; }
   .wr-bar i { transition: none; }
 }
+
+/* War Room focus mode: click a panel to expand it while the others dim back;
+   the strip below shows that panel's live processes. */
+.wr-panel { cursor: pointer; transition: opacity .35s ease, transform .35s ease, filter .35s ease, box-shadow .35s ease; }
+.wr-head-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.wr-focus-btn {
+  font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .12em; text-transform: uppercase;
+  color: #7dd3fc; background: rgba(56, 189, 248, .08); border: 1px solid rgba(56, 189, 248, .35);
+  border-radius: 999px; padding: 3px 10px; cursor: pointer; white-space: nowrap;
+  transition: background .2s ease, color .2s ease, box-shadow .2s ease;
+}
+.wr-focus-btn:hover { background: rgba(56, 189, 248, .2); box-shadow: 0 0 12px rgba(56, 189, 248, .35); }
+.wr-focus-btn[aria-pressed="true"] { background: #38bdf8; color: #082f49; border-color: #38bdf8; font-weight: 700; }
+.wr-focus-hint { font-size: 11px; color: #64748b; margin: -4px 0 12px; font-family: var(--font-mono); letter-spacing: .04em; }
+.war-room.wr-focus-mode .wr-panel { opacity: .38; filter: saturate(.55) blur(.6px); transform: scale(.985); }
+.war-room.wr-focus-mode .wr-panel--focused {
+  opacity: 1; filter: none; transform: none; grid-column: 1 / -1; cursor: default;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, .55), 0 16px 44px rgba(2, 6, 23, .55);
+}
+.wr-focus-detail {
+  margin-top: 12px; border: 1px solid rgba(56, 189, 248, .35); border-radius: 12px;
+  background: linear-gradient(180deg, rgba(8, 47, 73, .35), rgba(2, 6, 23, .55));
+  padding: 12px 14px; animation: wrFocusIn .3s ease both;
+}
+@keyframes wrFocusIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.wr-focus-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.wr-focus-head > span { font-family: var(--font-mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #7dd3fc; }
+.wr-focus-close {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase;
+  color: #cbd5e1; background: rgba(148, 163, 184, .12); border: 1px solid rgba(148, 163, 184, .3);
+  border-radius: 999px; padding: 4px 12px; cursor: pointer; transition: background .2s ease, color .2s ease;
+}
+.wr-focus-close:hover { background: rgba(248, 113, 113, .18); color: #fecaca; border-color: rgba(248, 113, 113, .4); }
+.wr-focus-body { margin-top: 10px; display: flex; flex-direction: column; gap: 7px; max-height: 320px; overflow: auto; }
+.wr-focus-empty { color: #64748b; font-size: 12.5px; font-style: italic; padding: 6px 2px; }
+.wr-focus-row {
+  display: flex; align-items: baseline; gap: 10px; padding: 8px 11px;
+  border: 1px solid rgba(148, 163, 184, .14); border-left: 3px solid #64748b; border-radius: 8px;
+  background: rgba(15, 23, 42, .6); font-size: 12.5px; animation: wrPop .25s ease;
+}
+.wr-focus-row .wr-feed-idx { color: #38bdf8; font-family: var(--font-mono); font-size: 11px; flex: none; }
+.wr-focus-row .wr-feed-title { flex: 1; min-width: 0; }
+.wr-focus-tag { font-size: 10px; font-family: var(--font-mono); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, .3); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.wr-focus-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.wr-focus-table th { text-align: left; color: #64748b; font-family: var(--font-mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; padding: 4px 8px; border-bottom: 1px solid rgba(148, 163, 184, .2); }
+.wr-focus-table td { padding: 5px 8px; border-bottom: 1px solid rgba(148, 163, 184, .08); font-family: var(--font-mono); color: #e2e8f0; }
+.wr-focus-table th:last-child, .wr-focus-table td:last-child { text-align: right; }
+.wr-focus-bp { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: .06em; color: #fca5a5; padding: 2px 2px 0; }
+@media (prefers-reduced-motion: reduce) {
+  .wr-panel, .wr-focus-detail, .wr-focus-row { transition: none; animation: none; }
+}

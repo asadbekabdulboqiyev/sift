@@ -43,15 +43,21 @@ var wrUsersBar = document.getElementById('wrUsersBar');
 var wrBpEl = document.getElementById('wrBp');
 var wrSealEl = document.getElementById('wrSeal');
 var wrInspectEl = document.getElementById('wrInspect');
+var wrFocusDetailEl = document.getElementById('wrFocusDetail');
+var wrFocusTitleEl = document.getElementById('wrFocusTitle');
+var wrFocusBodyEl = document.getElementById('wrFocusBody');
+var wrFocusCloseEl = document.getElementById('wrFocusClose');
+var wrPanels = [];
+try { wrPanels = Array.prototype.slice.call(document.querySelectorAll('[data-wr-panel]') || []); } catch (e) { wrPanels = []; }
 
 var WR_SEV = { critical: 5, high: 4, medium: 3, low: 2, info: 1 };
-var wr = { weaknesses: [], points: [], maxRps: 1, breached: false, verifyUrl: '', seq: 0, seenIdx: {} };
+var wr = { weaknesses: [], points: [], maxRps: 1, breached: false, verifyUrl: '', seq: 0, seenIdx: {}, focus: null, seal: {} };
 
 function wrSeverity(v) { v = String(v || 'info').toLowerCase(); return WR_SEV[v] ? v : 'info'; }
 function wrShow(on) { if (warRoomEl) warRoomEl.classList.toggle('hidden', !on); }
 
 function wrReset() {
-  wr = { weaknesses: [], points: [], maxRps: 1, breached: false, verifyUrl: '', seq: 0, seenIdx: {} };
+  wr = { weaknesses: [], points: [], maxRps: 1, breached: false, verifyUrl: '', seq: 0, seenIdx: {}, focus: null, seal: {} };
   if (wrFeedEl) wrFeedEl.textContent = '';
   if (wrGraphEl) wrGraphEl.textContent = '';
   if (wrThreatCountEl) wrThreatCountEl.textContent = '0 paths';
@@ -72,6 +78,7 @@ function wrReset() {
     });
   }
   wrUpdateInspect();
+  wrApplyFocus();
   if (wrStatusEl) { wrStatusEl.textContent = 'LIVE'; wrStatusEl.className = 'wr-status wr-status--live'; }
 }
 
@@ -118,6 +125,7 @@ function wrAddWeakness(w) {
     wrFeedEl.appendChild(li);
   }
   wrInsertChain(w, sev);
+  if (wr.focus === 'threat') wrRenderFocus();
 }
 
 function wrInsertChain(w, sev) {
@@ -173,6 +181,7 @@ function wrAddLoad(p) {
   if (wrUsersEl) wrUsersEl.textContent = String(users);
   if (wrUsersBar) wrUsersBar.style.width = Math.min(100, users / 100 * 100) + '%';
   wrDrawSpark();
+  if (wr.focus === 'load') wrRenderFocus();
 }
 
 function wrDrawSpark() {
@@ -200,7 +209,9 @@ function wrSealStep(st) {
   li.className = 'wr-seal-step wr-seal--' + (st.status || 'pending');
   var small = li.querySelector('small');
   if (small) small.textContent = st.detail || st.status || 'Pending';
+  wr.seal[st.step] = { status: st.status || 'pending', detail: st.detail || '' };
   if (st.step === 'signed' && st.status === 'completed') wrUpdateInspect();
+  if (wr.focus === 'seal') wrRenderFocus();
 }
 
 function wrSetVerifyUrl(u) { wr.verifyUrl = u || ''; wrUpdateInspect(); }
@@ -223,6 +234,173 @@ function wrUpdateInspect() {
   wrInspectEl.disabled = !ready;
 }
 
+
+// ------------------------------------------------------------- focus mode
+// Click a panel (or its Focus pill) to expand it across the room while the
+// others dim back, and watch that panel's live processes in the detail strip
+// below: discovered paths, load-ramp samples, or seal-step states. Esc, the
+// ✕ button, or clicking the focused panel again exits. Everything is
+// textContent-built, like the rest of the room.
+var WR_FOCUS_TITLES = {
+  threat: 'Threat feed — live processes',
+  load: 'Load pulse — live processes',
+  seal: 'Cryptographic seal — live processes'
+};
+
+function wrPanelKey(p) {
+  return p && p.getAttribute ? p.getAttribute('data-wr-panel') : '';
+}
+
+function wrSetFocus(name) {
+  if (!name || !WR_FOCUS_TITLES[name]) {
+    wr.focus = null;
+  } else {
+    wr.focus = (wr.focus === name) ? null : name;
+  }
+  wrApplyFocus();
+  if (wr.focus) {
+    wrRenderFocus();
+    if (wrFocusDetailEl && wrFocusDetailEl.scrollIntoView) {
+      try { wrFocusDetailEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) { /* decorative */ }
+    }
+  }
+}
+
+function wrApplyFocus() {
+  if (warRoomEl) warRoomEl.classList.toggle('wr-focus-mode', !!wr.focus);
+  wrPanels.forEach(function (p) {
+    var key = wrPanelKey(p);
+    p.classList.toggle('wr-panel--focused', !!wr.focus && key === wr.focus);
+  });
+  try {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-wr-focus]') || [], function (b) {
+      if (b.setAttribute) b.setAttribute('aria-pressed', String(!!wr.focus && b.getAttribute('data-wr-focus') === wr.focus));
+    });
+  } catch (e) { /* decorative only */ }
+  if (wrFocusDetailEl) wrFocusDetailEl.classList.toggle('hidden', !wr.focus);
+}
+
+function wrFocusEmpty(text) {
+  var d = document.createElement('div');
+  d.className = 'wr-focus-empty';
+  d.textContent = text;
+  return d;
+}
+
+function wrRenderFocus() {
+  if (!wr.focus || !wrFocusBodyEl) return;
+  if (wrFocusTitleEl) wrFocusTitleEl.textContent = WR_FOCUS_TITLES[wr.focus] || 'Focus';
+  wrFocusBodyEl.textContent = '';
+  if (wr.focus === 'threat') {
+    if (!wr.weaknesses.length) {
+      wrFocusBodyEl.appendChild(wrFocusEmpty('No weaknesses yet — discovered paths appear here as the scan finds them.'));
+      return;
+    }
+    wr.weaknesses.forEach(function (w, i) {
+      var row = document.createElement('div');
+      row.className = 'wr-focus-row wr-sev-' + wrSeverity(w.severity);
+      var idx = document.createElement('span');
+      idx.className = 'wr-feed-idx';
+      idx.textContent = '#' + (w.index || (i + 1));
+      var title = document.createElement('span');
+      title.className = 'wr-feed-title';
+      title.textContent = w.title || 'Finding';
+      var score = document.createElement('span');
+      score.className = 'wr-feed-score';
+      score.textContent = (typeof w.score === 'number' ? w.score.toFixed(1) : '0.0');
+      row.appendChild(idx); row.appendChild(title); row.appendChild(score);
+      [w.severity, w.attack_tactic, w.attack_technique, w.owasp, w.cwe, w.impact].forEach(function (v) {
+        if (!v) return;
+        var tag = document.createElement('span');
+        tag.className = 'wr-focus-tag';
+        tag.textContent = v;
+        row.appendChild(tag);
+      });
+      wrFocusBodyEl.appendChild(row);
+    });
+    return;
+  }
+  if (wr.focus === 'load') {
+    if (!wr.points.length) {
+      wrFocusBodyEl.appendChild(wrFocusEmpty('No load samples yet — ramp points appear here as the load stage climbs.'));
+      return;
+    }
+    var table = document.createElement('table');
+    table.className = 'wr-focus-table';
+    var head = document.createElement('tr');
+    ['Users', 'RPS', 'p99 ms', 'Err %'].forEach(function (h) {
+      var th = document.createElement('th');
+      th.textContent = h;
+      head.appendChild(th);
+    });
+    var thead = document.createElement('thead');
+    thead.appendChild(head);
+    table.appendChild(thead);
+    var tbody = document.createElement('tbody');
+    wr.points.slice(-15).forEach(function (p) {
+      var tr = document.createElement('tr');
+      [String(p.users || 0), (Number(p.rps) || 0).toFixed(0), (Number(p.p99_ms) || 0).toFixed(0), (Number(p.error_pct) || 0).toFixed(1)].forEach(function (v) {
+        var td = document.createElement('td');
+        td.textContent = v;
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    wrFocusBodyEl.appendChild(table);
+    if (wrBpEl) {
+      var bp = document.createElement('div');
+      bp.className = 'wr-focus-bp';
+      bp.textContent = wrBpEl.textContent;
+      wrFocusBodyEl.appendChild(bp);
+    }
+    return;
+  }
+  // seal
+  [['signed', 'Signed'], ['merkle', 'Merkle Logged'], ['witness', 'Witness Cosigned']].forEach(function (pair) {
+    var st = wr.seal[pair[0]] || {};
+    var row = document.createElement('div');
+    row.className = 'wr-focus-row';
+    var name = document.createElement('strong');
+    name.textContent = pair[1];
+    var detail = document.createElement('span');
+    detail.className = 'wr-feed-title';
+    detail.textContent = (st.detail || st.status || 'Pending');
+    row.appendChild(name); row.appendChild(detail);
+    wrFocusBodyEl.appendChild(row);
+  });
+  var ready = document.createElement('div');
+  ready.className = 'wr-focus-empty';
+  ready.textContent = wr.verifyUrl ? 'Certificate sealed — Inspect / Verify Certificate is ready.' : 'Waiting for the certificate to be sealed…';
+  wrFocusBodyEl.appendChild(ready);
+}
+
+try {
+  wrPanels.forEach(function (p) {
+    if (!p.addEventListener) return;
+    p.addEventListener('click', function (ev) {
+      var t = ev && ev.target;
+      if (t && t.closest && t.closest('button') && !t.closest('.wr-focus-btn')) return;
+      wrSetFocus(wrPanelKey(p));
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-wr-focus]') || [], function (b) {
+    if (!b.addEventListener) return;
+    b.addEventListener('click', function (ev) {
+      if (ev && ev.stopPropagation) ev.stopPropagation();
+      wrSetFocus(b.getAttribute('data-wr-focus'));
+    });
+  });
+  if (wrFocusCloseEl && wrFocusCloseEl.addEventListener) {
+    wrFocusCloseEl.addEventListener('click', function () { wrSetFocus(null); });
+  }
+  if (document.addEventListener) {
+    document.addEventListener('keydown', function (ev) {
+      if (ev && ev.key === 'Escape' && wr.focus) wrSetFocus(null);
+    });
+  }
+} catch (e) { /* focus mode is decorative; the room works without it */ }
+
 if (wrInspectEl) wrInspectEl.addEventListener('click', function () {
   if (wr.verifyUrl) window.open(wr.verifyUrl, '_blank', 'noopener');
 });
@@ -235,6 +413,8 @@ if (wrInspectEl) wrInspectEl.addEventListener('click', function () {
     setVerifyUrl: wrSetVerifyUrl,
     handleLive: wrHandleLive,
     lastSeq: wrLastSeq,
-    finish: wrFinish
+    finish: wrFinish,
+    setFocus: wrSetFocus,
+    focus: function () { return wr.focus; }
   };
 })();
