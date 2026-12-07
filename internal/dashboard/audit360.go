@@ -35,6 +35,11 @@ func (s *Server) ensureAudit360Manager() *audit360.Manager {
 		// Let the live War Room stream the real Merkle-anchor and witness
 		// steps instead of a canned animation.
 		s.audit360.SetSealAnchorer(s.anchorAudit360)
+		// Keep the run history across restarts: a sealed report is evidence,
+		// not a cache entry.
+		if err := s.audit360.SetStoreDir(filepath.Join(authz.ConfigHome(), "audit360", "jobs")); err != nil {
+			log.Printf("dashboard: audit360 history: %v", err)
+		}
 	}
 	return s.audit360
 }
@@ -190,6 +195,13 @@ func (s *Server) handleAudit360Status(w http.ResponseWriter, r *http.Request) {
 		writeAudit360JSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "job not found"})
 		return
 	}
+	// The polling fallback asks for the live events it has not seen yet. A bad
+	// cursor is ignored (treated as 0) rather than failing the status request.
+	if raw := strings.TrimSpace(r.URL.Query().Get("after")); raw != "" {
+		if seq, perr := strconv.ParseUint(raw, 10, 64); perr == nil {
+			st.Events, _ = mgr.LiveSince(jobID, seq)
+		}
+	}
 	writeAudit360JSON(w, http.StatusOK, st)
 }
 
@@ -230,6 +242,25 @@ func (s *Server) handleAudit360Stream(w http.ResponseWriter, r *http.Request) {
 	_, _ = fmt.Fprintf(w, ": ok\n\n")
 	flusher.Flush()
 
+	// Replay what a reconnecting client missed. EventSource sends the last
+	// "id:" back as Last-Event-ID; a manual reconnect can use ?after=.
+	after := uint64(0)
+	if raw := strings.TrimSpace(r.URL.Query().Get("after")); raw != "" {
+		if seq, perr := strconv.ParseUint(raw, 10, 64); perr == nil {
+			after = seq
+		}
+	} else if raw := strings.TrimSpace(r.Header.Get("Last-Event-ID")); raw != "" {
+		if seq, perr := strconv.ParseUint(raw, 10, 64); perr == nil {
+			after = seq
+		}
+	}
+	if backlog, found := mgr.LiveSince(jobID, after); found {
+		for _, ev := range backlog {
+			writeAudit360SSE(w, audit360.Event{Type: ev.Type, Live: &ev})
+		}
+		flusher.Flush()
+	}
+
 	keepalive := time.NewTicker(15 * time.Second)
 	defer keepalive.Stop()
 
@@ -241,12 +272,7 @@ func (s *Server) handleAudit360Stream(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
-			b, err := json.Marshal(ev)
-			if err != nil {
-				continue
-			}
-			_, _ = fmt.Fprintf(w, "event: %s\n", ev.Type)
-			_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
+			writeAudit360SSE(w, ev)
 			flusher.Flush()
 			if ev.Type == "completed" || ev.Type == "failed" {
 				return
@@ -256,6 +282,20 @@ func (s *Server) handleAudit360Stream(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
+}
+
+// writeAudit360SSE writes one SSE frame. Live events carry their sequence as
+// the frame id, which is what makes Last-Event-ID replay work.
+func writeAudit360SSE(w io.Writer, ev audit360.Event) {
+	b, err := json.Marshal(ev)
+	if err != nil {
+		return
+	}
+	if ev.Live != nil && ev.Live.Seq > 0 {
+		_, _ = fmt.Fprintf(w, "id: %d\n", ev.Live.Seq)
+	}
+	_, _ = fmt.Fprintf(w, "event: %s\n", ev.Type)
+	_, _ = fmt.Fprintf(w, "data: %s\n\n", b)
 }
 
 func writeAudit360JSON(w http.ResponseWriter, status int, v any) {

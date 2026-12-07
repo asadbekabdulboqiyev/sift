@@ -217,3 +217,64 @@ func TestManagerSealTailWithoutAnchorer(t *testing.T) {
 		t.Fatal("no seal events at all")
 	}
 }
+
+// TestLiveReplayBattery pins 100 replay windows: sequence numbers are
+// monotonic, the ring keeps only the newest liveLogCap events, liveSince(after)
+// returns exactly the buffered events after the cursor, and a subscriber sees
+// the event it was published.
+func TestLiveReplayBattery(t *testing.T) {
+	for i := 0; i < 100; i++ {
+		t.Run(fmt.Sprintf("replay-%03d", i), func(t *testing.T) {
+			ch := make(chan Event, 64)
+			j := &job{subs: map[chan Event]struct{}{ch: {}}}
+			n := 1 + i*7%450
+			for k := 0; k < n; k++ {
+				j.publishLive(sealEvent(SealMerkle, SealRunning, fmt.Sprintf("e%d", k), ""))
+			}
+			all := j.liveSince(0)
+			wantLen := n
+			if wantLen > liveLogCap {
+				wantLen = liveLogCap
+			}
+			if len(all) != wantLen {
+				t.Fatalf("replayed %d events, want %d (published %d)", len(all), wantLen, n)
+			}
+			firstSeq := uint64(n - wantLen + 1)
+			for k, ev := range all {
+				if ev.Seq != firstSeq+uint64(k) {
+					t.Fatalf("event %d has seq %d, want %d", k, ev.Seq, firstSeq+uint64(k))
+				}
+			}
+			if last := all[len(all)-1]; last.Seq != uint64(n) {
+				t.Fatalf("last seq = %d, want %d", last.Seq, n)
+			}
+
+			cut := uint64(i * 13 % n)
+			got := j.liveSince(cut)
+			want := 0
+			for seq := firstSeq; seq <= uint64(n); seq++ {
+				if seq > cut {
+					want++
+				}
+			}
+			if len(got) != want {
+				t.Fatalf("liveSince(%d) = %d events, want %d", cut, len(got), want)
+			}
+			for _, ev := range got {
+				if ev.Seq <= cut {
+					t.Fatalf("liveSince(%d) returned seq %d", cut, ev.Seq)
+				}
+			}
+
+			// The subscriber received the events too (buffer permitting).
+			select {
+			case ev := <-ch:
+				if ev.Live == nil || ev.Live.Seq == 0 {
+					t.Fatalf("subscriber got an unnumbered event: %+v", ev)
+				}
+			default:
+				t.Fatal("subscriber received nothing")
+			}
+		})
+	}
+}

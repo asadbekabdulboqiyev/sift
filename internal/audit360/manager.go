@@ -29,6 +29,12 @@ type Manager struct {
 	// cosigns it so the live stream can show the real Merkle/witness steps.
 	sealMu     sync.Mutex
 	sealAnchor SealAnchorer
+
+	// storeMu guards storeDir, the directory terminal jobs are persisted to
+	// (see persist.go). It is separate from mu so file I/O never blocks the
+	// jobs map.
+	storeMu  sync.Mutex
+	storeDir string
 }
 
 // SealAnchorer anchors a sealed report in the transparency log, cosigns it
@@ -52,6 +58,11 @@ type job struct {
 	cancel    context.CancelFunc
 	demoStore string
 	mode      string
+	// liveSeq and liveLog make the live stream replayable: the SSE handler
+	// replays from Last-Event-ID and the polling fallback reads ?after=, so a
+	// dropped event is recovered instead of lost.
+	liveSeq uint64
+	liveLog []LiveEvent
 }
 
 // NewManager returns an empty Manager ready to accept audit jobs.
@@ -128,6 +139,7 @@ func (m *Manager) StartWithControl(ctx context.Context, target string, maxDur ti
 		mode:      mode,
 	}
 	m.mu.Lock()
+	var evicted []string
 	// Simple retention: keep at most 20 jobs, preferring to evict completed/failed
 	// jobs and avoiding eviction of running/queued jobs when possible.
 	for len(m.jobs) >= 20 {
@@ -171,10 +183,15 @@ func (m *Manager) StartWithControl(ctx context.Context, target string, maxDur ti
 				victim.cancel()
 			}
 			delete(m.jobs, evict)
+			evicted = append(evicted, evict)
 		}
 	}
 	m.jobs[id] = j
 	m.mu.Unlock()
+	// File I/O stays outside the jobs lock.
+	for _, eid := range evicted {
+		m.forget(eid)
+	}
 
 	go m.run(runCtx, j, target, maxDur, control)
 	return id, nil
@@ -211,6 +228,7 @@ func (m *Manager) run(ctx context.Context, j *job, target string, maxDur time.Du
 			s.ProgressPct = progressFromStages(s.Stages)
 		})
 		j.publish(Event{Type: "failed", Status: j.snapshot(), Error: err.Error()})
+		m.persist(j.snapshot())
 		return
 	}
 
@@ -231,6 +249,7 @@ func (m *Manager) run(ctx context.Context, j *job, target string, maxDur time.Du
 		s.ProgressPct = 100
 	})
 	j.publish(Event{Type: "completed", Status: j.snapshot(), Report: rep})
+	m.persist(j.snapshot())
 }
 
 // anchorSeal performs the two seal steps that happen after signing and streams
@@ -280,6 +299,17 @@ func shortHash(h string) string {
 		return h
 	}
 	return h[:16]
+}
+
+// LiveSince returns the buffered live events of a job after seq.
+func (m *Manager) LiveSince(jobID string, seq uint64) ([]LiveEvent, bool) {
+	m.mu.RLock()
+	j, ok := m.jobs[jobID]
+	m.mu.RUnlock()
+	if !ok {
+		return nil, false
+	}
+	return j.liveSince(seq), true
 }
 
 // Get returns a snapshot of the job status and whether the job exists.
@@ -391,6 +421,42 @@ func (j *job) publish(ev Event) {
 		}
 	}
 	j.mu.RUnlock()
+}
+
+// liveLogCap bounds the replay buffer: a War Room needs the last minutes of
+// a run, not its whole history, and an unbounded log would grow with the job.
+const liveLogCap = 300
+
+// publishLive numbers one live event, keeps it for replay and fans it out.
+func (j *job) publishLive(ev LiveEvent) {
+	j.mu.Lock()
+	j.liveSeq++
+	ev.Seq = j.liveSeq
+	j.liveLog = append(j.liveLog, ev)
+	if len(j.liveLog) > liveLogCap {
+		j.liveLog = append([]LiveEvent(nil), j.liveLog[len(j.liveLog)-liveLogCap:]...)
+	}
+	for ch := range j.subs {
+		select {
+		case ch <- Event{Type: ev.Type, Live: &ev}:
+		default:
+			// drop if slow subscriber; the seq lets it recover on reconnect
+		}
+	}
+	j.mu.Unlock()
+}
+
+// liveSince returns the buffered live events after seq, oldest first.
+func (j *job) liveSince(seq uint64) []LiveEvent {
+	j.mu.RLock()
+	defer j.mu.RUnlock()
+	out := make([]LiveEvent, 0, len(j.liveLog))
+	for _, ev := range j.liveLog {
+		if ev.Seq > seq {
+			out = append(out, ev)
+		}
+	}
+	return out
 }
 
 func defaultStages() []StageProgress {

@@ -187,6 +187,10 @@ type JobStatus struct {
 	ProgressPct  int             `json:"progress_pct"`
 	Error        string          `json:"error,omitempty"`
 	Report       *Audit360Report `json:"report,omitempty"`
+	// Events replays live War Room events after the ?after= cursor. They are
+	// only filled for a status request that asked for them, so the default
+	// payload stays small.
+	Events []LiveEvent `json:"events,omitempty"`
 }
 
 // Audit mode controls safety/authorization behavior.

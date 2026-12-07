@@ -362,3 +362,27 @@ func TestAudit360WithTransparency(t *testing.T) {
 		t.Fatalf("log grew on re-export: %d -> %d", size, l2.Size())
 	}
 }
+
+// TestWriteAudit360SSECarriesEventID pins the replay contract: a live event's
+// sequence is written as the SSE frame id (so EventSource can send it back as
+// Last-Event-ID), and non-live frames carry no id.
+func TestWriteAudit360SSECarriesEventID(t *testing.T) {
+	var b strings.Builder
+	writeAudit360SSE(&b, audit360.Event{Type: "load", Live: &audit360.LiveEvent{Type: "load", Seq: 42}})
+	frame := b.String()
+	if !strings.Contains(frame, "id: 42\n") {
+		t.Fatalf("live frame has no id:\n%s", frame)
+	}
+	if !strings.Contains(frame, "event: load\n") || !strings.Contains(frame, `"seq":42`) {
+		t.Fatalf("live frame is incomplete:\n%s", frame)
+	}
+	if !strings.HasSuffix(frame, "\n\n") {
+		t.Fatalf("frame does not end with a blank line:\n%q", frame)
+	}
+
+	b.Reset()
+	writeAudit360SSE(&b, audit360.Event{Type: "status"})
+	if strings.Contains(b.String(), "id:") {
+		t.Fatalf("status frame carries an id:\n%s", b.String())
+	}
+}

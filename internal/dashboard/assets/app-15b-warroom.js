@@ -45,13 +45,13 @@ var wrSealEl = document.getElementById('wrSeal');
 var wrInspectEl = document.getElementById('wrInspect');
 
 var WR_SEV = { critical: 5, high: 4, medium: 3, low: 2, info: 1 };
-var wr = { weaknesses: [], points: [], maxRps: 1, breached: false, verifyUrl: '' };
+var wr = { weaknesses: [], points: [], maxRps: 1, breached: false, verifyUrl: '', seq: 0, seenIdx: {} };
 
 function wrSeverity(v) { v = String(v || 'info').toLowerCase(); return WR_SEV[v] ? v : 'info'; }
 function wrShow(on) { if (warRoomEl) warRoomEl.classList.toggle('hidden', !on); }
 
 function wrReset() {
-  wr = { weaknesses: [], points: [], maxRps: 1, breached: false, verifyUrl: '' };
+  wr = { weaknesses: [], points: [], maxRps: 1, breached: false, verifyUrl: '', seq: 0, seenIdx: {} };
   if (wrFeedEl) wrFeedEl.textContent = '';
   if (wrGraphEl) wrGraphEl.textContent = '';
   if (wrThreatCountEl) wrThreatCountEl.textContent = '0 paths';
@@ -83,6 +83,10 @@ function wrFinish(ok) {
 
 function wrAddWeakness(w) {
   if (!w) return;
+  // The SSE stream and the polling fallback can both deliver the same event
+  // (and a reconnect replays it); the path index makes it idempotent.
+  if (w.index && wr.seenIdx[w.index]) return;
+  if (w.index) wr.seenIdx[w.index] = true;
   wr.weaknesses.push(w);
   var sev = wrSeverity(w.severity);
   if (wrThreatCountEl) wrThreatCountEl.textContent = wr.weaknesses.length + ' path' + (wr.weaknesses.length === 1 ? '' : 's');
@@ -201,6 +205,17 @@ function wrSealStep(st) {
 
 function wrSetVerifyUrl(u) { wr.verifyUrl = u || ''; wrUpdateInspect(); }
 
+// One dispatcher for live events from either transport.
+function wrHandleLive(lv) {
+  if (!lv) return;
+  if (lv.seq && lv.seq > wr.seq) wr.seq = lv.seq;
+  if (lv.type === 'weakness') wrAddWeakness(lv.weakness);
+  else if (lv.type === 'load') wrAddLoad(lv.load);
+  else if (lv.type === 'seal') wrSealStep(lv.seal);
+}
+
+function wrLastSeq() { return wr.seq; }
+
 function wrUpdateInspect() {
   if (!wrInspectEl) return;
   var ready = !!wr.verifyUrl;
@@ -218,6 +233,8 @@ if (wrInspectEl) wrInspectEl.addEventListener('click', function () {
     addLoad: wrAddLoad,
     sealStep: wrSealStep,
     setVerifyUrl: wrSetVerifyUrl,
+    handleLive: wrHandleLive,
+    lastSeq: wrLastSeq,
     finish: wrFinish
   };
 })();

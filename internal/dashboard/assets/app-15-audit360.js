@@ -135,12 +135,7 @@
     var data;
     try { data = JSON.parse(raw); } catch (_) { return; }
     var status = data.status || data;
-    if (data.live && window.__a360WarRoom) {
-      var lv = data.live, wrApi = window.__a360WarRoom;
-      if (lv.type === 'weakness') wrApi.addWeakness(lv.weakness);
-      else if (lv.type === 'load') wrApi.addLoad(lv.load);
-      else if (lv.type === 'seal') wrApi.sealStep(lv.seal);
-    }
+    if (data.live && window.__a360WarRoom) window.__a360WarRoom.handleLive(data.live);
     if (data.type === 'status' || data.type === 'stage' || data.type === 'completed' || data.type === 'failed' || status.stages) {
       if (status.stages) updateStages(status);
     }
@@ -174,7 +169,13 @@
   }
 
   function fetchStatus(jobId, terminalOnly) {
-    fetch('/api/audit-360/status?job_id=' + encodeURIComponent(jobId), { headers: { 'Accept': 'application/json' } })
+    var statusUrl = '/api/audit-360/status?job_id=' + encodeURIComponent(jobId);
+    // The polling fallback resumes the live feed where it stopped, so a
+    // blocked or reconnecting SSE stream does not leave the War Room empty.
+    if (window.__a360WarRoom && window.__a360WarRoom.lastSeq && window.__a360WarRoom.lastSeq() > 0) {
+      statusUrl += '&after=' + window.__a360WarRoom.lastSeq();
+    }
+    fetch(statusUrl, { headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.json().catch(function(){ return null; }).then(function(j){ return { ok: r.ok, status: r.status, json: j }; }); })
       .then(function (res) {
         if (!res) return;
@@ -193,6 +194,9 @@
         }
         var st = res.json;
         pollFailures = 0;
+        if (st && st.events && window.__a360WarRoom) {
+          st.events.forEach(function (ev) { window.__a360WarRoom.handleLive(ev); });
+        }
         if (st && st.stages) updateStages(st);
         if (st && st.state === 'completed') {
           stopTracking();

@@ -69,7 +69,11 @@ type SealStep struct {
 // LiveEvent is one fine-grained event on the SSE stream. Type selects which
 // field is set, exactly like Event.Type selects the job payloads.
 type LiveEvent struct {
-	Type     string         `json:"type"`
+	Type string `json:"type"`
+	// Seq orders the events of one job. A reconnecting SSE client sends it
+	// back as Last-Event-ID and a polling client as ?after=, so no event is
+	// lost or replayed twice.
+	Seq      uint64         `json:"seq,omitempty"`
 	At       time.Time      `json:"at"`
 	Weakness *WeaknessEvent `json:"weakness,omitempty"`
 	Load     *LoadPoint     `json:"load,omitempty"`
