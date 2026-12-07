@@ -4,16 +4,22 @@
  *
  * The server (internal/pentest) already grouped the findings into
  * entry -> weakness -> vector -> impact paths and sanitized their PoCs, so
- * this file only draws them. Everything user- or target-derived is written
- * with textContent / SVG text nodes, never as HTML.
+ * this file only draws and navigates them. Everything user- or
+ * target-derived is written with textContent / SVG text nodes, never HTML.
+ *
+ * Large graphs stay responsive: the SVG is built once in a DocumentFragment,
+ * filters toggle classes instead of re-rendering, and pan/zoom updates one
+ * transform attribute inside requestAnimationFrame.
  */
 (function () {
   'use strict';
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
-  var COL = { entry: 180, weakness: 400, vector: 620, impact: 800 };
-  var COL_W = { entry: 170, weakness: 210, vector: 170, impact: 150 };
-  var ROW = 64;
+  var VW = 960;                       // logical viewBox width
+  var COL = { target: 16, entry: 180, weakness: 400, vector: 620, impact: 800 };
+  var COL_W = { target: 140, entry: 170, weakness: 200, vector: 170, impact: 150 };
+  var ROW = 66;
+  var SEV_ORDER = ['critical', 'high', 'medium', 'low', 'info'];
 
   var SEV_COLOR = {
     critical: '#dc2626', high: '#ea580c', medium: '#d97706',
@@ -23,6 +29,8 @@
     critical: '#fef2f2', high: '#fff7ed', medium: '#fffbeb',
     low: '#f0f9ff', info: '#f8fafc'
   };
+
+  var states = {}; // host element id -> per-instance state
 
   function sevColor(s) { return SEV_COLOR[s] || SEV_COLOR.info; }
   function sevFill(s) { return SEV_FILL[s] || SEV_FILL.info; }
@@ -36,7 +44,11 @@
 
   function asmSvg(tag, attrs) {
     var e = document.createElementNS(SVG_NS, tag);
-    for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) e.setAttribute(k, attrs[k]);
+    if (attrs) {
+      for (var k in attrs) {
+        if (Object.prototype.hasOwnProperty.call(attrs, k)) e.setAttribute(k, attrs[k]);
+      }
+    }
     return e;
   }
 
@@ -45,159 +57,12 @@
     return s.length > n ? s.slice(0, n - 1) + '…' : s;
   }
 
-  // asmNodeBox draws one node and returns its geometry for the edge router.
-  function asmNodeBox(svg, n, x, y, onWeakness) {
-    var w = COL_W[n.kind] || 160, h = 44;
-    var g = asmSvg('g', { 'class': 'asm-node asm-node--' + n.kind, transform: 'translate(' + x + ',' + y + ')' });
-    if (n.kind === 'weakness') g.setAttribute('tabindex', '0');
-    g.setAttribute('role', n.kind === 'weakness' ? 'button' : 'group');
-    var title = asmSvg('title', {});
-    title.textContent = n.label + (n.detail ? '\n' + n.detail : '');
-    g.appendChild(title);
-    g.appendChild(asmSvg('rect', {
-      width: w, height: h, rx: 9,
-      fill: sevFill(n.severity), stroke: sevColor(n.severity), 'stroke-width': n.kind === 'weakness' ? 2 : 1.3
-    }));
-    var t = asmSvg('text', { x: 10, y: 18, 'font-size': 11, 'font-weight': 700, fill: '#0f172a' });
-    t.textContent = asmShort(n.label, n.kind === 'weakness' ? 30 : 24);
-    g.appendChild(t);
-    var k = asmSvg('text', { x: 10, y: 33, 'font-size': 8.5, 'letter-spacing': '.06em', fill: '#64748b' });
-    k.textContent = String(n.kind).toUpperCase() + (n.severity ? ' · ' + String(n.severity).toUpperCase() : '');
-    g.appendChild(k);
-    if (n.kind === 'weakness') {
-      g.addEventListener('click', function () { onWeakness(n.id); });
-      g.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onWeakness(n.id); }
-      });
+  function asmCopy(text, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { asmFallbackCopy(text, done); });
+    } else {
+      asmFallbackCopy(text, done);
     }
-    svg.appendChild(g);
-    return { x: x, y: y, w: w, h: h };
-  }
-
-  // asmEdge draws a soft bezier from the right edge of a to the left edge of b.
-  function asmEdge(svg, a, b) {
-    var x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2;
-    var dx = Math.max(30, (x2 - x1) / 2);
-    svg.appendChild(asmSvg('path', {
-      d: 'M' + x1 + ',' + y1 + ' C' + (x1 + dx) + ',' + y1 + ' ' + (x2 - dx) + ',' + y2 + ' ' + x2 + ',' + y2,
-      fill: 'none', stroke: '#cbd5e1', 'stroke-width': 1.4
-    }));
-  }
-
-  function asmChip(text, color) {
-    var c = asmEl('span', 'asm-chip', text);
-    if (color) c.style.borderColor = color, c.style.color = color;
-    return c;
-  }
-
-  function asmRender(graph, ids) {
-    ids = ids || {};
-    var wrap = document.getElementById(ids.wrap || 'pentestGraphWrap');
-    var host = document.getElementById(ids.host || 'pentestGraph');
-    var drawer = document.getElementById(ids.drawer || 'pocDrawer');
-    if (!wrap || !host) return;
-    host.textContent = '';
-    if (drawer) { drawer.classList.add('hidden'); drawer.textContent = ''; }
-    if (!graph || !graph.paths || !graph.paths.length) {
-      wrap.classList.add('hidden');
-      return;
-    }
-    wrap.classList.remove('hidden');
-
-    var byWeak = {};
-    graph.paths.forEach(function (p) { if (!byWeak[p.weakness]) byWeak[p.weakness] = p; });
-
-    // ---- summary chips
-    var sum = asmEl('div', 'asm-summary');
-    var s = graph.summary || {};
-    [['paths', s.paths || 0, '#0f172a'], ['critical', s.critical || 0, SEV_COLOR.critical],
-     ['high', s.high || 0, SEV_COLOR.high], ['medium', s.medium || 0, SEV_COLOR.medium],
-     ['low', s.low || 0, SEV_COLOR.low], ['info', s.info || 0, SEV_COLOR.info]
-    ].forEach(function (row) { sum.appendChild(asmChip(row[0] + ': ' + row[1], row[2])); });
-    Object.keys(s.impacts || {}).forEach(function (k) { sum.appendChild(asmChip(k + ': ' + s.impacts[k])); });
-    if (s.omitted) sum.appendChild(asmChip('omitted: ' + s.omitted, '#64748b'));
-    host.appendChild(sum);
-
-    // ---- layout: one column per kind, rows in node order
-    var cols = { entry: [], weakness: [], vector: [], impact: [] };
-    (graph.nodes || []).forEach(function (n) { if (cols[n.kind]) cols[n.kind].push(n); });
-    var rows = Math.max(cols.entry.length, cols.weakness.length, cols.vector.length, cols.impact.length, 1);
-    var H = rows * ROW + 40;
-    var svg = asmSvg('svg', { viewBox: '0 0 960 ' + H, 'class': 'asm-svg', role: 'img', 'aria-label': 'Attack surface graph' });
-
-    ['Entry point', 'Weakness', 'Exploit vector', 'Impact'].forEach(function (label, i) {
-      var kinds = ['entry', 'weakness', 'vector', 'impact'];
-      var x = COL[kinds[i]];
-      var t = asmSvg('text', { x: x, y: 14, 'font-size': 9.5, 'letter-spacing': '.08em', fill: '#64748b', 'font-weight': 700 });
-      t.textContent = label.toUpperCase();
-      svg.appendChild(t);
-    });
-
-    var geo = {};
-    ['entry', 'weakness', 'vector', 'impact'].forEach(function (kind) {
-      cols[kind].forEach(function (n, i) {
-        geo[n.id] = asmNodeBox(svg, n, COL[kind], 28 + i * ROW, function (wid) {
-          asmOpenDrawer(byWeak[wid], drawer);
-        });
-      });
-    });
-    (graph.edges || []).forEach(function (e) {
-      if (geo[e.from] && geo[e.to]) asmEdge(svg, geo[e.from], geo[e.to]);
-    });
-    host.appendChild(svg);
-  }
-
-  function asmPre(label, text, cls) {
-    var box = asmEl('div', 'asm-poc-block ' + (cls || ''));
-    box.appendChild(asmEl('div', 'asm-poc-label', label));
-    var pre = asmEl('pre', 'asm-poc-pre', text || '—');
-    box.appendChild(pre);
-    return box;
-  }
-
-  // asmOpenDrawer fills the Safe PoC Inspector for one path.
-  function asmOpenDrawer(path, drawer) {
-    if (!path || !drawer) return;
-    drawer.textContent = '';
-    drawer.classList.remove('hidden');
-
-    var head = asmEl('div', 'asm-drawer-head');
-    var title = asmEl('div', 'asm-drawer-title', path.poc.title);
-    title.style.borderColor = sevColor(path.severity);
-    head.appendChild(title);
-    head.appendChild(asmEl('span', 'asm-sev', String(path.severity).toUpperCase()));
-    var close = asmEl('button', 'asm-close', '×');
-    close.type = 'button';
-    close.setAttribute('aria-label', 'Close PoC inspector');
-    close.addEventListener('click', function () { drawer.classList.add('hidden'); });
-    head.appendChild(close);
-    drawer.appendChild(head);
-
-    var meta = asmEl('div', 'asm-drawer-meta',
-      (path.poc.captured ? 'Captured exchange' : 'Reconstructed request') +
-      (path.poc.sanitized ? ' · sanitized' : '') +
-      (path.poc.finding_id ? ' · ' + path.poc.finding_id : ''));
-    drawer.appendChild(meta);
-
-    var actions = asmEl('div', 'asm-drawer-actions');
-    var copy = asmEl('button', 'btn btn-ghost btn-sm', 'Copy cURL PoC');
-    copy.type = 'button';
-    copy.addEventListener('click', function () {
-      var done = function () { copy.textContent = 'Copied'; setTimeout(function () { copy.textContent = 'Copy cURL PoC'; }, 1500); };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(path.poc.curl).then(done, function () { asmFallbackCopy(path.poc.curl, done); });
-      } else {
-        asmFallbackCopy(path.poc.curl, done);
-      }
-    });
-    actions.appendChild(copy);
-    drawer.appendChild(actions);
-
-    drawer.appendChild(asmPre('HTTP request (sanitized)', path.poc.request));
-    drawer.appendChild(asmPre('Observed response / evidence (sanitized)', path.poc.response));
-    drawer.appendChild(asmPre('Reproduce with cURL', path.poc.curl, 'asm-poc-curl'));
-    if (path.poc.note) drawer.appendChild(asmEl('p', 'asm-note', path.poc.note));
-    drawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   function asmFallbackCopy(text, done) {
@@ -207,9 +72,482 @@
     ta.className = 'asm-copy-fallback';
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand('copy'); done(); } catch (e) { /* leave the text selected */ }
+    try { document.execCommand('copy'); done(); } catch (e) { /* text stays selected */ }
     document.body.removeChild(ta);
   }
+
+  // ---------------------------------------------------------------- summary
+
+  function asmSummary(graph) {
+    var box = asmEl('div', 'asm-summary');
+    var s = graph.summary || {};
+    [['paths', s.paths || 0, '#0f172a'], ['critical', s.critical || 0, SEV_COLOR.critical],
+     ['high', s.high || 0, SEV_COLOR.high], ['medium', s.medium || 0, SEV_COLOR.medium],
+     ['low', s.low || 0, SEV_COLOR.low], ['info', s.info || 0, SEV_COLOR.info]
+    ].forEach(function (row) {
+      var c = asmEl('span', 'asm-chip', row[0] + ': ' + row[1]);
+      c.style.borderColor = row[2];
+      c.style.color = row[2];
+      box.appendChild(c);
+    });
+    Object.keys(s.impacts || {}).forEach(function (k) {
+      box.appendChild(asmEl('span', 'asm-chip', k + ': ' + s.impacts[k]));
+    });
+    if (s.omitted) box.appendChild(asmEl('span', 'asm-chip', 'omitted: ' + s.omitted));
+    return box;
+  }
+
+  // ---------------------------------------------------------------- controls
+
+  function asmControls(state) {
+    var bar = asmEl('div', 'asm-toolbar');
+
+    var filters = asmEl('div', 'asm-filters');
+    filters.setAttribute('role', 'group');
+    filters.setAttribute('aria-label', 'Filter by severity');
+    SEV_ORDER.forEach(function (sev) {
+      var b = asmEl('button', 'asm-filter active', sev);
+      b.type = 'button';
+      b.setAttribute('data-sev', sev);
+      b.setAttribute('aria-pressed', 'true');
+      b.style.borderColor = sevColor(sev);
+      b.style.color = sevColor(sev);
+      b.addEventListener('click', function () {
+        if (state.sev[sev]) delete state.sev[sev]; else state.sev[sev] = true;
+        b.classList.toggle('active', !!state.sev[sev]);
+        b.setAttribute('aria-pressed', state.sev[sev] ? 'true' : 'false');
+        asmApplyFilter(state);
+      });
+      filters.appendChild(b);
+    });
+    bar.appendChild(filters);
+
+    var search = asmEl('input', 'asm-search');
+    search.type = 'search';
+    search.placeholder = 'Search weakness or endpoint…';
+    search.setAttribute('aria-label', 'Search the attack surface');
+    search.addEventListener('input', function () {
+      state.query = search.value.trim().toLowerCase();
+      asmApplyFilter(state);
+    });
+    bar.appendChild(search);
+
+    var zoom = asmEl('div', 'asm-zoom');
+    [['−', function () { asmZoom(state, 1 / 1.25); }],
+     ['+', function () { asmZoom(state, 1.25); }],
+     ['Reset', function () { asmZoom(state, 0, true); }],
+     ['SVG', function () { asmDownloadSVG(state); }]
+    ].forEach(function (item) {
+      var b = asmEl('button', 'asm-zoom-btn', item[0]);
+      b.type = 'button';
+      b.title = item[0] === 'SVG' ? 'Download the graph as SVG' : item[0] + ' zoom';
+      b.addEventListener('click', item[1]);
+      zoom.appendChild(b);
+    });
+    bar.appendChild(zoom);
+    return bar;
+  }
+
+  // ------------------------------------------------------------------- graph
+
+  function asmRender(graph, ids) {
+    ids = ids || {};
+    var wrap = document.getElementById(ids.wrap || 'pentestGraphWrap');
+    var host = document.getElementById(ids.host || 'pentestGraph');
+    var drawer = document.getElementById(ids.drawer || 'pocDrawer');
+    if (!wrap || !host) return;
+
+    host.textContent = '';
+    if (drawer) { drawer.classList.add('hidden'); drawer.textContent = ''; }
+    if (!graph || !graph.paths || !graph.paths.length) {
+      wrap.classList.add('hidden');
+      delete states[host.id];
+      return;
+    }
+    wrap.classList.remove('hidden');
+
+    var state = {
+      graph: graph, host: host, drawer: drawer, wrap: wrap,
+      sev: {}, query: '', zoom: 1, tx: 0, ty: 0, focus: null,
+      nodeEls: [], edgeEls: [], pathsByWeak: {}, counts: {}
+    };
+    (graph.paths || []).forEach(function (p) {
+      (state.pathsByWeak[p.weakness] = state.pathsByWeak[p.weakness] || []).push(p);
+      [p.entry, p.weakness, p.vector, p.impact].forEach(function (id) {
+        state.counts[id] = (state.counts[id] || 0) + 1;
+      });
+    });
+    states[host.id] = state;
+
+    host.appendChild(asmSummary(graph));
+    host.appendChild(asmControls(state));
+    host.appendChild(asmBuildSVG(state));
+    asmApplyTransform(state);
+
+    // Filter state starts empty = everything visible.
+    asmApplyFilter(state);
+  }
+
+  function asmBuildSVG(state) {
+    var graph = state.graph;
+    var cols = { target: [], entry: [], weakness: [], vector: [], impact: [] };
+    (graph.nodes || []).forEach(function (n) { if (cols[n.kind]) cols[n.kind].push(n); });
+    var rows = 1;
+    Object.keys(cols).forEach(function (k) { rows = Math.max(rows, cols[k].length); });
+    var H = rows * ROW + 44;
+
+    var svg = asmSvg('svg', {
+      viewBox: '0 0 ' + VW + ' ' + H, 'class': 'asm-svg',
+      role: 'img', 'aria-label': 'Attack surface graph: ' + (graph.target || 'target')
+    });
+    var title = asmSvg('title', {});
+    title.textContent = 'Attack surface of ' + (graph.target || 'target') +
+      ': ' + (graph.summary && graph.summary.paths || 0) + ' attack paths';
+    svg.appendChild(title);
+
+    var vp = asmSvg('g', { 'class': 'asm-viewport' });
+    state.viewport = vp;
+    state.svg = svg;
+    state.height = H;
+
+    [['TARGET', 'target'], ['ENTRY POINT', 'entry'], ['WEAKNESS', 'weakness'],
+     ['EXPLOIT VECTOR', 'vector'], ['IMPACT', 'impact']
+    ].forEach(function (pair) {
+      var t = asmSvg('text', {
+        x: COL[pair[1]], y: 14, 'font-size': 9.5, 'letter-spacing': '.08em',
+        fill: '#64748b', 'font-weight': 700
+      });
+      t.textContent = pair[0];
+      vp.appendChild(t);
+    });
+
+    var frag = document.createDocumentFragment();
+    var geo = {};
+
+    // Nodes first, then edges underneath them would be nicer, but edges must
+    // be appended before nodes to sit behind. Two fragments keep that order.
+    var edgeFrag = document.createDocumentFragment();
+    Object.keys(cols).forEach(function (kind) {
+      cols[kind].forEach(function (n, i) {
+        var geoBox = asmNodeBox(state, n, COL[kind], 30 + i * ROW, edgeFrag);
+        geo[n.id] = geoBox;
+      });
+    });
+    (graph.edges || []).forEach(function (e) {
+      if (geo[e.from] && geo[e.to]) asmEdge(state, e, geo[e.from], geo[e.to], edgeFrag);
+    });
+
+    vp.appendChild(edgeFrag);
+    Object.keys(cols).forEach(function (kind) {
+      cols[kind].forEach(function (n, i) {
+        // Node elements were created into a temporary holder in asmNodeBox;
+        // move them here in column order.
+        if (n.__el) { vp.appendChild(n.__el); delete n.__el; }
+      });
+    });
+    frag.appendChild(vp);
+    svg.appendChild(frag);
+
+    asmBindPanZoom(state, svg);
+    return svg;
+  }
+
+  function asmNodeBox(state, n, x, y, _edgeFrag) {
+    var w = COL_W[n.kind] || 160, h = 46;
+    var g = asmSvg('g', {
+      'class': 'asm-node asm-node--' + n.kind,
+      transform: 'translate(' + x + ',' + y + ')',
+      'data-node': n.id, 'data-kind': n.kind,
+      'data-sev': n.severity || '', 'data-label': n.label
+    });
+    g.setAttribute('role', n.kind === 'weakness' ? 'button' : 'group');
+    if (n.kind === 'weakness') g.setAttribute('tabindex', '0');
+    g.setAttribute('aria-label', n.kind + ': ' + n.label + (n.severity ? ' (' + n.severity + ')' : ''));
+
+    var title = asmSvg('title', {});
+    title.textContent = n.label + (n.detail ? '\n' + n.detail : '');
+    g.appendChild(title);
+
+    g.appendChild(asmSvg('rect', {
+      width: w, height: h, rx: 9,
+      fill: sevFill(n.severity), stroke: sevColor(n.severity),
+      'stroke-width': n.kind === 'weakness' ? 2 : 1.3
+    }));
+
+    var maxChars = Math.max(10, Math.floor((w - 40) / 6.3));
+    var t = asmSvg('text', { x: 10, y: 18, 'font-size': 11, 'font-weight': 700, fill: '#0f172a' });
+    t.textContent = asmShort(n.label, maxChars);
+    g.appendChild(t);
+
+    var k = asmSvg('text', { x: 10, y: 34, 'font-size': 8.5, 'letter-spacing': '.06em', fill: '#64748b' });
+    k.textContent = String(n.kind).toUpperCase() + (n.severity ? ' · ' + String(n.severity).toUpperCase() : '');
+    g.appendChild(k);
+
+    var count = state.counts[n.id] || 0;
+    if (count > 1) {
+      var badge = asmSvg('text', { x: w - 10, y: 18, 'font-size': 9, 'text-anchor': 'end', fill: '#475569', 'font-weight': 700 });
+      badge.textContent = '×' + count;
+      g.appendChild(badge);
+    }
+
+    if (n.kind === 'weakness') {
+      var open = function () { asmFocus(state, n.id); };
+      g.addEventListener('click', function (ev) { ev.stopPropagation(); open(); });
+      g.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); open(); }
+      });
+    }
+
+    n.__el = g;
+    state.nodeEls.push(g);
+    return { x: x, y: y, w: w, h: h };
+  }
+
+  function asmEdge(state, e, a, b, frag) {
+    var x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2;
+    var dx = Math.max(30, (x2 - x1) / 2);
+    var p = asmSvg('path', {
+      d: 'M' + x1 + ',' + y1 + ' C' + (x1 + dx) + ',' + y1 + ' ' + (x2 - dx) + ',' + y2 + ' ' + x2 + ',' + y2,
+      fill: 'none', stroke: '#cbd5e1', 'stroke-width': 1.4,
+      'class': 'asm-edge', 'data-from': e.from, 'data-to': e.to
+    });
+    frag.appendChild(p);
+    state.edgeEls.push(p);
+  }
+
+  // ---------------------------------------------------------- pan and zoom
+
+  function asmApplyTransform(state) {
+    if (!state.viewport) return;
+    state.viewport.setAttribute('transform',
+      'translate(' + state.tx + ',' + state.ty + ') scale(' + state.zoom + ')');
+  }
+
+  function asmZoom(state, factor, reset) {
+    if (reset) { state.zoom = 1; state.tx = 0; state.ty = 0; asmApplyTransform(state); return; }
+    var next = Math.min(6, Math.max(0.4, state.zoom * factor));
+    var k = next / state.zoom;
+    // Keep the graph centre fixed.
+    var cx = VW / 2, cy = (state.height || 300) / 2;
+    state.tx = cx - (cx - state.tx) * k;
+    state.ty = cy - (cy - state.ty) * k;
+    state.zoom = next;
+    asmApplyTransform(state);
+  }
+
+  function asmBindPanZoom(state, svg) {
+    var dragging = false, sx = 0, sy = 0, ox = 0, oy = 0, raf = 0;
+    var schedule = function () {
+      if (raf) return;
+      raf = requestAnimationFrame(function () { raf = 0; asmApplyTransform(state); });
+    };
+    svg.addEventListener('wheel', function (ev) {
+      ev.preventDefault();
+      var rect = svg.getBoundingClientRect();
+      var px = ((ev.clientX - rect.left) / (rect.width || 1)) * VW;
+      var py = ((ev.clientY - rect.top) / (rect.height || 1)) * (state.height || 300);
+      var factor = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
+      var next = Math.min(6, Math.max(0.4, state.zoom * factor));
+      var k = next / state.zoom;
+      state.tx = px - (px - state.tx) * k;
+      state.ty = py - (py - state.ty) * k;
+      state.zoom = next;
+      schedule();
+    }, { passive: false });
+
+    svg.addEventListener('pointerdown', function (ev) {
+      if (ev.target.closest && ev.target.closest('.asm-node--weakness')) return;
+      dragging = true;
+      sx = ev.clientX; sy = ev.clientY; ox = state.tx; oy = state.ty;
+      svg.classList.add('asm-panning');
+      try { svg.setPointerCapture(ev.pointerId); } catch (_) {}
+    });
+    svg.addEventListener('pointermove', function (ev) {
+      if (!dragging) return;
+      // Convert screen pixels to viewBox units.
+      var rect = svg.getBoundingClientRect();
+      var fx = VW / (rect.width || 1), fy = (state.height || 300) / (rect.height || 1);
+      state.tx = ox + (ev.clientX - sx) * fx;
+      state.ty = oy + (ev.clientY - sy) * fy;
+      schedule();
+    });
+    var end = function () {
+      if (!dragging) return;
+      dragging = false;
+      svg.classList.remove('asm-panning');
+    };
+    svg.addEventListener('pointerup', end);
+    svg.addEventListener('pointercancel', end);
+    svg.addEventListener('dblclick', function () { asmZoom(state, 0, true); });
+  }
+
+  // ------------------------------------------------------------- filtering
+
+  function asmApplyFilter(state) {
+    var anySev = Object.keys(state.sev).length > 0;
+    var q = state.query;
+    var visible = function (el) {
+      var sev = el.getAttribute('data-sev') || '';
+      if (anySev && sev && !state.sev[sev]) return false;
+      if (q && el.getAttribute('data-kind') === 'weakness') {
+        if ((el.getAttribute('data-label') || '').toLowerCase().indexOf(q) < 0) return false;
+      }
+      if (q && el.getAttribute('data-kind') === 'entry') {
+        if ((el.getAttribute('data-label') || '').toLowerCase().indexOf(q) < 0 && !anySev) {
+          // keep the endpoint visible only if some weakness below matches
+        }
+      }
+      return true;
+    };
+    var dimNodes = {};
+    state.nodeEls.forEach(function (el) {
+      var show = visible(el);
+      if (!show) dimNodes[el.getAttribute('data-node')] = true;
+    });
+    // When searching, also dim entries that lead only to hidden weaknesses,
+    // so a search result is not surrounded by unrelated endpoints.
+    if (q) {
+      var reachable = {};
+      state.edgeEls.forEach(function (el) {
+        var from = el.getAttribute('data-from'), to = el.getAttribute('data-to');
+        if (!dimNodes[from] && !dimNodes[to]) { reachable[from] = true; reachable[to] = true; }
+      });
+      state.nodeEls.forEach(function (el) {
+        var id = el.getAttribute('data-node');
+        if (el.getAttribute('data-kind') === 'entry' && !reachable[id]) dimNodes[id] = true;
+      });
+    }
+    state.nodeEls.forEach(function (el) {
+      el.classList.toggle('asm-dim', !!dimNodes[el.getAttribute('data-node')]);
+    });
+    state.edgeEls.forEach(function (el) {
+      var hide = dimNodes[el.getAttribute('data-from')] || dimNodes[el.getAttribute('data-to')];
+      el.classList.toggle('asm-dim', !!hide);
+    });
+  }
+
+  // ------------------------------------------------------------- focus mode
+
+  function asmFocus(state, weakId) {
+    state.focus = weakId;
+    var hot = {};
+    var paths = state.pathsByWeak[weakId] || [];
+    paths.forEach(function (p) {
+      [p.entry, p.weakness, p.vector, p.impact].forEach(function (id) { hot[id] = true; });
+    });
+    state.nodeEls.forEach(function (el) {
+      var id = el.getAttribute('data-node');
+      el.classList.toggle('asm-hot', !!hot[id]);
+      el.classList.toggle('asm-focus-dim', !hot[id]);
+    });
+    state.edgeEls.forEach(function (el) {
+      var on = hot[el.getAttribute('data-from')] && hot[el.getAttribute('data-to')];
+      el.classList.toggle('asm-hot', !!on);
+      el.classList.toggle('asm-focus-dim', !on);
+    });
+    if (paths.length) asmOpenDrawer(state, paths[0], paths);
+  }
+
+  function asmClearFocus(state) {
+    state.focus = null;
+    state.nodeEls.forEach(function (el) { el.classList.remove('asm-hot', 'asm-focus-dim'); });
+    state.edgeEls.forEach(function (el) { el.classList.remove('asm-hot', 'asm-focus-dim'); });
+    if (state.drawer) { state.drawer.classList.add('hidden'); state.drawer.textContent = ''; }
+  }
+
+  // ---------------------------------------------------------------- drawer
+
+  function asmPre(label, text, cls) {
+    var box = asmEl('div', 'asm-poc-block ' + (cls || ''));
+    box.appendChild(asmEl('div', 'asm-poc-label', label));
+    box.appendChild(asmEl('pre', 'asm-poc-pre', text || '—'));
+    return box;
+  }
+
+  function asmCopyBtn(label, value) {
+    var b = asmEl('button', 'btn btn-ghost btn-sm', label);
+    b.type = 'button';
+    b.addEventListener('click', function () {
+      asmCopy(value, function () {
+        b.textContent = 'Copied';
+        setTimeout(function () { b.textContent = label; }, 1400);
+      });
+    });
+    return b;
+  }
+
+  function asmOpenDrawer(state, path, paths) {
+    var drawer = state.drawer;
+    if (!drawer || !path) return;
+    drawer.textContent = '';
+    drawer.classList.remove('hidden');
+    drawer.setAttribute('role', 'dialog');
+    drawer.setAttribute('aria-label', 'Safe PoC inspector');
+
+    var head = asmEl('div', 'asm-drawer-head');
+    var title = asmEl('div', 'asm-drawer-title', path.poc.title);
+    title.style.borderColor = sevColor(path.severity);
+    head.appendChild(title);
+    var sev = asmEl('span', 'asm-sev', String(path.severity).toUpperCase());
+    sev.style.color = sevColor(path.severity);
+    head.appendChild(sev);
+
+    var close = asmEl('button', 'asm-close', '×');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close PoC inspector (Escape)');
+    close.addEventListener('click', function () { asmClearFocus(state); });
+    head.appendChild(close);
+    drawer.appendChild(head);
+
+    var impactLabel = '';
+    (state.graph.nodes || []).forEach(function (n) {
+      if (n.id === path.impact) impactLabel = n.label;
+      if (n.id === path.vector) impactLabel = n.label + ' → ' + impactLabel;
+    });
+    var meta = asmEl('div', 'asm-drawer-meta',
+      (path.poc.captured ? 'Captured exchange' : 'Reconstructed request') +
+      (path.poc.sanitized ? ' · sanitized' : '') +
+      (path.poc.finding_id ? ' · ' + path.poc.finding_id : '') +
+      (paths.length > 1 ? ' · ' + paths.length + ' paths on this weakness' : ''));
+    drawer.appendChild(meta);
+    if (impactLabel) drawer.appendChild(asmEl('div', 'asm-drawer-chain', impactLabel));
+
+    var actions = asmEl('div', 'asm-drawer-actions');
+    actions.appendChild(asmCopyBtn('Copy cURL PoC', path.poc.curl));
+    actions.appendChild(asmCopyBtn('Copy request', path.poc.request));
+    actions.appendChild(asmCopyBtn('Copy response', path.poc.response));
+    drawer.appendChild(actions);
+
+    drawer.appendChild(asmPre('HTTP request (sanitized)', path.poc.request));
+    drawer.appendChild(asmPre('Observed response / evidence (sanitized)', path.poc.response));
+    drawer.appendChild(asmPre('Reproduce with cURL', path.poc.curl, 'asm-poc-curl'));
+    if (path.poc.note) drawer.appendChild(asmEl('p', 'asm-note', path.poc.note));
+
+    try { close.focus({ preventScroll: true }); } catch (_) { close.focus(); }
+  }
+
+  // ---------------------------------------------------------------- export
+
+  function asmDownloadSVG(state) {
+    if (!state.svg) return;
+    var data = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(state.svg);
+    var blob = new Blob([data], { type: 'image/svg+xml' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'attack-surface.svg';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+  }
+
+  // Escape closes the inspector and clears the focus highlight everywhere.
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Escape') return;
+    Object.keys(states).forEach(function (k) {
+      var st = states[k];
+      if (st.focus) asmClearFocus(st);
+    });
+  });
 
   window.__siftRenderAttackSurface = asmRender;
 })();

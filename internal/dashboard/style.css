@@ -3508,3 +3508,26 @@ html {
 .asm-poc-curl .asm-poc-pre { background: #111827; color: #bbf7d0; }
 .asm-note { font-size: 11px; color: #64748b; margin-top: 8px; }
 .asm-copy-fallback { position: fixed; left: -9999px; top: 0; }
+
+/* Attack Surface Graph: controls, filters, pan/zoom and focus mode */
+.asm-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.asm-filters { display: flex; gap: 4px; flex-wrap: wrap; }
+.asm-filter { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: 3px 9px; cursor: pointer; opacity: .45; }
+.asm-filter.active { opacity: 1; background: #fff; }
+.asm-filter:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+.asm-search { flex: 1 1 160px; min-width: 140px; font-size: 12px; padding: 5px 9px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; }
+.asm-zoom { display: flex; gap: 4px; margin-left: auto; }
+.asm-zoom-btn { font-size: 11px; min-width: 26px; padding: 3px 8px; border: 1px solid #cbd5e1; background: #fff; border-radius: 7px; cursor: pointer; color: #334155; }
+.asm-zoom-btn:hover { background: #f1f5f9; }
+.asm-svg { touch-action: none; cursor: grab; }
+.asm-svg.asm-panning { cursor: grabbing; }
+.asm-node { transition: opacity .18s ease; }
+.asm-node--weakness:focus-visible rect { stroke: #2563eb; stroke-width: 3; }
+.asm-edge { transition: opacity .18s ease; }
+.asm-dim { opacity: .14; }
+.asm-hot rect { filter: drop-shadow(0 0 4px rgba(37,99,235,.45)); }
+.asm-focus-dim { opacity: .12; }
+.asm-drawer-chain { font-size: 11px; color: #475569; margin-bottom: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .asm-node, .asm-edge { transition: none; }
+}
