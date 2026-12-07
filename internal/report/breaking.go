@@ -69,6 +69,10 @@ type BreakingPoint struct {
 	HeadroomMultiplier float64 `json:"headroom_multiplier"`
 	HeadroomLabel      string  `json:"headroom_label"`
 	BottleneckSignal   string  `json:"bottleneck_signal"`
+	// Verdict is the one-sentence, plain-language summary the dashboard shows
+	// above the numbers: safe limit, crash point and whether either was
+	// measured or extrapolated.
+	Verdict string `json:"verdict,omitempty"`
 
 	// Curve is the projected response curve, for the dashboard graph.
 	Curve []CurvePoint `json:"curve,omitempty"`
@@ -127,6 +131,23 @@ func Forecast(r Report) *BreakingPoint {
 		bp.Model = "measured staircase (stage thresholds)"
 		if bp.P99MS == 0 {
 			bp.P99MS = round2(bp.Stages[bp.MeasuredCrashStage-1].P99MS)
+		}
+	}
+	// Every report carries a sentence, even when there was too little evidence
+	// to estimate a limit or the staircase ended on a warning stage.
+	if bp.Verdict == "" {
+		switch {
+		case bp.Status != "measurable":
+			bp.Verdict = "Not enough data to estimate a limit yet"
+			if bp.Reason != "" {
+				bp.Verdict += ": " + bp.Reason
+			}
+			bp.Verdict += "."
+		case len(bp.Stages) > 0:
+			last := bp.Stages[len(bp.Stages)-1]
+			bp.Verdict = fmt.Sprintf("Measured: no crash up to %d users (last stage was %s).", last.Users, last.Verdict)
+		default:
+			bp.Verdict = "No limit could be estimated from this run."
 		}
 	}
 	return bp
@@ -255,6 +276,11 @@ func forecastModel(r Report) *BreakingPoint {
 		Model:               "M/M/1 tail approximation",
 	}
 	bp.Curve = projectCurve(capUsers, capRPS, p50, u0, errPct, crashUsers)
+	if crashUsers <= users {
+		bp.Verdict = fmt.Sprintf("Already at or past the breaking point at %d users.", users)
+	} else {
+		bp.Verdict = fmt.Sprintf("Safe up to %d users; the model breaks around %d (%.1fx headroom).", safeUsers, crashUsers, headroom)
+	}
 	return bp
 }
 
@@ -421,6 +447,7 @@ func (bp *BreakingPoint) applyStages(stages []StagePoint) {
 		bp.MaxSafeRPS = bp.MeasuredSafeRPS
 		bp.HeadroomMultiplier = round2(float64(c.Users) / math.Max(1, float64(bp.CurrentUsers)))
 		bp.HeadroomLabel = fmt.Sprintf("measured crash at stage %d (%d users, %.1f req/s)", c.Stage, c.Users, c.RPS)
+		bp.Verdict = fmt.Sprintf("Measured: breaks at stage %d (%d users); safe up to %d.", c.Stage, c.Users, bp.MeasuredSafeUsers)
 		switch {
 		case c.ErrorRatePct > CrashErrorPct:
 			bp.BottleneckSignal = "Error rate spike (measured)"
@@ -432,6 +459,7 @@ func (bp *BreakingPoint) applyStages(stages []StagePoint) {
 	last := stages[len(stages)-1]
 	if last.Verdict == "safe" {
 		bp.NoCrashUpToUsers = last.Users
+		bp.Verdict = fmt.Sprintf("Measured: no crash up to %d users.", last.Users)
 		if bp.MaxSafeUsers < last.Users {
 			bp.MaxSafeUsers = last.Users
 			bp.MaxSafeRPS = last.RPS

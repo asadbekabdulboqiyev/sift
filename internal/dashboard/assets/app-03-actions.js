@@ -23,6 +23,7 @@ function collectConfig() {
     profile: elementValue('inpProfile', 'steady') || 'steady',
     steps: elementValue('inpSteps', '').split(',').map(function(v) { return parseInt(v, 10); }).filter(function(n) { return n > 0; }),
     step_duration: parseInt(elementValue('inpStepDuration', '10'), 10) || 10,
+    find_limit: !!(document.getElementById('inpFindLimit') && document.getElementById('inpFindLimit').checked),
     tls_fingerprint: elementValue('inpFingerprint')
   };
 }
@@ -147,6 +148,7 @@ function saveLastConfig(cfg) {
     profile: cfg.profile,
     steps: cfg.steps,
     step_duration: cfg.step_duration,
+    find_limit: cfg.find_limit,
     tls_fingerprint: cfg.tls_fingerprint
   }));
 }
@@ -183,6 +185,8 @@ function restoreLastConfig() {
   if (typeof c.step_duration === 'number' && c.step_duration > 0) {
     setVal('inpStepDuration', c.step_duration);
   }
+  var fl = document.getElementById('inpFindLimit');
+  if (fl) fl.checked = !!c.find_limit;
   if (typeof c.tls_fingerprint === 'string' && selectHasOption('inpFingerprint', c.tls_fingerprint)) {
     setVal('inpFingerprint', c.tls_fingerprint);
   }

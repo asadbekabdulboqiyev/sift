@@ -393,6 +393,12 @@ func startRun(bridge *dashboard.EngineBridge, srv *dashboard.Server, selfMetrics
 	// Drive the real engine in the background.
 	go func() {
 		opts := engine.RunOptions{Quiet: true, Out: io.Discard}
+		if sc.Profile.StopOnCrash {
+			opts.StageObserver = func(m engine.StageMeasurement) bool {
+				crash := m.ErrorRatePct > report.CrashErrorPct || m.P99MS > report.CrashP99MS
+				return !crash
+			}
+		}
 		if coll := bridge.AttachEngineSink(); coll != nil {
 			opts.Samples = coll
 		}
@@ -512,12 +518,20 @@ func scenarioFromConfig(cfg *dashboard.RunConfig) (*config.Scenario, error) {
 	}
 	keepAlive := true
 
+	steps := cfg.Steps
+	stopOnCrash := false
+	if cfg.FindLimit {
+		profileType = config.ProfileStep
+		steps = config.FindLimitSteps(users, 8)
+		stopOnCrash = true
+	}
 	profile := config.Profile{
 		Type:           profileType,
 		Users:          users,
 		Duration:       duration,
-		Steps:          cfg.Steps,
+		Steps:          steps,
 		StepDuration:   cfg.StepDuration,
+		StopOnCrash:    stopOnCrash,
 		RPS:            cfg.RateLimit,
 		KeepAlive:      &keepAlive,
 		TLSFingerprint: cfg.TLSFingerprint,

@@ -99,6 +99,20 @@ func executeRun(ctx context.Context, o *runOptions, eng *engine.Engine) (*report
 	var collector *evidence.Collector
 	var err error
 	runOpts := engine.RunOptions{Out: os.Stderr, Quiet: o.quiet, Progress: progress}
+	if o.scenario.Profile.StopOnCrash {
+		runOpts.StageObserver = func(m engine.StageMeasurement) bool {
+			crash := m.ErrorRatePct > report.CrashErrorPct || m.P99MS > report.CrashP99MS
+			verdict := "safe"
+			if crash {
+				verdict = "CRASH"
+			} else if m.P99MS > report.SafeP99MS || m.ErrorRatePct > report.SafeErrorPct {
+				verdict = "warning"
+			}
+			fmt.Fprintf(os.Stderr, "stage %d: %d users, p99 %.0f ms, errors %.1f%% -> %s\n",
+				m.Stage, m.Users, m.P99MS, m.ErrorRatePct, verdict)
+			return !crash
+		}
+	}
 	if strings.TrimSpace(o.emitBundle) != "" {
 		worker := strings.TrimSpace(o.bundleWorker)
 		if worker == "" {

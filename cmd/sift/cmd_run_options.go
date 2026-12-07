@@ -37,6 +37,8 @@ type runOptions struct {
 	stepsRaw             string
 	steps                []int
 	stepDuration         int
+	findLimit            bool
+	stopOnCrash          bool
 	rps                  int
 	timeout              int
 	keepAlive            bool
@@ -99,6 +101,8 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.StringVar(&o.profile, "profile", "steady", "load profile: steady, soak, linear-ramp, spike, wave, constant-rps, burst, step")
 	fs.StringVar(&o.stepsRaw, "steps", "", "staircase user counts, comma-separated (e.g. 5,10,20,40); implies --profile step")
 	fs.IntVar(&o.stepDuration, "step-duration", 10, "seconds to hold each staircase stage")
+	fs.BoolVar(&o.findLimit, "find-limit", false, "double the users from --users until the site breaks; implies --profile step and stops after the first crashing stage")
+	fs.BoolVar(&o.stopOnCrash, "stop-on-crash", false, "with --profile step: stop after the first stage that crosses a crash threshold")
 	fs.IntVar(&o.users, "users", 10, "concurrent virtual users")
 	fs.IntVar(&o.duration, "duration", 30, "test duration in seconds")
 	fs.IntVar(&o.rampUp, "ramp-up", 0, "ramp-up duration in seconds")
@@ -229,6 +233,18 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 
 	// --steps selects the staircase profile; its plan determines both the
 	// concurrency ceiling and the run length.
+	if o.findLimit {
+		if o.stepsRaw != "" {
+			fatal(fmt.Errorf("use either --steps or --find-limit, not both"))
+		}
+		start := o.users
+		if start < 1 {
+			start = 10
+		}
+		o.steps = config.FindLimitSteps(start, 8)
+		o.profile = config.ProfileStep
+		o.stopOnCrash = true
+	}
 	if o.stepsRaw != "" {
 		steps, err := parseSteps(o.stepsRaw)
 		if err != nil {
@@ -280,6 +296,9 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 		scenario.Profile.Type = config.ProfileStep
 		scenario.Profile.Steps = o.steps
 		scenario.Profile.StepDuration = o.stepDuration
+		if o.stopOnCrash {
+			scenario.Profile.StopOnCrash = true
+		}
 		if err := scenario.Profile.Normalize(); err != nil {
 			fatal(err)
 		}

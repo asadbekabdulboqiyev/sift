@@ -47,8 +47,12 @@ type RunConfig struct {
 	Profile         string            `json:"profile,omitempty"`
 	// Steps/StepDuration shape the "step" (staircase) profile: the user
 	// counts of each stage and how long each is held.
-	Steps          []int  `json:"steps,omitempty"`
-	StepDuration   int    `json:"step_duration,omitempty"`
+	Steps        []int `json:"steps,omitempty"`
+	StepDuration int   `json:"step_duration,omitempty"`
+	// FindLimit generates the staircase automatically (doubling from Users)
+	// and stops after the first crashing stage: one checkbox instead of a
+	// plan the operator has to compute.
+	FindLimit      bool   `json:"find_limit,omitempty"`
 	TLSFingerprint string `json:"tls_fingerprint,omitempty"`
 	Authorized     string `json:"authorized,omitempty"`
 }

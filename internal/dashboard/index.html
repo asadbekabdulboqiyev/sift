@@ -506,6 +506,10 @@
         <input id="inpStepDuration" type="number" value="10" min="1" max="86400" title="Seconds each staircase stage is held">
         <span class="field-hint">seconds</span>
       </div>
+      <div class="field field-sm" id="fieldFindLimit" hidden>
+        <label class="field-label" for="inpFindLimit"><input id="inpFindLimit" type="checkbox"> Find limit automatically</label>
+        <span class="field-hint">double the users from the Users field and stop at the first crash</span>
+      </div>
       <div class="field">
         <label class="field-label" for="inpFingerprint">TLS Fingerprint</label>
         <select id="inpFingerprint" title="TLS client fingerprint used for the requests" aria-label="TLS fingerprint">

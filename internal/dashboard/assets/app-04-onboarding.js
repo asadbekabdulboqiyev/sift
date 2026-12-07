@@ -218,7 +218,7 @@ function updateFieldHints() {
   // The staircase plan only applies to the step profile.
   var prof = document.getElementById('inpProfile');
   var isStep = !!prof && prof.value === 'step';
-  ['fieldSteps', 'fieldStepDuration'].forEach(function(id) {
+  ['fieldSteps', 'fieldStepDuration', 'fieldFindLimit'].forEach(function(id) {
     var el = document.getElementById(id);
     if (el) el.hidden = !isStep;
   });

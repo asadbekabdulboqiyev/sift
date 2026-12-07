@@ -64,11 +64,15 @@ type Profile struct {
 	// seconds each stage is held.
 	Steps        []int `yaml:"steps" json:"steps"`
 	StepDuration int   `yaml:"step_duration" json:"step_duration"`
-	RPS          int   `yaml:"rps" json:"rps"`
-	TargetRPS    int   `yaml:"target_rps" json:"target_rps"`
-	Timeout      int   `yaml:"timeout" json:"timeout"`
-	KeepAlive    *bool `yaml:"keep_alive" json:"keep_alive"`
-	Gate         bool  `yaml:"gate" json:"gate"`
+	// StopOnCrash ends a staircase run after the first held stage that crosses
+	// a crash threshold, instead of continuing to hammer a site that already
+	// fell over. Only meaningful with the step profile.
+	StopOnCrash bool  `yaml:"stop_on_crash" json:"stop_on_crash"`
+	RPS         int   `yaml:"rps" json:"rps"`
+	TargetRPS   int   `yaml:"target_rps" json:"target_rps"`
+	Timeout     int   `yaml:"timeout" json:"timeout"`
+	KeepAlive   *bool `yaml:"keep_alive" json:"keep_alive"`
+	Gate        bool  `yaml:"gate" json:"gate"`
 	// CoordinatedOmission enables Gil Tene's coordinated-omission correction
 	// for paced runs: when the generator falls behind its own arrival schedule
 	// (every virtual user blocked on a slow response), the accumulated skew is
@@ -346,6 +350,9 @@ func (p *Profile) Normalize() error {
 	case ProfileSteady, ProfileSoak, ProfileLinearRamp, ProfileSpike, ProfileWave, ProfileConstantRPS, ProfileStep:
 	default:
 		return fmt.Errorf("unsupported load profile %q (use: %s, %s, %s, %s, %s, %s, %s, %s)", p.Type, ProfileSteady, ProfileSoak, ProfileLinearRamp, ProfileSpike, ProfileWave, ProfileConstantRPS, ProfileBurst, ProfileStep)
+	}
+	if p.StopOnCrash && p.Type != ProfileStep {
+		return fmt.Errorf("stop_on_crash is only valid with the step profile")
 	}
 
 	// The staircase plan determines the concurrency ceiling and the run
@@ -699,4 +706,35 @@ func LoadJSON(data []byte) (*Scenario, error) {
 		return nil, err
 	}
 	return sc, nil
+}
+
+// FindLimitSteps builds the staircase behind `--find-limit`: double the user
+// count from start, capped at MaxUsers, with at most stages entries. One flag
+// gives an operator a complete capacity plan without any arithmetic.
+func FindLimitSteps(start, stages int) []int {
+	if start < 1 {
+		start = 1
+	}
+	if stages < 1 {
+		stages = 1
+	}
+	out := make([]int, 0, stages)
+	v := start
+	for len(out) < stages {
+		if v > MaxUsers {
+			v = MaxUsers
+		}
+		if len(out) == 0 || out[len(out)-1] != v {
+			out = append(out, v)
+		}
+		if v >= MaxUsers {
+			break
+		}
+		if v > MaxUsers/2 {
+			v = MaxUsers
+		} else {
+			v *= 2
+		}
+	}
+	return out
 }

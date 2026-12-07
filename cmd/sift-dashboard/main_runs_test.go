@@ -288,3 +288,40 @@ func TestScenarioFromConfigStepPlan(t *testing.T) {
 		t.Errorf("duration = %d, want 3 stages x 2s = 6", sc.Profile.Duration)
 	}
 }
+
+// TestScenarioFromConfigFindLimitBattery checks the one-checkbox capacity scan:
+// for 100 starting user counts, FindLimit overrides a steady profile into a
+// doubling staircase that stops on crash, whatever Steps the operator typed.
+func TestScenarioFromConfigFindLimitBattery(t *testing.T) {
+	for i := 0; i < 100; i++ {
+		users := 1 + i*13%500
+		sc, err := scenarioFromConfig(&dashboard.RunConfig{
+			TargetURL: "http://127.0.0.1:1/health",
+			Users:     users,
+			Profile:   config.ProfileSteady,
+			Steps:     []int{3, 3, 3},
+			FindLimit: true,
+		})
+		if err != nil {
+			t.Fatalf("users=%d: scenarioFromConfig: %v", users, err)
+		}
+		if sc.Profile.Type != config.ProfileStep {
+			t.Fatalf("users=%d: profile = %q, want step", users, sc.Profile.Type)
+		}
+		want := config.FindLimitSteps(users, 8)
+		if len(sc.Profile.Steps) != len(want) {
+			t.Fatalf("users=%d: steps = %v, want %v", users, sc.Profile.Steps, want)
+		}
+		for k := range want {
+			if sc.Profile.Steps[k] != want[k] {
+				t.Fatalf("users=%d: steps = %v, want %v", users, sc.Profile.Steps, want)
+			}
+		}
+		if !sc.Profile.StopOnCrash {
+			t.Fatalf("users=%d: FindLimit did not enable StopOnCrash", users)
+		}
+		if sc.Profile.StepDuration < 1 {
+			t.Fatalf("users=%d: step duration = %d, want >= 1", users, sc.Profile.StepDuration)
+		}
+	}
+}

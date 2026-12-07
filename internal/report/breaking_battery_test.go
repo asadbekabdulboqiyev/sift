@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/rand"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -273,5 +274,74 @@ func TestMeasuredCrashWinsOverThinModel(t *testing.T) {
 	}
 	if bp.P99MS != 3000 {
 		t.Fatalf("p99 = %v, want the measured crash stage p99 3000", bp.P99MS)
+	}
+}
+
+// TestForecastVerdictBattery checks the plain-language sentence against the
+// numbers it summarizes: it is never empty, never leaks NaN/Inf, and its
+// wording matches whether the answer was measured, extrapolated or already
+// past the limit.
+func TestForecastVerdictBattery(t *testing.T) {
+	for i := 0; i < 100; i++ {
+		t.Run("verdict", func(t *testing.T) {
+			rng := rand.New(rand.NewSource(int64(i) + 1000))
+			r := Report{
+				ActiveUsers:   int64(1 + rng.Intn(300)),
+				RPS:           10 + rng.Float64()*1500,
+				ErrorRatePct:  rng.Float64() * 8,
+				TotalRequests: 100 + uint64(rng.Intn(50000)),
+				Overall:       StepReport{P50: ms(5 + rng.Float64()*200), P99: ms(20 + rng.Float64()*1500)},
+			}
+			measured := i%2 == 0
+			if measured {
+				stages := 2 + rng.Intn(4)
+				steps := make([]int, stages)
+				u := 1 + rng.Intn(20)
+				for k := range steps {
+					steps[k] = u
+					u += 1 + rng.Intn(40)
+				}
+				stepDur := 1 + rng.Intn(3)
+				r.CapacityPlan = &CapacityPlan{Steps: steps, StepDuration: stepDur}
+				var req, errs uint64
+				for s := 1; s <= stages*stepDur; s++ {
+					req += uint64(5 + rng.Intn(40))
+					errs += uint64(rng.Intn(6))
+					r.Timeline = append(r.Timeline, metrics.TimelineSample{
+						Second: s, Requests: req, Errors: errs,
+						ActiveUsers: int64(steps[(s-1)/stepDur]),
+						P50MS:       5 + rng.Float64()*200,
+						P99MS:       20 + rng.Float64()*3000,
+					})
+				}
+			}
+			bp := Forecast(r)
+			if bp.Verdict == "" {
+				t.Fatal("verdict is empty")
+			}
+			if strings.ContainsAny(bp.Verdict, "N") && (strings.Contains(bp.Verdict, "NaN") || strings.Contains(bp.Verdict, "Inf")) {
+				t.Fatalf("verdict leaks a non-number: %q", bp.Verdict)
+			}
+			switch {
+			case bp.Measured && bp.MeasuredCrashStage > 0:
+				if !strings.HasPrefix(bp.Verdict, "Measured: breaks at stage") {
+					t.Fatalf("measured-crash verdict = %q", bp.Verdict)
+				}
+				if !strings.Contains(bp.Verdict, "safe up to") {
+					t.Fatalf("measured-crash verdict omits the safe bound: %q", bp.Verdict)
+				}
+			case bp.Measured:
+				if !strings.HasPrefix(bp.Verdict, "Measured: no crash up to") {
+					t.Fatalf("measured-safe verdict = %q", bp.Verdict)
+				}
+			default:
+				if !strings.HasPrefix(bp.Verdict, "Safe up to") && !strings.HasPrefix(bp.Verdict, "Already at or past") && !strings.HasPrefix(bp.Verdict, "Not enough data") {
+					t.Fatalf("model verdict = %q", bp.Verdict)
+				}
+				if strings.HasPrefix(bp.Verdict, "Safe up to") && !strings.Contains(bp.Verdict, "model breaks around") {
+					t.Fatalf("model verdict omits the crash estimate: %q", bp.Verdict)
+				}
+			}
+		})
 	}
 }

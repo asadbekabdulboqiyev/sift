@@ -68,6 +68,7 @@ function bpCardHTML(bp) {
     html += '</div>';
     return html;
   }
+  if (bp.verdict) html += '<div class="bp-verdict">' + bpEsc(bp.verdict) + '</div>';
   html += '<div class="bp-numbers">';
   html += '<div class="bp-num bp-safe"><div class="bp-n">' + bpNum(bp.max_safe_users) + '</div><div class="bp-l">Safe limit · users</div><div class="bp-s">' + bpNum(bp.max_safe_rps, 1) + ' req/s</div></div>';
   html += '<div class="bp-num bp-crash"><div class="bp-n">' + bpNum(bp.estimated_crash_users) + '</div><div class="bp-l">Crash point · users</div><div class="bp-s">' + bpNum(bp.estimated_crash_rps, 1) + ' req/s</div></div>';

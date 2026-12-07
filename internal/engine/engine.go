@@ -50,6 +50,11 @@ type RunOptions struct {
 	// Samples, when non-nil, receives every measurement the engine records
 	// (one per executed request attempt) for attestation. See sink.go.
 	Samples SampleSink
+	// StageObserver, when non-nil and the profile is a staircase, is called
+	// once per completed stage with that stage's own measurement. Returning
+	// false stops the run early (after the stage has been fully held), which
+	// is how a capacity scan avoids hammering a site that already crashed.
+	StageObserver func(StageMeasurement) bool
 }
 
 type stepResult struct {
@@ -159,12 +164,13 @@ func (w *loadWorker) runGatedOnce(runCtx, reqBase context.Context, index int) {
 
 // Engine executes a configured scenario as a load test and collects its telemetry.
 type Engine struct {
-	scenario  *config.Scenario
-	profile   LoadProfile
-	client    *http.Client
-	transport *http.Transport
-	timeout   time.Duration
-	keepAlive bool
+	scenario      *config.Scenario
+	profile       LoadProfile
+	stageObserver func(StageMeasurement) bool
+	client        *http.Client
+	transport     *http.Transport
+	timeout       time.Duration
+	keepAlive     bool
 	// dialControl is the socket-level authorization hook. It is threaded into
 	// every dial the engine opens (HTTP, uTLS, raw TCP/UDP, WebSocket, gRPC and
 	// pre-warm) so the decision made before a run is re-applied to the address
@@ -415,6 +421,7 @@ func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, 
 		e.startGate = make(chan struct{})
 	}
 
+	e.stageObserver = opts.StageObserver
 	e.capture = opts.Capture
 	e.pool = opts.Pool
 	e.samples = opts.Samples
@@ -550,12 +557,26 @@ func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, 
 func (e *Engine) controller(ctx context.Context) {
 	ticker := time.NewTicker(adjustInterval)
 	defer ticker.Stop()
+	// Staircase early stop: at each stage boundary measure the stage that just
+	// finished and let the observer decide whether the site already broke.
+	step, isStep := e.profile.(*stepProfile)
+	stepSec := 0
+	if isStep {
+		stepSec = int(step.stepDur / time.Second)
+	}
+	checkedStage := 0
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			elapsed := time.Since(e.telemetry.Start)
+			if isStep && e.stageObserver != nil && stepSec > 0 {
+				if stageBoundaryStop(step, e.stageObserver, e.telemetry.Timeline.Snapshot(), &checkedStage, elapsed) {
+					e.stopFlag().mark(fmt.Sprintf("breaking point reached at stage %d", checkedStage))
+					return
+				}
+			}
 			target := e.profile.ConcurrencyAt(elapsed)
 			if int64(target) != e.target.Load() {
 				e.target.Store(int64(target))
