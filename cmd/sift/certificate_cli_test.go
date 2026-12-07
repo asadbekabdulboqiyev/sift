@@ -226,8 +226,18 @@ func TestCertificateCLITransparencyLifecycle(t *testing.T) {
 	t.Setenv("SIFT_HOME", home)
 
 	// A certificate issued without anchoring must fail the required policy.
+	// It must be a DIFFERENT signed payload than the anchored one above:
+	// certificate IDs (and the anchored payload hash) are deterministic in
+	// signer key + SignedAt + target, so re-issuing the same report within
+	// the same second reproduces the anchored payload exactly — and the
+	// plain cert would then legitimately verify as logged.
+	plainReport := strings.Replace(string(report), "2026-11-07T08:00:00Z", "2026-11-07T08:01:00Z", 1)
+	plainReportPath := filepath.Join(dir, "pentest-plain.json")
+	if err := os.WriteFile(plainReportPath, []byte(plainReport), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	plain := filepath.Join(dir, "plain")
-	if res := runCommandFn(t, cmdCertificate, "certificate", "--out", plain, reportPath); res.code != 0 {
+	if res := runCommandFn(t, cmdCertificate, "certificate", "--out", plain, plainReportPath); res.code != 0 {
 		t.Fatalf("plain issue exit = %d, stderr = %s", res.code, res.stderr)
 	}
 	res = runCommandFn(t, cmdCertificate, "certificate", plain+".json", "--allow-unpinned", "--require-transparency")
