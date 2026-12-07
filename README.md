@@ -141,6 +141,7 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 ### Security Testing
 - `pentest`: one-command assessment workflow (recon/fingerprint, ports/subdomains, auth options, crawl, headers/TLS/WAF, deep checks, CVE/NVD enrichment, OWASP/compliance mapping, reports)
   - **Full weakness breakdown:** every discovered weakness is reported individually and in detail (not limited to OWASP category summaries), across all sources — headers/TLS/CORS, passive/intrusive/deep/sensitive-file checks, CVE/NVD matches, and OWASP findings — with severity, evidence, impact, remediation, location/parameter/CWE/source/confidence as available. Broken down consistently in CLI output, dashboard, certificates, and all report formats (JSON/HTML/Markdown/professional).
+- **Attack surface graph & Safe PoC inspector:** every `pentest`, OWASP and 360° result carries `attack_surface` — the findings grouped into `Entry Point → Weakness → Exploit Vector → Business Impact` paths. Each path has a sanitized Safe PoC (HTTP request, observed response snippet, reproducible `curl`); credential, cookie and token values are redacted, binary bodies are omitted, and a request reconstructed from the finding's location says so. The graph is capped at 200 paths and reports the omitted count, and its summary counts paths per severity and per business impact.
 - Individual scanners (scope-gated): `fuzz`, `dirbust`, `jwt` (offline), `graphql`, `websocket`, `crawl`, `subdomain`, `portscan`, `sslscan`
 - `scan`: TLS/WAF/HTTP fingerprinting and security-header analysis
 - Safety controls: authorization tickets/policy, allowlists, dry-run, rate/budget controls, audit logging; untested categories are reported as `NOT TESTED` (not `PASS`)
@@ -156,6 +157,7 @@ Sift process), capability detection, and correlation with workload signals (**co
 
 ### Dashboard & Distribution
 - Real-time dashboard with run control, scanner panels, **Report** view (latest completed run rendered inline), and **Insights** view
+- **Attack surface explorer:** an interactive SVG graph for the 360°, OWASP and pentest results with severity filters, search, pan/zoom, chain focus, SVG export and an accessible PoC drawer (click a weakness to open it, Escape closes it) with a one-click **Copy cURL PoC**
 - **Insights**: X-Ray capability/correlation helpers, Twin fit/simulate helpers, Bounty manifest validation, full verify-upload, and triage status replay
 - Operational endpoints: `/healthz`, `/readyz`, `/metrics`
 - Distributed `master`/`worker` over gRPC (static fleet or auto-discovery, depending on setup)
