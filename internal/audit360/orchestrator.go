@@ -47,6 +47,10 @@ type Options struct {
 	// is recorded in the report notes instead of being dropped, because a run
 	// that silently fell back to an ephemeral key is not attributable.
 	SignerKeyErr error
+	// Live, when set, receives fine-grained events for a live War Room view:
+	// each discovered weakness, each load-ramp point and each seal step. It is
+	// best-effort: a slow consumer must never stall the audit.
+	Live func(LiveEvent)
 }
 
 type progressSink func(stageID, status, detail string, errMsg string)
@@ -88,6 +92,15 @@ func Run(ctx context.Context, opt Options, sink progressSink) (*Audit360Report, 
 			sink(stageID, status, detail, errMsg)
 		}
 	}
+	live := func(ev LiveEvent) {
+		if opt.Live == nil {
+			return
+		}
+		ev.At = opt.Now()
+		opt.Live(ev)
+	}
+	seenWeaknesses := map[string]bool{}
+	weaknessIndex := 0
 
 	notes := []string{
 		"Audit executed with no-fabrication policy: metrics shown only when measured; unavailable checks are reported explicitly.",
@@ -110,6 +123,11 @@ func Run(ctx context.Context, opt Options, sink progressSink) (*Audit360Report, 
 		emit(StageScan, StatusCompleted, "Security scan completed with partial coverage.", "")
 	} else {
 		emit(StageScan, StatusCompleted, fmt.Sprintf("Security scan completed (%d findings).", len(secFindings)), "")
+	}
+	// Stream each discovered path as its own event so the War Room can grow
+	// the attack graph one weakness at a time.
+	for _, ev := range weaknessEvents(opt.TargetURL, secFindings, seenWeaknesses, &weaknessIndex) {
+		live(ev)
 	}
 
 	// Stage 2: Breaking point load test (skipped in passive mode)
@@ -134,7 +152,9 @@ func Run(ctx context.Context, opt Options, sink progressSink) (*Audit360Report, 
 		}
 		plannedLoadDurSec, plannedLoadMaxUsers = loadRunConfig(loadBudget)
 		loadCtx, loadCancel := stageContext(budgetCtx, deadline, loadBudget, 2*time.Second)
-		load = runLoadTest(loadCtx, opt.TargetURL, loadBudget, opt.DialControl)
+		load = runLoadTest(loadCtx, opt.TargetURL, loadBudget, opt.DialControl, func(p LoadPoint) {
+			live(LiveEvent{Type: LiveLoad, Load: &p})
+		})
 		loadCancel()
 		notes = append(notes, load.Notes...)
 		load = normalizeLoadOutcome(load)
@@ -156,6 +176,11 @@ func Run(ctx context.Context, opt Options, sink progressSink) (*Audit360Report, 
 	emit(StageResilience, StatusRunning, "Calculating security, resilience, capacity, and evidence quality scores...", "")
 	breakdown, risk, findings, scoreNotes := ComputeAssessment(secFindings, secPartial, load)
 	notes = append(notes, scoreNotes...)
+	// The load assessment can add paths the scan did not see; stream only the
+	// new ones, numbered after the scan's.
+	for _, ev := range weaknessEvents(opt.TargetURL, findings, seenWeaknesses, &weaknessIndex) {
+		live(ev)
+	}
 	if secUnassessable {
 		breakdown.Overall = 0
 		risk = RiskUnassessable
@@ -171,6 +196,7 @@ func Run(ctx context.Context, opt Options, sink progressSink) (*Audit360Report, 
 		return nil, err
 	}
 	emit(StageSeal, StatusRunning, "Sealing report with VPMP v1-compatible attestation...", "")
+	live(sealEvent(SealSigned, SealRunning, "Signing the final report payload…", ""))
 	now := opt.Now().UTC()
 	testCfg := &TestConfiguration{
 		Mode:                  opt.Mode,
@@ -316,8 +342,10 @@ func Run(ctx context.Context, opt Options, sink progressSink) (*Audit360Report, 
 	if sealErr != nil && rep.VPMPSignature == "" {
 		// Still return completed report; signature unavailable is explicit (no fabrication).
 		emit(StageSeal, StatusCompleted, "Report sealed with certificate ID; cryptographic signature unavailable.", sealErr.Error())
+		live(sealEvent(SealSigned, SealFailed, "Signature unavailable: "+sealErr.Error(), rep.CertificateID))
 	} else {
 		emit(StageSeal, StatusCompleted, "VPMP attestation sealed.", "")
+		live(sealEvent(SealSigned, SealCompleted, "Certificate "+rep.CertificateID+" signed with Ed25519.", rep.CertificateID))
 	}
 
 	return rep, nil
@@ -745,8 +773,9 @@ func runLightweightOWASP(ctx context.Context, targetURL string, control func(net
 	}
 }
 
-func runLoadTest(ctx context.Context, targetURL string, budget time.Duration, control func(network, address string, c syscall.RawConn) error) LoadOutcome {
+func runLoadTest(ctx context.Context, targetURL string, budget time.Duration, control func(network, address string, c syscall.RawConn) error, onPoint func(LoadPoint)) LoadOutcome {
 	out := LoadOutcome{Notes: []string{}}
+	loadStart := time.Now()
 	// A cancelled run must not send its reachability probe: the caller has
 	// already withdrawn consent for traffic to this target.
 	if err := ctx.Err(); err != nil {
@@ -885,6 +914,10 @@ func runLoadTest(ctx context.Context, targetURL string, budget time.Duration, co
 			if !final {
 				cancel() // stop load generation promptly
 			}
+		}
+
+		if onPoint != nil {
+			onPoint(loadPoint(time.Since(loadStart), users, rps, p99ms, errPct, total, breached))
 		}
 
 		// Rejection confirmed by a meaningful sample: stop the ramp. A target that

@@ -115,7 +115,7 @@
     try {
       es = new EventSource('/api/audit-360/stream?job_id=' + encodeURIComponent(jobId));
       es.onmessage = function (e) { handleEventPayload(e.data); };
-      ['status','stage','completed','failed'].forEach(function (t) {
+      ['status','stage','completed','failed','weakness','load','seal'].forEach(function (t) {
         es.addEventListener(t, function (e) { handleEventPayload(e.data, t); });
       });
       es.onerror = function () {
@@ -135,6 +135,12 @@
     var data;
     try { data = JSON.parse(raw); } catch (_) { return; }
     var status = data.status || data;
+    if (data.live && window.__a360WarRoom) {
+      var lv = data.live, wrApi = window.__a360WarRoom;
+      if (lv.type === 'weakness') wrApi.addWeakness(lv.weakness);
+      else if (lv.type === 'load') wrApi.addLoad(lv.load);
+      else if (lv.type === 'seal') wrApi.sealStep(lv.seal);
+    }
     if (data.type === 'status' || data.type === 'stage' || data.type === 'completed' || data.type === 'failed' || status.stages) {
       if (status.stages) updateStages(status);
     }
@@ -142,6 +148,7 @@
       var report = data.report || status.report;
       stopTracking();
       show(runningEl, false);
+      if (window.__a360WarRoom) window.__a360WarRoom.finish(true);
       renderResult(report, status);
       setBusy(false);
       // Auto-integrate: refresh capacity prediction from latest load evidence.
@@ -149,6 +156,7 @@
     } else if ((data.type === 'failed') || (status && status.state === 'failed')) {
       stopTracking();
       show(runningEl, false);
+      if (window.__a360WarRoom) window.__a360WarRoom.finish(false);
       setError((status && status.error) || data.error || 'Audit failed.');
       setBusy(false);
     }
@@ -451,6 +459,7 @@
     drawQrPreview(report, (status && status.job_id) || (lastStatus && lastStatus.job_id) || '');
     var jid = String((status && status.job_id) || (lastStatus && lastStatus.job_id) || '');
     var verifyUrl = jid ? (window.location.origin + '/verify?audit360_job=' + encodeURIComponent(jid)) : '';
+    if (window.__a360WarRoom) window.__a360WarRoom.setVerifyUrl(verifyUrl);
     var vlink = document.getElementById('a360VerifyLink');
     if (vlink) {
       if (verifyUrl) { vlink.href = verifyUrl; vlink.style.display = 'inline-flex'; }
@@ -691,6 +700,7 @@
     }
 
     resetStages();
+    if (window.__a360WarRoom) { window.__a360WarRoom.reset(); window.__a360WarRoom.show(true); }
     show(progressEl, true);
     show(resultEl, false);
     show(runningEl, true);
@@ -728,6 +738,7 @@
     .catch(function (err) {
       show(runningEl, false);
       show(progressEl, false);
+      if (window.__a360WarRoom) window.__a360WarRoom.show(false);
       resetStages();
       setBusy(false);
       setError(err && err.message ? err.message : 'Failed to start Sift 360° audit.');

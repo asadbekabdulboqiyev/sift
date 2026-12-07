@@ -41,7 +41,7 @@ func TestRunLoadTestHonorsCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_ = runLoadTest(ctx, target, time.Second, c.control)
+	_ = runLoadTest(ctx, target, time.Second, c.control, nil)
 
 	if n := c.count(); n != 0 {
 		t.Fatalf("runLoadTest attempted %d dial(s) after ctx was cancelled, want 0", n)

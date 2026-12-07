@@ -85,7 +85,7 @@ func TestRunLoadTestUsesDialControl(t *testing.T) {
 	target := localTarget(t)
 	c := &dialCounter{}
 
-	out := runLoadTest(context.Background(), target, time.Second, c.control)
+	out := runLoadTest(context.Background(), target, time.Second, c.control, nil)
 	if n := c.count(); n == 0 {
 		t.Fatalf("runLoadTest never invoked the dial control on its probe, notes: %v", out.Notes)
 	}

@@ -213,10 +213,13 @@ type StartResponse struct {
 	Error     string `json:"error,omitempty"`
 }
 
-// Event is an SSE/push event payload.
+// Event is an SSE/push event payload. Type is also the SSE event name, so a
+// consumer subscribes to status, weakness, load, seal, completed and failed.
 type Event struct {
-	Type   string          `json:"type"` // status|stage|completed|failed
+	Type   string          `json:"type"`
 	Status *JobStatus      `json:"status,omitempty"`
 	Report *Audit360Report `json:"report,omitempty"`
 	Error  string          `json:"error,omitempty"`
+	// Live carries the fine-grained War Room events (weakness, load, seal).
+	Live *LiveEvent `json:"live,omitempty"`
 }

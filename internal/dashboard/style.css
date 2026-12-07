@@ -3541,3 +3541,123 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .asm-node, .asm-edge { transition: none; }
 }
+
+/* ----- Live Cyber-Audit War Room ----- */
+.war-room {
+  margin: 14px 0;
+  border-radius: 16px;
+  border: 1px solid #1e293b;
+  background: radial-gradient(1200px 400px at 20% -10%, #102a43 0%, #0b1220 55%, #070b14 100%);
+  color: #dbeafe;
+  padding: 14px;
+  box-shadow: 0 18px 40px rgba(2, 6, 23, .35);
+}
+.wr-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.wr-title {
+  font-family: var(--font-mono); font-size: 13px; letter-spacing: .12em;
+  color: #7dd3fc; display: flex; align-items: center; gap: 8px;
+}
+.wr-live-dot {
+  width: 9px; height: 9px; border-radius: 50%; background: #22c55e;
+  box-shadow: 0 0 0 0 rgba(34, 197, 94, .6); animation: wrPulse 1.6s infinite;
+}
+@keyframes wrPulse {
+  0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, .55); }
+  70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+}
+.wr-status {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: .14em;
+  padding: 3px 9px; border-radius: 999px; border: 1px solid #334155; color: #94a3b8;
+}
+.wr-status--live { color: #4ade80; border-color: #166534; background: rgba(22, 101, 52, .2); }
+.wr-status--done { color: #7dd3fc; border-color: #0c4a6e; background: rgba(12, 74, 110, .25); }
+.wr-status--fail { color: #f87171; border-color: #7f1d1d; background: rgba(127, 29, 29, .25); }
+.wr-grid { display: grid; grid-template-columns: 1.25fr 1fr .9fr; gap: 12px; }
+.wr-panel {
+  border: 1px solid rgba(148, 163, 184, .18); border-radius: 12px;
+  background: rgba(2, 6, 23, .35); padding: 10px 12px; min-width: 0;
+}
+.wr-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.wr-panel-head h4 {
+  margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .1em;
+  color: #93c5fd; font-family: var(--font-mono);
+}
+.wr-count { font-size: 10px; color: #64748b; font-family: var(--font-mono); white-space: nowrap; }
+.wr-chains { display: flex; flex-direction: column; gap: 5px; max-height: 150px; overflow: auto; margin-bottom: 8px; }
+.wr-feed {
+  list-style: none; margin: 0; padding: 0; max-height: 190px; overflow: auto;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.wr-feed-item {
+  border-left: 3px solid #64748b; background: rgba(15, 23, 42, .6);
+  border-radius: 6px; padding: 6px 8px; animation: wrPop .25s ease;
+}
+.wr-sev-critical { border-left-color: #ef4444; }
+.wr-sev-high { border-left-color: #ea580c; }
+.wr-sev-medium { border-left-color: #d97706; }
+.wr-sev-low { border-left-color: #0284c7; }
+.wr-sev-info { border-left-color: #64748b; }
+@keyframes wrPop { from { transform: translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
+.wr-feed-head { display: flex; gap: 6px; align-items: baseline; font-size: 12px; }
+.wr-feed-idx { color: #64748b; font-family: var(--font-mono); font-size: 10px; }
+.wr-feed-title { flex: 1; color: #e2e8f0; font-weight: 600; overflow-wrap: anywhere; }
+.wr-feed-score { font-family: var(--font-mono); color: #fbbf24; font-weight: 700; }
+.wr-feed-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.wr-feed-tags span {
+  font-size: 9px; padding: 1px 6px; border-radius: 999px;
+  border: 1px solid #334155; color: #94a3b8;
+}
+.wr-chain { display: flex; align-items: center; gap: 6px; animation: wrPop .25s ease; }
+.wr-node {
+  font-size: 10px; padding: 3px 7px; border-radius: 6px; border: 1px solid #334155;
+  background: #0f172a; color: #cbd5e1; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; max-width: 46%;
+}
+.wr-node--entry { color: #7dd3fc; border-color: #0c4a6e; }
+.wr-node--impact { color: #fca5a5; border-color: #7f1d1d; }
+.wr-link { flex: 0 0 14px; height: 1px; background: linear-gradient(90deg, #334155, #475569); position: relative; }
+.wr-link::after {
+  content: ""; position: absolute; right: 0; top: -2px;
+  border-left: 4px solid #475569; border-top: 2.5px solid transparent; border-bottom: 2.5px solid transparent;
+}
+.wr-spark {
+  width: 100%; height: 90px; display: block;
+  background: rgba(2, 6, 23, .5); border: 1px solid rgba(148, 163, 184, .12); border-radius: 8px;
+}
+.wr-meters { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.wr-meter {
+  display: grid; grid-template-columns: 52px 1fr 64px; gap: 8px;
+  align-items: center; font-size: 11px; font-family: var(--font-mono);
+}
+.wr-meter-label { color: #94a3b8; }
+.wr-meter-val { text-align: right; color: #e2e8f0; }
+.wr-bar { height: 7px; border-radius: 999px; background: #1e293b; overflow: hidden; }
+.wr-bar i { display: block; height: 100%; width: 0; border-radius: 999px; background: #22c55e; transition: width .25s ease, background .25s ease; }
+.wr-bp {
+  margin-top: 8px; padding: 6px 9px; border-radius: 8px; border: 1px solid #166534;
+  color: #86efac; background: rgba(22, 101, 52, .15); font-size: 11px; font-family: var(--font-mono);
+}
+.wr-bp--breached { border-color: #7f1d1d; color: #fca5a5; background: rgba(127, 29, 29, .25); }
+.wr-seal { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.wr-seal-step {
+  display: flex; gap: 8px; align-items: flex-start; padding: 8px;
+  border: 1px solid rgba(148, 163, 184, .18); border-radius: 8px;
+  background: rgba(15, 23, 42, .5); font-size: 11px; color: #94a3b8;
+}
+.wr-seal-step strong { display: block; color: #cbd5e1; font-size: 11px; }
+.wr-seal-step small { display: block; color: #64748b; font-size: 10px; margin-top: 2px; overflow-wrap: anywhere; }
+.wr-seal-dot { flex: 0 0 10px; width: 10px; height: 10px; border-radius: 50%; background: #334155; margin-top: 3px; }
+.wr-seal--running { border-color: #0c4a6e; }
+.wr-seal--running .wr-seal-dot { background: #38bdf8; animation: wrPulse 1.2s infinite; }
+.wr-seal--completed { border-color: #166534; }
+.wr-seal--completed .wr-seal-dot { background: #22c55e; }
+.wr-seal--failed { border-color: #7f1d1d; }
+.wr-seal--failed .wr-seal-dot { background: #ef4444; }
+.wr-seal--skipped .wr-seal-dot { background: #475569; }
+.wr-inspect { margin-top: 10px; width: 100%; }
+@media (max-width: 1100px) { .wr-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) {
+  .wr-live-dot, .wr-feed-item, .wr-chain, .wr-seal-dot { animation: none !important; }
+  .wr-bar i { transition: none; }
+}

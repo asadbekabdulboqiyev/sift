@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
 // Manager runs and tracks Sift 360° jobs.
@@ -22,6 +24,24 @@ type Manager struct {
 	signerMu   sync.Mutex
 	signerPath string
 	signer     *attest.Keypair
+
+	// sealMu guards sealAnchor, the hook that anchors a sealed report and
+	// cosigns it so the live stream can show the real Merkle/witness steps.
+	sealMu     sync.Mutex
+	sealAnchor SealAnchorer
+}
+
+// SealAnchorer anchors a sealed report in the transparency log, cosigns it
+// when configured and returns the portable bundle. A nil bundle with a nil
+// error means anchoring is disabled.
+type SealAnchorer func(report *Audit360Report) (*translog.Bundle, error)
+
+// SetSealAnchorer installs the anchoring hook used by every subsequent run.
+// The CLI leaves it nil; the dashboard wires it to its transparency policy.
+func (m *Manager) SetSealAnchorer(fn SealAnchorer) {
+	m.sealMu.Lock()
+	m.sealAnchor = fn
+	m.sealMu.Unlock()
 }
 
 type job struct {
@@ -174,7 +194,9 @@ func (m *Manager) run(ctx context.Context, j *job, target string, maxDur time.Du
 	j.publishStatus()
 
 	kp, kerr := m.signerKeypair()
-	rep, err := Run(ctx, Options{TargetURL: target, MaxDuration: maxDur, DemoStoreURL: j.demoStore, Mode: j.mode, DialControl: control, SignerKey: kp, SignerKeyErr: kerr}, func(stageID, status, detail, errMsg string) {
+	rep, err := Run(ctx, Options{TargetURL: target, MaxDuration: maxDur, DemoStoreURL: j.demoStore, Mode: j.mode, DialControl: control, SignerKey: kp, SignerKeyErr: kerr, Live: func(ev LiveEvent) {
+		j.publish(Event{Type: ev.Type, Live: &ev})
+	}}, func(stageID, status, detail, errMsg string) {
 		j.update(func(s *JobStatus) {
 			applyStageUpdate(s, stageID, status, detail, errMsg)
 		})
@@ -192,6 +214,10 @@ func (m *Manager) run(ctx context.Context, j *job, target string, maxDur time.Du
 		return
 	}
 
+	// Anchor and cosign before announcing completion, so the War Room's seal
+	// stamp reflects the real log state, not an optimistic animation.
+	m.anchorSeal(j, rep)
+
 	j.mu.Lock()
 	j.report = rep
 	j.mu.Unlock()
@@ -205,6 +231,55 @@ func (m *Manager) run(ctx context.Context, j *job, target string, maxDur time.Du
 		s.ProgressPct = 100
 	})
 	j.publish(Event{Type: "completed", Status: j.snapshot(), Report: rep})
+}
+
+// anchorSeal performs the two seal steps that happen after signing and streams
+// each one. Anchoring is a no-op when the hook is nil or transparency is off;
+// the stream says so instead of leaving the UI spinning.
+func (m *Manager) anchorSeal(j *job, rep *Audit360Report) {
+	m.sealMu.Lock()
+	anchor := m.sealAnchor
+	m.sealMu.Unlock()
+	if anchor == nil {
+		j.publish(sealEventPayload(SealMerkle, SealSkipped, "Transparency anchoring is not configured for this run.", rep.CertificateID))
+		j.publish(sealEventPayload(SealWitness, SealSkipped, "Witness cosigning is not configured for this run.", rep.CertificateID))
+		return
+	}
+	j.publish(sealEventPayload(SealMerkle, SealRunning, "Appending the sealed payload to the STL Merkle log…", rep.CertificateID))
+	b, err := anchor(rep)
+	if err != nil {
+		j.publish(sealEventPayload(SealMerkle, SealFailed, "Transparency anchor failed: "+err.Error(), rep.CertificateID))
+		j.publish(sealEventPayload(SealWitness, SealSkipped, "No tree head to cosign.", rep.CertificateID))
+		return
+	}
+	if b == nil {
+		j.publish(sealEventPayload(SealMerkle, SealSkipped, "Transparency is disabled for this dashboard.", rep.CertificateID))
+		j.publish(sealEventPayload(SealWitness, SealSkipped, "Witness cosigning is disabled.", rep.CertificateID))
+		return
+	}
+	// The bundle is excluded from the seal payload, so attaching it after
+	// sealing keeps the report verifiable.
+	rep.Transparency = b
+	j.publish(sealEventPayload(SealMerkle, SealCompleted, fmt.Sprintf("Leaf #%d anchored (Merkle root %s…).", b.LeafIndex, shortHash(b.TreeHead.RootHash)), rep.CertificateID))
+	if b.Witness != nil {
+		j.publish(sealEventPayload(SealWitness, SealCompleted, "Tree head cosigned by the witness.", rep.CertificateID))
+	} else {
+		j.publish(sealEventPayload(SealWitness, SealSkipped, "Witness cosigning is disabled or no witness is configured.", rep.CertificateID))
+	}
+}
+
+// sealEventPayload wraps one seal step in an SSE event.
+func sealEventPayload(step, status, detail, certID string) Event {
+	ev := sealEvent(step, status, detail, certID)
+	return Event{Type: ev.Type, Live: &ev}
+}
+
+// shortHash shortens a hex hash for the UI detail line.
+func shortHash(h string) string {
+	if len(h) <= 16 {
+		return h
+	}
+	return h[:16]
 }
 
 // Get returns a snapshot of the job status and whether the job exists.
@@ -245,7 +320,7 @@ func (m *Manager) Subscribe(jobID string) (<-chan Event, func(), bool) {
 	if !ok {
 		return nil, nil, false
 	}
-	ch := make(chan Event, 16)
+	ch := make(chan Event, 64)
 	j.mu.Lock()
 	j.subs[ch] = struct{}{}
 	// send immediate snapshot

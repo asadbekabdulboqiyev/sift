@@ -211,7 +211,7 @@ func TestRunLoadTest_DetectsTargetRejection(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	out := runLoadTest(context.Background(), srv.URL, 6*time.Second, nil)
+	out := runLoadTest(context.Background(), srv.URL, 6*time.Second, nil, nil)
 
 	if !out.RejectedByTarget {
 		t.Fatalf("expected RejectedByTarget, notes: %v", out.Notes)

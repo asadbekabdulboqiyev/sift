@@ -18,6 +18,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
@@ -31,6 +32,9 @@ func (s *Server) ensureAudit360Manager() *audit360.Manager {
 		// a customer downloads must be attributable to this install, which is
 		// what lets `sift audit360 verify --key <hex>` mean something.
 		s.audit360 = audit360.NewManagerWithSignerKey(audit360SigningKeyPath())
+		// Let the live War Room stream the real Merkle-anchor and witness
+		// steps instead of a canned animation.
+		s.audit360.SetSealAnchorer(s.anchorAudit360)
 	}
 	return s.audit360
 }
@@ -539,6 +543,36 @@ func sanitizeAudit360DownloadID(s string) string {
 		out = out[:80]
 	}
 	return out
+}
+
+// anchorAudit360 anchors a sealed report in the transparency log, cosigns the
+// tree head when witness mode is on and returns the portable bundle. A nil
+// bundle with a nil error means transparency is disabled, so the live stream can
+// say that instead of pretending to anchor.
+func (s *Server) anchorAudit360(report *audit360.Audit360Report) (*translog.Bundle, error) {
+	tr := s.transparencyConfig()
+	if !tr.Enabled {
+		return nil, nil
+	}
+	payload, err := audit360.SealPayload(report)
+	if err != nil {
+		return nil, err
+	}
+	idx, _, anchored, err := tr.Anchor("audit360", report.CertificateID, payload)
+	if err != nil {
+		return nil, err
+	}
+	if !anchored {
+		return nil, nil
+	}
+	if _, _, cerr := tr.Cosign(); cerr != nil {
+		log.Printf("dashboard: witness cosign: %v", cerr)
+	}
+	b, berr := tr.Bundle(idx)
+	if berr != nil {
+		return nil, berr
+	}
+	return &b, nil
 }
 
 // audit360WithTransparency returns a copy of report carrying an embedded
