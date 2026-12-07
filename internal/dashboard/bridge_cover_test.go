@@ -65,6 +65,13 @@ func TestBridgeRunLifecycle(t *testing.T) {
 	b, srv, cfg := newTestBridge(t)
 
 	b.StartRun(cfg)
+	// Backdate the start so elapsed time is deterministically positive even
+	// when the platform clock granularity makes an immediate completion
+	// measure zero elapsed (on Windows CI this produced duration_ns 0
+	// attestation rejections and progress stuck at 100).
+	b.mu.Lock()
+	b.startTime = time.Now().Add(-2 * time.Second)
+	b.mu.Unlock()
 	if b.IsStopped() {
 		t.Fatal("fresh run reports stopped")
 	}
@@ -363,6 +370,13 @@ func TestBridgeAttestationSkipsAndFailures(t *testing.T) {
 func TestBridgeRunCompletionTimingConsistency(t *testing.T) {
 	b, srv, cfg := newTestBridge(t)
 	b.StartRun(cfg)
+	// Backdate the start so elapsed time is deterministically positive even
+	// when the platform clock granularity makes an immediate completion
+	// measure zero elapsed (on Windows CI this produced duration_ns 0
+	// attestation rejections and progress stuck at 100).
+	b.mu.Lock()
+	b.startTime = time.Now().Add(-2 * time.Second)
+	b.mu.Unlock()
 
 	// Deterministic snapshot so history/result is populated without relying on
 	// engine timing.

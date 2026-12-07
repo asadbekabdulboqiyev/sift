@@ -3,6 +3,7 @@ package verigate
 import (
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -363,13 +364,19 @@ func TestAdaptiveControllerIsSafeForConcurrentTraffic(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Synthetic monotonic timestamps: the wall clock is not usable here —
+	// on coarse-clock platforms (Windows CI) 4000 iterations can land inside
+	// a single tick, every dt is 0, and the controller legitimately never
+	// steps. What this test pins is concurrency safety, not the wall clock.
+	base := time.Now()
+	var tick atomic.Int64
 	var wg sync.WaitGroup
 	for w := 0; w < 8; w++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for i := 0; i < 500; i++ {
-				g.adaptive.observe(time.Now())
+				g.adaptive.observe(base.Add(time.Duration(tick.Add(1)) * 2 * time.Microsecond))
 				_ = g.Difficulty()
 				_ = g.verifyChallenge("not|a|challenge", "203.0.113.5")
 			}
