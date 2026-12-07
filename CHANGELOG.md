@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Changed
+
+- **Knowledge Base moved to `https://siftcybersecurity.netlify.app`**: it is the new default for finding `remediation_url` deep links (still overridable with `SIFT_KB_URL`), and the KB portal sitemap points at the same host.
+
 ### Fixed
 
 - **Binary responses no longer leak secrets**: `sanitizeResponse` checked for a NUL byte *after* stripping control bytes, so a binary body was treated as text and any secret inside it survived into the PoC. Binary is now detected on the raw bytes and the body is replaced by an omission note.

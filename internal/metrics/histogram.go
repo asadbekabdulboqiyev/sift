@@ -98,13 +98,18 @@ func (h *Histogram) Add(d time.Duration) {
 	h.count.Add(1)
 	h.sum.Add(trueNs)
 
-	for {
-		cur := h.min.Load()
-		if cur != 0 && cur <= trueNs {
-			break
-		}
-		if h.min.CompareAndSwap(cur, trueNs) {
-			break
+	// Zero is not tracked as the minimum (see TestHistogramNegativeDurations),
+	// but it must not reset an already tracked minimum either: [100µs, 0,
+	// 50µs] must stay 50µs, not jump to a later, larger sample.
+	if trueNs > 0 {
+		for {
+			cur := h.min.Load()
+			if cur != 0 && cur <= trueNs {
+				break
+			}
+			if h.min.CompareAndSwap(cur, trueNs) {
+				break
+			}
 		}
 	}
 	for {

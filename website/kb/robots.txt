@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://sift-kb.netlify.app/sitemap.xml
+Sitemap: https://siftcybersecurity.netlify.app/sitemap.xml

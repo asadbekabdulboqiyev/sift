@@ -17,7 +17,7 @@ import (
 )
 
 // DefaultKBBaseURL is the public portal used when SIFT_KB_URL is unset.
-const DefaultKBBaseURL = "https://sift-kb.netlify.app"
+const DefaultKBBaseURL = "https://siftcybersecurity.netlify.app"
 
 // KBBaseURL returns the configured portal base URL without a trailing slash.
 func KBBaseURL() string {
