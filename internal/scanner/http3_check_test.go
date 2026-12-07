@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"syscall"
@@ -111,8 +112,30 @@ func TestHTTP3CheckGates(t *testing.T) {
 		}
 	})
 	t.Run("not a guard", func(t *testing.T) {
-		if f, n := run(t, httpsBase, &plainRequester{}, PassiveOptions{HTTP3: true}, nil); f != 0 || n != 0 {
-			t.Fatalf("findings=%d notes=%d, want 0/0", f, n)
+		if f, n := run(t, httpsBase, &plainRequester{}, PassiveOptions{HTTP3: true}, nil); f != 0 || n != 1 {
+			t.Fatalf("findings=%d notes=%d, want 0/1 (the skip is explained, not silent)", f, n)
+		}
+	})
+	t.Run("path scope refuses root", func(t *testing.T) {
+		// The probe fetches GET /, so an allowlist scoped to /api must refuse
+		// it even though the configured base path is inside the scope.
+		g := mustGuard(t, GuardConfig{Allow: []string{"127.0.0.1 /api"}, DialControl: control})
+		if f, n := run(t, "https://127.0.0.1:1/api", g, PassiveOptions{HTTP3: true}, nil); f != 0 || n != 1 {
+			t.Fatalf("findings=%d notes=%d, want 0/1", f, n)
+		}
+	})
+	t.Run("egress proxy configured", func(t *testing.T) {
+		proxyURL, err := url.Parse("http://127.0.0.1:8080")
+		if err != nil {
+			t.Fatalf("parse proxy url: %v", err)
+		}
+		g := mustGuard(t, GuardConfig{
+			AllowAll:    true,
+			DialControl: control,
+			Proxy:       func(*http.Request) (*url.URL, error) { return proxyURL, nil },
+		})
+		if f, n := run(t, httpsBase, g, PassiveOptions{HTTP3: true}, nil); f != 0 || n != 1 {
+			t.Fatalf("findings=%d notes=%d, want 0/1 (raw QUIC must not bypass the proxy)", f, n)
 		}
 	})
 }
@@ -163,6 +186,9 @@ func TestHTTP3AltSvcThroughGuard(t *testing.T) {
 	if findings[0].Severity != "low" || !strings.Contains(findings[0].Title, "Alt-Svc") {
 		t.Fatalf("finding = %+v, want the Alt-Svc mismatch", findings[0])
 	}
+	if got := g.Stats().RequestsSent; got != 1 {
+		t.Fatalf("Guard RequestsSent = %d, want 1 (the probe must go through Guard accounting)", got)
+	}
 	if !strings.Contains(findings[0].Evidence, "advertises h3: true") {
 		t.Fatalf("evidence did not record the advertisement: %s", findings[0].Evidence)
 	}
@@ -177,5 +203,30 @@ func TestHTTP3AltSvcThroughGuard(t *testing.T) {
 	}
 	if !sawTCP {
 		t.Fatalf("dial hook saw %v, want a tcp dial to %s", seen, wantAddr)
+	}
+}
+
+// TestHTTP3RefusalClassification pins that a gate refusal is recognised as
+// ours (a note), never as a target finding.
+func TestHTTP3RefusalClassification(t *testing.T) {
+	refusals := []string{
+		"http3: refusing QUIC dial to 169.254.169.254: authz: refusing private ip",
+		"AUTHZ: not authorized for host",
+	}
+	for _, e := range refusals {
+		if !http3Refusal(e) {
+			t.Errorf("http3Refusal(%q) = false, want true", e)
+		}
+	}
+	transport := []string{
+		"context deadline exceeded",
+		"dial udp 127.0.0.1:443: connect: connection refused",
+		"timeout: no recent network activity",
+		"",
+	}
+	for _, e := range transport {
+		if http3Refusal(e) {
+			t.Errorf("http3Refusal(%q) = true, want false", e)
+		}
 	}
 }

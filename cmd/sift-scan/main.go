@@ -109,6 +109,7 @@ func main() {
 	fs.Var(&allow, "allow", "Scope pattern to allow (repeatable): host, *.domain, CIDR, optional :port, optional '/pathPrefix'")
 	allowAll := fs.Bool("allow-all", false, "Bypass the scope allowlist (does not relax the intrusive gate)")
 	passiveEnabled := fs.Bool("passive", false, "Run the passive response/header check family")
+	http3Enabled := fs.Bool("http3", false, "With -passive, also probe HTTP/3 (QUIC) capability over UDP (HTTPS targets only)")
 	intrusiveEnabled := fs.Bool("intrusive", false, "Allow intrusive probes (injection, traversal, logins, SSRF)")
 	var enable stringSliceFlag
 	fs.Var(&enable, "enable", "Intrusive probe family (repeatable): "+strings.Join(intrusiveFamilyNames(), ", "))
@@ -394,7 +395,7 @@ Examples:
 	var passiveFindings []scanner.Vulnerability
 	if runPassive {
 		nextStep("Passive Checks")
-		passive, err := scanner.NewPassiveScanner(baseURL, guard, scanner.PassiveOptions{Paths: paths})
+		passive, err := scanner.NewPassiveScanner(baseURL, guard, scanner.PassiveOptions{Paths: paths, HTTP3: *http3Enabled})
 		if err != nil {
 			fmt.Printf("    ⚠ passive scan error: %v\n", err)
 		} else {

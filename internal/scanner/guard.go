@@ -456,6 +456,25 @@ func (g *Guard) reserveBudget() bool {
 	}
 }
 
+// reserveRawProbe applies the same budget, per-host rate limit and request
+// accounting that Do applies, for probes that cannot use Do because they open
+// a raw socket (the HTTP/3 QUIC probe). Callers must still run Check on the
+// exact URL being fetched first; this method only reserves and accounts.
+func (g *Guard) reserveRawProbe(ctx context.Context, rawURL string) error {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return g.refuse(fmt.Errorf("%w: unparseable url %q: %w", core.ErrOutOfScope, rawURL, err), nil)
+	}
+	if !g.reserveBudget() {
+		return g.refuse(core.ErrBudgetExhausted, nil)
+	}
+	if err := g.acquireRate(ctx, rateLimitKey(u)); err != nil {
+		return g.refuse(err, nil)
+	}
+	g.stats.requestsSent.Add(1)
+	return nil
+}
+
 // rateLimitKey identifies the host whose bucket a request draws from.
 // URL.Host includes an explicit port (and brackets around IPv6 literals), so
 // keying on it would give the same host a fresh bucket on every port and

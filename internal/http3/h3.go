@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -35,10 +36,11 @@ import (
 type ProbeResult struct {
 	Host        string        `json:"host"`
 	Port        int           `json:"port"`
-	AltSvcH3    bool          `json:"alt_svc_h3"`   // target advertises h3 in Alt-Svc
-	H3Reachable bool          `json:"h3_reachable"` // QUIC handshake succeeded
-	H3Latency   time.Duration `json:"h3_latency"`   // QUIC handshake latency
-	Negotiated  string        `json:"negotiated"`   // ALPN negotiated (h3 or "")
+	AltSvcH3    bool          `json:"alt_svc_h3"`             // target advertises h3 in Alt-Svc
+	AltSvcPort  int           `json:"alt_svc_port,omitempty"` // port parsed from the h3 Alt-Svc advertisement, 0 if absent/unparseable
+	H3Reachable bool          `json:"h3_reachable"`           // QUIC handshake succeeded
+	H3Latency   time.Duration `json:"h3_latency"`             // QUIC handshake latency
+	Negotiated  string        `json:"negotiated"`             // ALPN negotiated (h3 or "")
 	Error       string        `json:"error,omitempty"`
 }
 
@@ -60,6 +62,16 @@ type ProbeOptions struct {
 	// Nil preserves the original uncontrolled dials FOR TESTS/LAB USE ONLY.
 	// Scan paths MUST supply a non-nil hook (prefer ProbeWithGate).
 	DialControl func(network, address string, c syscall.RawConn) error
+
+	// Context, when non-nil, cancels/deadlines both legs (the Alt-Svc dial and
+	// handshake and the QUIC dial). Nil means context.Background(), preserving
+	// the fixed internal timeouts.
+	Context context.Context
+
+	// UserAgent, when non-empty, is sent on the Alt-Svc GET. Scan paths pass
+	// the gate's scanner User-Agent so the probe is identifiable like every
+	// other request; empty preserves the header-less lab behaviour.
+	UserAgent string
 }
 
 // Probe checks whether host:port supports HTTP/3 over QUIC with secure TLS
@@ -93,6 +105,22 @@ func ProbeWithGate(host string, port int, control func(network, address string, 
 	})
 }
 
+// ProbeWithGateContext is ProbeWithGate with a caller context (cancellation
+// and deadline for both legs) and a User-Agent for the Alt-Svc GET. Scan paths
+// that hold a context should prefer it so a cancelled scan cannot leave a
+// probe running to its internal timeouts.
+func ProbeWithGateContext(ctx context.Context, host string, port int, control func(network, address string, c syscall.RawConn) error, insecure bool, userAgent string) (*ProbeResult, error) {
+	if control == nil {
+		return nil, errors.New("http3: ProbeWithGateContext requires a non-nil DialControl; use Probe only in tests/lab")
+	}
+	return ProbeWithOptions(host, port, ProbeOptions{
+		InsecureSkipVerify: insecure,
+		DialControl:        control,
+		Context:            ctx,
+		UserAgent:          userAgent,
+	})
+}
+
 // ProbeWithOptions is Probe with explicit TLS options. See ProbeOptions.
 //
 // TESTS/LAB ONLY when opts.DialControl is nil: that path performs uncontrolled
@@ -103,11 +131,16 @@ func ProbeWithOptions(host string, port int, opts ProbeOptions) (*ProbeResult, e
 		port = 443
 	}
 	res := &ProbeResult{Host: host, Port: port}
+	probeCtx := opts.Context
+	if probeCtx == nil {
+		probeCtx = context.Background()
+	}
 
 	// 1. Check Alt-Svc via TLS handshake to the standard HTTPS port.
-	altSvc, err := checkAltSvcWithControl(host, port, opts.InsecureSkipVerify, opts.DialControl)
+	altSvc, altPort, err := checkAltSvcPortWithControl(probeCtx, host, port, opts.InsecureSkipVerify, opts.DialControl, opts.UserAgent)
 	if err == nil {
 		res.AltSvcH3 = altSvc
+		res.AltSvcPort = altPort
 	}
 
 	// 2. Attempt a QUIC handshake to confirm H3 reachability.
@@ -123,8 +156,15 @@ func ProbeWithOptions(host string, port int, opts ProbeOptions) (*ProbeResult, e
 	}
 	tlsCfg := quicTLSConfig(host, opts)
 
-	addr := net.JoinHostPort(host, fmt.Sprintf("%d", port))
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	// Dial the advertised h3 port when the server named one (e.g. an origin on
+	// :8443 advertising h3=":443"); the host is unchanged and the dial hook
+	// still authorizes every resolved answer.
+	dialPort := port
+	if altPort > 0 && altPort < 65536 {
+		dialPort = altPort
+	}
+	addr := net.JoinHostPort(host, fmt.Sprintf("%d", dialPort))
+	ctx, cancel := context.WithTimeout(probeCtx, 6*time.Second)
 	defer cancel()
 
 	var negotiated string
@@ -186,10 +226,19 @@ func dialQUICWithControl(ctx context.Context, addr string, tlsCfg *tls.Config, c
 		return "", fmt.Errorf("http3: no approved UDP addresses for %q", host)
 	}
 
-	// Dial the checked literal; dialCheckedQUIC keeps the socket-level hook in
+	// Dial checked literals; dialCheckedQUIC keeps the socket-level hook in
 	// place so a resolve/connect race cannot change the address after the gate
-	// decided.
-	return dialCheckedQUIC(ctx, peers[0], tlsCfg, cfg, control)
+	// decided. Every approved peer is tried (bounded by ctx) so one bad
+	// A/AAAA answer does not produce a false "unreachable".
+	var lastErr error
+	for _, peer := range peers {
+		negotiated, err := dialCheckedQUIC(ctx, peer, tlsCfg, cfg, control)
+		if err == nil {
+			return negotiated, nil
+		}
+		lastErr = err
+	}
+	return "", lastErr
 }
 
 // quicTLSConfig builds the TLS config for the QUIC handshake. Verification is
@@ -241,9 +290,20 @@ func checkAltSvc(host string, port int, insecure bool) (bool, error) {
 // certificate. control, when non-nil, is installed on the TCP socket before it
 // connects so the gate sees the resolved peer address.
 func checkAltSvcWithControl(host string, port int, insecure bool, control func(network, address string, c syscall.RawConn) error) (bool, error) {
+	ok, _, err := checkAltSvcPortWithControl(context.Background(), host, port, insecure, control, "")
+	return ok, err
+}
+
+// checkAltSvcPortWithControl is checkAltSvcWithControl with a caller context,
+// a User-Agent for the GET, and the advertised h3 port parsed from the
+// Alt-Svc value (0 when the advertisement is absent or carries no port).
+func checkAltSvcPortWithControl(ctx context.Context, host string, port int, insecure bool, control func(network, address string, c syscall.RawConn) error, userAgent string) (bool, int, error) {
+	if strings.ContainsAny(userAgent, "\r\n") {
+		return false, 0, errors.New("http3: UserAgent contains CR or LF")
+	}
 	hostHeaderValue, err := hostHeader(host)
 	if err != nil {
-		return false, err
+		return false, 0, err
 	}
 	addr := net.JoinHostPort(host, fmt.Sprintf("%d", port))
 	dialer := &net.Dialer{Timeout: altSvcDialTimeout, Control: control}
@@ -252,34 +312,44 @@ func checkAltSvcWithControl(host string, port int, insecure bool, control func(n
 		InsecureSkipVerify: insecure, // #nosec G402 -- caller opts in for self-signed lab targets
 		MinVersion:         tls.VersionTLS12,
 	}
-	conn, err := tls.DialWithDialer(dialer, "tcp", addr, cfg)
+	rawConn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return false, err
+		return false, 0, err
+	}
+	conn := tls.Client(rawConn, cfg)
+	if err := conn.HandshakeContext(ctx); err != nil {
+		_ = rawConn.Close()
+		return false, 0, err
 	}
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(altSvcReadTimeout))
 
 	// Alt-Svc is a response header, so we need an HTTP response. Send a minimal
 	// GET and read the header block.
-	req := "GET / HTTP/1.1\r\nHost: " + hostHeaderValue + "\r\nConnection: close\r\n\r\n"
+	req := "GET / HTTP/1.1\r\nHost: " + hostHeaderValue + "\r\n"
+	if userAgent != "" {
+		req += "User-Agent: " + userAgent + "\r\n"
+	}
+	req += "Connection: close\r\n\r\n"
 	if _, err := conn.Write([]byte(req)); err != nil {
-		return false, err
+		return false, 0, err
 	}
 
 	br := bufio.NewReader(io.LimitReader(conn, altSvcMaxHeader))
 	for {
 		line, readErr := br.ReadString('\n')
 		if line != "" && isAltSvcH3(line) {
-			return true, nil
+			_, advertisedPort := parseAltSvcH3(line)
+			return true, advertisedPort, nil
 		}
 		if readErr != nil {
 			if errors.Is(readErr, io.EOF) {
-				return false, nil // headers ended without an H3 advertisement
+				return false, 0, nil // headers ended without an H3 advertisement
 			}
-			return false, readErr
+			return false, 0, readErr
 		}
 		if line == "\r\n" || line == "\n" {
-			return false, nil // end of header block
+			return false, 0, nil // end of header block
 		}
 	}
 }
@@ -288,6 +358,37 @@ func isAltSvcH3(line string) bool {
 	// Alt-Svc: h3=":443"; ma=86400  or  h3-29=":443"; ma=86400
 	l := lower(line)
 	return contains(l, "alt-svc") && (contains(l, "h3=\"") || contains(l, "h3-29=\""))
+}
+
+var altSvcH3Authority = regexp.MustCompile(`(?i)(?:h3|h3-29)="([^"]*)"`)
+
+// parseAltSvcH3 extracts the advertised authority port from an Alt-Svc line
+// such as `Alt-Svc: h3=":443"; ma=60` or `h3="example.com:8443"`. It returns
+// ok=false when the line carries no h3 advertisement, and port 0 when the
+// advertisement has no parseable port. The host part is deliberately ignored:
+// callers must keep dialing the validated target host.
+func parseAltSvcH3(line string) (bool, int) {
+	m := altSvcH3Authority.FindStringSubmatch(line)
+	if m == nil {
+		return false, 0
+	}
+	authority := strings.TrimSpace(m[1])
+	if authority == "" {
+		return true, 0
+	}
+	portStr := authority
+	if strings.HasPrefix(authority, ":") {
+		portStr = strings.TrimPrefix(authority, ":")
+	} else if _, p, err := net.SplitHostPort(authority); err == nil {
+		portStr = p
+	} else if i := strings.LastIndex(authority, ":"); i >= 0 {
+		portStr = authority[i+1:]
+	}
+	n, err := strconv.Atoi(portStr)
+	if err != nil || n <= 0 || n >= 65536 {
+		return true, 0
+	}
+	return true, n
 }
 
 func lower(s string) string {

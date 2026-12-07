@@ -8,16 +8,24 @@ package scanner
 // authorization rules as every other probe:
 //
 //   - it is opt-in (PassiveOptions.HTTP3), because a QUIC handshake costs up to
-//     six seconds;
+//     six seconds and originates UDP traffic a plain passive scan never sends;
 //   - the target must be HTTPS, since HTTP/3 is TLS-only;
 //   - the requester must be a *Guard with a socket-level DialControl, which the
 //     probe installs on the Alt-Svc TCP dial and on every resolved UDP answer;
-//   - the URL passes Guard.Check first, and the probe reserves one request from
-//     the Guard budget.
+//   - the exact URL the probe fetches (the target root, `GET /`) passes
+//     Guard.Check, so a path-scoped allowlist such as `example.com /api` also
+//     scopes this probe;
+//   - the probe draws from the Guard's rate limiter, request budget and
+//     request accounting (reserveRawProbe), and its Alt-Svc GET carries the
+//     scanner User-Agent like every other Guard request;
+//   - when an egress proxy is configured the probe is skipped with a note:
+//     raw TCP/QUIC dials cannot honour HTTP proxying, and silently bypassing
+//     the configured egress path would defeat deployments that rely on it.
 //
 // The probe reports a capability, not an exploit: a reachable H3 endpoint is an
 // informational note (no action), while Alt-Svc advertising h3 that no QUIC
-// handshake answers is a low-severity inconsistency worth fixing.
+// handshake answers is a low-severity inconsistency worth fixing. A dial
+// *refused by our own gate* is neither: it is recorded as a probe note.
 
 import (
 	"context"
@@ -25,8 +33,10 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/http3"
+	"github.com/asadbekabdulboqiyev/sift/internal/scanner/core"
 )
 
 // http3Port returns the port the probe dials: the target's own port, or 443.
@@ -55,40 +65,70 @@ func http3Finding(res *http3.ProbeResult) (name, title, severity string, ok bool
 	return "", "", "", false
 }
 
+// http3Refusal reports whether a probe error string is our own gate refusing
+// the dial (scope/authorization), as opposed to a genuine transport failure.
+// A refusal must never be reported as a target misconfiguration.
+func http3Refusal(errText string) bool {
+	s := strings.ToLower(errText)
+	return strings.Contains(s, "refusing") || strings.Contains(s, "authz") || strings.Contains(s, "not authorized")
+}
+
 // checkHTTP3 runs the HTTP/3 probe when it is enabled and authorized.
 func (p *PassiveScanner) checkHTTP3(ctx context.Context, acc *passiveFindingSet, _ []*passiveResponse, _ *passiveSoft404Baseline) {
 	if p == nil || !p.opts.HTTP3 || p.base == nil || p.base.Scheme != "https" {
 		return
 	}
+	// The probe fetches the target root (its Alt-Svc GET is `GET /`), so the
+	// root URL — not the configured base path — is what must be authorized.
+	root := *p.base
+	root.Path = "/"
+	root.RawQuery = ""
+	root.Fragment = ""
+	rootStr := root.String()
+
 	g, ok := p.req.(*Guard)
 	if !ok || g == nil {
+		p.passiveNote(rootStr, http.MethodGet, errors.New("http3: requester is not a Guard; probe skipped"))
 		return
 	}
 	control := g.DialControl()
 	if control == nil {
-		p.passiveNote(p.base.String(), http.MethodGet, errors.New("http3: the requester has no dial-time authorization hook; probe skipped"))
+		p.passiveNote(rootStr, http.MethodGet, errors.New("http3: the requester has no dial-time authorization hook; probe skipped"))
+		return
+	}
+	if g.cfg.Proxy != nil {
+		if proxyURL, perr := g.cfg.Proxy(&http.Request{URL: &root}); perr == nil && proxyURL != nil {
+			p.passiveNote(rootStr, http.MethodGet, errors.New("http3: an egress proxy is configured and raw QUIC cannot honour it; probe skipped"))
+			return
+		}
+	}
+	if err := g.Check(ctx, http.MethodGet, rootStr, false); err != nil {
+		p.passiveNote(rootStr, http.MethodGet, fmt.Errorf("http3: policy refused the probe: %w", err))
 		return
 	}
 	if g.cfg.DryRun {
 		return
 	}
-	if err := g.Check(ctx, http.MethodGet, p.base.String(), false); err != nil {
-		p.passiveNote(p.base.String(), http.MethodGet, fmt.Errorf("http3: policy refused the probe: %w", err))
-		return
-	}
-	if !g.reserveBudget() {
-		p.passiveNote(p.base.String(), http.MethodGet, errors.New("http3: request budget exhausted; probe skipped"))
+	if err := g.reserveRawProbe(ctx, rootStr); err != nil {
+		p.passiveNote(rootStr, http.MethodGet, fmt.Errorf("http3: %w", err))
 		return
 	}
 
 	host := p.base.Hostname()
-	res, err := http3.ProbeWithGate(host, http3Port(p), control, g.cfg.InsecureSkipVerify)
+	res, err := http3.ProbeWithGateContext(ctx, host, http3Port(p), control, g.cfg.InsecureSkipVerify, core.ScannerUserAgent)
 	if err != nil {
-		p.passiveNote(p.base.String(), http.MethodGet, fmt.Errorf("http3: %w", err))
+		p.passiveNote(rootStr, http.MethodGet, fmt.Errorf("http3: %w", err))
+		return
+	}
+	if !res.H3Reachable && http3Refusal(res.Error) {
+		p.passiveNote(rootStr, http.MethodGet, fmt.Errorf("http3: gate refused the QUIC dial: %s", res.Error))
 		return
 	}
 	name, title, sev, ok := http3Finding(res)
 	if !ok {
+		if res.Error != "" {
+			p.passiveNote(rootStr, http.MethodGet, fmt.Errorf("http3: probe produced no finding: %s", res.Error))
+		}
 		return
 	}
 
@@ -105,11 +145,11 @@ func (p *PassiveScanner) checkHTTP3(ctx context.Context, acc *passiveFindingSet,
 		Severity:  sev,
 		Category:  passiveCategoryMisconfig,
 		CWE:       "CWE-16",
-		URL:       p.base.String(),
+		URL:       rootStr,
 		Parameter: "Alt-Svc",
 		Evidence: passiveEvidence(confidence,
-			fmt.Sprintf("%s:%d Alt-Svc advertises h3: %t; QUIC handshake succeeded: %t; negotiated ALPN: %q; handshake latency: %s; probe error: %q.",
-				res.Host, res.Port, res.AltSvcH3, res.H3Reachable, res.Negotiated, res.H3Latency.Round(1000000), res.Error),
+			fmt.Sprintf("%s:%d Alt-Svc advertises h3: %t (advertised port %d); QUIC handshake succeeded: %t; negotiated ALPN: %q; handshake latency: %s; probe error: %q.",
+				res.Host, res.Port, res.AltSvcH3, res.AltSvcPort, res.H3Reachable, res.Negotiated, res.H3Latency.Round(1000000), res.Error),
 			"the advertisement and the handshake are measured separately, so a target that only claims h3 is not mistaken for one that speaks it; the QUIC dial ran through the Guard's socket-level authorization hook."),
 		Impact:      impact,
 		Remediation: remediation,

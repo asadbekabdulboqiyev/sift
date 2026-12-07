@@ -79,6 +79,7 @@ type OWASPScanRequest struct {
 	Intrusive  bool     `json:"intrusive,omitempty"`
 	Enable     []string `json:"enable,omitempty"`
 	Passive    bool     `json:"passive,omitempty"`
+	HTTP3      bool     `json:"http3,omitempty"`
 	DryRun     bool     `json:"dryRun,omitempty"`
 	Rate       float64  `json:"rate,omitempty"`
 	Budget     int64    `json:"budget,omitempty"`
@@ -695,7 +696,7 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 	// the ten categories. Both go through the same gate.
 	var allFindings []OWASPFinding
 	if req.Passive {
-		if ps, perr := scanner.NewPassiveScanner(target, gate, scanner.PassiveOptions{Paths: paths, HTTP3: true}); perr == nil {
+		if ps, perr := scanner.NewPassiveScanner(target, gate, scanner.PassiveOptions{Paths: paths, HTTP3: req.HTTP3}); perr == nil {
 			for _, f := range ps.ScanAll(context.Background()) {
 				allFindings = append(allFindings, owaspToFinding(f))
 			}
