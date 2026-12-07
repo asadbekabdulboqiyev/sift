@@ -165,7 +165,7 @@ func TestDashboardStartRunInstallsDialControl(t *testing.T) {
 	if !strings.Contains(src, "dashboard.RunTargetClassStrict(") {
 		t.Error("dial control is not derived from the strict start-run target classification")
 	}
-	if !strings.Contains(src, "approvedRunDialClass(config.TargetURL)") {
+	if !strings.Contains(src, "approvedRunDialClass(runCfg.TargetURL)") {
 		t.Error("startRun does not refuse the run when target classification fails")
 	}
 }

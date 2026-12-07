@@ -349,7 +349,10 @@ func analyzeStages(r Report) []StagePoint {
 		idx := -1
 		for i, s := range samples {
 			if s.Second <= sec {
-				idx = i
+				// The synthetic final sample is not a held second.
+				if !s.Partial {
+					idx = i
+				}
 			} else {
 				break
 			}
@@ -388,7 +391,7 @@ func analyzeStages(r Report) []StagePoint {
 			st.ErrorRatePct = round2(float64(errs) / float64(reqs) * 100)
 		}
 		for _, s := range samples {
-			if s.Second <= start || s.Second > end {
+			if s.Second <= start || s.Second > end || s.Partial {
 				continue
 			}
 			if s.P99MS > st.P99MS {

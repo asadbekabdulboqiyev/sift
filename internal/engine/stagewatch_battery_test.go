@@ -161,8 +161,7 @@ func TestStageBoundaryStopBattery(t *testing.T) {
 				return m.Stage < veto
 			}
 			checked := 0
-			elapsed := time.Duration(nStages*stepSec+1) * time.Second
-			stopped := stageBoundaryStop(step, observer, samples, &checked, elapsed)
+			stopped := stageBoundaryStop(step, observer, samples, &checked)
 			wantStopped := veto <= nStages
 			if stopped != wantStopped {
 				t.Fatalf("stopped = %v, want %v (veto %d, %d stages)", stopped, wantStopped, veto, nStages)
@@ -185,7 +184,7 @@ func TestStageBoundaryStopBattery(t *testing.T) {
 			if stageBoundaryStop(step, func(m StageMeasurement) bool {
 				again = append(again, m.Stage)
 				return true
-			}, samples, &checked, elapsed) {
+			}, samples, &checked) {
 				t.Fatalf("accepting observer stopped the walk")
 			}
 			for _, st := range again {
@@ -215,7 +214,7 @@ func TestStageBoundaryStopRetriesIncomplete(t *testing.T) {
 		{Second: 1, Requests: 10, P99MS: 10},
 		{Second: 2, Requests: 20, P99MS: 10},
 	}
-	if stageBoundaryStop(step, observer, samples, &checked, 5*time.Second) {
+	if stageBoundaryStop(step, observer, samples, &checked) {
 		t.Fatalf("unexpected stop")
 	}
 	if checked != 1 || calls != 1 {
@@ -223,7 +222,7 @@ func TestStageBoundaryStopRetriesIncomplete(t *testing.T) {
 	}
 	// Now the second stage's sample arrives; the retry decides stage 2.
 	samples = append(samples, metrics.TimelineSample{Second: 3, Requests: 30, P99MS: 10}, metrics.TimelineSample{Second: 4, Requests: 40, P99MS: 10})
-	if stageBoundaryStop(step, observer, samples, &checked, 5*time.Second) {
+	if stageBoundaryStop(step, observer, samples, &checked) {
 		t.Fatalf("unexpected stop on retry")
 	}
 	if checked != 2 || calls != 2 {
@@ -236,10 +235,27 @@ func TestStageBoundaryStopRetriesIncomplete(t *testing.T) {
 func TestStageBoundaryStopZeroLength(t *testing.T) {
 	step := &stepProfile{steps: []int{5}, stepDur: 500 * time.Millisecond, dur: time.Second}
 	checked := 0
-	if stageBoundaryStop(step, func(StageMeasurement) bool { return false }, nil, &checked, time.Hour) {
+	if stageBoundaryStop(step, func(StageMeasurement) bool { return false }, nil, &checked) {
 		t.Fatalf("sub-second stage stopped the run")
 	}
 	if checked != 0 {
 		t.Fatalf("checked advanced to %d", checked)
+	}
+}
+
+// TestMeasureStageIgnoresPartialTail pins that the synthetic final sample
+// never completes a stage: it carries cumulative totals but only a fraction of
+// a second.
+func TestMeasureStageIgnoresPartialTail(t *testing.T) {
+	samples := []metrics.TimelineSample{
+		{Second: 1, Requests: 10, P99MS: 5},
+		{Second: 2, Requests: 25, Errors: 3, P99MS: 5000, Partial: true},
+	}
+	m, ok := measureStage(samples, 1, 2, 2, 9)
+	if ok {
+		t.Fatalf("partial tail completed stage 2: %+v", m)
+	}
+	if m.Requests != 0 || m.P99MS != 0 {
+		t.Fatalf("incomplete stage carried data: %+v", m)
 	}
 }

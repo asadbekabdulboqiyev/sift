@@ -325,3 +325,82 @@ func TestScenarioFromConfigFindLimitBattery(t *testing.T) {
 		}
 	}
 }
+
+// TestRunConfigFromMapKeepsEveryField is the regression test for a field that
+// was decoded from the browser but dropped on the way to the bridge: the map
+// reconstruction must carry every browser-settable option, find_limit included.
+func TestRunConfigFromMapKeepsEveryField(t *testing.T) {
+	m := map[string]interface{}{
+		"target_url":       "http://127.0.0.1:8090/",
+		"users":            float64(7),
+		"duration_seconds": float64(9),
+		"method":           "post",
+		"rate_limit":       float64(12),
+		"profile":          "step",
+		"steps":            []interface{}{float64(5), float64(10), float64(20)},
+		"step_duration":    float64(2),
+		"find_limit":       true,
+		"tls_fingerprint":  "chrome",
+		"body":             `{"a":1}`,
+		"headers":          map[string]interface{}{"X-Test": "yes"},
+	}
+	c := runConfigFromMap(m)
+	if c.TargetURL != "http://127.0.0.1:8090/" || c.Users != 7 || c.DurationSeconds != 9 ||
+		c.Method != "post" || c.RateLimit != 12 || c.Profile != "step" ||
+		c.StepDuration != 2 || !c.FindLimit || c.TLSFingerprint != "chrome" || c.Body != `{"a":1}` {
+		t.Fatalf("runConfigFromMap lost a field: %+v", c)
+	}
+	if len(c.Steps) != 3 || c.Steps[0] != 5 || c.Steps[2] != 20 {
+		t.Fatalf("steps = %v", c.Steps)
+	}
+	if c.Headers["X-Test"] != "yes" {
+		t.Fatalf("headers = %v", c.Headers)
+	}
+	if runConfigFromMap(map[string]interface{}{}).FindLimit {
+		t.Fatal("find_limit defaulted to true")
+	}
+}
+
+// TestApplyFindLimitPlanBattery checks that the progress duration matches the
+// staircase that actually runs: for 100 starting user counts, find_limit
+// generates the doubling plan, forces the step profile, and sets the duration
+// to stages x stage length instead of trusting the duration field.
+func TestApplyFindLimitPlanBattery(t *testing.T) {
+	for i := 0; i < 100; i++ {
+		users := i*11%1000 - 5 // includes zero and negative
+		stageLen := i % 12     // includes zero (defaults to 10)
+		c := &dashboard.RunConfig{
+			Users:           users,
+			FindLimit:       true,
+			StepDuration:    stageLen,
+			DurationSeconds: 1, // must be replaced
+			Profile:         config.ProfileSteady,
+			Steps:           []int{3, 3, 3},
+		}
+		applyFindLimitPlan(c)
+		u := users
+		if u <= 0 {
+			u = 10
+		}
+		want := config.FindLimitSteps(u, 8)
+		if c.Profile != config.ProfileStep {
+			t.Fatalf("users=%d: profile = %q", users, c.Profile)
+		}
+		if len(c.Steps) != len(want) {
+			t.Fatalf("users=%d: steps = %v, want %v", users, c.Steps, want)
+		}
+		sl := stageLen
+		if sl <= 0 {
+			sl = 10
+		}
+		if c.DurationSeconds != len(want)*sl {
+			t.Fatalf("users=%d stageLen=%d: duration = %d, want %d", users, stageLen, c.DurationSeconds, len(want)*sl)
+		}
+	}
+	// Without find_limit the duration still follows the held plan.
+	c := &dashboard.RunConfig{Profile: config.ProfileStep, Steps: []int{5, 10}, StepDuration: 2}
+	applyFindLimitPlan(c)
+	if c.DurationSeconds != 4 {
+		t.Fatalf("plain step duration = %d, want 4", c.DurationSeconds)
+	}
+}

@@ -16,6 +16,10 @@ type TimelineSample struct {
 	// one. Omitted when nothing was recorded, so old reports keep their shape.
 	P50MS float64 `json:"p50_ms,omitempty"`
 	P99MS float64 `json:"p99_ms,omitempty"`
+	// Partial marks the synthetic final sample recorded when the run ends: its
+	// Second is rounded up, so a stage that only ran for a fraction of a second
+	// would otherwise look held to completion.
+	Partial bool `json:"partial,omitempty"`
 }
 
 // Timeline collects periodic samples in a race-safe slice.

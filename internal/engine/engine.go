@@ -547,6 +547,7 @@ func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, 
 		Requests:    e.telemetry.TotalRequests(),
 		Errors:      e.telemetry.TotalErrors(),
 		ActiveUsers: e.telemetry.ActiveUsers.Load(),
+		Partial:     true,
 	})
 	e.closeSessions()
 	e.prewarmed.closeAll()
@@ -572,7 +573,7 @@ func (e *Engine) controller(ctx context.Context) {
 		case <-ticker.C:
 			elapsed := time.Since(e.telemetry.Start)
 			if isStep && e.stageObserver != nil && stepSec > 0 {
-				if stageBoundaryStop(step, e.stageObserver, e.telemetry.Timeline.Snapshot(), &checkedStage, elapsed) {
+				if stageBoundaryStop(step, e.stageObserver, e.telemetry.Timeline.Snapshot(), &checkedStage) {
 					e.stopFlag().mark(fmt.Sprintf("breaking point reached at stage %d", checkedStage))
 					return
 				}

@@ -29,7 +29,10 @@ func measureStage(samples []metrics.TimelineSample, startSec, endSec, stage, use
 		idx := -1
 		for i, s := range samples {
 			if s.Second <= sec {
-				idx = i
+				// The synthetic final sample is not a held second.
+				if !s.Partial {
+					idx = i
+				}
 			} else {
 				break
 			}
@@ -56,7 +59,7 @@ func measureStage(samples []metrics.TimelineSample, startSec, endSec, stage, use
 		m.ErrorRatePct = float64(m.Errors) / float64(m.Requests) * 100
 	}
 	for _, s := range samples {
-		if s.Second <= startSec || s.Second > endSec {
+		if s.Second <= startSec || s.Second > endSec || s.Partial {
 			continue
 		}
 		if s.P99MS > m.P99MS {
@@ -71,12 +74,17 @@ func measureStage(samples []metrics.TimelineSample, startSec, endSec, stage, use
 // vetoes it. checked is the number of stages already decided; it only advances
 // for stages that were actually held to completion, so a late timeline sample
 // is retried on the next tick instead of being skipped.
-func stageBoundaryStop(step *stepProfile, observer func(StageMeasurement) bool, samples []metrics.TimelineSample, checked *int, elapsed time.Duration) bool {
+func stageBoundaryStop(step *stepProfile, observer func(StageMeasurement) bool, samples []metrics.TimelineSample, checked *int) bool {
 	stepSec := int(step.stepDur / time.Second)
 	if stepSec <= 0 {
 		return false
 	}
-	for *checked < len(step.steps) && elapsed >= time.Duration(*checked+1)*step.stepDur {
+	// The timeline sample at a stage's last second is the proof that the
+	// stage was held to completion, and it is the only clock that matters:
+	// gating on the wall clock as well made the decision wait for the next
+	// tick after the sample landed, so a crashing stage could run a whole
+	// extra second before the stop. Read the samples instead of the clock.
+	for *checked < len(step.steps) {
 		m, complete := measureStage(samples, *checked*stepSec, (*checked+1)*stepSec, *checked+1, step.steps[*checked])
 		if !complete {
 			break

@@ -345,3 +345,29 @@ func TestForecastVerdictBattery(t *testing.T) {
 		})
 	}
 }
+
+// TestPartialFinalSampleDoesNotInventStage is the regression test for the
+// synthetic final timeline sample: it is recorded with Second rounded up, so a
+// run that stopped at the end of stage 2 must not report a stage 3 built from
+// the fraction of a second that followed the stop.
+func TestPartialFinalSampleDoesNotInventStage(t *testing.T) {
+	r := Report{
+		ActiveUsers:   4,
+		RPS:           50,
+		TotalRequests: 100,
+		Overall:       StepReport{P50: ms(5), P99: ms(20)},
+		CapacityPlan:  &CapacityPlan{Steps: []int{2, 4}, StepDuration: 1},
+		Timeline: []metrics.TimelineSample{
+			{Second: 1, Requests: 40, P99MS: 10},
+			{Second: 2, Requests: 80, P99MS: 12},
+			{Second: 3, Requests: 100, Errors: 20, P99MS: 900, Partial: true},
+		},
+	}
+	stages := analyzeStages(r)
+	if len(stages) != 2 {
+		t.Fatalf("stages = %d (%+v), want 2: the partial final sample is not a held stage", len(stages), stages)
+	}
+	if stages[1].Requests != 40 {
+		t.Fatalf("stage 2 requests = %d, want 40 (the partial tail is not folded in)", stages[1].Requests)
+	}
+}

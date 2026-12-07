@@ -15,6 +15,7 @@ a promise of future work.
 
 - **Histogram minimum was lost after a zero sample**: a zero (negative) latency reset the tracked minimum, so a later, larger sample could be reported as the minimum even though a smaller positive latency had been observed. Zero samples are now ignored for the minimum without clobbering it (landed together with `68d6174`).
 - **Binary responses no longer leak secrets**: `sanitizeResponse` checked for a NUL byte *after* stripping control bytes, so a binary body was treated as text and any secret inside it survived into the PoC. Binary is now detected on the raw bytes and the body is replaced by an omission note.
+- **The synthetic final timeline sample no longer invents a stage**: the engine records one last sample when a run ends, with its second rounded up. A staircase that stopped at the end of stage 4 could therefore report a stage 5 built from a fraction of a second (usually 100% errors). That sample is now marked `partial` and ignored when deciding whether a stage was held to completion.
 - **Partial staircase stages are not reported**: a stage whose hold was cut short by the timeline ending is skipped instead of being reported with one second of data (and a following stage with zero requests). Only fully held stages get a verdict.
 
 ### Added

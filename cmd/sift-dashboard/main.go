@@ -305,46 +305,22 @@ func startRun(bridge *dashboard.EngineBridge, srv *dashboard.Server, selfMetrics
 	*runActive = true
 	runMu.Unlock()
 
-	config := &dashboard.RunConfig{}
+	runCfg := &dashboard.RunConfig{}
 	// The browser posts a RunConfig which the server decodes into the config
 	// arg; tolerate a raw map too for robustness.
 	if raw, ok := args["config"]; ok {
 		if rc, ok := raw.(dashboard.RunConfig); ok {
-			config = &rc
+			runCfg = &rc
 		} else if m, ok := raw.(map[string]interface{}); ok {
-			config.TargetURL = getString(m, "target_url", "http://localhost:8080/health")
-			config.Users = getInt(m, "users", 10)
-			config.DurationSeconds = getInt(m, "duration_seconds", 10)
-			config.Method = getString(m, "method", "GET")
-			config.RateLimit = getInt(m, "rate_limit", 0)
-			config.Profile = getString(m, "profile", "")
-			config.StepDuration = getInt(m, "step_duration", 10)
-			if rawSteps, ok := m["steps"].([]interface{}); ok {
-				for _, v := range rawSteps {
-					if n, ok := v.(float64); ok && n >= 1 {
-						config.Steps = append(config.Steps, int(n))
-					}
-				}
-			}
-			config.TLSFingerprint = getString(m, "tls_fingerprint", "")
-			config.Body = getString(m, "body", "")
-			config.Headers = getStringMap(m, "headers")
+			runCfg = runConfigFromMap(m)
 		}
 	}
 
-	// A staircase's length is the plan (stages x stage length), not the
-	// duration field; keep the progress bar and run state honest.
-	if config.Profile == stepProfileName && len(config.Steps) > 0 {
-		stageLen := config.StepDuration
-		if stageLen <= 0 {
-			stageLen = 10
-		}
-		config.DurationSeconds = len(config.Steps) * stageLen
-	}
+	applyFindLimitPlan(runCfg)
 
-	bridge.StartRun(config)
+	bridge.StartRun(runCfg)
 
-	sc, err := scenarioFromConfig(config)
+	sc, err := scenarioFromConfig(runCfg)
 	if err != nil {
 		fmt.Printf("  ✗ Invalid run config: %v\n", err)
 		bridge.RunFailed(err)
@@ -357,7 +333,7 @@ func startRun(bridge *dashboard.EngineBridge, srv *dashboard.Server, selfMetrics
 	// into a dial-time hook so a rebound address is refused on the socket.
 	// Classification failures refuse the run outright; never fall back to a
 	// public class when the target could not be classified.
-	class, err := approvedRunDialClass(config.TargetURL)
+	class, err := approvedRunDialClass(runCfg.TargetURL)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "  ✗ Run refused: %v\n", err)
 		bridge.RunFailed(err)
@@ -383,7 +359,7 @@ func startRun(bridge *dashboard.EngineBridge, srv *dashboard.Server, selfMetrics
 	runMu.Unlock()
 
 	fmt.Printf("  ▶ Run started: %s (%d users, %ds, profile=%s, rps=%d)\n",
-		config.TargetURL, config.Users, config.DurationSeconds, sc.Profile.Type, sc.Profile.RPS)
+		runCfg.TargetURL, runCfg.Users, runCfg.DurationSeconds, sc.Profile.Type, sc.Profile.RPS)
 
 	// Poll the engine's live telemetry and push snapshots to the bridge.
 	stopStream := make(chan struct{})
@@ -561,6 +537,56 @@ func scenarioFromConfig(cfg *dashboard.RunConfig) (*config.Scenario, error) {
 	return sc, nil
 }
 
+// applyFindLimitPlan expands a find-limit request into the staircase that will
+// actually run, and keeps DurationSeconds equal to stages x stage length. A
+// staircase's length is the plan, not the duration field, and with find_limit
+// the plan is generated here too: the progress bar must count the stages that
+// will run, not whatever was left in the steps field.
+func applyFindLimitPlan(c *dashboard.RunConfig) {
+	if c.FindLimit {
+		u := c.Users
+		if u <= 0 {
+			u = 10
+		}
+		c.Profile = stepProfileName
+		c.Steps = config.FindLimitSteps(u, 8)
+	}
+	if c.Profile == stepProfileName && len(c.Steps) > 0 {
+		stageLen := c.StepDuration
+		if stageLen <= 0 {
+			stageLen = 10
+		}
+		c.DurationSeconds = len(c.Steps) * stageLen
+	}
+}
+
+// runConfigFromMap rebuilds a RunConfig from the JSON object the dashboard
+// handler hands to the bridge. Every field the browser can set must be copied
+// here: a field that is decoded but dropped silently reverts to its default
+// (find_limit once did, which turned a capacity scan into a plain staircase).
+func runConfigFromMap(m map[string]interface{}) *dashboard.RunConfig {
+	c := &dashboard.RunConfig{}
+	c.TargetURL = getString(m, "target_url", "http://localhost:8080/health")
+	c.Users = getInt(m, "users", 10)
+	c.DurationSeconds = getInt(m, "duration_seconds", 10)
+	c.Method = getString(m, "method", "GET")
+	c.RateLimit = getInt(m, "rate_limit", 0)
+	c.Profile = getString(m, "profile", "")
+	c.StepDuration = getInt(m, "step_duration", 10)
+	c.FindLimit = getBool(m, "find_limit", false)
+	if rawSteps, ok := m["steps"].([]interface{}); ok {
+		for _, v := range rawSteps {
+			if n, ok := v.(float64); ok && n >= 1 {
+				c.Steps = append(c.Steps, int(n))
+			}
+		}
+	}
+	c.TLSFingerprint = getString(m, "tls_fingerprint", "")
+	c.Body = getString(m, "body", "")
+	c.Headers = getStringMap(m, "headers")
+	return c
+}
+
 func getString(m map[string]interface{}, key, def string) string {
 	if v, ok := m[key]; ok {
 		if s, ok := v.(string); ok {
@@ -574,6 +600,15 @@ func getInt(m map[string]interface{}, key string, def int) int {
 	if v, ok := m[key]; ok {
 		if f, ok := v.(float64); ok {
 			return int(f)
+		}
+	}
+	return def
+}
+
+func getBool(m map[string]interface{}, key string, def bool) bool {
+	if v, ok := m[key]; ok {
+		if b, ok := v.(bool); ok {
+			return b
 		}
 	}
 	return def

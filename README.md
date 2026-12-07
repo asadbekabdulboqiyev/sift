@@ -131,6 +131,7 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 ### Load & Performance
 - Protocols: HTTP/HTTPS, WebSocket (`ws`/`wss`), gRPC (`grpc`/`grpcs`), TCP, UDP
 - Profiles: `steady`, `soak`, `linear-ramp`, `spike`, `wave`, `constant-rps`, `step` (staircase)
+- Capacity scan: `--find-limit` doubles the users from `--users` until the target breaks and stops at the first crashing stage, with a plain-language verdict (also one checkbox in the dashboard)
 - Scenario engine: YAML/JSON multi-step flows, variables (`{{var}}`), extraction, assertions
 - Controls: users, duration, ramp-up, timeout, keep-alive, global RPS, pre-warm
 - TLS fingerprint presets (where applicable): `chrome`, `firefox`, `safari`, `edge`, `ios`, `android_okhttp`, `randomized`, `golang`
@@ -861,6 +862,12 @@ sift run --url https://api.example.com --profile linear-ramp --users 1000 --ramp
 # Staircase: climb the load and find the breaking point (--steps implies --profile step)
 sift run --url https://api.example.com --steps 5,10,20,40 --step-duration 10
 
+# Capacity scan: start at 10 users, double each stage and stop when the site breaks
+sift run --url https://api.example.com --find-limit --users 10 --step-duration 10
+
+# Same early stop for a hand-written staircase plan
+sift run --url https://api.example.com --steps 5,10,20,40 --step-duration 10 --stop-on-crash
+
 # Baseline comparison (regression gate)
 sift run --url https://api.example.com --users 50 --duration 30 \
   --compare reports/baseline.json --regress-pct 20
@@ -872,10 +879,22 @@ sift run --config examples/login-flow.yaml
 sift run --url https://api.example.com --users 50 --duration 60 --mode dashboard -listen 127.0.0.1:8888
 ```
 
+### Capacity scan (`--find-limit`)
+
+`sift run --url ... --find-limit` turns a run into a staircase that starts at
+`--users` and doubles the user count (up to 8 stages, capped at the user
+maximum) and stops after the first stage that crosses a crash threshold
+(p99 > 2000 ms or > 5% errors). Every stage prints its own p99 and error rate
+with a `safe` / `warning` / `crash` verdict, and the report's Breaking Point
+card carries a one-sentence verdict, e.g. *"Measured: breaks at stage 4 (16
+users); safe up to 4."* The dashboard exposes the same scan as a single
+**Find limit automatically** checkbox on the `step` profile; `--stop-on-crash`
+adds the early stop to a hand-written `--steps` plan.
+
 ### Common `run` Flags (high-level)
 
 - **Target/config:** `--url`, `--config`, `--name`
-- **Load shape:** `--users`, `--duration`, `--ramp-up`, `--profile`, `--target-rps`, `--spike-users`, `--spike-warmup`, `--spike-hold`, `--wave-period`
+- **Load shape:** `--users`, `--duration`, `--ramp-up`, `--profile`, `--target-rps`, `--spike-users`, `--spike-warmup`, `--spike-hold`, `--wave-period`, `--steps`, `--step-duration`, `--find-limit`, `--stop-on-crash`
 - **Request:** `--method`, `--data`, `--header "Key=Value"` (repeatable), `--timeout`, `--keep-alive`
 - **Accuracy/quality:** `--coordinated-omission`
 - **Gates:** `--expect-p99-ms`, `--expect-error-rate`, `--expect-min-rps`, `--compare`, `--regress-pct`
