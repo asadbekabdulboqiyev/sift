@@ -1,19 +1,19 @@
-# Sift v0.18.7
+# Sift v0.19.0
 
 Sift
 
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-0.18.7-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.18.7)
+[![Version](https://img.shields.io/badge/Version-0.19.0-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.19.0)
 
 **Verifiable load & security evidence for systems you own.**
 
-> **Authorized testing only.** Use Sift v0.18.7
+> **Authorized testing only.** Use Sift v0.19.0
 
 Sift only against systems you own or have explicit written permission to test. Unauthorized load generation, scanning, or exploitation attempts may be illegal and harmful.
 
-![Sift v0.18.7
+![Sift v0.19.0
 
 Sift Dashboard — Overview](docs/images/01-overview-run-console.png)
 
@@ -21,7 +21,7 @@ Sift Dashboard — Overview](docs/images/01-overview-run-console.png)
 
 ## Start here
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift runs load and security checks against systems you own, then seals the results into an offline-verifiable evidence bundle.
 Install all six binaries from a checkout: `./scripts/install-local.sh` (or `make install`). A single `go install .../cmd/sift@latest` installs only `run`; `replay`, `scan`, `dashboard`, `master` and `worker` are separate executables (other options in [Installation](#installation)).
@@ -33,6 +33,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 - [Start here](#start-here)
 - [Overview](#overview)
 - [Key Capabilities](#key-capabilities)
+- [What's Included in 0.19.0](#whats-included-in-0190)
 - [What's Included in 0.18.7](#whats-included-in-0185)
 - [What's Included in 0.18.4](#whats-included-in-0184)
 - [Comparison with Paid Alternatives](#comparison-with-paid-alternatives)
@@ -87,13 +88,13 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 
 ## Overview
 
-**Sift v0.18.7
+**Sift v0.19.0
 
 Sift** is a professional, self-hostable toolkit written in Go for **multi-protocol load testing**, **traffic replay**, **security scanning/pentest workflows**, **verifiable (cryptographically attestable) evidence**, and **planning/triage insights**.
 
 It is designed for engineers, QA teams, and security practitioners who need a unified CLI/dashboard workflow for performance validation, authorized security assessment, CI quality gates, reproducible evidence, capacity what-if analysis, and evidence-oriented bounty triage.
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift unifies multiple testing, assessment, and evidence workflows in one toolchain:
 
@@ -149,10 +150,10 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 - Safety controls: authorization tickets/policy, allowlists, dry-run, rate/budget controls, audit logging; untested categories are reported as `NOT TESTED` (not `PASS`)
 
 ### Planning, Observability & Bounty Triage
-- **Digital Twin (`simulate`)**: fit capacity models from completed Sift v0.18.7
+- **Digital Twin (`simulate`)**: fit capacity models from completed Sift v0.19.0
 
 Sift reports and run best/likely/worst or custom what-if scenarios with quantified confidence and uncertainty bounds (**estimates, not guarantees**)
-- **Host X-Ray (`xray`)**: opt-in, cgo-free, aggregate-only collection (Linux `/proc` counters where available, otherwise Go runtime metrics of the Sift v0.18.7
+- **Host X-Ray (`xray`)**: opt-in, cgo-free, aggregate-only collection (Linux `/proc` counters where available, otherwise Go runtime metrics of the Sift v0.19.0
 
 Sift process), capability detection, and correlation with workload signals (**correlated indicators, not causal findings**)
 - **Bounty/Triage (`bounty`)**: package artifacts with digests, verify integrity/scope and replay attestation evidence where provided, and maintain an append-only validated triage state log (**human review determines validity; `rewarded` is an audit state, not a payment**)
@@ -188,6 +189,18 @@ Sift process), capability detection, and correlation with workload signals (**co
 - **Modules:** `go mod tidy` reports no changes.
 
 ---
+
+## What's Included in 0.19.0
+
+**Live Cyber-Audit War Room, attack-surface risk scoring, and capacity-limit scans**
+
+- **Live Cyber-Audit War Room:** a running 360° audit streams fine-grained `weakness`, `load` and `seal` events (SSE with sequence-based replay, plus a polling fallback) into one live dashboard view: a growing attack graph, a breaking-point meter, and the real three-step seal (Ed25519 signature, STL Merkle anchor, witness cosignature) performed before the run is announced complete.
+- **Attack Surface Graph v2:** every path carries a 0-10 priority score and confidence, MITRE ATT&CK + OWASP + CWE mapping, and `replayable`/`state_changing` PoC flags; the graph is schema-versioned (`sift.attack-surface/v1`) with metrics, stronger secret redaction, impact filtering, chain-aware search and JSON export.
+- **`--find-limit` capacity scan:** one flag turns a run into a doubling staircase that stops at the first crash stage, so the capacity limit is found without computing a plan by hand; `--stop-on-crash` applies the early stop to manual step plans.
+- **HTTP/3 (QUIC) detection:** an opt-in passive capability probe (`sift pentest --passive --http3`) that runs the Alt-Svc check and a real QUIC handshake entirely through the Guard's dial-time authorization, rate limit and accounting.
+- **Durable 360° jobs:** terminal jobs persist under `$SIFT_HOME/audit360/jobs` and survive dashboard restarts (interrupted runs are restored as failed, honestly); the dashboard JavaScript gained a node-based unit battery wired into `go test`.
+
+![Live Cyber-Audit War Room, sealed](docs/images/12-warroom-sealed.png)
 
 ## What's Included in 0.18.7
 
@@ -285,20 +298,20 @@ Safety note: URL Safety is signal-based and does **not** guarantee a site is saf
 
 **Verifiable certificates: trust anchors, printed-copy verification, A4**
 
-- **Issuer trust anchors (`Sift v0.18.7
+- **Issuer trust anchors (`Sift v0.19.0
 
-Sift trust add|list|remove|check|path`):** a certificate carries the key that signed it, so a passing signature proves the file is self-consistent and says nothing about who issued it. `Sift v0.18.7
+Sift trust add|list|remove|check|path`):** a certificate carries the key that signed it, so a passing signature proves the file is self-consistent and says nothing about who issued it. `Sift v0.19.0
 
-Sift verify` and `Sift v0.18.7
+Sift verify` and `Sift v0.19.0
 
 Sift certificate` consult an out-of-band trust store (`$SIFT_HOME/trust.json`, or `--trust-store`). Verification now **requires a trust anchor by default**: a signer outside the store, or no store at all, is INVALID (exit 1). Pass `--allow-unpinned` for the explicit legacy self-consistency-only check.
-- **A printed certificate verifies on its own:** the PDF embeds the signed certificate and a SHA-256 digest of the words drawn on its pages (`/Sift v0.18.7
+- **A printed certificate verifies on its own:** the PDF embeds the signed certificate and a SHA-256 digest of the words drawn on its pages (`/Sift v0.19.0
 
-SiftEvidence`, `sift-cert-pdf/v1`). `Sift v0.18.7
+SiftEvidence`, `sift-cert-pdf/v1`). `Sift v0.19.0
 
-Sift certificate cert.pdf` checks that the page matches the seal, that it matches the pages the embedded certificate renders to, **and** that every object a viewer can reach is byte-identical to the object that certificate renders — the writer is deterministic, so the expected document is computed, not approximated. The object check is what catches what a text digest cannot: a drawn rectangle, a grade redrawn as a hex string, a swapped font, or a decoy object reached through a rebuilt cross-reference table. `Sift v0.18.7
+Sift certificate cert.pdf` checks that the page matches the seal, that it matches the pages the embedded certificate renders to, **and** that every object a viewer can reach is byte-identical to the object that certificate renders — the writer is deterministic, so the expected document is computed, not approximated. The object check is what catches what a text digest cannot: a drawn rectangle, a grade redrawn as a hex string, a swapped font, or a decoy object reached through a rebuilt cross-reference table. `Sift v0.19.0
 
-Sift certificate cert.json --format pdf` reprints a sealed PDF from a certificate that still verifies. The dashboard's **Download PDF** goes through the same printer, so a file downloaded from the browser passes the same `Sift v0.18.7
+Sift certificate cert.json --format pdf` reprints a sealed PDF from a certificate that still verifies. The dashboard's **Download PDF** goes through the same printer, so a file downloaded from the browser passes the same `Sift v0.19.0
 
 Sift certificate cert.pdf` check.
 - **A4 everywhere:** the PDF was US Letter while the HTML was A4; both are now 595.28x841.89 pt, so a printed certificate no longer shrinks on a European printer.
@@ -310,10 +323,10 @@ Sift certificate cert.pdf` check.
 
 **100-point demo target, visual guide, and dashboard audit flow**
 
-- **100-point demo site example (`examples/perfect_demo_site/`):** local, authorized Sift v0.18.7
+- **100-point demo site example (`examples/perfect_demo_site/`):** local, authorized Sift v0.19.0
 
 Sift 360° target with recommended security headers and stable endpoints (`/`, `/health`), polished UI, and English documentation (`README.md`, `GUIDE.md`).
-- **Visual guide with real screenshots (`/guide`):** served by the demo site at `http://127.0.0.1:8095/guide` (`examples/perfect_demo_site/guide.html`, `guide-assets/`), captured via **ego-browser** from real local/authorized runs. Shows the audit flow against the local demo target (Dashboard → Sift v0.18.7
+- **Visual guide with real screenshots (`/guide`):** served by the demo site at `http://127.0.0.1:8095/guide` (`examples/perfect_demo_site/guide.html`, `guide-assets/`), captured via **ego-browser** from real local/authorized runs. Shows the audit flow against the local demo target (Dashboard → Sift v0.19.0
 
 Sift 360° → **Test 100-point demo site** → progress → its 100/100 scorecard) and where/what to change (security headers/CSP and code locations, endpoint stability, Standard-mode measurable load/evidence) with a checklist.
 - **Dashboard quick action:** **`Test 100-point demo site`** prefills `http://127.0.0.1:8095`, sets Standard mode with authorization, performs a reachability preflight (actionable warning if unreachable; proceeds so the run is not blocked by browser preflight restrictions), and starts the audit.
@@ -350,36 +363,36 @@ Sift 360° → **Test 100-point demo site** → progress → its 100/100 scoreca
 
 ## Comparison with Paid Alternatives
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift is an open-core, self-hostable toolkit that combines load testing, replay, scanning, verifiable evidence, and planning/triage workflows. Paid/commercial products may provide managed infrastructure, enterprise governance, vendor support, and broader hosted ecosystems. Features and pricing vary by vendor and plan.
 
-| Area | Sift v0.18.7
+| Area | Sift v0.19.0
 
 Sift (this project) | Typical paid alternatives (examples) | Practical difference |
 |---|---|---|---|
-| **Licensing / cost** | Apache-2.0 core in this repository; optional commercial tier for specific enterprise capabilities | Commercial licenses / SaaS subscriptions (e.g. Grafana Cloud k6, BlazeMeter, Tricentis NeoLoad, OpenText LoadRunner, Gatling Enterprise, Burp Suite Professional/Enterprise, Invicti, Acunetix, Qualys WAS) | Sift v0.18.7
+| **Licensing / cost** | Apache-2.0 core in this repository; optional commercial tier for specific enterprise capabilities | Commercial licenses / SaaS subscriptions (e.g. Grafana Cloud k6, BlazeMeter, Tricentis NeoLoad, OpenText LoadRunner, Gatling Enterprise, Burp Suite Professional/Enterprise, Invicti, Acunetix, Qualys WAS) | Sift v0.19.0
 
 Sift can be self-hosted for core workflows without per-seat SaaS pricing; paid tools may include managed services/support. |
-| **Load testing** | Multi-protocol load generation, profiles, scenarios, SLA/regression gates, local/CI/self-managed distributed runs | Managed global load generation, hosted analytics, collaboration features (vendor-dependent) | Paid SaaS can simplify very large geographically distributed tests; Sift v0.18.7
+| **Load testing** | Multi-protocol load generation, profiles, scenarios, SLA/regression gates, local/CI/self-managed distributed runs | Managed global load generation, hosted analytics, collaboration features (vendor-dependent) | Paid SaaS can simplify very large geographically distributed tests; Sift v0.19.0
 
 Sift offers strong control and local/CI integration. |
-| **Replay** | Built-in PCAP/HAR replay with pacing, filters, validation | Often part of broader APM/performance platforms or separate tooling | Sift v0.18.7
+| **Replay** | Built-in PCAP/HAR replay with pacing, filters, validation | Often part of broader APM/performance platforms or separate tooling | Sift v0.19.0
 
 Sift includes replay as a first-class CLI workflow. |
-| **Security scanning** | Integrated scan/pentest/scanner commands with authorization and audit controls | Commercial DAST platforms with larger managed vuln intelligence, enterprise workflows, vendor SLAs/support | Sift v0.18.7
+| **Security scanning** | Integrated scan/pentest/scanner commands with authorization and audit controls | Commercial DAST platforms with larger managed vuln intelligence, enterprise workflows, vendor SLAs/support | Sift v0.19.0
 
 Sift is strong for integrated engineering workflows; commercial platforms may offer broader managed coverage/governance. |
-| **Evidence & verification** | VPMP v1 attestations, signatures, Merkle proofs, CLI/browser verification, bounty evidence packaging/triage | Not always a primary feature in load-testing products; audit features vary in security products | Sift v0.18.7
+| **Evidence & verification** | VPMP v1 attestations, signatures, Merkle proofs, CLI/browser verification, bounty evidence packaging/triage | Not always a primary feature in load-testing products; audit features vary in security products | Sift v0.19.0
 
 Sift emphasizes reproducible, tamper-evident run/evidence workflows. |
-| **Planning/observability insights** | Digital twin what-if simulation and opt-in host correlation helpers | Capacity planning/observability often provided by separate APM/SRE platforms | Sift v0.18.7
+| **Planning/observability insights** | Digital twin what-if simulation and opt-in host correlation helpers | Capacity planning/observability often provided by separate APM/SRE platforms | Sift v0.19.0
 
 Sift provides lightweight, report/evidence-oriented analysis close to test workflows. |
-| **Operations** | Self-hosted dashboard, metrics endpoints, deploy assets (Docker/K8s/systemd) | Hosted dashboards, team management, SSO/RBAC/governance (plan-dependent) | Paid platforms may reduce ops overhead; Sift v0.18.7
+| **Operations** | Self-hosted dashboard, metrics endpoints, deploy assets (Docker/K8s/systemd) | Hosted dashboards, team management, SSO/RBAC/governance (plan-dependent) | Paid platforms may reduce ops overhead; Sift v0.19.0
 
 Sift provides operator control and portability. |
-| **Extensibility** | Open codebase (core), Go API, YAML scenarios, scripts | Vendor SDKs/plugins/integrations vary | Sift v0.18.7
+| **Extensibility** | Open codebase (core), Go API, YAML scenarios, scripts | Vendor SDKs/plugins/integrations vary | Sift v0.19.0
 
 Sift is customizable in-repo; paid ecosystems vary in openness and flexibility. |
 
@@ -407,7 +420,7 @@ Sift is customizable in-repo; paid ecosystems vary in openness and flexibility. 
 
 ## Installation
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift can be installed in multiple ways depending on your environment and operational needs.
 
@@ -522,17 +535,17 @@ make build
 ./scripts/install-local.sh 0.18.4
 ```
 
-Produced binaries (local build): `Sift v0.18.7
+Produced binaries (local build): `Sift v0.19.0
 
-Sift`, `Sift v0.18.7
+Sift`, `Sift v0.19.0
 
-Sift-dashboard`, `Sift v0.18.7
+Sift-dashboard`, `Sift v0.19.0
 
-Sift-master`, `Sift v0.18.7
+Sift-master`, `Sift v0.19.0
 
-Sift-worker`, `Sift v0.18.7
+Sift-worker`, `Sift v0.19.0
 
-Sift-replay`, `Sift v0.18.7
+Sift-replay`, `Sift v0.19.0
 
 Sift-scan` (canonical names). Build/install scripts also create lowercase aliases: `sift`, `sift-dashboard`, `sift-master`, `sift-worker`, `sift-replay`, `sift-scan` for cross-platform CLI usage.
 
@@ -644,22 +657,22 @@ A systemd unit and env template are provided for worker nodes:
 High-level setup:
 ```bash
 # Install binary (example path used by unit)
-sudo install -m 0755 ./bin/Sift v0.18.7
+sudo install -m 0755 ./bin/Sift v0.19.0
 
-Sift-worker /usr/local/bin/Sift v0.18.7
+Sift-worker /usr/local/bin/Sift v0.19.0
 
 Sift-worker
 
 # Create config directory and env file
-sudo mkdir -p /etc/Sift v0.18.7
+sudo mkdir -p /etc/Sift v0.19.0
 
-Sift /var/lib/Sift v0.18.7
+Sift /var/lib/Sift v0.19.0
 
 Sift
-sudo cp deploy/systemd/worker.env.example /etc/Sift v0.18.7
+sudo cp deploy/systemd/worker.env.example /etc/Sift v0.19.0
 
 Sift/worker.env
-sudoedit /etc/Sift v0.18.7
+sudoedit /etc/Sift v0.19.0
 
 Sift/worker.env
 
@@ -676,12 +689,12 @@ Review and harden user/group creation, file permissions, `NOFILE` limits, and ne
 
 Repository includes packaging manifests/templates under `packaging/`:
 - Homebrew formula: `packaging/homebrew/sift.rb`
-- Scoop manifest: `packaging/scoop/Sift v0.18.7
+- Scoop manifest: `packaging/scoop/Sift v0.19.0
 
 Sift.json`
-- WinGet manifests: `packaging/winget/Sift v0.18.7
+- WinGet manifests: `packaging/winget/Sift v0.19.0
 
-Sift.yaml`, `packaging/winget/Sift v0.18.7
+Sift.yaml`, `packaging/winget/Sift v0.19.0
 
 Sift.installer.yaml`
 
@@ -712,11 +725,11 @@ If the dashboard UI looks outdated:
 ```bash
 # Restart dashboard with the updated binary
 pkill -f "sift dashboard" || true
-pkill -f "Sift v0.18.7
+pkill -f "Sift v0.19.0
 
 Sift-dashboard" || true
 sift dashboard -listen 127.0.0.1:8888
-# or: Sift v0.18.7
+# or: Sift v0.19.0
 
 Sift-dashboard -listen 127.0.0.1:8888
 ```
@@ -803,7 +816,7 @@ sift <command> --help
 | `dashboard` | Real-time web dashboard |
 | `master` | Distributed coordinator |
 | `worker` | Distributed worker node |
-| `simulate` | Capacity digital-twin / what-if simulation from Sift v0.18.7
+| `simulate` | Capacity digital-twin / what-if simulation from Sift v0.19.0
 
 Sift reports (**estimates**) |
 | `xray` | Opt-in host observability snapshots and correlation (aggregate, no eBPF loading) |
@@ -911,7 +924,7 @@ adds the early stop to a hand-written `--steps` plan.
 
 ## YAML/JSON Scenarios
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift supports scenario-based execution for repeatable multi-step workflows and complex load shapes.
 
@@ -1022,7 +1035,7 @@ sift pentest --target https://example.com --dry-run
 ### Sift v0.18.7
 
 Sift 360° — 1-Click Security & Capacity Audit
-The dashboard features **Sift v0.18.7
+The dashboard features **Sift v0.19.0
 
 Sift 360° — 1-Click Full Audit** with a large target URL input (any `http(s)` target) and mode selection:
 - **Passive** — non-intrusive checks only (no active load/breaking-point test); safe for passive assessment, capacity reported as skipped/not measured.
@@ -1049,7 +1062,7 @@ sift audit360 verify report.json --json     # machine-readable verdict
 sift audit360 verify report.json --quiet    # exit code only
 ```
 
-Any edit to a score, a finding, a note or the timestamp changes the payload and fails the check (exit `1`). The signer public key travels **inside** the signed payload, so without `--key` the answer is "this file is intact" — not "this came from Sift v0.18.7
+Any edit to a score, a finding, a note or the timestamp changes the payload and fails the check (exit `1`). The signer public key travels **inside** the signed payload, so without `--key` the answer is "this file is intact" — not "this came from Sift v0.19.0
 
 Sift". Pin the key out of band to get attribution; the CLI prints that caveat instead of implying more than it proved. Reports sealed by earlier releases (per-run keys) still verify, because the payload and signature format are unchanged.
 
@@ -1060,7 +1073,7 @@ sift dashboard
 ```
 
 #### Auditing a target that refuses the audit traffic
-If the target answers the load generator with `403`/`401`/`407`/`429` for the majority of requests, the ramp measured an access gate, not service capacity. Sift v0.18.7
+If the target answers the load generator with `403`/`401`/`407`/`429` for the majority of requests, the ramp measured an access gate, not service capacity. Sift v0.19.0
 
 Sift 360° says so explicitly: the scorecard reports *"Capacity not measurable: target refused load (HTTP 403)"*, no breaking point or throughput figure is claimed, and the report includes a medium finding naming the status code with remediation. The JSON report exposes `capacity_blocked`, `blocked_status` and `blocked_share_pct` for automation.
 
@@ -1181,7 +1194,7 @@ proxy should leave the default intact: the old code keyed `Secure` off
 
 ## Capacity Digital Twin (`simulate`)
 
-`sift simulate` builds an evidence-based capacity model from a completed Sift v0.18.7
+`sift simulate` builds an evidence-based capacity model from a completed Sift v0.19.0
 
 Sift run report and answers what-if questions **without touching the target service**.
 
@@ -1213,7 +1226,7 @@ sift simulate compare --model reports/twin/twin-model.json --out reports/twin/co
 
 ## Host X-Ray (`xray`)
 
-`sift xray` provides opt-in, aggregate-only host/runtime observability to correlate external Sift v0.18.7
+`sift xray` provides opt-in, aggregate-only host/runtime observability to correlate external Sift v0.19.0
 
 Sift signals with host evidence.
 
@@ -1279,7 +1292,7 @@ sift bounty status --log triage.jsonl
 
 ## Distributed Mode (Master/Worker)
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift supports distributed load generation using a master/worker model over gRPC.
 
@@ -1311,7 +1324,7 @@ See `docs/DISTRIBUTED.md`, `docs/DEPLOY-REMOTE.md`, `docs/K8S.md`, and `docs/DEP
 
 ## Authorization, Audit, Certificates, and Admin Controls
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift includes controls for approved testing workflows and traceability.
 
@@ -1350,7 +1363,7 @@ See `docs/AUTHORIZATION.md` for policy details.
 
 ## Signed Baselines & Drift Gate (`baseline`)
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift produces a lot of evidence, but a single run cannot answer "is this result good?". `baseline` turns a golden run into an Ed25519-signed, tamper-evident reference and compares every later run against it — a decision layer for CI.
 
@@ -1377,7 +1390,7 @@ The check enforces hard limits on p95/p99 latency, error-rate increase, RPS drop
 
 ## Verifiable Evidence (VPMP v1)
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift can emit cryptographically verifiable evidence bundles for runs.
 
@@ -1408,7 +1421,7 @@ References: `docs/VPMP-RFC.md`, `docs/EXPLAINER.md`, `docs/VERIFIER.html`.
 
 ## VeriGate and Demo Store
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift includes a bundled demo application (**VoltStore**) and **VeriGate** protection features for demonstration and testing.
 
@@ -1425,7 +1438,7 @@ VeriGate demonstrates protective controls such as:
 
 ### 100-Point Demo Site (local, authorized audit target)
 
-A minimal, clean example target for Sift v0.18.7
+A minimal, clean example target for Sift v0.19.0
 
 Sift 360° audits is included at `examples/perfect_demo_site/`.
 
@@ -1437,7 +1450,7 @@ go run ./examples/perfect_demo_site -addr 127.0.0.1:8095
 - Designed for authorized local/controlled verification (no fabricated behavior)
 - Dashboard shortcut: **Test 100-point demo site** (prefills `http://127.0.0.1:8095` and runs a standard authorized audit when the target is running)
 - **Visual guide (real screenshots, ego-browser):** [http://127.0.0.1:8095/guide](http://127.0.0.1:8095/guide) — step-by-step flow and exact where/what to change for a legitimate 100/100 result
-- Text guide: `examples/perfect_demo_site/GUIDE.md` (English) — achieving and interpreting a full 100/100 Sift v0.18.7
+- Text guide: `examples/perfect_demo_site/GUIDE.md` (English) — achieving and interpreting a full 100/100 Sift v0.19.0
 
 Sift 360° result with measured evidence
 
@@ -1451,7 +1464,7 @@ Useful references:
 
 ## Go Library API
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift exposes a public Go API for embedding runs in Go programs.
 
@@ -1517,7 +1530,7 @@ Always check command help/output for exact behavior in your workflow.
 
 ## Configuration and Environment Variables
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift is primarily CLI/config-file driven. Some scripts and deployment assets also use environment variables.
 
@@ -1541,7 +1554,7 @@ Sift is primarily CLI/config-file driven. Some scripts and deployment assets als
 
 ## Deployment and Infrastructure Hardening
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift is self-hosted; operators are responsible for secure deployment, network exposure, TLS termination, and compliance controls.
 
@@ -1622,7 +1635,7 @@ See `docs/DEPLOYMENT-HARDENING.md` for detailed checklists and examples.
 
 ### Additional Docs
 - `docs/COMPLIANCE.md`, `docs/SECRETS-OBSERVABILITY.md`, `docs/POWER-FEATURES.md`, `docs/STUDY-GUIDE.md`, `docs/ROADMAP.md`, and others in `docs/`
-- `examples/perfect_demo_site/GUIDE.md` — English text guide for preparing and interpreting a full 100/100 Sift v0.18.7
+- `examples/perfect_demo_site/GUIDE.md` — English text guide for preparing and interpreting a full 100/100 Sift v0.19.0
 
 Sift 360° audit with measured evidence (authorized use)
 - `examples/perfect_demo_site/guide.html` (`/guide`, visual guide with real screenshots) — step-by-step audit flow and exact where/what configuration/code changes to make
@@ -1698,7 +1711,7 @@ make verifier
 ### Digital Twin fit fails (latency percentiles / unusable data)
 - `simulate fit` (and dashboard Twin "Load latest run") requires a report with usable, positive latency percentile evidence (`p50/p95/p99`).
 - Runs with no measurable successful latency samples or incompatible/old report data cannot be modeled; use a completed run report with valid latency statistics.
-- Current Sift v0.18.7
+- Current Sift v0.19.0
 
 Sift versions record request timing even for failed attempts; if a target is unreachable, latency may still be present but error rate will be high and the run may not be suitable for capacity modeling.
 
@@ -1720,7 +1733,7 @@ Sift versions record request timing even for failed attempts; if a target is unr
 
 ## Security Policy
 
-- Use Sift v0.18.7
+- Use Sift v0.19.0
 
 Sift only for authorized testing and approved environments.
 - Review `SECURITY.md` for vulnerability reporting guidance.
@@ -1748,11 +1761,11 @@ Before submitting changes, run applicable build/test/lint checks.
 
 ---
 
-Sift v0.18.7
+Sift v0.19.0
 
 Sift is built for teams that need **performance testing, security assessment, and verifiable evidence** in one consistent, scriptable, and self-hostable workflow.
 
-> Not related to Stratus Security's Sift v0.18.7
+> Not related to Stratus Security's Sift v0.19.0
 
 Sift.
 

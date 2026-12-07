@@ -7,6 +7,8 @@ a promise of future work.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-07
+
 ### Changed
 
 - **Dashboard JavaScript has a unit harness**: a node-based battery loads the real war-room asset into a stubbed DOM and pins 100 randomized cases (weakness dedupe across transports, sequence tracking, attack-graph ordering, the 60-point load ring and breaking point, seal step transitions). It is wired into `go test` as `TestWarRoomJSBattery` and skips cleanly when node is not installed.
