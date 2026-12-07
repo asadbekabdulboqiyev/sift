@@ -299,6 +299,20 @@
       <div class="a360-findings-card">
         <div class="a360-card-title">Findings, Business Impact & Fix Instructions</div>
         <div id="a360Findings" class="a360-findings"></div>
+        <div class="asm hidden" id="a360GraphWrap">
+          <div class="asm-head">
+            <div class="a360-subtitle">Attack Surface Graph</div>
+            <div class="asm-legend">
+              <span class="asm-lg asm-lg-crit">Critical</span>
+              <span class="asm-lg asm-lg-high">High</span>
+              <span class="asm-lg asm-lg-med">Medium</span>
+              <span class="asm-lg asm-lg-low">Low / Info</span>
+            </div>
+          </div>
+          <p class="asm-note">Entry point → weakness → exploit vector → business impact. Click a weakness to inspect its Safe PoC.</p>
+          <div class="asm-canvas" id="a360Graph"></div>
+          <div class="asm-drawer hidden" id="a360PocDrawer"></div>
+        </div>
       </div>
     </div>
   </section>

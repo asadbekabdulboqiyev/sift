@@ -514,6 +514,13 @@
     }
 
     renderA360Findings(report.findings || []);
+    // Attack Surface Graph & Safe PoC Inspector (built into the signed report).
+    try {
+      if (window.__siftRenderAttackSurface) {
+        window.__siftRenderAttackSurface(report.attack_surface,
+          { wrap: 'a360GraphWrap', host: 'a360Graph', drawer: 'a360PocDrawer' });
+      }
+    } catch (_) {}
 
     try { resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
   }

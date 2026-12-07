@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/finding"
+	"github.com/asadbekabdulboqiyev/sift/internal/pentest"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
@@ -124,12 +125,16 @@ type Audit360Report struct {
 	BreakingPointUsers int       `json:"breaking_point_users,omitempty"`
 	MaxSafeRPS         float64   `json:"max_safe_rps,omitempty"` // sustainable/safe capacity estimate from measured samples (when available)
 	Findings           []Finding `json:"findings"`
-	VPMPSignature      string    `json:"vpmp_signature"`
-	CertificateID      string    `json:"certificate_id"`
-	Timestamp          string    `json:"timestamp"` // ISO8601
-	TargetURL          string    `json:"target_url"`
-	DurationMS         int64     `json:"duration_ms"`
-	Notes              []string  `json:"notes,omitempty"`
+	// AttackSurface groups the findings into entry -> weakness -> vector ->
+	// impact paths with a sanitized Safe PoC each. Additive and signed with
+	// the rest of the report.
+	AttackSurface *pentest.Graph `json:"attack_surface,omitempty"`
+	VPMPSignature string         `json:"vpmp_signature"`
+	CertificateID string         `json:"certificate_id"`
+	Timestamp     string         `json:"timestamp"` // ISO8601
+	TargetURL     string         `json:"target_url"`
+	DurationMS    int64          `json:"duration_ms"`
+	Notes         []string       `json:"notes,omitempty"`
 
 	// Optional transparency fields (additive, not part of strict required schema).
 	BreakingPointReached bool    `json:"breaking_point_reached"`
