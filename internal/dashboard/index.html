@@ -763,6 +763,20 @@
         <div class="pentest-subtitle">Vulnerabilities</div>
         <ul class="pentest-vuln-list" id="pentestVulns"></ul>
       </div>
+      <div class="asm hidden" id="pentestGraphWrap">
+        <div class="asm-head">
+          <div class="pentest-subtitle">Attack Surface Graph</div>
+          <div class="asm-legend">
+            <span class="asm-lg asm-lg-crit">Critical</span>
+            <span class="asm-lg asm-lg-high">High</span>
+            <span class="asm-lg asm-lg-med">Medium</span>
+            <span class="asm-lg asm-lg-low">Low / Info</span>
+          </div>
+        </div>
+        <p class="asm-note">Entry point → weakness → exploit vector → business impact. Click a weakness to inspect its Safe PoC.</p>
+        <div class="asm-canvas" id="pentestGraph"></div>
+        <div class="asm-drawer hidden" id="pocDrawer"></div>
+      </div>
       <div class="pentest-gate" id="pentestGate"></div>
       <div class="cert-status" id="pentestCert"></div>
       <ul class="pentest-notes" id="pentestNotes"></ul>
