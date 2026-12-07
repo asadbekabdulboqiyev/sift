@@ -94,6 +94,12 @@
       box.appendChild(asmEl('span', 'asm-chip', k + ': ' + s.impacts[k]));
     });
     if (s.omitted) box.appendChild(asmEl('span', 'asm-chip', 'omitted: ' + s.omitted));
+    var m = graph.metrics || {};
+    if (typeof m.max_score === 'number') {
+      var top = asmEl('span', 'asm-chip asm-chip--score', 'max score: ' + m.max_score);
+      box.appendChild(top);
+    }
+    if (m.entries) box.appendChild(asmEl('span', 'asm-chip', 'entries: ' + m.entries + ' · weaknesses: ' + (m.weaknesses || 0)));
     return box;
   }
 
@@ -124,7 +130,7 @@
 
     var search = asmEl('input', 'asm-search');
     search.type = 'search';
-    search.placeholder = 'Search weakness or endpoint…';
+    search.placeholder = 'Search weakness, endpoint or impact…';
     search.setAttribute('aria-label', 'Search the attack surface');
     search.addEventListener('input', function () {
       state.query = search.value.trim().toLowerCase();
@@ -132,11 +138,30 @@
     });
     bar.appendChild(search);
 
+    var count = asmEl('span', 'asm-match-count', '');
+    count.setAttribute('aria-live', 'polite');
+    state.matchCount = count;
+    bar.appendChild(count);
+
+    var impacts = Object.keys((state.graph.summary || {}).impacts || {});
+    if (impacts.length) {
+      var sel = asmEl('select', 'asm-impact');
+      sel.setAttribute('aria-label', 'Filter by business impact');
+      sel.appendChild(new Option('All impacts', ''));
+      impacts.forEach(function (k) { sel.appendChild(new Option(k, k)); });
+      sel.addEventListener('change', function () {
+        state.impact = sel.value || null;
+        asmApplyFilter(state);
+      });
+      bar.appendChild(sel);
+    }
+
     var zoom = asmEl('div', 'asm-zoom');
     [['−', function () { asmZoom(state, 1 / 1.25); }],
      ['+', function () { asmZoom(state, 1.25); }],
      ['Reset', function () { asmZoom(state, 0, true); }],
-     ['SVG', function () { asmDownloadSVG(state); }]
+     ['SVG', function () { asmDownloadSVG(state); }],
+     ['JSON', function () { asmDownloadJSON(state); }]
     ].forEach(function (item) {
       var b = asmEl('button', 'asm-zoom-btn', item[0]);
       b.type = 'button';
@@ -168,7 +193,8 @@
 
     var state = {
       graph: graph, host: host, drawer: drawer, wrap: wrap,
-      sev: {}, query: '', zoom: 1, tx: 0, ty: 0, focus: null,
+      sev: {}, query: '', impact: null, zoom: 1, tx: 0, ty: 0, focus: null,
+      pathIdx: 0, currentPaths: [],
       nodeEls: [], edgeEls: [], pathsByWeak: {}, counts: {}
     };
     (graph.paths || []).forEach(function (p) {
@@ -386,37 +412,52 @@
   function asmApplyFilter(state) {
     var anySev = Object.keys(state.sev).length > 0;
     var q = state.query;
-    var visible = function (el) {
-      var sev = el.getAttribute('data-sev') || '';
-      if (anySev && sev && !state.sev[sev]) return false;
-      if (q && el.getAttribute('data-kind') === 'weakness') {
-        if ((el.getAttribute('data-label') || '').toLowerCase().indexOf(q) < 0) return false;
-      }
-      if (q && el.getAttribute('data-kind') === 'entry') {
-        if ((el.getAttribute('data-label') || '').toLowerCase().indexOf(q) < 0 && !anySev) {
-          // keep the endpoint visible only if some weakness below matches
-        }
-      }
-      return true;
-    };
+    var imp = state.impact;
     var dimNodes = {};
-    state.nodeEls.forEach(function (el) {
-      var show = visible(el);
-      if (!show) dimNodes[el.getAttribute('data-node')] = true;
-    });
-    // When searching, also dim entries that lead only to hidden weaknesses,
-    // so a search result is not surrounded by unrelated endpoints.
-    if (q) {
-      var reachable = {};
-      state.edgeEls.forEach(function (el) {
-        var from = el.getAttribute('data-from'), to = el.getAttribute('data-to');
-        if (!dimNodes[from] && !dimNodes[to]) { reachable[from] = true; reachable[to] = true; }
-      });
-      state.nodeEls.forEach(function (el) {
-        var id = el.getAttribute('data-node');
-        if (el.getAttribute('data-kind') === 'entry' && !reachable[id]) dimNodes[id] = true;
+
+    // An impact filter keeps only the chains that end at that business impact.
+    var impactAllowed = null;
+    if (imp) {
+      impactAllowed = {};
+      var impactLabel = {};
+      (state.graph.nodes || []).forEach(function (n) { impactLabel[n.id] = n.label; });
+      (state.graph.paths || []).forEach(function (p) {
+        if (impactLabel[p.impact] !== imp) return;
+        [p.entry, p.weakness, p.vector, p.impact].forEach(function (id) { impactAllowed[id] = true; });
       });
     }
+
+    // A search keeps the matching nodes and every node on a chain that
+    // contains a match, so a hit is never shown without its path.
+    var queryAllowed = null;
+    var matches = 0;
+    if (q) {
+      var matchSet = {};
+      state.nodeEls.forEach(function (el) {
+        var id = el.getAttribute('data-node');
+        if (el.getAttribute('data-kind') === 'target') return;
+        if ((el.getAttribute('data-label') || '').toLowerCase().indexOf(q) >= 0) matchSet[id] = true;
+      });
+      matches = Object.keys(matchSet).length;
+      queryAllowed = {};
+      (state.graph.paths || []).forEach(function (p) {
+        var ids = [p.entry, p.weakness, p.vector, p.impact];
+        if (ids.some(function (id) { return matchSet[id]; })) {
+          ids.forEach(function (id) { queryAllowed[id] = true; });
+        }
+      });
+    }
+
+    state.nodeEls.forEach(function (el) {
+      var id = el.getAttribute('data-node');
+      var kind = el.getAttribute('data-kind');
+      var sev = el.getAttribute('data-sev') || '';
+      var hide = false;
+      if (anySev && sev && !state.sev[sev]) hide = true;
+      if (impactAllowed && kind !== 'target' && !impactAllowed[id]) hide = true;
+      if (queryAllowed && kind !== 'target' && !queryAllowed[id]) hide = true;
+      if (hide) dimNodes[id] = true;
+    });
     state.nodeEls.forEach(function (el) {
       el.classList.toggle('asm-dim', !!dimNodes[el.getAttribute('data-node')]);
     });
@@ -424,14 +465,19 @@
       var hide = dimNodes[el.getAttribute('data-from')] || dimNodes[el.getAttribute('data-to')];
       el.classList.toggle('asm-dim', !!hide);
     });
+    if (state.matchCount) {
+      state.matchCount.textContent = q ? matches + ' match' + (matches === 1 ? '' : 'es') : '';
+    }
   }
 
   // ------------------------------------------------------------- focus mode
 
   function asmFocus(state, weakId) {
     state.focus = weakId;
+    state.pathIdx = 0;
     var hot = {};
     var paths = state.pathsByWeak[weakId] || [];
+    state.currentPaths = paths;
     paths.forEach(function (p) {
       [p.entry, p.weakness, p.vector, p.impact].forEach(function (id) { hot[id] = true; });
     });
@@ -476,9 +522,25 @@
     return b;
   }
 
+  function asmChip(label, value, cls) {
+    var c = asmEl('span', 'asm-detail-chip ' + (cls || ''), label + ': ' + value);
+    return c;
+  }
+
+  function asmShowPath(state, idx) {
+    var paths = state.currentPaths || [];
+    if (!paths.length) return;
+    if (idx < 0) idx = paths.length - 1;
+    if (idx >= paths.length) idx = 0;
+    asmOpenDrawer(state, paths[idx], paths);
+  }
+
   function asmOpenDrawer(state, path, paths) {
     var drawer = state.drawer;
     if (!drawer || !path) return;
+    paths = paths || state.currentPaths || [];
+    var idx = paths.indexOf(path);
+    state.pathIdx = idx >= 0 ? idx : 0;
     drawer.textContent = '';
     drawer.classList.remove('hidden');
     drawer.setAttribute('role', 'dialog');
@@ -499,6 +561,17 @@
     head.appendChild(close);
     drawer.appendChild(head);
 
+    var details = asmEl('div', 'asm-detail-chips');
+    if (typeof path.score === 'number') {
+      details.appendChild(asmChip('score', path.score.toFixed(1) + '/10', 'asm-detail-chip--score'));
+    }
+    if (path.confidence) details.appendChild(asmChip('confidence', path.confidence));
+    if (path.owasp) details.appendChild(asmChip('OWASP', path.owasp));
+    if (path.attack_tactic) details.appendChild(asmChip('ATT&CK', path.attack_tactic));
+    if (path.attack_technique) details.appendChild(asmChip('technique', path.attack_technique));
+    if (path.cwe) details.appendChild(asmChip('CWE', path.cwe));
+    if (details.childNodes.length) drawer.appendChild(details);
+
     var impactLabel = '';
     (state.graph.nodes || []).forEach(function (n) {
       if (n.id === path.impact) impactLabel = n.label;
@@ -511,6 +584,30 @@
       (paths.length > 1 ? ' · ' + paths.length + ' paths on this weakness' : ''));
     drawer.appendChild(meta);
     if (impactLabel) drawer.appendChild(asmEl('div', 'asm-drawer-chain', impactLabel));
+
+    if (path.poc.state_changing) {
+      drawer.appendChild(asmEl('p', 'asm-warn', 'State-changing request: run it only against a test target you own.'));
+    }
+    if (path.poc.replayable === false) {
+      drawer.appendChild(asmEl('p', 'asm-note', 'Not replayable as printed: credentials were redacted or dropped from the cURL. Add your own session.'));
+    }
+
+    if (paths.length > 1) {
+      var nav = asmEl('div', 'asm-drawer-nav');
+      var prev = asmEl('button', 'btn btn-ghost btn-sm', '‹ Prev');
+      prev.type = 'button';
+      prev.setAttribute('aria-label', 'Previous path on this weakness');
+      prev.addEventListener('click', function () { asmShowPath(state, state.pathIdx - 1); });
+      var counter = asmEl('span', 'asm-drawer-count', (state.pathIdx + 1) + ' / ' + paths.length);
+      var next = asmEl('button', 'btn btn-ghost btn-sm', 'Next ›');
+      next.type = 'button';
+      next.setAttribute('aria-label', 'Next path on this weakness');
+      next.addEventListener('click', function () { asmShowPath(state, state.pathIdx + 1); });
+      nav.appendChild(prev);
+      nav.appendChild(counter);
+      nav.appendChild(next);
+      drawer.appendChild(nav);
+    }
 
     var actions = asmEl('div', 'asm-drawer-actions');
     actions.appendChild(asmCopyBtn('Copy cURL PoC', path.poc.curl));
@@ -528,24 +625,38 @@
 
   // ---------------------------------------------------------------- export
 
-  function asmDownloadSVG(state) {
-    if (!state.svg) return;
-    var data = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(state.svg);
-    var blob = new Blob([data], { type: 'image/svg+xml' });
+  function asmSaveFile(name, type, data) {
+    var blob = new Blob([data], { type: type });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'attack-surface.svg';
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
   }
 
-  // Escape closes the inspector and clears the focus highlight everywhere.
+  function asmDownloadSVG(state) {
+    if (!state.svg) return;
+    var data = '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(state.svg);
+    asmSaveFile('attack-surface.svg', 'image/svg+xml', data);
+  }
+
+  function asmDownloadJSON(state) {
+    if (!state.graph) return;
+    asmSaveFile('attack-surface.json', 'application/json', JSON.stringify(state.graph, null, 2));
+  }
+
+  // Escape closes the inspector; while it is open, arrow keys (or [ ]) walk
+  // the paths of the focused weakness without leaving the drawer.
   document.addEventListener('keydown', function (ev) {
-    if (ev.key !== 'Escape') return;
     Object.keys(states).forEach(function (k) {
       var st = states[k];
-      if (st.focus) asmClearFocus(st);
+      if (!st.focus) return;
+      if (ev.key === 'Escape') { asmClearFocus(st); return; }
+      if (!st.drawer || st.drawer.classList.contains('hidden')) return;
+      if (!st.drawer.contains(document.activeElement)) return;
+      if (ev.key === 'ArrowLeft' || ev.key === '[') { ev.preventDefault(); asmShowPath(st, st.pathIdx - 1); }
+      else if (ev.key === 'ArrowRight' || ev.key === ']') { ev.preventDefault(); asmShowPath(st, st.pathIdx + 1); }
     });
   });
 
