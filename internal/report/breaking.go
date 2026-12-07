@@ -57,6 +57,7 @@ type BreakingPoint struct {
 	CurrentUsers int64   `json:"current_users"`
 	CurrentRPS   float64 `json:"current_rps"`
 	P99MS        float64 `json:"p99_ms"`
+	P95MS        float64 `json:"p95_ms"`
 	P50MS        float64 `json:"p50_ms"`
 	ErrorRatePct float64 `json:"error_rate_pct"`
 
@@ -241,6 +242,7 @@ func forecastModel(r Report) *BreakingPoint {
 		CurrentUsers:        users,
 		CurrentRPS:          round2(rps),
 		P99MS:               round2(p99),
+		P95MS:               round2(float64(r.Overall.P95) / float64(time.Millisecond)),
 		P50MS:               round2(p50),
 		ErrorRatePct:        round2(errPct),
 		MaxSafeUsers:        safeUsers,
@@ -333,7 +335,10 @@ func analyzeStages(r Report) []StagePoint {
 		start := k * plan.StepDuration
 		end := start + plan.StepDuration
 		afterIdx := at(end)
-		if afterIdx < 0 {
+		if afterIdx < 0 || samples[afterIdx].Second < end {
+			// The stage was not held to completion; a partial hold would
+			// understate its latency and invent a verdict for a stage that
+			// never ran.
 			break
 		}
 		after := samples[afterIdx]

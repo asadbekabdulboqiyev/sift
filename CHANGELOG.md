@@ -7,6 +7,11 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Binary responses no longer leak secrets**: `sanitizeResponse` checked for a NUL byte *after* stripping control bytes, so a binary body was treated as text and any secret inside it survived into the PoC. Binary is now detected on the raw bytes and the body is replaced by an omission note.
+- **Partial staircase stages are not reported**: a stage whose hold was cut short by the timeline ending is skipped instead of being reported with one second of data (and a following stage with zero requests). Only fully held stages get a verdict.
+
 ### Added
 
 - **Attack Surface Graph & Safe PoC Inspector**: a new `internal/pentest` engine groups a security run's findings into `Entry Point → Weakness → Exploit Vector → Business Impact` paths, with a sanitized Safe PoC (HTTP request, observed response snippet, reproducible curl) per path. The pentest, OWASP and 360° results carry `attack_surface`, and the dashboard renders an interactive SVG graph: clicking a weakness opens the PoC drawer with a one-click "Copy cURL PoC". Credential, cookie and token values are redacted; when no raw exchange was captured the request is reconstructed from the finding's location and the PoC says so. The graph supports severity filters, search, pan/zoom, chain focus highlighting, SVG export and an accessible PoC drawer (Escape closes it); a 200-path graph renders in ~8 ms.
