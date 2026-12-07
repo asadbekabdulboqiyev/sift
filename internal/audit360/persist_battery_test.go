@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -75,7 +76,10 @@ func TestJobStoreBattery(t *testing.T) {
 			if err != nil {
 				t.Fatalf("stat: %v", err)
 			}
-			if fi.Mode().Perm() != 0o600 {
+			// Windows ACLs have no owner-only bit: Go reports 0666 there no
+			// matter what mode was requested, so the 0600 assertion is
+			// POSIX-only.
+			if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 				t.Fatalf("mode = %o, want 600", fi.Mode().Perm())
 			}
 			loaded := loadJobStatuses(dir, maxStoredJobs)
