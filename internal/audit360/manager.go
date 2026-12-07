@@ -220,15 +220,26 @@ func (m *Manager) run(ctx context.Context, j *job, target string, maxDur time.Du
 		j.publishStatus()
 	})
 	if err != nil {
+		// Persist the terminal snapshot BEFORE the failed state becomes
+		// visible: publishing first (or applying the state first) lets a
+		// reader — or a restart — observe a finished job that is not on disk
+		// yet. The window is microseconds on POSIX and wide enough to fail
+		// on Windows CI.
+		final := j.snapshot()
+		final.State = "failed"
+		final.Error = err.Error()
+		final.FinishedAt = time.Now()
+		final.UpdatedAt = final.FinishedAt
+		final.ProgressPct = progressFromStages(final.Stages)
+		m.persist(final)
 		j.update(func(s *JobStatus) {
-			s.State = "failed"
-			s.Error = err.Error()
-			s.FinishedAt = time.Now()
-			s.UpdatedAt = s.FinishedAt
-			s.ProgressPct = progressFromStages(s.Stages)
+			s.State = final.State
+			s.Error = final.Error
+			s.FinishedAt = final.FinishedAt
+			s.UpdatedAt = final.UpdatedAt
+			s.ProgressPct = final.ProgressPct
 		})
 		j.publish(Event{Type: "failed", Status: j.snapshot(), Error: err.Error()})
-		m.persist(j.snapshot())
 		return
 	}
 
@@ -239,17 +250,27 @@ func (m *Manager) run(ctx context.Context, j *job, target string, maxDur time.Du
 	j.mu.Lock()
 	j.report = rep
 	j.mu.Unlock()
+	// Persist before the completed state becomes visible, for the same reason
+	// as the failed path above.
+	final := j.snapshot()
+	final.State = "completed"
+	final.Report = rep
+	final.FinishedAt = time.Now()
+	final.UpdatedAt = final.FinishedAt
+	final.CurrentStage = ""
+	markAllDone(final)
+	final.ProgressPct = 100
+	m.persist(final)
 	j.update(func(s *JobStatus) {
-		s.State = "completed"
-		s.Report = rep
-		s.FinishedAt = time.Now()
-		s.UpdatedAt = s.FinishedAt
-		s.CurrentStage = ""
+		s.State = final.State
+		s.Report = final.Report
+		s.FinishedAt = final.FinishedAt
+		s.UpdatedAt = final.UpdatedAt
+		s.CurrentStage = final.CurrentStage
 		markAllDone(s)
-		s.ProgressPct = 100
+		s.ProgressPct = final.ProgressPct
 	})
 	j.publish(Event{Type: "completed", Status: j.snapshot(), Report: rep})
-	m.persist(j.snapshot())
 }
 
 // anchorSeal performs the two seal steps that happen after signing and streams

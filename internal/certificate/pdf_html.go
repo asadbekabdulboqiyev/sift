@@ -19,15 +19,21 @@ const pdfCertMarkerSuffix = ":%SIFT-CERT-JSON-V1%"
 
 // RenderPDF renders a certificate as a PDF.
 // It prefers a Chrome/Chromium headless print of the HTML certificate so the
-// PDF matches the HTML design. The signed certificate JSON is embedded in the
-// PDF as a marker so it remains verifiable. Falls back to the built-in styled
-// PDF renderer when Chrome is unavailable.
+// PDF matches the HTML design, but only when the result verifies: the
+// verifier rebuilds the internal renderer's objects byte for byte, and
+// Chrome's PDF dialect never matches that reconstruction, so an unverified
+// Chrome PDF would produce downloads that fail their own verification (this
+// is exactly what happened on Windows CI, where Chrome/Edge is present).
+// Anything Chrome produces that does not verify falls back to the built-in
+// styled PDF renderer, which is byte-rebuildable by construction.
 func RenderPDF(c *Certificate) ([]byte, error) {
 	if c == nil {
 		return nil, fmt.Errorf("certificate: no certificate to render")
 	}
 	if b, err := renderPDFViaChrome(c); err == nil && len(b) > 0 {
-		return b, nil
+		if _, verr := VerifyPDF(b, nil, false); verr == nil {
+			return b, nil
+		}
 	}
 	return renderStyledCertPDF(c)
 }
