@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/cliux"
@@ -33,6 +34,9 @@ type runOptions struct {
 	spikeWarmup          int
 	spikeHold            int
 	wavePeriod           int
+	stepsRaw             string
+	steps                []int
+	stepDuration         int
 	rps                  int
 	timeout              int
 	keepAlive            bool
@@ -92,7 +96,9 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.StringVar(&o.data, "data", "", "request body (quick mode)")
 	fs.Var(o.headers, "header", "request header in Key=Value form (repeatable)")
 	fs.StringVar(&o.name, "name", "quick-test", "report/test name")
-	fs.StringVar(&o.profile, "profile", "steady", "load profile: steady, soak, linear-ramp, spike, wave, constant-rps, burst")
+	fs.StringVar(&o.profile, "profile", "steady", "load profile: steady, soak, linear-ramp, spike, wave, constant-rps, burst, step")
+	fs.StringVar(&o.stepsRaw, "steps", "", "staircase user counts, comma-separated (e.g. 5,10,20,40); implies --profile step")
+	fs.IntVar(&o.stepDuration, "step-duration", 10, "seconds to hold each staircase stage")
 	fs.IntVar(&o.users, "users", 10, "concurrent virtual users")
 	fs.IntVar(&o.duration, "duration", 30, "test duration in seconds")
 	fs.IntVar(&o.rampUp, "ramp-up", 0, "ramp-up duration in seconds")
@@ -221,6 +227,20 @@ func parseRunOptions() *runOptions {
 func buildRunScenario(o *runOptions) *config.Scenario {
 	nameSet, durationSet := o.explicitFlags()
 
+	// --steps selects the staircase profile; its plan determines both the
+	// concurrency ceiling and the run length.
+	if o.stepsRaw != "" {
+		steps, err := parseSteps(o.stepsRaw)
+		if err != nil {
+			fatal(err)
+		}
+		if o.stepDuration < 1 {
+			fatal(fmt.Errorf("--step-duration must be at least 1 second"))
+		}
+		o.steps = steps
+		o.profile = config.ProfileStep
+	}
+
 	// burst: a short, maximum-speed volley — every user from t=0, no RPS cap.
 	// Defaults to a 3-second window unless --duration is given explicitly.
 	if o.profile == "burst" && !durationSet {
@@ -252,6 +272,17 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 			fatal(err)
 		}
 		scenario = sc
+	}
+
+	// A staircase given on the command line overrides the file's profile (and
+	// the quick-mode defaults), then re-validates the whole shape.
+	if len(o.steps) > 0 {
+		scenario.Profile.Type = config.ProfileStep
+		scenario.Profile.Steps = o.steps
+		scenario.Profile.StepDuration = o.stepDuration
+		if err := scenario.Profile.Normalize(); err != nil {
+			fatal(err)
+		}
 	}
 
 	if o.tlsFP != "" {
@@ -309,6 +340,27 @@ func applyRunSLA(scenario *config.Scenario, o *runOptions) {
 	if !sla.Empty() {
 		scenario.SLA = sla
 	}
+}
+
+// parseSteps parses the comma-separated staircase plan ("5,10,20,40").
+func parseSteps(raw string) ([]int, error) {
+	parts := strings.Split(raw, ",")
+	out := make([]int, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 1 {
+			return nil, fmt.Errorf("--steps: %q is not a positive user count", p)
+		}
+		out = append(out, n)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("--steps needs at least one user count (e.g. 5,10,20,40)")
+	}
+	return out, nil
 }
 
 func (o *runOptions) normalizeMode() {

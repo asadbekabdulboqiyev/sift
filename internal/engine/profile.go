@@ -85,6 +85,54 @@ func (p *spikeProfile) Duration() time.Duration {
 	return p.warmup + p.hold
 }
 
+// stepProfile is a staircase: it holds steps[i] users for stepDur seconds,
+// then climbs to the next stage. Because every stage is held long enough to
+// fill a latency sample, the report can point at the stage where the target
+// actually broke instead of extrapolating from one point.
+type stepProfile struct {
+	steps   []int
+	stepDur time.Duration
+	dur     time.Duration
+}
+
+func (p *stepProfile) stageIndex(elapsed time.Duration) int {
+	if len(p.steps) == 0 {
+		return 0
+	}
+	if p.stepDur <= 0 || elapsed < 0 {
+		return 0
+	}
+	i := int(elapsed / p.stepDur)
+	if i >= len(p.steps) {
+		i = len(p.steps) - 1
+	}
+	return i
+}
+
+func (p *stepProfile) ConcurrencyAt(elapsed time.Duration) int {
+	if len(p.steps) == 0 {
+		return 1
+	}
+	return p.steps[p.stageIndex(elapsed)]
+}
+
+func (p *stepProfile) MaxConcurrency() int {
+	max := 0
+	for _, u := range p.steps {
+		if u > max {
+			max = u
+		}
+	}
+	if max < 1 {
+		max = 1
+	}
+	return max
+}
+
+func (p *stepProfile) Duration() time.Duration {
+	return p.dur
+}
+
 // waveProfile ramps virtual users up and down following a sine wave with the
 // configured period, oscillating between a low and the full user count.
 type waveProfile struct {
@@ -189,6 +237,12 @@ func buildProfile(profile config.Profile) (LoadProfile, error) {
 			spikeUsers: profile.SpikeUsers,
 			warmup:     time.Duration(profile.SpikeWarmup) * time.Second,
 			hold:       time.Duration(profile.SpikeHold) * time.Second,
+		}, nil
+	case config.ProfileStep:
+		return &stepProfile{
+			steps:   profile.Steps,
+			stepDur: time.Duration(profile.StepDuration) * time.Second,
+			dur:     dur,
 		}, nil
 	case config.ProfileWave:
 		return &waveProfile{

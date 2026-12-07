@@ -64,6 +64,10 @@ type Report struct {
 	// measurement, and is present on every completed run (with status
 	// not_measurable when the evidence is insufficient).
 	BreakingPoint *BreakingPoint `json:"breaking_point,omitempty"`
+	// CapacityPlan is the staircase a run followed (step profile only), kept
+	// so the per-stage breakdown in BreakingPoint can be recomputed from the
+	// timeline alone.
+	CapacityPlan *CapacityPlan `json:"capacity_plan,omitempty"`
 }
 
 // renderLatencyBars builds ASCII bar rows for key latency percentiles. Bar
@@ -170,6 +174,12 @@ func Build(t *metrics.Telemetry, scenario *config.Scenario) Report {
 		r.Steps = append(r.Steps, fromStepStats(s.Name, s))
 	}
 	r.SLA = EvaluateSLA(&r, scenario.SLA)
+	if len(scenario.Profile.Steps) > 0 {
+		r.CapacityPlan = &CapacityPlan{
+			Steps:        append([]int(nil), scenario.Profile.Steps...),
+			StepDuration: scenario.Profile.StepDuration,
+		}
+	}
 	r.BreakingPoint = Forecast(r)
 	return r
 }
@@ -323,6 +333,32 @@ func (r Report) Render(w io.Writer) {
 				badge = colorize(colorRed, true, "FAIL")
 			}
 			_, _ = fmt.Fprintf(w, "    %s  %-14s target %-12s actual %s\n", badge, res.Metric, res.Target, res.Actual)
+		}
+		_, _ = fmt.Fprintln(w)
+	}
+
+	// ── Breaking point (staircase runs only) ────────────────────────────
+	if bp := r.BreakingPoint; bp != nil && len(bp.Stages) > 0 {
+		_, _ = fmt.Fprintln(w, colorize(colorBold, c, "  BREAKING POINT (measured staircase)"))
+		_, _ = fmt.Fprintln(w, colorize(colorBold, c, "  ──────────────────────────────────────────────────────────────"))
+		_, _ = fmt.Fprintf(w, "    %-5s %-7s %-10s %-10s %-9s %s\n", "STAGE", "USERS", "REQ/S", "P99", "ERRORS", "VERDICT")
+		for _, st := range bp.Stages {
+			verdict := st.Verdict
+			switch st.Verdict {
+			case "crash":
+				verdict = colorize(colorRed, true, st.Verdict)
+			case "safe":
+				verdict = colorize(colorGreen, c, st.Verdict)
+			case "warning":
+				verdict = colorize(colorYellow, c, st.Verdict)
+			}
+			_, _ = fmt.Fprintf(w, "    %-5d %-7d %-10.1f %-10.0f %-9.1f %s\n", st.Stage, st.Users, st.RPS, st.P99MS, st.ErrorRatePct, verdict)
+		}
+		switch {
+		case bp.Measured:
+			_, _ = fmt.Fprintf(w, "    Crash observed at stage %d: %d users / %.1f req/s\n", bp.MeasuredCrashStage, bp.MeasuredCrashUsers, bp.MeasuredCrashRPS)
+		case bp.NoCrashUpToUsers > 0:
+			_, _ = fmt.Fprintf(w, "    No crash up to %d users in this staircase\n", bp.NoCrashUpToUsers)
 		}
 		_, _ = fmt.Fprintln(w)
 	}

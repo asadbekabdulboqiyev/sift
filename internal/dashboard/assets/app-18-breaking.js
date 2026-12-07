@@ -62,7 +62,7 @@ function bpCardHTML(bp) {
     return '<div class="bp-card"><div class="bp-head">Breaking Point &amp; Crash Forecast</div><div class="bp-empty">No forecast yet — complete a load test and it appears here automatically.</div></div>';
   }
   var html = '<div class="bp-card">';
-  html += '<div class="bp-head">Breaking Point &amp; Crash Forecast <span class="bp-badge">automatic</span></div>';
+  html += '<div class="bp-head">Breaking Point &amp; Crash Forecast <span class="bp-badge">' + (bp.measured ? 'measured' : 'automatic') + '</span></div>';
   if (bp.status !== 'measurable') {
     html += '<div class="bp-empty"><strong>Not measurable.</strong> ' + bpEsc(bp.reason || 'insufficient samples') + '</div>';
     html += '</div>';
@@ -74,6 +74,18 @@ function bpCardHTML(bp) {
   html += '<div class="bp-num bp-headroom"><div class="bp-n">' + bpNum(bp.headroom_multiplier, 1) + 'x</div><div class="bp-l">Headroom</div><div class="bp-s">' + bpEsc(bp.headroom_label || '') + '</div></div>';
   html += '</div>';
   html += '<div class="bp-meta">Bottleneck signal: <strong>' + bpEsc(bp.bottleneck_signal || 'unknown') + '</strong> · tested at ' + bpNum(bp.current_users) + ' users, p99 ' + bpNum(bp.p99_ms, 0) + ' ms, errors ' + bpNum(bp.error_rate_pct, 1) + '%</div>';
+  if (bp.stages && bp.stages.length) {
+    html += '<table class="bp-table"><thead><tr><th>Stage</th><th>Users</th><th>Req/s</th><th>p99</th><th>Errors</th><th>Verdict</th></tr></thead><tbody>';
+    bp.stages.forEach(function(st) {
+      html += '<tr class="bp-v-' + bpEsc(st.verdict) + '"><td>' + bpNum(st.stage) + '</td><td>' + bpNum(st.users) + '</td><td>' + bpNum(st.rps, 1) + '</td><td>' + bpNum(st.p99_ms) + ' ms</td><td>' + bpNum(st.error_rate_pct, 1) + '%</td><td>' + bpEsc(st.verdict) + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    if (bp.measured) {
+      html += '<div class="bp-measured">Measured: the target crossed the crash threshold at stage ' + bpNum(bp.measured_crash_stage) + ' — ' + bpNum(bp.measured_crash_users) + ' users / ' + bpNum(bp.measured_crash_rps, 1) + ' req/s.</div>';
+    } else if (bp.no_crash_up_to_users) {
+      html += '<div class="bp-measured bp-measured-ok">Measured: no crash up to ' + bpNum(bp.no_crash_up_to_users) + ' users in this staircase.</div>';
+    }
+  }
   html += bpCurveSVG(bp);
   html += '<div class="bp-legend"><span class="bp-lg bp-lg-safe">Safe zone</span><span class="bp-lg bp-lg-warn">Warning</span><span class="bp-lg bp-lg-crash">Crash</span><span class="bp-lg bp-lg-cur">Projected p99</span></div>';
   html += '<div class="bp-note">Model-based estimate (' + bpEsc(bp.model || 'tail approximation') + '), not a guarantee. Thresholds: p99 500 ms / 1% errors = safe, p99 2000 ms / 5% errors = crash.</div>';

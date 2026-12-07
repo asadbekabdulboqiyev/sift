@@ -7,7 +7,9 @@ a promise of future work.
 
 ## [Unreleased]
 
-No unreleased changes yet.
+### Added
+
+- **Staircase capacity test**: the new `step` load profile (`sift run --steps 5,10,20,40 --step-duration 10`) climbs the user count stage by stage and holds each stage long enough to measure it. The report gains `breaking_point.stages` (users, req/s, p99, error rate and a safe/warning/crash verdict per stage), and a stage that crossed a crash threshold replaces the extrapolated crash point with the measured one. The dashboard offers the `step` profile with a plan and stage-length field and shows the stage table in the Breaking Point card; the CLI prints the same table.
 
 ## [0.18.7] - 2026-12-06
 

@@ -787,6 +787,8 @@ if (_runAgain) _runAgain.addEventListener('click', startRun);
 /* ---- Sliders ---- */
 bindSlider('inpUsers', 'rngUsers', 'hintUsers', fmtUsersHint);
 bindSlider('inpDuration', 'rngDuration', 'hintDuration', fmtDurationHint);
+var _profSel = document.getElementById('inpProfile');
+if (_profSel) _profSel.addEventListener('change', updateFieldHints);
 updateFieldHints();
 
 /* ---- Lock overlay buttons ---- */

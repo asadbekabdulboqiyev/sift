@@ -21,6 +21,8 @@ function collectConfig() {
     method: elementValue('inpMethod', 'GET') || 'GET',
     rate_limit: parseInt(elementValue('inpRate', '0'), 10) || 0,
     profile: elementValue('inpProfile', 'steady') || 'steady',
+    steps: elementValue('inpSteps', '').split(',').map(function(v) { return parseInt(v, 10); }).filter(function(n) { return n > 0; }),
+    step_duration: parseInt(elementValue('inpStepDuration', '10'), 10) || 10,
     tls_fingerprint: elementValue('inpFingerprint')
   };
 }
@@ -143,6 +145,8 @@ function saveLastConfig(cfg) {
     method: cfg.method,
     rate_limit: cfg.rate_limit,
     profile: cfg.profile,
+    steps: cfg.steps,
+    step_duration: cfg.step_duration,
     tls_fingerprint: cfg.tls_fingerprint
   }));
 }
@@ -172,6 +176,12 @@ function restoreLastConfig() {
   }
   if (typeof c.profile === 'string' && selectHasOption('inpProfile', c.profile)) {
     setVal('inpProfile', c.profile);
+  }
+  if (Array.isArray(c.steps) && c.steps.length) {
+    setVal('inpSteps', c.steps.join(','));
+  }
+  if (typeof c.step_duration === 'number' && c.step_duration > 0) {
+    setVal('inpStepDuration', c.step_duration);
   }
   if (typeof c.tls_fingerprint === 'string' && selectHasOption('inpFingerprint', c.tls_fingerprint)) {
     setVal('inpFingerprint', c.tls_fingerprint);

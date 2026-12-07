@@ -23,6 +23,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/health"
 	prom "github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter"
 	"github.com/asadbekabdulboqiyev/sift/internal/otel"
+	"github.com/asadbekabdulboqiyev/sift/internal/report"
 	"github.com/asadbekabdulboqiyev/sift/internal/version"
 )
 
@@ -276,6 +277,10 @@ Examples:
 	}
 }
 
+// stepProfileName mirrors config.ProfileStep. startRun shadows the config
+// package with its decoded RunConfig, so the value is bound once here.
+const stepProfileName = config.ProfileStep
+
 // approvedRunDialClass is the single seam between target classification and
 // the engine's dial-time control. It exists so launcher refusal on
 // classification failure can be tested without starting the HTTP server.
@@ -313,10 +318,28 @@ func startRun(bridge *dashboard.EngineBridge, srv *dashboard.Server, selfMetrics
 			config.Method = getString(m, "method", "GET")
 			config.RateLimit = getInt(m, "rate_limit", 0)
 			config.Profile = getString(m, "profile", "")
+			config.StepDuration = getInt(m, "step_duration", 10)
+			if rawSteps, ok := m["steps"].([]interface{}); ok {
+				for _, v := range rawSteps {
+					if n, ok := v.(float64); ok && n >= 1 {
+						config.Steps = append(config.Steps, int(n))
+					}
+				}
+			}
 			config.TLSFingerprint = getString(m, "tls_fingerprint", "")
 			config.Body = getString(m, "body", "")
 			config.Headers = getStringMap(m, "headers")
 		}
+	}
+
+	// A staircase's length is the plan (stages x stage length), not the
+	// duration field; keep the progress bar and run state honest.
+	if config.Profile == stepProfileName && len(config.Steps) > 0 {
+		stageLen := config.StepDuration
+		if stageLen <= 0 {
+			stageLen = 10
+		}
+		config.DurationSeconds = len(config.Steps) * stageLen
 	}
 
 	bridge.StartRun(config)
@@ -391,6 +414,11 @@ func startRun(bridge *dashboard.EngineBridge, srv *dashboard.Server, selfMetrics
 
 		// Final snapshot with the completed telemetry, then finish the run.
 		bridge.PushSnapshot(bridge.SnapshotFromTelemetry(tel))
+		// Build the full report once so the history entry carries the
+		// staircase stages, not just the single-point forecast.
+		if rep := report.Build(tel, sc); rep.BreakingPoint != nil {
+			bridge.SetFinalBreakingPoint(rep.BreakingPoint)
+		}
 		if bridge.IsStopped() {
 			fmt.Printf("  ⏹ Run stopped — %d requests\n", tel.TotalRequests())
 		} else {
@@ -488,6 +516,8 @@ func scenarioFromConfig(cfg *dashboard.RunConfig) (*config.Scenario, error) {
 		Type:           profileType,
 		Users:          users,
 		Duration:       duration,
+		Steps:          cfg.Steps,
+		StepDuration:   cfg.StepDuration,
 		RPS:            cfg.RateLimit,
 		KeepAlive:      &keepAlive,
 		TLSFingerprint: cfg.TLSFingerprint,

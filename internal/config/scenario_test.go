@@ -597,3 +597,49 @@ func TestLoadRejectsOversizedFile(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+func TestNormalizeStepProfile(t *testing.T) {
+	p := Profile{Type: ProfileStep, Steps: []int{5, 10, 20}, StepDuration: 3}
+	if err := p.Normalize(); err != nil {
+		t.Fatalf("Normalize: %v", err)
+	}
+	if p.Users != 20 {
+		t.Errorf("users = %d, want 20 (the highest stage)", p.Users)
+	}
+	if p.Duration != 9 {
+		t.Errorf("duration = %d, want 9 (3 stages x 3s)", p.Duration)
+	}
+	if p.TotalDuration() != 9 {
+		t.Errorf("total duration = %d, want 9", p.TotalDuration())
+	}
+}
+
+func TestNormalizeStepProfileDefaults(t *testing.T) {
+	p := Profile{Type: ProfileStep}
+	if err := p.Normalize(); err != nil {
+		t.Fatalf("Normalize: %v", err)
+	}
+	if len(p.Steps) == 0 {
+		t.Fatal("default steps were not filled")
+	}
+	if p.StepDuration != 10 {
+		t.Errorf("step_duration = %d, want 10", p.StepDuration)
+	}
+	if p.Duration != len(p.Steps)*10 {
+		t.Errorf("duration = %d, want %d", p.Duration, len(p.Steps)*10)
+	}
+}
+
+func TestNormalizeStepProfileRejectsBadPlan(t *testing.T) {
+	for name, p := range map[string]Profile{
+		"zero stage":   {Type: ProfileStep, Steps: []int{5, 0}, StepDuration: 5},
+		"huge stage":   {Type: ProfileStep, Steps: []int{MaxUsers + 1}, StepDuration: 5},
+		"too long run": {Type: ProfileStep, Steps: []int{10}, StepDuration: MaxDurationSeconds + 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := p.Normalize(); err == nil {
+				t.Fatal("expected an error")
+			}
+		})
+	}
+}

@@ -264,3 +264,27 @@ func engineForURL(t *testing.T, url string) (*engine.Engine, error) {
 	}
 	return engine.New(sc)
 }
+
+func TestScenarioFromConfigStepPlan(t *testing.T) {
+	sc, err := scenarioFromConfig(&dashboard.RunConfig{
+		TargetURL:    "http://127.0.0.1:1/health",
+		Profile:      config.ProfileStep,
+		Steps:        []int{3, 6, 12},
+		StepDuration: 2,
+	})
+	if err != nil {
+		t.Fatalf("scenarioFromConfig(step): %v", err)
+	}
+	if sc.Profile.Type != config.ProfileStep {
+		t.Errorf("profile = %q, want %q", sc.Profile.Type, config.ProfileStep)
+	}
+	if len(sc.Profile.Steps) != 3 || sc.Profile.Steps[2] != 12 {
+		t.Errorf("steps = %v, want [3 6 12]", sc.Profile.Steps)
+	}
+	if sc.Profile.Users != 12 {
+		t.Errorf("users = %d, want the highest stage 12", sc.Profile.Users)
+	}
+	if sc.Profile.Duration != 6 {
+		t.Errorf("duration = %d, want 3 stages x 2s = 6", sc.Profile.Duration)
+	}
+}

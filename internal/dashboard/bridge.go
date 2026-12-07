@@ -26,6 +26,7 @@ type EngineBridge struct {
 	config    *RunConfig
 	startTime time.Time
 	lastSnap  *LiveSnapshot
+	finalBP   *report.BreakingPoint
 
 	// Per-request bookkeeping (RecordRequest path). Snapshots pushed from the
 	// engine telemetry already carry authoritative totals, so these are only
@@ -298,6 +299,7 @@ func (b *EngineBridge) finish(failed bool, errMsg string) {
 	b.finished = true
 	stopped := b.stopped
 	config := b.config
+	finalBP := b.finalBP
 	startTime := b.startTime
 	snap := b.lastSnap
 	elapsed := time.Since(startTime)
@@ -372,16 +374,19 @@ func (b *EngineBridge) finish(failed bool, errMsg string) {
 	if totalReqs > 0 {
 		errPct = float64(totalErrors) / float64(totalReqs) * 100
 	}
-	bp := report.Forecast(report.Report{
-		ActiveUsers:   int64(config.Users),
-		RPS:           rps,
-		ErrorRatePct:  errPct,
-		TotalRequests: totalReqs,
-		Overall: report.StepReport{
-			P50: time.Duration(p50 * float64(time.Millisecond)),
-			P99: time.Duration(p99 * float64(time.Millisecond)),
-		},
-	})
+	bp := finalBP
+	if bp == nil {
+		bp = report.Forecast(report.Report{
+			ActiveUsers:   int64(config.Users),
+			RPS:           rps,
+			ErrorRatePct:  errPct,
+			TotalRequests: totalReqs,
+			Overall: report.StepReport{
+				P50: time.Duration(p50 * float64(time.Millisecond)),
+				P99: time.Duration(p99 * float64(time.Millisecond)),
+			},
+		})
+	}
 
 	entry := HistoryEntry{
 		ID:        fmt.Sprintf("run-%d", startTime.UnixMilli()),
@@ -630,4 +635,13 @@ func (b *EngineBridge) AttachEngineSink() *evidence.Collector {
 	}
 	b.engineFeedsSamples = true
 	return b.collector
+}
+
+// SetFinalBreakingPoint attaches the breaking-point block of the completed
+// run's full report. The report is built from the engine telemetry, so it
+// carries the staircase stages that a live snapshot alone cannot.
+func (b *EngineBridge) SetFinalBreakingPoint(bp *report.BreakingPoint) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.finalBP = bp
 }

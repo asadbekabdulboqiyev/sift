@@ -215,6 +215,13 @@ function updateFieldHints() {
   setHint('hintDuration', fmtDurationHint(document.getElementById('inpDuration').value));
   syncSliderFromInput('inpUsers', 'rngUsers', null, fmtUsersHint);
   syncSliderFromInput('inpDuration', 'rngDuration', null, fmtDurationHint);
+  // The staircase plan only applies to the step profile.
+  var prof = document.getElementById('inpProfile');
+  var isStep = !!prof && prof.value === 'step';
+  ['fieldSteps', 'fieldStepDuration'].forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) el.hidden = !isStep;
+  });
 }
 function setHint(id, txt) {
   var h = document.getElementById(id);

@@ -28,7 +28,7 @@ sift version         # build version
 | Add a header (repeatable) | `sift run --url … --header "Authorization=Bearer x"` |
 | Compare against a baseline report | `sift run --url … --compare reports/prev.json` |
 
-Profiles: `steady`, `soak`, `linear-ramp`, `spike`, `wave`, `constant-rps`.
+Profiles: `steady`, `soak`, `linear-ramp`, `spike`, `wave`, `constant-rps`, `step` (`--steps 5,10,20,40 --step-duration 10`).
 Use `--coordinated-omission` for a more honest latency on paced runs.
 
 ## Distributed load test (master + workers)

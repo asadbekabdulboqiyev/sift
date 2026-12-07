@@ -479,7 +479,18 @@
           <option value="spike">spike</option>
           <option value="wave">wave</option>
           <option value="constant-rps">constant-rps</option>
+          <option value="step">step (staircase)</option>
         </select>
+      </div>
+      <div class="field field-sm" id="fieldSteps" hidden>
+        <label class="field-label" for="inpSteps">Steps</label>
+        <input id="inpSteps" type="text" value="5,10,20,40" placeholder="5,10,20,40" title="Concurrent users per staircase stage (comma-separated)" aria-describedby="hintSteps">
+        <span class="field-hint" id="hintSteps">users per stage</span>
+      </div>
+      <div class="field field-sm" id="fieldStepDuration" hidden>
+        <label class="field-label" for="inpStepDuration">Stage length</label>
+        <input id="inpStepDuration" type="number" value="10" min="1" max="86400" title="Seconds each staircase stage is held">
+        <span class="field-hint">seconds</span>
       </div>
       <div class="field">
         <label class="field-label" for="inpFingerprint">TLS Fingerprint</label>

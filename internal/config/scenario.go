@@ -27,6 +27,10 @@ const (
 	ProfileWave        = "wave"
 	ProfileConstantRPS = "constant-rps"
 	ProfileBurst       = "burst"
+	// ProfileStep is a staircase: the user count climbs through Steps, each
+	// held for StepDuration seconds, so the breaking point can be observed
+	// instead of extrapolated from a single operating point.
+	ProfileStep = "step"
 
 	// MaxUsers caps virtual users accepted by Normalize and public APIs.
 	MaxUsers = 100_000
@@ -55,11 +59,16 @@ type Profile struct {
 	SpikeWarmup int    `yaml:"spike_warmup" json:"spike_warmup"`
 	SpikeHold   int    `yaml:"spike_hold" json:"spike_hold"`
 	WavePeriod  int    `yaml:"wave_period" json:"wave_period"`
-	RPS         int    `yaml:"rps" json:"rps"`
-	TargetRPS   int    `yaml:"target_rps" json:"target_rps"`
-	Timeout     int    `yaml:"timeout" json:"timeout"`
-	KeepAlive   *bool  `yaml:"keep_alive" json:"keep_alive"`
-	Gate        bool   `yaml:"gate" json:"gate"`
+	// Steps and StepDuration shape the "step" (staircase) profile: Steps holds
+	// the concurrent user count of each stage, StepDuration is how many
+	// seconds each stage is held.
+	Steps        []int `yaml:"steps" json:"steps"`
+	StepDuration int   `yaml:"step_duration" json:"step_duration"`
+	RPS          int   `yaml:"rps" json:"rps"`
+	TargetRPS    int   `yaml:"target_rps" json:"target_rps"`
+	Timeout      int   `yaml:"timeout" json:"timeout"`
+	KeepAlive    *bool `yaml:"keep_alive" json:"keep_alive"`
+	Gate         bool  `yaml:"gate" json:"gate"`
 	// CoordinatedOmission enables Gil Tene's coordinated-omission correction
 	// for paced runs: when the generator falls behind its own arrival schedule
 	// (every virtual user blocked on a slow response), the accumulated skew is
@@ -334,9 +343,37 @@ func (p *Profile) Normalize() error {
 		p.RampUp = 0
 	}
 	switch p.Type {
-	case ProfileSteady, ProfileSoak, ProfileLinearRamp, ProfileSpike, ProfileWave, ProfileConstantRPS:
+	case ProfileSteady, ProfileSoak, ProfileLinearRamp, ProfileSpike, ProfileWave, ProfileConstantRPS, ProfileStep:
 	default:
-		return fmt.Errorf("unsupported load profile %q (use: %s, %s, %s, %s, %s, %s, %s)", p.Type, ProfileSteady, ProfileSoak, ProfileLinearRamp, ProfileSpike, ProfileWave, ProfileConstantRPS, ProfileBurst)
+		return fmt.Errorf("unsupported load profile %q (use: %s, %s, %s, %s, %s, %s, %s, %s)", p.Type, ProfileSteady, ProfileSoak, ProfileLinearRamp, ProfileSpike, ProfileWave, ProfileConstantRPS, ProfileBurst, ProfileStep)
+	}
+
+	// The staircase plan determines the concurrency ceiling and the run
+	// length, so it is resolved before the generic defaults below.
+	if p.Type == ProfileStep {
+		if len(p.Steps) == 0 {
+			p.Steps = []int{5, 10, 20, 40, 80}
+		}
+		maxUsers := 0
+		for i, u := range p.Steps {
+			if u < 1 {
+				return fmt.Errorf("steps[%d] (%d) must be at least 1 user", i, u)
+			}
+			if u > MaxUsers {
+				return fmt.Errorf("steps[%d] (%d) exceeds maximum of %d users", i, u, MaxUsers)
+			}
+			if u > maxUsers {
+				maxUsers = u
+			}
+		}
+		if p.StepDuration <= 0 {
+			p.StepDuration = 10
+		}
+		if p.StepDuration > MaxDurationSeconds {
+			return fmt.Errorf("step_duration (%d) exceeds maximum of %d seconds", p.StepDuration, MaxDurationSeconds)
+		}
+		p.Users = maxUsers
+		p.Duration = len(p.Steps) * p.StepDuration
 	}
 
 	if p.Type == ProfileConstantRPS {

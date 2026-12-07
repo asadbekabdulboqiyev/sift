@@ -130,7 +130,7 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 
 ### Load & Performance
 - Protocols: HTTP/HTTPS, WebSocket (`ws`/`wss`), gRPC (`grpc`/`grpcs`), TCP, UDP
-- Profiles: `steady`, `soak`, `linear-ramp`, `spike`, `wave`, `constant-rps`
+- Profiles: `steady`, `soak`, `linear-ramp`, `spike`, `wave`, `constant-rps`, `step` (staircase)
 - Scenario engine: YAML/JSON multi-step flows, variables (`{{var}}`), extraction, assertions
 - Controls: users, duration, ramp-up, timeout, keep-alive, global RPS, pre-warm
 - TLS fingerprint presets (where applicable): `chrome`, `firefox`, `safari`, `edge`, `ios`, `android_okhttp`, `randomized`, `golang`
@@ -857,6 +857,9 @@ sift run --url https://api.example.com --profile constant-rps --target-rps 1000 
 # Ramp-up with SLA gate
 sift run --url https://api.example.com --profile linear-ramp --users 1000 --ramp-up 30 --duration 90 \
   --expect-p99-ms 200 --expect-error-rate 1
+
+# Staircase: climb the load and find the breaking point (--steps implies --profile step)
+sift run --url https://api.example.com --steps 5,10,20,40 --step-duration 10
 
 # Baseline comparison (regression gate)
 sift run --url https://api.example.com --users 50 --duration 30 \

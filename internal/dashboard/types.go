@@ -45,8 +45,12 @@ type RunConfig struct {
 	Headers         map[string]string `json:"headers,omitempty"`
 	Body            string            `json:"body,omitempty"`
 	Profile         string            `json:"profile,omitempty"`
-	TLSFingerprint  string            `json:"tls_fingerprint,omitempty"`
-	Authorized      string            `json:"authorized,omitempty"`
+	// Steps/StepDuration shape the "step" (staircase) profile: the user
+	// counts of each stage and how long each is held.
+	Steps          []int  `json:"steps,omitempty"`
+	StepDuration   int    `json:"step_duration,omitempty"`
+	TLSFingerprint string `json:"tls_fingerprint,omitempty"`
+	Authorized     string `json:"authorized,omitempty"`
 }
 
 // RunState is the current status and timing of a dashboard load run.

@@ -75,10 +75,64 @@ type BreakingPoint struct {
 	// Model names the approximation so a reader never mistakes it for a
 	// measurement.
 	Model string `json:"model"`
+
+	// Measured staircase results. They are present only when the run used
+	// the step profile: Stages holds one row per held stage, and Measured is
+	// true when a stage actually crossed a crash threshold, so the headline
+	// crash point is an observation rather than an extrapolation.
+	Stages             []StagePoint `json:"stages,omitempty"`
+	Measured           bool         `json:"measured,omitempty"`
+	MeasuredSafeUsers  int64        `json:"measured_safe_users,omitempty"`
+	MeasuredSafeRPS    float64      `json:"measured_safe_rps,omitempty"`
+	MeasuredCrashUsers int64        `json:"measured_crash_users,omitempty"`
+	MeasuredCrashRPS   float64      `json:"measured_crash_rps,omitempty"`
+	MeasuredCrashStage int          `json:"measured_crash_stage,omitempty"`
+	NoCrashUpToUsers   int64        `json:"no_crash_up_to_users,omitempty"`
 }
 
-// Forecast computes the breaking-point block for a completed report.
+// CapacityPlan is the staircase a run followed. It is copied into the
+// report so the stage breakdown can be recomputed from the timeline alone.
+type CapacityPlan struct {
+	Steps        []int `json:"steps"`
+	StepDuration int   `json:"step_duration"`
+}
+
+// StagePoint is one held stage of a staircase run.
+type StagePoint struct {
+	Stage        int     `json:"stage"`
+	Users        int64   `json:"users"`
+	RPS          float64 `json:"rps"`
+	P50MS        float64 `json:"p50_ms"`
+	P99MS        float64 `json:"p99_ms"`
+	ErrorRatePct float64 `json:"error_rate_pct"`
+	Requests     uint64  `json:"requests"`
+	Errors       uint64  `json:"errors"`
+	// Verdict is safe, warning, crash or unknown, using the same thresholds
+	// as the forecast.
+	Verdict string `json:"verdict"`
+}
+
+// Forecast computes the breaking-point block for a completed report: the
+// queueing-model extrapolation plus, for staircase runs, the stage results
+// that were actually observed.
 func Forecast(r Report) *BreakingPoint {
+	bp := forecastModel(r)
+	bp.applyStages(analyzeStages(r))
+	if bp.Measured && bp.Status != "measurable" {
+		// A crash that was observed is a measurement even when there are too
+		// few samples to fit the model.
+		bp.Status = "measurable"
+		bp.Reason = ""
+		bp.Model = "measured staircase (stage thresholds)"
+		if bp.P99MS == 0 {
+			bp.P99MS = round2(bp.Stages[bp.MeasuredCrashStage-1].P99MS)
+		}
+	}
+	return bp
+}
+
+// forecastModel is the single-point extrapolation half of Forecast.
+func forecastModel(r Report) *BreakingPoint {
 	reqs := r.TotalRequests
 	if reqs < minSampleCount {
 		return &BreakingPoint{
@@ -251,3 +305,131 @@ func projectCurve(capUsers, capRPS, p50, u0, errPct float64, crashUsers int64) [
 }
 
 func round2(v float64) float64 { return math.Round(v*100) / 100 }
+
+// analyzeStages turns the per-second timeline into one row per staircase
+// stage. Requests and errors are cumulative, so a stage is the difference
+// between its boundary samples. Latency fields are per-second percentiles, so
+// a stage keeps the worst p99 and p50 it observed.
+func analyzeStages(r Report) []StagePoint {
+	plan := r.CapacityPlan
+	if plan == nil || len(plan.Steps) == 0 || plan.StepDuration <= 0 || len(r.Timeline) == 0 {
+		return nil
+	}
+	samples := r.Timeline
+	// at returns the index of the last sample at or before sec, or -1.
+	at := func(sec int) int {
+		idx := -1
+		for i, s := range samples {
+			if s.Second <= sec {
+				idx = i
+			} else {
+				break
+			}
+		}
+		return idx
+	}
+	out := make([]StagePoint, 0, len(plan.Steps))
+	for k, users := range plan.Steps {
+		start := k * plan.StepDuration
+		end := start + plan.StepDuration
+		afterIdx := at(end)
+		if afterIdx < 0 {
+			break
+		}
+		after := samples[afterIdx]
+		var baseReq, baseErr uint64
+		baseSec := 0
+		if k > 0 {
+			if b := at(start); b >= 0 {
+				baseReq, baseErr = samples[b].Requests, samples[b].Errors
+				baseSec = samples[b].Second
+			}
+		}
+		reqs := after.Requests - baseReq
+		errs := after.Errors - baseErr
+		secs := after.Second - baseSec
+		if secs <= 0 {
+			secs = plan.StepDuration
+		}
+		st := StagePoint{Stage: k + 1, Users: int64(users), Requests: reqs, Errors: errs}
+		if reqs > 0 {
+			st.RPS = round2(float64(reqs) / float64(secs))
+			st.ErrorRatePct = round2(float64(errs) / float64(reqs) * 100)
+		}
+		for _, s := range samples {
+			if s.Second <= start || s.Second > end {
+				continue
+			}
+			if s.P99MS > st.P99MS {
+				st.P99MS = s.P99MS
+			}
+			if s.P50MS > st.P50MS {
+				st.P50MS = s.P50MS
+			}
+		}
+		switch {
+		case reqs == 0:
+			st.Verdict = "unknown"
+		case st.ErrorRatePct > CrashErrorPct || (st.P99MS > 0 && st.P99MS > CrashP99MS):
+			st.Verdict = "crash"
+		case st.P99MS > 0 && st.P99MS < SafeP99MS && st.ErrorRatePct < SafeErrorPct:
+			st.Verdict = "safe"
+		default:
+			st.Verdict = "warning"
+		}
+		out = append(out, st)
+	}
+	return out
+}
+
+// applyStages folds observed staircase results into the forecast. A measured
+// crash replaces the extrapolated headline numbers; without one, the highest
+// safe stage only raises the lower bound.
+func (bp *BreakingPoint) applyStages(stages []StagePoint) {
+	if len(stages) == 0 {
+		return
+	}
+	bp.Stages = stages
+	crashIdx, safeIdx := -1, -1
+	for i, st := range stages {
+		if st.Verdict == "safe" {
+			safeIdx = i
+		}
+		if st.Verdict == "crash" && crashIdx < 0 {
+			crashIdx = i
+		}
+	}
+	if safeIdx >= 0 {
+		bp.MeasuredSafeUsers = stages[safeIdx].Users
+		bp.MeasuredSafeRPS = stages[safeIdx].RPS
+	}
+	if crashIdx >= 0 {
+		c := stages[crashIdx]
+		bp.Measured = true
+		bp.MeasuredCrashStage = c.Stage
+		bp.MeasuredCrashUsers = c.Users
+		bp.MeasuredCrashRPS = c.RPS
+		// An observed failure beats the model extrapolation.
+		bp.EstimatedCrashUsers = c.Users
+		bp.EstimatedCrashRPS = c.RPS
+		bp.MaxSafeUsers = bp.MeasuredSafeUsers
+		bp.MaxSafeRPS = bp.MeasuredSafeRPS
+		bp.HeadroomMultiplier = round2(float64(c.Users) / math.Max(1, float64(bp.CurrentUsers)))
+		bp.HeadroomLabel = fmt.Sprintf("measured crash at stage %d (%d users, %.1f req/s)", c.Stage, c.Users, c.RPS)
+		switch {
+		case c.ErrorRatePct > CrashErrorPct:
+			bp.BottleneckSignal = "Error rate spike (measured)"
+		case c.P99MS > CrashP99MS:
+			bp.BottleneckSignal = "Latency saturation (measured)"
+		}
+		return
+	}
+	last := stages[len(stages)-1]
+	if last.Verdict == "safe" {
+		bp.NoCrashUpToUsers = last.Users
+		if bp.MaxSafeUsers < last.Users {
+			bp.MaxSafeUsers = last.Users
+			bp.MaxSafeRPS = last.RPS
+		}
+	}
+}

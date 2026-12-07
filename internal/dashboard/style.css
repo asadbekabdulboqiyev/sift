@@ -3461,3 +3461,17 @@ html {
 #btnDemoStore.tp-58::after { left: auto; right: 0; transform: translate(0, -10px); }
 #btnDemoStore.tp-58:hover::after, #btnDemoStore.tp-58:focus-visible::after { transform: translate(0, 0); }
 #btnDemoStore.tp-58::before { display: none; }
+
+/* Measured staircase table inside the breaking-point card */
+.bp-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+.bp-table th, .bp-table td { text-align: right; padding: 6px 8px; border-bottom: 1px solid #e2e8f0; }
+.bp-table th:first-child, .bp-table td:first-child { text-align: left; }
+.bp-table th { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #64748b; font-weight: 600; }
+.bp-table td { color: #0f172a; font-variant-numeric: tabular-nums; }
+.bp-table tr.bp-v-safe td:last-child { color: #15803d; font-weight: 700; }
+.bp-table tr.bp-v-warning td:last-child { color: #b45309; font-weight: 700; }
+.bp-table tr.bp-v-crash td { color: #b91c1c; }
+.bp-table tr.bp-v-crash td:last-child { font-weight: 800; }
+.bp-table tr.bp-v-unknown td { color: #94a3b8; }
+.bp-measured { font-size: 12px; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.bp-measured-ok { background: #f0fdf4; color: #166534; border-color: #bbf7d0; }
