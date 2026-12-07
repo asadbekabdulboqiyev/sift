@@ -358,7 +358,7 @@ func documentObjectsMatch(data []byte, c *Certificate) (bool, int, string, error
 				return false, fmt.Sprintf("object %d cannot be read: %v", n, err)
 			}
 			if !bytes.Equal(got, want[n]) {
-				return false, fmt.Sprintf("object %d is not the object this certificate renders", n)
+				return false, fmt.Sprintf("object %d is not the object this certificate renders (got %q, want %q)", n, headBytes(got, 110), headBytes(want[n], 110))
 			}
 		}
 		for _, m := range reObjHeader.FindAllSubmatchIndex(data, -1) {
@@ -373,9 +373,12 @@ func documentObjectsMatch(data []byte, c *Certificate) (bool, int, string, error
 	}
 
 	// Try styled layout (current), then styled compat (older pagination), then legacy.
+	var styledDetail string
 	if want, evObj, err := styledExpectedPDFObjects(c); err == nil {
-		if ok, _ := tryMatch(want, evObj); ok {
+		if ok, reason := tryMatch(want, evObj); ok {
 			return true, evObj - 1, "", nil
+		} else {
+			styledDetail = reason
 		}
 	}
 	if want, evObj, err := styledExpectedPDFObjectsCompatV1(c); err == nil {
@@ -387,6 +390,9 @@ func documentObjectsMatch(data []byte, c *Certificate) (bool, int, string, error
 		if ok, reason := tryMatch(want, evObj); ok {
 			return true, evObj - 1, "", nil
 		} else {
+			if styledDetail != "" {
+				reason += " (styled layout: " + styledDetail + ")"
+			}
 			return false, 0, reason, nil
 		}
 	}

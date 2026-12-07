@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -331,7 +332,11 @@ func (b *EngineBridge) finish(failed bool, errMsg string) {
 	// Emit attestation on completion/stopped with the same actual duration used
 	// for the final run state and history entry, so overview/history/attestation
 	// cannot drift in timing.
-	_ = b.emitAttestation(actualDuration)
+	if err := b.emitAttestation(actualDuration); err != nil {
+		// A completed run without its attestation bundle is a real loss (the
+		// evidence was never written), so surface it instead of swallowing.
+		log.Printf("dashboard: attestation emit failed: %v", err)
+	}
 
 	progress := 100.0
 	if config.DurationSeconds > 0 {

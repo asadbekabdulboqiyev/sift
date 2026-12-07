@@ -339,9 +339,12 @@ func certQRPayload(c *Certificate) string {
 	if c == nil {
 		return ""
 	}
-	if v := strings.TrimSpace(c.VerifyURL); v != "" {
-		return v
-	}
+	// Deliberately NOT VerifyURL: it is a post-issuance decoration that the
+	// certificate's MarshalJSON whitelist excludes, so a verifier rebuilding
+	// the objects from the sealed JSON cannot reproduce a QR that encoded
+	// it — the drawn QR (and thus the content stream) would differ from the
+	// sealed render and every such PDF would fail object verification. The
+	// payload below uses only signed, serialized fields.
 	a := c.Assessment
 	payload := map[string]any{"v": 1, "type": "sift.certificate", "id": strings.TrimSpace(c.CertificateID), "sha": strings.TrimSpace(a.DocumentSHA), "ver": strings.TrimSpace(c.Version), "target": strings.TrimSpace(a.Target)}
 	b, _ := json.Marshal(payload)
