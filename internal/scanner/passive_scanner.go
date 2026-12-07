@@ -260,6 +260,12 @@ type PassiveOptions struct {
 	// QUIC handshake can take seconds, it needs an HTTPS target, and it only runs
 	// when the requester is a *Guard with a dial-time authorization hook.
 	HTTP3 bool
+
+	// OnCheck, when non-nil, is called with each check family's name as it
+	// runs. It is a progress hook for live UIs that want to show what a scan
+	// is doing instead of going silent until it finishes. Checks run
+	// sequentially; the hook must be cheap and must not block.
+	OnCheck func(name string)
 }
 
 // PassiveScanner runs the passive check family against one base URL. It is safe
@@ -469,6 +475,9 @@ func (p *PassiveScanner) passiveCheckCatalog() []passiveCheck {
 // response can never take down the whole scan.
 func (p *PassiveScanner) passiveRunCheck(c passiveCheck, ctx context.Context, acc *passiveFindingSet, pages []*passiveResponse, baseline *passiveSoft404Baseline) {
 	p.passiveGuard("check "+c.name, func() { c.run(p, ctx, acc, pages, baseline) })
+	if p.opts.OnCheck != nil {
+		p.opts.OnCheck(c.name)
+	}
 }
 
 // passiveFetchPages fetches the configured page set. A page the core.Requester

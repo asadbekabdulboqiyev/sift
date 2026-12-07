@@ -86,6 +86,11 @@ type Server struct {
 	attestMu   sync.RWMutex
 	attestInfo AttestationInfo
 
+	// pentestJobs holds live pentest (War Room) jobs. Lazily created because
+	// tests construct Server values directly; guarded by pentestJobsMu.
+	pentestJobsMu sync.Mutex
+	pentestJobs   *pentestLiveManager
+
 	// version is the host binary's build version, stamped into certificates
 	// issued from the browser. It is set through SetVersion; "dev" is honest
 	// when a caller does not know better.

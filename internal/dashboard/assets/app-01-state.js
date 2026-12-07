@@ -77,6 +77,8 @@ function scheduleRender() {
    WEBSOCKET
    ========================================================================== */
 var wsRetryTimer = null;
+var wsAttempts = 0;
+var wsLostToastShown = false;
 
 function connect() {
   if (wsRetryTimer) { clearTimeout(wsRetryTimer); wsRetryTimer = null; }
@@ -94,9 +96,11 @@ function connect() {
   ws.onopen = function() {
     S.connected = true;
     S.everOpened = true;
+    wsAttempts = 0;
+    wsLostToastShown = false;
     if (S.locked) closeLocked();
     updateConnStatus();
-    toast('Connected to dashboard', 'success');
+    if (!S.welcomed) { S.welcomed = true; toast('Connected to dashboard', 'success'); }
   };
   ws.onmessage = function(e) {
     var msg;
@@ -160,18 +164,45 @@ function connect() {
     updateConnStatus();
     if (S.locked) return;                        // already locked — no retry
     if (!S.everOpened) { probeAuth(); return; }  // handshake never opened — could be auth
+    if (!wsLostToastShown) {
+      wsLostToastShown = true;
+      toast('Connection lost — reconnecting…', 'info');
+    }
     scheduleReconnect();
   };
-  ws.onerror = function(e) {
+  ws.onerror = function() {
+    // Browsers always fire onclose right after onerror; the close handler
+    // owns the user-facing message. Toasting here spammed an error banner
+    // on every retry attempt while the dashboard was unreachable.
     updateConnStatus();
-    toast('WebSocket error — reconnecting…', 'error');
   };
 }
 
 function scheduleReconnect() {
   if (S.locked) return;
   if (wsRetryTimer) return;
-  wsRetryTimer = setTimeout(function() { wsRetryTimer = null; connect(); }, 2000);
+  if (document.hidden) return;  // visibilitychange reconnects on return
+  wsAttempts++;
+  // Exponential backoff (1s doubling to a 30s cap) plus jitter: a dead
+  // server must not be hammered every two seconds from every open tab.
+  var delay = Math.min(30000, 1000 * Math.pow(2, Math.min(wsAttempts - 1, 5))) + Math.floor(Math.random() * 300);
+  wsRetryTimer = setTimeout(function() { wsRetryTimer = null; connect(); }, delay);
+}
+
+if (document.addEventListener) {
+  document.addEventListener('visibilitychange', function() {
+    if (document.hidden) {
+      if (wsRetryTimer) { clearTimeout(wsRetryTimer); wsRetryTimer = null; }
+      return;
+    }
+    if (!S.connected && !S.locked && (!ws || ws.readyState !== 1)) {
+      wsAttempts = 0;
+      connect();
+    }
+  });
+  window.addEventListener('pagehide', function() {
+    if (wsRetryTimer) { clearTimeout(wsRetryTimer); wsRetryTimer = null; }
+  });
 }
 
 /* Control-API auth: the server may require a bearer token / API key

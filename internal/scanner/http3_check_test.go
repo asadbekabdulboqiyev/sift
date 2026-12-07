@@ -230,3 +230,37 @@ func TestHTTP3RefusalClassification(t *testing.T) {
 		}
 	}
 }
+
+// TestPassiveOnCheckHookReportsFamilies pins the live-progress hook: every
+// check family reports in as it runs, so a UI can show what a scan is doing
+// instead of going silent until it finishes.
+func TestPassiveOnCheckHookReportsFamilies(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Test", "1")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	var names []string
+	g := mustGuard(t, GuardConfig{AllowAll: true})
+	ps, err := NewPassiveScanner(srv.URL+"/", g, PassiveOptions{
+		OnCheck: func(name string) { names = append(names, name) },
+	})
+	if err != nil {
+		t.Fatalf("NewPassiveScanner: %v", err)
+	}
+	_ = ps.ScanAll(context.Background())
+	if len(names) < 5 {
+		t.Fatalf("OnCheck reported %d families (%v), want the whole catalog", len(names), names)
+	}
+	found := false
+	for _, n := range names {
+		if n == "jwt" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("OnCheck names %v do not include jwt", names)
+	}
+}

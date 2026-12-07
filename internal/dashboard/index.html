@@ -822,6 +822,13 @@
     </form>
 
     <div class="pentest-status" id="pentestStatus" role="status" aria-live="polite"></div>
+    <div class="pt-live hidden" id="pentestLive">
+      <div class="pt-live-head"><span class="pt-live-dot" aria-hidden="true"></span><span class="pt-live-title">Pentest War Room</span><span class="pt-live-count" id="ptLiveCount">0 findings</span><span class="pt-live-status" id="ptLiveStatus">LIVE</span></div>
+      <div class="pt-progress"><i id="ptProgressBar"></i></div>
+      <div class="pt-live-now" id="ptLiveNow">Starting…</div>
+      <div class="pt-stages" id="ptStages"></div>
+      <ol class="pt-feed" id="ptFeed" aria-live="polite"></ol>
+    </div>
     <div id="pentestUrlSafetyWarn" class="field-hint" style="display:none;margin:8px 0 0;padding:10px 12px;border-radius:10px;border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.08);color:#fbbf24"></div>
 
     <div class="pentest-results hidden" id="pentestResults">

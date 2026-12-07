@@ -8,6 +8,8 @@ func scanRoutes() []appRoute {
 		{path: "/api/owasp/scan", handler: (*Server).handleOWASPScan},
 
 		{path: "/api/pentest/scan", handler: (*Server).handlePentestScan},
+		{path: "/api/pentest/start", handler: (*Server).handlePentestStart},
+		{path: "/api/pentest/status", handler: (*Server).handlePentestStatus},
 		{path: "/api/pentest/latest", handler: (*Server).handlePentestLatest},
 		{path: "/api/evidence/gate", handler: (*Server).handleEvidenceGate},
 		{path: "/api/evidence/gate/latest", handler: (*Server).handleEvidenceGateLatest},
