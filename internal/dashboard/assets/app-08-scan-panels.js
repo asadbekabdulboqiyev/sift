@@ -241,6 +241,14 @@ function owaspRender(d) {
   owaspClear(_owaspFindings);
   fs.forEach(owaspAddFinding);
 
+  // Attack Surface Graph & Safe PoC Inspector (built server-side).
+  try {
+    if (window.__siftRenderAttackSurface) {
+      window.__siftRenderAttackSurface(d.attack_surface,
+        { wrap: 'owaspGraphWrap', host: 'owaspGraph', drawer: 'owaspPocDrawer' });
+    }
+  } catch (_) {}
+
   _owaspGate.textContent = 'Gate: ' + (g.requests_sent || 0) + ' sent \u00b7 ' +
     (g.requests_refused || 0) + ' refused (out-of-scope ' + (g.refused_out_of_scope || 0) +
     ', intrusive off ' + (g.refused_intrusive || 0) +

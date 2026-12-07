@@ -90,10 +90,11 @@
     return c;
   }
 
-  function asmRender(graph) {
-    var wrap = document.getElementById('pentestGraphWrap');
-    var host = document.getElementById('pentestGraph');
-    var drawer = document.getElementById('pocDrawer');
+  function asmRender(graph, ids) {
+    ids = ids || {};
+    var wrap = document.getElementById(ids.wrap || 'pentestGraphWrap');
+    var host = document.getElementById(ids.host || 'pentestGraph');
+    var drawer = document.getElementById(ids.drawer || 'pocDrawer');
     if (!wrap || !host) return;
     host.textContent = '';
     if (drawer) { drawer.classList.add('hidden'); drawer.textContent = ''; }

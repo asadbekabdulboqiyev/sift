@@ -12,6 +12,7 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/adminlock"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
+	pentestgraph "github.com/asadbekabdulboqiyev/sift/internal/pentest"
 	proreport "github.com/asadbekabdulboqiyev/sift/internal/report"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner"
 	"github.com/asadbekabdulboqiyev/sift/internal/shared"
@@ -131,8 +132,12 @@ type OWASPScanResult struct {
 	Grade      string                `json:"grade"`
 	Categories []OWASPCategoryResult `json:"categories"`
 	Findings   []OWASPFinding        `json:"findings,omitempty"`
-	Gate       scanner.GuardStats    `json:"gate"`
-	Notes      []string              `json:"notes,omitempty"`
+	// AttackSurface groups the findings into entry -> weakness -> vector ->
+	// impact paths with a sanitized Safe PoC each. Built server-side so raw
+	// captured requests never leave the process unredacted.
+	AttackSurface *pentestgraph.Graph `json:"attack_surface,omitempty"`
+	Gate          scanner.GuardStats  `json:"gate"`
+	Notes         []string            `json:"notes,omitempty"`
 }
 
 // owaspDeny is the 403 body. `denied` distinguishes an authorization refusal
@@ -791,21 +796,31 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
+	var graphRows []pentestgraph.Finding
+	for _, f := range allFindings {
+		graphRows = append(graphRows, pentestgraph.Finding{
+			ID: f.ID, Title: f.Title, Severity: f.Severity, CWE: f.CWE,
+			URL: target, Evidence: f.Evidence,
+			Request: f.Request, Response: f.Response,
+		})
+	}
+
 	writeJSON(w, OWASPScanResult{
-		OK:         true,
-		Target:     target,
-		Scope:      scopeOut,
-		DryRun:     req.DryRun,
-		Intrusive:  intrusive,
-		Passive:    req.Passive,
-		Tested:     tested,
-		Total:      len(owaspCategoryIDs),
-		Score:      score,
-		Grade:      grade,
-		Categories: cats,
-		Findings:   allFindings,
-		Gate:       st,
-		Notes:      notes,
+		OK:            true,
+		Target:        target,
+		Scope:         scopeOut,
+		DryRun:        req.DryRun,
+		Intrusive:     intrusive,
+		Passive:       req.Passive,
+		Tested:        tested,
+		Total:         len(owaspCategoryIDs),
+		Score:         score,
+		Grade:         grade,
+		Categories:    cats,
+		Findings:      allFindings,
+		Gate:          st,
+		Notes:         notes,
+		AttackSurface: pentestgraph.BuildGraph(target, graphRows),
 	})
 }
 

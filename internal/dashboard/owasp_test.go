@@ -713,6 +713,32 @@ func TestOWASPScanAgainstLoopback(t *testing.T) {
 		}
 	}
 
+	// The attack surface is always attached and every path carries a Safe PoC.
+	if res.AttackSurface == nil {
+		t.Fatal("attack_surface missing from the scan result")
+	}
+	as := res.AttackSurface
+	if len(as.Paths) > 0 && len(as.Nodes) == 0 {
+		t.Error("attack surface has paths but no nodes")
+	}
+	if as.Summary.Paths != len(as.Paths) {
+		t.Errorf("summary.paths = %d, but %d paths were returned", as.Summary.Paths, len(as.Paths))
+	}
+	if len(res.Findings) > 0 && len(as.Paths) == 0 {
+		t.Errorf("%d findings produced no attack path", len(res.Findings))
+	}
+	for _, p := range as.Paths {
+		if p.PoC.Request == "" || p.PoC.Curl == "" {
+			t.Errorf("path %s has an empty PoC request/curl", p.ID)
+		}
+		if !strings.HasPrefix(p.PoC.Curl, "curl ") {
+			t.Errorf("path %s curl = %q", p.ID, p.PoC.Curl)
+		}
+		if p.Severity == "" || p.Impact == "" || p.Vector == "" {
+			t.Errorf("path %s is incomplete: %+v", p.ID, p)
+		}
+	}
+
 	// One scan at a time: the semaphore must be free again after this one.
 	if cap(s.owaspSem) != 1 {
 		t.Errorf("owaspSem cap = %d, want 1", cap(s.owaspSem))

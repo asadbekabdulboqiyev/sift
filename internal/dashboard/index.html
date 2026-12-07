@@ -693,6 +693,20 @@
         <div class="owasp-subtitle">Findings</div>
         <ul class="owasp-findings" id="owaspFindings"></ul>
       </div>
+      <div class="asm hidden" id="owaspGraphWrap">
+        <div class="asm-head">
+          <div class="owasp-subtitle">Attack Surface Graph</div>
+          <div class="asm-legend">
+            <span class="asm-lg asm-lg-crit">Critical</span>
+            <span class="asm-lg asm-lg-high">High</span>
+            <span class="asm-lg asm-lg-med">Medium</span>
+            <span class="asm-lg asm-lg-low">Low / Info</span>
+          </div>
+        </div>
+        <p class="asm-note">Entry point → weakness → exploit vector → business impact. Click a weakness to inspect its Safe PoC.</p>
+        <div class="asm-canvas" id="owaspGraph"></div>
+        <div class="asm-drawer hidden" id="owaspPocDrawer"></div>
+      </div>
       <div class="owasp-gate" id="owaspGate"></div>
       <ul class="owasp-notes" id="owaspNotes"></ul>
     </div>
