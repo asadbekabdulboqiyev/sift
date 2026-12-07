@@ -255,6 +255,11 @@ type PassiveOptions struct {
 	// exist. That is the only case where a missing includeSubDomains is worth
 	// reporting at all.
 	KnownSubdomains bool
+
+	// HTTP3 enables the HTTP/3 (QUIC) capability probe. It is opt-in because a
+	// QUIC handshake can take seconds, it needs an HTTPS target, and it only runs
+	// when the requester is a *Guard with a dial-time authorization hook.
+	HTTP3 bool
 }
 
 // PassiveScanner runs the passive check family against one base URL. It is safe
@@ -456,6 +461,7 @@ func (p *PassiveScanner) passiveCheckCatalog() []passiveCheck {
 		{"mixed-content-sri", (*PassiveScanner).checkMixedContentAndSRI},
 		{"info-leakage", (*PassiveScanner).checkInfoLeakage},
 		{"verbose-errors", (*PassiveScanner).checkVerboseErrors},
+		{"http3", (*PassiveScanner).checkHTTP3},
 	}
 }
 

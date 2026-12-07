@@ -695,7 +695,7 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 	// the ten categories. Both go through the same gate.
 	var allFindings []OWASPFinding
 	if req.Passive {
-		if ps, perr := scanner.NewPassiveScanner(target, gate, scanner.PassiveOptions{Paths: paths}); perr == nil {
+		if ps, perr := scanner.NewPassiveScanner(target, gate, scanner.PassiveOptions{Paths: paths, HTTP3: true}); perr == nil {
 			for _, f := range ps.ScanAll(context.Background()) {
 				allFindings = append(allFindings, owaspToFinding(f))
 			}

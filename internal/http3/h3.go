@@ -10,8 +10,9 @@
 //
 // SCAN PATHS MUST USE ProbeWithGate. The Probe/ProbeWithOptions-without-control
 // wrappers and checkAltSvc exist only for tests and lab use: they issue
-// uncontrolled dials. No scanning code currently calls any H3 probe; wiring one
-// up is a separate feature decision.
+// uncontrolled dials. The passive scanner calls ProbeWithGate when
+// PassiveOptions.HTTP3 is set (internal/scanner/http3_check.go); full H3 load
+// generation is still open.
 package http3
 
 import (
@@ -79,9 +80,9 @@ func Probe(host string, port int) (*ProbeResult, error) {
 // to ProbeWithOptions with that hook installed, so both the Alt-Svc TCP leg and
 // every resolved UDP answer are checked before a socket connects.
 //
-// Future scan paths MUST use this helper instead of Probe or an uncontrolled
-// ProbeWithOptions call. It is not itself wired into the scanner: H3 is still a
-// planned feature (docs/ROADMAP.md).
+// Scan paths MUST use this helper instead of Probe or an uncontrolled
+// ProbeWithOptions call. The passive scanner uses it for the opt-in H3 check;
+// H3 load generation is still a roadmap item (docs/ROADMAP.md).
 func ProbeWithGate(host string, port int, control func(network, address string, c syscall.RawConn) error, insecure bool) (*ProbeResult, error) {
 	if control == nil {
 		return nil, errors.New("http3: ProbeWithGate requires a non-nil DialControl; use Probe only in tests/lab")

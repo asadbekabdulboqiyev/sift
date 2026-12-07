@@ -42,9 +42,9 @@ This roadmap is based on current project review findings. Items are grouped by c
 - **Estimate:** ~2 weeks (1 senior + 1 part-time).
 
 ### 2.3 HTTP/3 (QUIC) support
-- **Current state:** HTTP/1.1/HTTP/2 paths exist; HTTP/3 support is limited/not complete.
-- **Planned improvements:** QUIC transport support for relevant load/probe paths and validation across environments.
-- **Estimate:** ~4 weeks (2 senior engineers).
+- **Current state:** HTTP/1.1/HTTP/2 paths exist. HTTP/3 **detection** is now wired into the passive scanner: when `PassiveOptions.HTTP3` is set, the target is HTTPS, and the requester is a `Guard` with a dial-time authorization hook, `internal/http3` probes Alt-Svc and performs a real QUIC handshake through `ProbeWithGate` (the hook is applied to the TCP dial and to every resolved UDP answer, the URL passes `Guard.Check`, and the probe reserves one request of the budget). It reports an informational finding when h3 is reachable and a low-severity mismatch when Alt-Svc advertises h3 that the handshake does not answer. Full QUIC **load generation** is still not implemented.
+- **Planned improvements:** QUIC transport for the load engine (many concurrent streams with the same metrics), and validation across environments (UDP-blocked networks, middleboxes).
+- **Estimate:** ~4 weeks (2 senior engineers) for load generation; detection is done.
 
 ### 2.4 Browser-based load testing
 - **Current state:** protocol-level load testing is strong; full browser-driven load testing is not the primary mode.

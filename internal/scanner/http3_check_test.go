@@ -1,0 +1,181 @@
+package scanner
+
+// Tests for the HTTP/3 (QUIC) check wired into the passive scanner.
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/http3"
+	"github.com/asadbekabdulboqiyev/sift/internal/scanner/core"
+)
+
+// TestHTTP3FindingBattery pins the result-to-finding mapping over 100
+// combinations: a successful handshake always wins (info), a bare Alt-Svc
+// claim is the low-severity mismatch, and anything else is silent.
+func TestHTTP3FindingBattery(t *testing.T) {
+	errs := []string{"", "timeout", "connection refused", "handshake failed"}
+	lat := []time.Duration{0, time.Millisecond, 250 * time.Millisecond}
+	for i := 0; i < 100; i++ {
+		res := &http3.ProbeResult{
+			Host:        "example.test",
+			Port:        443,
+			AltSvcH3:    i%2 == 0,
+			H3Reachable: i%3 == 0,
+			Negotiated:  []string{"", "h3"}[i%2],
+			Error:       errs[i%len(errs)],
+			H3Latency:   lat[i%len(lat)],
+		}
+		name, title, sev, ok := http3Finding(res)
+		switch {
+		case res.H3Reachable:
+			if !ok || sev != "info" || name != "http3-reachable" || !strings.Contains(title, "supported") {
+				t.Fatalf("case %d: reachable -> (%q, %q, %q, %t)", i, name, title, sev, ok)
+			}
+		case res.AltSvcH3:
+			if !ok || sev != "low" || name != "http3-altsvc-mismatch" || !strings.Contains(title, "Alt-Svc") {
+				t.Fatalf("case %d: alt-svc only -> (%q, %q, %q, %t)", i, name, title, sev, ok)
+			}
+		default:
+			if ok || name != "" || title != "" || sev != "" {
+				t.Fatalf("case %d: silent -> (%q, %q, %q, %t)", i, name, title, sev, ok)
+			}
+		}
+	}
+	if _, _, _, ok := http3Finding(nil); ok {
+		t.Fatal("nil result produced a finding")
+	}
+}
+
+// TestHTTP3CheckGates pins every precondition: the check only dials when it is
+// enabled, HTTPS, authorized by a Guard with a dial hook, not dry-run and in
+// budget. Each refusal is either silent or a note, never a finding.
+func TestHTTP3CheckGates(t *testing.T) {
+	control := func(network, address string, c syscall.RawConn) error { return nil }
+	httpsBase := "https://127.0.0.1:1/"
+
+	run := func(t *testing.T, base string, req core.Requester, opts PassiveOptions, before func(*Guard)) (int, int) {
+		t.Helper()
+		ps, err := NewPassiveScanner(base, req, opts)
+		if err != nil {
+			t.Fatalf("NewPassiveScanner: %v", err)
+		}
+		if g, ok := req.(*Guard); ok && before != nil {
+			before(g)
+		}
+		acc := passiveNewFindingSet()
+		ps.checkHTTP3(context.Background(), acc, nil, nil)
+		findings := acc.materialize(func(prefix string) string { return prefix + "-1" })
+		return len(findings), len(ps.Notes())
+	}
+
+	t.Run("disabled", func(t *testing.T) {
+		g := mustGuard(t, GuardConfig{AllowAll: true, DialControl: control})
+		if f, n := run(t, httpsBase, g, PassiveOptions{}, nil); f != 0 || n != 0 {
+			t.Fatalf("findings=%d notes=%d, want 0/0", f, n)
+		}
+	})
+	t.Run("http target", func(t *testing.T) {
+		g := mustGuard(t, GuardConfig{AllowAll: true, DialControl: control})
+		if f, n := run(t, "http://127.0.0.1:1/", g, PassiveOptions{HTTP3: true}, nil); f != 0 || n != 0 {
+			t.Fatalf("findings=%d notes=%d, want 0/0", f, n)
+		}
+	})
+	t.Run("no dial hook", func(t *testing.T) {
+		g := mustGuard(t, GuardConfig{AllowAll: true})
+		if f, n := run(t, httpsBase, g, PassiveOptions{HTTP3: true}, nil); f != 0 || n != 1 {
+			t.Fatalf("findings=%d notes=%d, want 0/1", f, n)
+		}
+	})
+	t.Run("dry run", func(t *testing.T) {
+		g := mustGuard(t, GuardConfig{AllowAll: true, DialControl: control, DryRun: true})
+		if f, n := run(t, httpsBase, g, PassiveOptions{HTTP3: true}, nil); f != 0 || n != 0 {
+			t.Fatalf("findings=%d notes=%d, want 0/0", f, n)
+		}
+	})
+	t.Run("budget exhausted", func(t *testing.T) {
+		g := mustGuard(t, GuardConfig{AllowAll: true, DialControl: control, MaxRequests: 1})
+		if f, n := run(t, httpsBase, g, PassiveOptions{HTTP3: true}, func(g *Guard) {
+			if !g.reserveBudget() {
+				t.Fatal("could not consume the single budget token")
+			}
+		}); f != 0 || n != 1 {
+			t.Fatalf("findings=%d notes=%d, want 0/1", f, n)
+		}
+	})
+	t.Run("not a guard", func(t *testing.T) {
+		if f, n := run(t, httpsBase, &plainRequester{}, PassiveOptions{HTTP3: true}, nil); f != 0 || n != 0 {
+			t.Fatalf("findings=%d notes=%d, want 0/0", f, n)
+		}
+	})
+}
+
+// plainRequester is a core.Requester that is not a Guard.
+type plainRequester struct{}
+
+func (*plainRequester) Check(context.Context, string, string, bool) error { return nil }
+func (*plainRequester) Do(*http.Request) (*http.Response, error)          { return nil, http.ErrNotSupported }
+
+// TestHTTP3AltSvcThroughGuard runs the real probe against a TLS test server
+// that advertises h3: the Alt-Svc leg must go through the Guard's dial hook,
+// and the (unreachable) QUIC leg must turn the advertisement into the
+// mismatch finding instead of a false "supported".
+func TestHTTP3AltSvcThroughGuard(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Alt-Svc", `h3=":443"; ma=60`)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	host, portStr, err := net.SplitHostPort(strings.TrimPrefix(srv.URL, "https://"))
+	if err != nil {
+		t.Fatalf("split %q: %v", srv.URL, err)
+	}
+	wantAddr := net.JoinHostPort(host, portStr)
+
+	var mu sync.Mutex
+	var seen []string
+	control := func(network, address string, c syscall.RawConn) error {
+		mu.Lock()
+		seen = append(seen, network+" "+address)
+		mu.Unlock()
+		return nil
+	}
+	g := mustGuard(t, GuardConfig{AllowAll: true, DialControl: control, InsecureSkipVerify: true})
+	ps, err := NewPassiveScanner(srv.URL+"/", g, PassiveOptions{HTTP3: true})
+	if err != nil {
+		t.Fatalf("NewPassiveScanner: %v", err)
+	}
+
+	acc := passiveNewFindingSet()
+	ps.checkHTTP3(context.Background(), acc, nil, nil)
+	findings := acc.materialize(func(prefix string) string { return prefix + "-1" })
+	if len(findings) != 1 {
+		t.Fatalf("findings = %d (%+v), notes = %+v", len(findings), findings, ps.Notes())
+	}
+	if findings[0].Severity != "low" || !strings.Contains(findings[0].Title, "Alt-Svc") {
+		t.Fatalf("finding = %+v, want the Alt-Svc mismatch", findings[0])
+	}
+	if !strings.Contains(findings[0].Evidence, "advertises h3: true") {
+		t.Fatalf("evidence did not record the advertisement: %s", findings[0].Evidence)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	sawTCP := false
+	for _, s := range seen {
+		if strings.HasPrefix(s, "tcp") && strings.HasSuffix(s, " "+wantAddr) {
+			sawTCP = true
+		}
+	}
+	if !sawTCP {
+		t.Fatalf("dial hook saw %v, want a tcp dial to %s", seen, wantAddr)
+	}
+}
