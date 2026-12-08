@@ -161,10 +161,11 @@ func TestLoadTransportNilControlUsesDefaultDial(t *testing.T) {
 
 // Ensure the TLS config shape matches what http3.Transport expects: ALPN h3.
 func TestLoadTransportTLSConfig(t *testing.T) {
-	tr, ok := LoadTransport(nil, true).(*qhttp3.Transport)
+	lt, ok := LoadTransport(nil, true).(*loadTransport)
 	if !ok {
-		t.Fatalf("LoadTransport returned %T, want *http3.Transport", LoadTransport(nil, true))
+		t.Fatalf("LoadTransport returned %T, want *loadTransport", LoadTransport(nil, true))
 	}
+	tr := lt.tr
 	if tr.TLSClientConfig == nil || !tr.TLSClientConfig.InsecureSkipVerify {
 		t.Fatalf("TLSClientConfig = %+v, want InsecureSkipVerify true", tr.TLSClientConfig)
 	}
@@ -178,4 +179,38 @@ func TestLoadTransportTLSConfig(t *testing.T) {
 		t.Fatalf("NextProtos = %v, want h3 ALPN", tr.TLSClientConfig.NextProtos)
 	}
 	_ = tls.VersionTLS12
+}
+
+// TestLoadTransportCloseIdleConnectionsReleasesTracked pins the lifecycle:
+// every dialed connection's transport+socket pair is tracked and released
+// by CloseIdleConnections, and the transport keeps working afterwards.
+func TestLoadTransportCloseIdleConnectionsReleasesTracked(t *testing.T) {
+	base, _ := startH3TestServer(t)
+	control := func(network, address string, c syscall.RawConn) error { return nil }
+	lt := LoadTransport(control, true).(*loadTransport)
+	client := &http.Client{Transport: lt, Timeout: 5 * time.Second}
+
+	if body := getWithRetry(t, client, base+"/hello"); body != "hello-h3" {
+		t.Fatalf("body = %q, want hello-h3", body)
+	}
+	lt.mu.Lock()
+	tracked := len(lt.closers)
+	lt.mu.Unlock()
+	if tracked == 0 {
+		t.Fatal("no closers tracked after a successful dial — sockets would leak")
+	}
+
+	lt.CloseIdleConnections()
+	lt.mu.Lock()
+	remaining := len(lt.closers)
+	lt.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("closers after CloseIdleConnections = %d, want 0", remaining)
+	}
+
+	// The transport stays usable: the next request redials and re-tracks.
+	if body := getWithRetry(t, client, base+"/hello"); body != "hello-h3" {
+		t.Fatalf("body after close = %q, want hello-h3", body)
+	}
+	lt.CloseIdleConnections()
 }

@@ -78,6 +78,9 @@ func closeTransportGuard(tr *http.Transport) {
 // helpers directly can call it when done. It is safe to call more than once,
 // and a later Run transparently starts fresh listeners on demand.
 func (e *Engine) Close() error {
+	if c, ok := e.http3Transport.(interface{ CloseIdleConnections() }); ok {
+		c.CloseIdleConnections()
+	}
 	closeTransportGuard(e.transport)
 	for _, pc := range e.prewarmed.clients {
 		closeTransportGuard(pc.transport)

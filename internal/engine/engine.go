@@ -570,6 +570,9 @@ func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, 
 	})
 	e.closeSessions()
 	e.prewarmed.closeAll()
+	if c, ok := e.http3Transport.(interface{ CloseIdleConnections() }); ok {
+		c.CloseIdleConnections()
+	}
 	e.telemetry.Finish()
 	return e.telemetry, nil
 }
