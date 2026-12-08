@@ -1,6 +1,6 @@
 # SIFT — Competitive Analysis
 
-> **Status:** Evidence-based matrix · 2026-12-08 · Sources: division audits (code inspection + local tests). No competitor was benchmarked head-to-head this session — every such cell is **Unverified** by design.
+> **Status:** Evidence-based matrix · 2026-12-08 · Sources: division audits (code inspection + local tests) plus same-day head-to-head loopback benches (`scripts/bench-compare.sh`, see `docs/BENCHMARKS.md`) and live Nuclei v3.11.1 feature inspection. Loopback bench cells are client-overhead comparisons only — not lab results.
 > **Legend:** ✅ Verified · 🟡 Partial · 🧪 Experimental · ❌ Missing · ❓ Unverified claim
 
 ## 1. Load / performance testing (vs k6, JMeter, Locust, Gatling, Vegeta)
@@ -11,7 +11,7 @@
 | WebSocket / gRPC / raw TCP / UDP / HTTP/3 | ✅ present | `ws_client.go`, `grpc_client.go`, `http3` tests PASS |
 | PCAP/HAR replay | ✅ | `cmd/sift-replay`, `internal/replay` tests PASS |
 | Browser load (real Chrome) | 🟡 | `browserload` present; heavyweight, unbenchmarked |
-| Throughput vs k6/Gatling/etc. | ❓ | `bench-compare.sh` flawed (PERFORMANCE_AUDIT §3); **no claim made** |
+| Throughput vs k6/wrk/Locust | 🟡 measured loopback | 100 users/5s/trivial endpoint, median-of-3: Sift 32.4k, k6 93.8k, wrk2 193.8k, Locust 3.9k req/s, all 0 errors. Behind k6/wrk2 on trivial loopback (guard hop + telemetry); ahead of Locust. Gatling leg unverified ❓ |
 | Distributed workers (gRPC master/worker) | ✅ | `dist/coordinator` tests PASS sequential |
 
 ## 2. Security testing (vs OWASP ZAP, Nuclei, Burp Suite, Invicti)
@@ -21,7 +21,7 @@
 | Passive header/cookie/TLS/WAF checks | ✅ | `scanner` passive checks, tests PASS |
 | OWASP Top-10 framework w/ honest NOT TESTED | ✅ | `scanner/owasp`, coverage-aware scoring |
 | Active injection probes | 🟡 | Signature/echo + benign FP verification; narrower than ZAP/Burp grammar fuzzing |
-| CVE/NVD enrichment | 🟡 | Static signature DB + NVD API. **Update 2026-12-08:** Nuclei-style YAML template engine shipped (`sift templates`: status/word/regex matchers, negative + and/or conditions, gate-enforced) — operator templates now cover checks the static DB lacks. Still behind Nuclei's template library breadth and version-range resolver ❌ |
+| CVE/NVD enrichment | 🟡 | Static signature DB + NVD API. **Update 2026-12-08:** Nuclei-style YAML template engine shipped (`sift templates`: status/word/regex/size matchers, negative + and/or conditions, `part:` header/body scoping, `case-insensitive:` matching, regex extractor chaining, gate-enforced, bundled corpus). Still behind Nuclei v3.11 on library breadth, DSL matchers, OAST/interactsh, and non-HTTP protocols (dns/tcp/file/headless/js/code) ❌ |
 | Spidering / attack graph | 🟡 | Crawl + `pentest/graph.go`; no full SPA/JS crawl |
 | FP verification (benign re-test, confidence) | ✅ strong | `scanner/verify.go` (CLI-wired; dashboard wiring = P8 gap) |
 | Authorization/safety (scope, rate, budgets, dial control) | ✅ best-in-class | `gate`+`guard.go`, fail-closed; exceeds ZAP/Burp defaults |
@@ -32,9 +32,9 @@
 | Capability | SIFT |
 |---|---|
 | Seeded Monte-Carlo simulation, deterministic | ✅ Verified (internal math) |
-| Capacity estimate accuracy | 🧪 Experimental — single-point heuristic; twin vs breaking disagree >10× |
-| Uncertainty quantification | 🧪 Heuristic bands; mislabeled "95%"; coverage unmeasured ❌ |
-| Held-out validation vs real runs | ❌ Missing dataset/harness (plan in DIGITAL_TWIN_VALIDATION) |
+| Capacity estimate accuracy | 🧪 Staged (multi-point) fit validated on synthetic ground truth (ratio 1.000) + two empirical bounded-pool servers (179.5 vs ~200 mu; 41.0 vs 40 mu). Single-point fit still biased far from saturation — documented, not hidden |
+| Uncertainty quantification | 🧪 Heuristic bands (no longer mislabeled as 95% CI); coverage on real systems unmeasured ❌ |
+| Held-out validation vs real runs | 🧪 Harness + 2 empirical shapes; multi-system real-world validation still missing |
 
 ## 4. Evidence / trust (vs transparency-log / signing ecosystems)
 
@@ -49,5 +49,5 @@
 
 - **Parity today:** load protocols, passive DAST, OWASP framing, distributed execution.
 - **Differentiators with evidence:** integrated safety-gated authorized testing; FP-verification discipline; cryptographically verifiable evidence chain (sign → anchor → witness → offline verify) in one workflow.
-- **Behind:** active-injection breadth (ZAP/Burp), template CVE coverage (Nuclei), benchmark-proven throughput (k6/Gatling), calibrated forecasting (any mature capacity tool).
+- **Behind:** active-injection breadth (ZAP/Burp), template library/protocol breadth (Nuclei), trivial-loopback throughput (k6 ~2.9×, wrk2 ~6× — measured, narrowing), calibrated forecasting at real-world scale (any mature capacity tool).
 - **Integration advantage (claimed, partially verified):** one binary lineage connects load → scan → twin → signed evidence. Workflow exists; cross-tool superiority is **not** claimed anywhere in the new audits.

@@ -9,9 +9,11 @@ so nobody mistakes a loopback run for a lab result.
   silicon laptop, macOS), so results measure Sift's client overhead plus the
   demo server sharing one CPU. They say nothing about over-the-network
   performance.
-- **Not independent.** No cross-tool comparison (k6, Locust, wrk) has been
-  published yet — see ROADMAP §1.3. These numbers exist to catch regressions
-  and to make capability claims checkable, not to win a shootout.
+- **Not independent.** Loopback cross-tool smokes (k6/wrk/Locust) are
+  recorded below with their methodology; they are client-overhead
+  comparisons on a shared CPU, not independent lab results. These numbers
+  exist to catch regressions and to make capability claims checkable, not
+  to win a shootout.
 - Reproduce any row with the exact command shown; `sift run` writes a full
   JSON report you can re-derive the statistics from.
 
@@ -90,6 +92,42 @@ degradation (suspected endpoint-security filtering of rebuilt binaries
 and/or accumulated loopback port pressure after a day of loopback
 testing), not a Sift regression. Re-run on a quiet host before quoting
 any of these numbers comparatively.
+
+## 100-user re-check + guard keep-alive fix — 2026-12-08 (later)
+
+The evening caveat above was half-wrong, and the correction matters: the
+Sift-side collapse reproduced deterministically at 100 users (median
+272 req/s, 100% connection errors) while k6/wrk stayed clean on the same
+fresh servers. Root cause was in Sift, not the host: the authorization
+guard proxy forwarded each plain-HTTP request on brand-new TCP
+connections in both directions (it answered `Connection: close` after
+every response), so a closed-loop run churned two ephemeral ports per
+request until the loopback port space itself became the ceiling. k6/wrk
+reuse sockets; Sift-through-the-guard did not.
+
+Fix: the guard now holds one upstream socket per client connection and
+reuses it while requests keep targeting the authority that socket was
+authorized and dialed for (any authority change re-authorizes and
+redials; reuse never re-resolves DNS). Post-fix, same harness, same
+settings (100 users, 5s, 3 reps, fresh demo server per rep, median):
+
+| Tool | Median req/s | Errors |
+|---|---|---|
+| Sift | 32,378 | 0 |
+| k6 | 93,764 | 0 |
+| wrk2 | 193,806 | 0 |
+| Locust | 3,911 | 0 |
+
+Reading honestly: on a trivial loopback endpoint Sift now sits ~2.9×
+behind k6 and ~6× behind wrk2 (both median-of-3, host load above core
+count during the runs), and ~8× ahead of Locust. The remaining gap is
+the safety architecture's price — every request additionally traverses
+the loopback guard hop plus full telemetry — and on any real network
+(ms-scale RTT, non-trivial responses) that fixed per-request overhead
+shrinks relative to the wire time. No superiority is claimed; the
+claim that survives is narrower and important: Sift no longer collapses
+under its own connection churn, and its numbers are now in the same
+order of magnitude as the Go-based giant instead of three orders below.
 
 ## Pending
 
