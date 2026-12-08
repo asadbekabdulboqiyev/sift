@@ -80,12 +80,22 @@ func FitStaged(rep report.Report, opts FitOptions) (Model, bool, error) {
 		AvgMS: meanTopSec * 1000,
 	}
 	sufficient := m.ConfidenceV2 != nil && m.ConfidenceV2.Sufficient
-	assess := buildCapacityAssessment(rep, rep.RPS, capacity, uncertainty,
+	// Observed RPS for the assessment is the top usable stage, not
+	// rep.RPS: the aggregate includes crash-stage failed attempts and can
+	// exceed the fitted service rate by orders of magnitude, which would
+	// push the sustainable interval below the observed floor and fail
+	// validation (found by the empirical harness, 2026-12-08).
+	assess := buildCapacityAssessment(rep, topStage.RPS, capacity, uncertainty,
 		topStage.P50MS, p95Top, p99Top, rep.ErrorRatePct, rep.Duration.Seconds(), sufficient)
 	m.Capacity = &assess
 
 	m.EnsureModelInfo()
 	if m.ModelInfo != nil {
+		// Deep-copy: ModelInfo is a pointer shared with the base model;
+		// mutating it would pollute the single-point fallback below.
+		cp := *m.ModelInfo
+		cp.Assumptions = append([]string(nil), m.ModelInfo.Assumptions...)
+		m.ModelInfo = &cp
 		m.ModelInfo.Assumptions = append(m.ModelInfo.Assumptions,
 			fmt.Sprintf("multi-point staged fit: capacity is the median of %d per-stage M/M/1 service-rate estimates (stages at %.0f-%.0f rps); single-point anchor replaced", len(muEsts), lowestStageRPS(rep), topStage.RPS))
 	}

@@ -90,5 +90,18 @@ baseline from the highest usable stage, crash/unknown stages excluded,
 single-point `Fit` fallback when <2 usable stages. Harness result on the
 same analytic ground truth: **capacity ratio 1.000** (vs 0.504
 single-point@400) and **p99@950 error 2%** (vs 814% headline single-point
-error @700). Caveat stands: synthetic ground truth — real multi-system
-staged reports are still required before quoting accuracy externally.
+error @700).
+
+**Empirical run (2026-12-08, real measured stages):** bounded-pool HTTP
+server (4 workers × 20ms sleep, theoretical mu=200 rps) under
+`sift run --find-limit`: stages saturated at ~170–174 rps with p50
+60→117→238ms (10/20/40 users), crash at 80 users (accept-backlog
+collapse, excluded from fit). `simulate fit` (staged) recovered
+**capacity 179.5 rps [174.7, 180.9]** — within ~5% of achieved saturation.
+The run also exposed (and fixed) a staged-path bug: crash-inflated
+aggregate RPS (7554) broke the capacity-assessment interval and silently
+forced single-point fallback; observed-RPS now comes from the top usable
+stage and the fallback no longer inherits staged assumptions via the
+shared ModelInfo pointer. Caveat stands: one local server shape;
+multi-system empirical validation is still required before quoting
+accuracy externally.

@@ -179,6 +179,29 @@ func TestHeldOutHarnessMultiPointFitRecoversMu(t *testing.T) {
 	}
 }
 
+// TestFitStagedWithCrashInflatedAggregate is the empirical-harness
+// regression (2026-12-08): a real staircase report whose aggregate RPS is
+// inflated by crash-stage failed attempts (7554 rps aggregate vs ~172 rps
+// real stages) must still take the staged path with sane capacity.
+func TestFitStagedWithCrashInflatedAggregate(t *testing.T) {
+	rep := stagedMM1Report()
+	rep.RPS = 7554 // aggregate incl. crash-stage connection failures
+	rep.ErrorRatePct = 97.7
+	m, staged, err := FitStaged(rep, FitOptions{})
+	if err != nil {
+		t.Fatalf("FitStaged: %v", err)
+	}
+	if !staged {
+		t.Fatal("staged path rejected despite usable stages (aggregate contamination?)")
+	}
+	if ratio := m.Curve.CapacityRPS / harnessMu; ratio < 0.9 || ratio > 1.1 {
+		t.Fatalf("capacity ratio %.3f outside [0.9,1.1]", ratio)
+	}
+	if err := m.Validate(); err != nil {
+		t.Fatalf("staged model invalid: %v", err)
+	}
+}
+
 func TestFitStagedFallsBackOnNonStaircase(t *testing.T) {
 	m, staged, err := FitStaged(mm1StageReport(400), FitOptions{})
 	if err != nil {
