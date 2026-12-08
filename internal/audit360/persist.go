@@ -171,11 +171,16 @@ func (m *Manager) persist(st *JobStatus) {
 		return
 	}
 	// An evicted job was deleted on purpose (its run may still be unwinding);
-	// writing it back would resurrect it on the next restart.
+	// writing it back would resurrect it on the next restart. The check and
+	// the save must be atomic w.r.t. eviction (which takes m.mu.Lock to
+	// unregister, then forget() deletes the file): holding RLock across
+	// both means either persist lands first and eviction's forget() then
+	// deletes the file, or eviction unregisters first and persist sees
+	// it gone. The old check-then-save window let a finishing run rewrite
+	// an evicted job's file after forget() had removed it.
 	m.mu.RLock()
-	_, registered := m.jobs[st.JobID]
-	m.mu.RUnlock()
-	if !registered {
+	defer m.mu.RUnlock()
+	if _, registered := m.jobs[st.JobID]; !registered {
 		return
 	}
 	_ = saveJobStatus(dir, st)

@@ -84,6 +84,15 @@ func closeTransportGuard(tr *http.Transport) {
 // helpers directly can call it when done. It is safe to call more than once,
 // and a later Run transparently starts fresh listeners on demand.
 func (e *Engine) Close() error {
+	e.runMu.Lock()
+	defer e.runMu.Unlock()
+	return e.closeGuardLocked()
+}
+
+// closeGuardLocked is Close's body without the runMu acquisition, for
+// callers that already hold it (Run's own teardown via closeSessions).
+// Closing through Close() from inside Run would self-deadlock.
+func (e *Engine) closeGuardLocked() error {
 	if c, ok := e.http3Transport.(interface{ CloseIdleConnections() }); ok {
 		c.CloseIdleConnections()
 	}

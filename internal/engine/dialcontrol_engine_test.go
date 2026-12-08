@@ -506,3 +506,45 @@ func TestNewDelegatesDialControl(t *testing.T) {
 		t.Fatal("NewWithControl did not store the dial control")
 	}
 }
+
+// TestEngineConcurrentRunAndCloseAreSerialized pins the runMu contract:
+// concurrent Run calls and a concurrent Close must not race per-run state
+// (prewarm ring, telemetry, capture). Before the lock, Run mutated those
+// fields lock-free while Close tore transports down underneath it.
+func TestEngineConcurrentRunAndCloseAreSerialized(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	sc := dialControlScenario(srv.URL + "/")
+	sc.Profile = config.Profile{Type: config.ProfileSteady, Users: 1, Duration: 1, Timeout: 2}
+	var calls atomic.Int32
+	e := newEngineForDialControl(t, sc, allowDialControl(&calls))
+	defer e.Close()
+
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			tel, err := e.Run(context.Background(), RunOptions{Quiet: true})
+			errs[i] = err
+			if tel == nil && err == nil {
+				errs[i] = errors.New("nil telemetry with nil error")
+			}
+		}(i)
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		_ = e.Close()
+	}()
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent Run %d error: %v", i, err)
+		}
+	}
+}

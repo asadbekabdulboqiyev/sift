@@ -295,7 +295,8 @@ func (e *Engine) initSessionMaps() {
 func (e *Engine) closeSessions() {
 	// Tear down guard-proxy listeners with the run's protocol sessions. The
 	// Lazy instances reopen on demand, so a reused Engine still works.
-	_ = e.Close()
+	// closeGuardLocked, not Close: Run already holds runMu here.
+	_ = e.closeGuardLocked()
 	e.sessMu.Lock()
 	defer e.sessMu.Unlock()
 	for _, c := range e.wsConns {

@@ -185,7 +185,15 @@ type Engine struct {
 	// and falls behind its own arrival schedule, the accumulated skew is added
 	// to the first request of each iteration so a saturated target is not
 	// reported as faster than it really is.
-	co        bool
+	co bool
+	// runMu serializes Run and Close. Run mutates per-run state
+	// (stepStats/telemetry/capture/samples/pool/progress/prewarmed)
+	// without other locks; a concurrent Close (or a second concurrent
+	// Run) raced those fields — including prewarmRing.closeAll niling
+	// the slice while get() reads it. Hosts create a fresh engine per
+	// run, but library reuse is documented, so the invariant is enforced
+	// here rather than by caller discipline.
+	runMu     sync.Mutex
 	target    atomic.Int64
 	signal    *broadcast
 	startGate chan struct{}
@@ -408,7 +416,11 @@ func (e *Engine) preWarmConnections(count int) {
 }
 
 // Run executes the scenario until its profile duration expires or stop_on_status fires.
+// Concurrent Run/Close calls are serialized (see runMu): a second Run
+// waits for the first to finish, and Close waits for any active Run.
 func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, error) {
+	e.runMu.Lock()
+	defer e.runMu.Unlock()
 	out := opts.Out
 	if out == nil {
 		out = io.Discard
