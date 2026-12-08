@@ -178,3 +178,43 @@ requests:
 		t.Fatalf("unknown DSL function fired a finding: %+v", findings)
 	}
 }
+
+// Inline payload lists expand (pitchfork lockstep) into one request per
+// combination, substituted into path/body/headers at load time.
+func TestParseAndRunNucleiPayloads(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/item/", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "ok")
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	tmpl, err := Parse([]byte(`
+id: payload-test
+info: {name: Payload probe, severity: low}
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/item/{{id}}"
+    attack: pitchfork
+    payloads:
+      id: ["1", "2"]
+    matchers:
+      - type: word
+        part: body
+        words: ["ok"]
+`))
+	if err != nil {
+		t.Fatalf("Parse payload template: %v", err)
+	}
+	if len(tmpl.Requests) != 2 {
+		t.Fatalf("expanded requests = %d, want 2", len(tmpl.Requests))
+	}
+	findings, errs := Run(context.Background(), srv.URL, testGuard(t, false), []Template{tmpl})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if len(findings) != 2 {
+		t.Fatalf("findings = %d, want 2: %+v", len(findings), findings)
+	}
+}

@@ -17,6 +17,8 @@ package templates
 // redirects, threads, ...) rather than rejecting the whole template.
 
 import (
+	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -30,8 +32,11 @@ type flexStringList []string
 func (f *flexStringList) UnmarshalYAML(value *yaml.Node) error {
 	if value.Kind == yaml.SequenceNode {
 		var list []string
-		if err := value.Decode(&list); err != nil {
-			return err
+		for _, item := range value.Content {
+			if item.Kind != yaml.ScalarNode {
+				return fmt.Errorf("templates: expected scalar in list, got kind %v", item.Kind)
+			}
+			list = append(list, item.Value)
 		}
 		*f = list
 		return nil
@@ -70,15 +75,17 @@ type nucleiExtractor struct {
 }
 
 type nucleiRequestBlock struct {
-	Method            string            `yaml:"method"`
-	Path              []string          `yaml:"path"`
-	Raw               []string          `yaml:"raw"`
-	Headers           map[string]string `yaml:"headers"`
-	Body              string            `yaml:"body"`
-	MatchersCondition string            `yaml:"matchers-condition"`
-	Condition         string            `yaml:"condition"`
-	Matchers          []Matcher         `yaml:"matchers"`
-	Extractors        []nucleiExtractor `yaml:"extractors"`
+	Method            string               `yaml:"method"`
+	Path              []string             `yaml:"path"`
+	Raw               []string             `yaml:"raw"`
+	Headers           map[string]string    `yaml:"headers"`
+	Body              string               `yaml:"body"`
+	Payloads          map[string]yaml.Node `yaml:"payloads"`
+	Attack            string               `yaml:"attack"`
+	MatchersCondition string               `yaml:"matchers-condition"`
+	Condition         string               `yaml:"condition"`
+	Matchers          []Matcher            `yaml:"matchers"`
+	Extractors        []nucleiExtractor    `yaml:"extractors"`
 }
 
 type nucleiDoc struct {
@@ -143,8 +150,9 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 				extractors = append(extractors, Extractor{Type: "regex", Name: name, Regex: pat, Group: ne.Group, Part: ne.Part})
 			}
 		}
+		var bases []Request
 		for _, p := range block.Path {
-			t.Requests = append(t.Requests, Request{
+			bases = append(bases, Request{
 				Method:     block.Method,
 				Path:       p,
 				Headers:    block.Headers,
@@ -168,7 +176,7 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 			for k, v := range headers {
 				merged[k] = v
 			}
-			t.Requests = append(t.Requests, Request{
+			bases = append(bases, Request{
 				Method:     method,
 				Path:       p,
 				Headers:    merged,
@@ -178,8 +186,152 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 				Extractors: extractors,
 			})
 		}
+		// Payload expansion (inline lists; file wordlists stay literal
+		// values — see payloadCombos). Expansion is capped so a hostile
+		// template cannot turn loading into a request explosion.
+		payloadLists := make(map[string][]string, len(block.Payloads))
+		for k, node := range block.Payloads {
+			payloadLists[k] = payloadNodeValues(&node)
+		}
+		combos, perr := payloadCombos(payloadLists, block.Attack)
+		if perr != nil {
+			return Template{}, false, perr
+		}
+		if len(bases)*len(combos) > maxPayloadExpansion {
+			return Template{}, false, fmt.Errorf("templates: %s: payload expansion %d exceeds cap %d", doc.ID, len(bases)*len(combos), maxPayloadExpansion)
+		}
+		for _, baseReq := range bases {
+			for _, combo := range combos {
+				t.Requests = append(t.Requests, substitutePayloads(baseReq, combo))
+			}
+		}
 	}
 	return t, true, nil
+}
+
+// payloadNodeValues extracts scalar payload values tolerantly: corpus
+// payloads appear as scalars, string lists, and occasionally numbers —
+// anything else is skipped rather than failing the whole template.
+func payloadNodeValues(node *yaml.Node) []string {
+	if node == nil {
+		return nil
+	}
+	switch node.Kind {
+	case yaml.ScalarNode:
+		return []string{node.Value}
+	case yaml.SequenceNode:
+		var out []string
+		for _, item := range node.Content {
+			if item.Kind == yaml.ScalarNode {
+				out = append(out, item.Value)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// maxPayloadExpansion bounds requests created from one block's payload
+// combinations (paths × combos), so loading a template stays cheap and
+// the gate's request budget remains the operator's control.
+const maxPayloadExpansion = 2000
+
+// payloadCombos expands inline payload lists per attack mode:
+// sniper (default: vary one variable at a time, others at first value),
+// pitchfork (zip lists in lockstep), clusterbomb (cartesian product).
+// Single file-looking entries (helpers/wordlists/*.txt) are not resolved
+// here — Parse has no filesystem context for them — and stay literal.
+func payloadCombos(payloads map[string][]string, attack string) ([]map[string]string, error) {
+	if len(payloads) == 0 {
+		return []map[string]string{{}}, nil
+	}
+	keys := make([]string, 0, len(payloads))
+	for k := range payloads {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	first := func(k string) string {
+		if vs := payloads[k]; len(vs) > 0 {
+			return vs[0]
+		}
+		return ""
+	}
+	switch strings.ToLower(strings.TrimSpace(attack)) {
+	case "", "sniper":
+		var combos []map[string]string
+		for _, k := range keys {
+			for _, v := range payloads[k] {
+				combo := make(map[string]string, len(keys))
+				for _, other := range keys {
+					combo[other] = first(other)
+				}
+				combo[k] = v
+				combos = append(combos, combo)
+			}
+		}
+		return combos, nil
+	case "pitchfork":
+		n := -1
+		for _, k := range keys {
+			if n == -1 || len(payloads[k]) < n {
+				n = len(payloads[k])
+			}
+		}
+		var combos []map[string]string
+		for i := 0; i < n; i++ {
+			combo := make(map[string]string, len(keys))
+			for _, k := range keys {
+				combo[k] = payloads[k][i]
+			}
+			combos = append(combos, combo)
+		}
+		return combos, nil
+	case "clusterbomb":
+		combos := []map[string]string{{}}
+		for _, k := range keys {
+			var next []map[string]string
+			for _, combo := range combos {
+				for _, v := range payloads[k] {
+					c := make(map[string]string, len(combo)+1)
+					for kk, vv := range combo {
+						c[kk] = vv
+					}
+					c[k] = v
+					next = append(next, c)
+				}
+			}
+			combos = next
+			if len(combos) > maxPayloadExpansion {
+				return nil, fmt.Errorf("templates: payload combinations exceed cap %d", maxPayloadExpansion)
+			}
+		}
+		return combos, nil
+	default:
+		return nil, fmt.Errorf("templates: unsupported payload attack mode %q (sniper|pitchfork|clusterbomb)", attack)
+	}
+}
+
+func substitutePayloads(req Request, combo map[string]string) Request {
+	if len(combo) == 0 {
+		return req
+	}
+	sub := func(s string) string {
+		for k, v := range combo {
+			s = strings.ReplaceAll(s, "{{"+k+"}}", v)
+		}
+		return s
+	}
+	out := req
+	out.Path = sub(req.Path)
+	out.Body = sub(req.Body)
+	if len(req.Headers) > 0 {
+		headers := make(map[string]string, len(req.Headers))
+		for k, v := range req.Headers {
+			headers[k] = sub(v)
+		}
+		out.Headers = headers
+	}
+	return out
 }
 
 // parseRawRequest splits a Nuclei `raw:` wire request into method,
