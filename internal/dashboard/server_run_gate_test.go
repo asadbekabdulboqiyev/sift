@@ -23,6 +23,10 @@ func TestStartRunRefusesUnsafeTargets(t *testing.T) {
 	// the developer machine instead of the default policy under test.
 	t.Setenv("SIFT_POLICY", filepath.Join(t.TempDir(), "no-policy.json"))
 	t.Setenv("SIFT_ALLOW", "")
+	// Isolate the admin-unlock store too: an operator unlock on the test
+	// host legitimately bypasses every non-metadata gate, which would make
+	// this test depend on local state instead of the default policy.
+	t.Setenv("SIFT_HOME", t.TempDir())
 	targets := []string{
 		// Cloud instance metadata and link-local.
 		"http://169.254.169.254/latest/meta-data/iam/security-credentials/",

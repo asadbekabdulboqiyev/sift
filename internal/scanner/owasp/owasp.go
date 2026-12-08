@@ -60,6 +60,13 @@ type OWASPChecker struct {
 	// It is copied to the report so Render() warns about this scan alone.
 	InsecureTLS bool
 
+	// OnCategory, when non-nil, is called with each category ID as its
+	// checks complete during CheckAll. Live UIs use it for progress (the
+	// full CheckAll otherwise runs silent for its entire duration). It must
+	// be cheap and must not block: CheckAll runs sequentially on the
+	// caller's goroutine.
+	OnCategory func(id string)
+
 	// Requester, when set, is the safety gate every probe goes through. This
 	// is the difference between a sanctioned assessment and an attack: it
 	// enforces the scope allowlist, the intrusive opt-in, the request budget,
@@ -206,20 +213,26 @@ func (c *OWASPChecker) CheckAll() *OWASPReport {
 	}
 
 	report.Categories["A01"] = c.checkA01()
+	c.onCategoryDone("A01")
 	report.Categories["A02"] = c.checkA02()
+	c.onCategoryDone("A02")
 	// A03/A05/A07/A10 send payloads that can trigger server-side effects:
 	// injection probes, directory traversal, twenty failed logins in a row
 	// (lockout testing) and SSRF. They run only when intrusive probes are
 	// authorised. With the gate closed, the Requester refuses them and the
 	// category comes back with no evidence instead of quietly probing.
-	c.runIntrusive(func() { report.Categories["A03"] = c.checkA03() })
+	c.runIntrusive(func() { report.Categories["A03"] = c.checkA03(); c.onCategoryDone("A03") })
 	report.Categories["A04"] = c.checkA04()
-	c.runIntrusive(func() { report.Categories["A05"] = c.checkA05() })
+	c.onCategoryDone("A04")
+	c.runIntrusive(func() { report.Categories["A05"] = c.checkA05(); c.onCategoryDone("A05") })
 	report.Categories["A06"] = c.checkA06()
-	c.runIntrusive(func() { report.Categories["A07"] = c.checkA07() })
+	c.onCategoryDone("A06")
+	c.runIntrusive(func() { report.Categories["A07"] = c.checkA07(); c.onCategoryDone("A07") })
 	report.Categories["A08"] = c.checkA08()
+	c.onCategoryDone("A08")
 	report.Categories["A09"] = c.checkA09()
-	c.runIntrusive(func() { report.Categories["A10"] = c.checkA10() })
+	c.onCategoryDone("A09")
+	c.runIntrusive(func() { report.Categories["A10"] = c.checkA10(); c.onCategoryDone("A10") })
 
 	// A category with zero probe coverage produced no evidence: the gate
 	// refused every probe, the scan was a dry run, or the server was never
@@ -253,6 +266,13 @@ func (c *OWASPChecker) CheckAll() *OWASPReport {
 
 	c.Results = report
 	return report
+}
+
+// onCategoryDone reports one finished category to the optional progress hook.
+func (c *OWASPChecker) onCategoryDone(id string) {
+	if c.OnCategory != nil {
+		c.OnCategory(id)
+	}
 }
 
 // runIntrusive runs fn with the checker marked intrusive, then clears the mark.

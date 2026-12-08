@@ -16,6 +16,7 @@ a promise of future work.
 
 ### Fixed
 
+- **Pentest scans no longer drag or hang silently**: the dashboard pentest default rate rose from the scanner-wide 10/s to the pentest cap of 50/s, OWASP progress is now reported per category (A01…A10) instead of one static "probing" line for the whole phase, and an unreachable target fails fast through a reachability preflight — honest NOT TESTED everywhere — instead of paying a dial/probe timeout per check for minutes.
 - **Dashboard WebSocket reconnects no longer spam error toasts**: the client toasted "WebSocket error" on every failed attempt at a fixed 2-second cadence forever. Reconnects now use exponential backoff with jitter (1s doubling to a 30s cap), the error handler stays silent (the close handler owns the one-per-episode "connection lost" notice), the success toast fires once per session, and retries pause while the tab is hidden or the page is unloading.
 - **Histogram minimum was lost after a zero sample**: a zero (negative) latency reset the tracked minimum, so a later, larger sample could be reported as the minimum even though a smaller positive latency had been observed. Zero samples are now ignored for the minimum without clobbering it (landed together with `68d6174`).
 - **Binary responses no longer leak secrets**: `sanitizeResponse` checked for a NUL byte *after* stripping control bytes, so a binary body was treated as text and any secret inside it survived into the PoC. Binary is now detected on the raw bytes and the body is replaced by an omission note.
