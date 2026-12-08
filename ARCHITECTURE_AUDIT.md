@@ -101,10 +101,14 @@ New `internal/app.RunFamilies` owns passive+intrusive scanner execution
 (construction, ordering, optional verifier annotation, error points).
 Both dashboard copies (pentest handler with live events+verifier, OWASP
 handler without) now call it; presentation stays in callbacks. Behavior
-preserved exactly — full dashboard suite passes unchanged. Remaining
-W6/W1 work: CLI pentest tree and audit360 orchestration onto the same
-service façade, then god-package splits (cmd/sift thin CLI, dashboard
-handlers-only).
+preserved exactly — full dashboard suite passes unchanged. Slice 2: the
+CLI pentest `extraProbes` loop (third copy) migrated onto the same
+service (progress counts via OnPassiveDone/OnIntrusiveDone); full
+cmd/sift suite passes. audit360's lightweight stage intentionally does
+not use families (OWASP-checker-based, intrusive off by design).
+Remaining W6/W1 work: unifying the CLI pentest command tree and deep-scan
+path onto app services, then god-package splits (cmd/sift thin CLI,
+dashboard handlers-only).
 
 ## Resolution update — Phase C P0 cont. (2026-12-08, verified)
 

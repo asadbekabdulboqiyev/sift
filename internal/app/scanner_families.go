@@ -34,6 +34,12 @@ type FamilyCallbacks struct {
 	OnIntrusiveFamilies func(families []string)
 	// OnIntrusiveError fires when the intrusive scanner cannot be built.
 	OnIntrusiveError func(error)
+	// OnPassiveDone fires after the passive scan with finding/probe-note
+	// counts (CLI progress reporting; dashboard ignores it).
+	OnPassiveDone func(findings int, probeNotes int)
+	// OnIntrusiveDone fires after the intrusive scan with the enabled
+	// families and finding count (CLI progress reporting).
+	OnIntrusiveDone func(families []string, findings int)
 }
 
 // FamilyOptions selects which scanner families participate.
@@ -65,8 +71,12 @@ func RunFamilies(ctx context.Context, target string, gate *scanner.Guard, verifi
 			cb.OnPassiveStart()
 		}
 		if ps, perr := scanner.NewPassiveScanner(target, gate, opts.PassiveOpts); perr == nil {
-			for _, f := range ps.ScanAll(ctx) {
+			found := ps.ScanAll(ctx)
+			for _, f := range found {
 				emit(f)
+			}
+			if cb.OnPassiveDone != nil {
+				cb.OnPassiveDone(len(found), len(ps.Notes()))
 			}
 		} else if cb.OnPassiveError != nil {
 			cb.OnPassiveError(perr)
@@ -78,8 +88,12 @@ func RunFamilies(ctx context.Context, target string, gate *scanner.Guard, verifi
 				if cb.OnIntrusiveFamilies != nil {
 					cb.OnIntrusiveFamilies(families)
 				}
-				for _, f := range is.ScanAll(ctx) {
+				found := is.ScanAll(ctx)
+				for _, f := range found {
 					emit(f)
+				}
+				if cb.OnIntrusiveDone != nil {
+					cb.OnIntrusiveDone(families, len(found))
 				}
 			}
 		} else if cb.OnIntrusiveError != nil {
