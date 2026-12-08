@@ -21,7 +21,7 @@
 | Passive header/cookie/TLS/WAF checks | ✅ | `scanner` passive checks, tests PASS |
 | OWASP Top-10 framework w/ honest NOT TESTED | ✅ | `scanner/owasp`, coverage-aware scoring |
 | Active injection probes | 🟡 | Signature/echo + benign FP verification; narrower than ZAP/Burp grammar fuzzing |
-| CVE/NVD enrichment | 🟡 | Static signature DB + NVD API; no Nuclei-style template/version-range engine ❌ |
+| CVE/NVD enrichment | 🟡 | Static signature DB + NVD API. **Update 2026-12-08:** Nuclei-style YAML template engine shipped (`sift templates`: status/word/regex matchers, negative + and/or conditions, gate-enforced) — operator templates now cover checks the static DB lacks. Still behind Nuclei's template library breadth and version-range resolver ❌ |
 | Spidering / attack graph | 🟡 | Crawl + `pentest/graph.go`; no full SPA/JS crawl |
 | FP verification (benign re-test, confidence) | ✅ strong | `scanner/verify.go` (CLI-wired; dashboard wiring = P8 gap) |
 | Authorization/safety (scope, rate, budgets, dial control) | ✅ best-in-class | `gate`+`guard.go`, fail-closed; exceeds ZAP/Burp defaults |

@@ -19,7 +19,7 @@ var buildVersion = version.Version
 var knownCommands = []string{
 	"run", "replay", "scan", "dashboard", "master", "worker",
 	"demo-store", "pentest", "simulate", "xray", "bounty",
-	"fuzz", "dirbust", "jwt", "graphql", "websocket",
+	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan",
 	"authorize", "audit", "healthcheck", "keygen", "trust", "verify", "certificate", "audit360", "admin",
 	"baseline", "translog", "issuer",
@@ -55,7 +55,7 @@ var commandGroups = map[string]commandGroup{
 		summary: "security scanning and assessment",
 		commands: []string{
 			"scan", "pentest", "xray", "fuzz", "dirbust", "jwt", "graphql",
-			"websocket", "crawl", "subdomain", "portscan", "sslscan",
+			"websocket", "crawl", "subdomain", "portscan", "sslscan", "templates",
 			"bounty", "audit360", "urlcheck",
 		},
 	},
@@ -131,6 +131,9 @@ func main() {
 			return
 		case "sslscan":
 			cmdSSLScan()
+			return
+		case "templates":
+			cmdTemplates()
 			return
 		case "demo-store":
 			cmdDemoStore()
@@ -334,6 +337,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    subdomain   Passive subdomain enumeration (crt.sh + DNS)
    portscan    TCP port & service scanner
    sslscan     TLS certificate & configuration analyzer
+   templates   YAML detection-template runner (operator-supplied templates)
 
    Shared gate flags: --authorized --policy --audit-log --notify-webhook
                       --allow --allow-all --dry-run --rate --budget

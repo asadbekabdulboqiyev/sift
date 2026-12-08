@@ -1,0 +1,200 @@
+package templates
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/scanner"
+)
+
+const maxResponseBody = 1 << 20 // 1 MiB matcher haystack cap
+
+// Run executes templates against baseURL through gate. Every request goes
+// through the gate (scope/rate/budget/dial-control/dry-run), so templates
+// cannot widen what the operator authorized. Per-request failures (gate
+// refusals, dry-run, network) are returned in errs with template context
+// and never abort the remaining templates.
+func Run(ctx context.Context, baseURL string, gate *scanner.Guard, tmpls []Template) (findings []scanner.Vulnerability, errs []error) {
+	base, err := url.Parse(baseURL)
+	if err != nil || base.Host == "" {
+		return nil, []error{fmt.Errorf("templates: invalid target %q", baseURL)}
+	}
+	for _, t := range tmpls {
+		for ri, req := range t.Requests {
+			if ctx.Err() != nil {
+				errs = append(errs, fmt.Errorf("templates: %s: %w", t.ID, ctx.Err()))
+				return findings, errs
+			}
+			f, err := runRequest(ctx, base, gate, t, req, ri)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("templates: %s request %d: %w", t.ID, ri, err))
+				continue
+			}
+			if f != nil {
+				findings = append(findings, *f)
+			}
+		}
+	}
+	return findings, errs
+}
+
+func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Template, req Request, ri int) (*scanner.Vulnerability, error) {
+	target, err := resolvePath(base, req.Path)
+	if err != nil {
+		return nil, err
+	}
+	var body io.Reader
+	if req.Body != "" {
+		body = strings.NewReader(req.Body)
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, req.Method, target.String(), body)
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("User-Agent", "Sift-Templates/1.0")
+	for k, v := range req.Headers {
+		httpReq.Header.Set(k, v)
+	}
+	resp, err := gate.Do(httpReq)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
+	if err != nil {
+		return nil, err
+	}
+	haystack := headerDump(resp.Header) + "\n" + string(bodyBytes)
+
+	matchedAny := false
+	matchedAll := true
+	var evidence []string
+	for _, m := range req.Matchers {
+		ok, why := evalMatcher(m, resp.StatusCode, haystack)
+		if m.Negative {
+			ok = !ok
+			why += " (negated)"
+		}
+		if ok {
+			matchedAny = true
+			evidence = append(evidence, why)
+		} else {
+			matchedAll = false
+		}
+	}
+	matched := matchedAll
+	if req.Condition == "or" {
+		matched = matchedAny
+	}
+	if !matched {
+		return nil, nil
+	}
+	finalURL := target.String()
+	if resp.Request != nil && resp.Request.URL != nil {
+		finalURL = resp.Request.URL.String()
+	}
+	ev := fmt.Sprintf("template %s: %s %s matched (%s)", t.ID, req.Method, req.Path, strings.Join(evidence, "; "))
+	if t.Info.Description != "" {
+		ev += " — " + t.Info.Description
+	}
+	return &scanner.Vulnerability{
+		ID:          t.ID,
+		Title:       t.Info.Name,
+		Severity:    t.Info.Severity,
+		Category:    "template",
+		CWE:         t.Info.CWE,
+		URL:         finalURL,
+		Evidence:    ev,
+		Remediation: t.Info.Remediation,
+		PoC:         curlExample(req.Method, finalURL, req.Headers, req.Body),
+	}, nil
+}
+
+func evalMatcher(m Matcher, status int, haystack string) (bool, string) {
+	switch m.Type {
+	case "status":
+		for _, code := range m.Status {
+			if status == code {
+				return true, fmt.Sprintf("status %d", status)
+			}
+		}
+		return false, fmt.Sprintf("status %d not in %v", status, m.Status)
+	case "word":
+		for _, w := range m.Words {
+			if strings.Contains(haystack, w) {
+				return true, fmt.Sprintf("word %q present", w)
+			}
+		}
+		return false, "no listed word present"
+	case "regex":
+		// Compiled at Parse/Validate; recompile defensively for
+		// hand-constructed templates that bypassed Parse.
+		for i, pat := range m.Regex {
+			var re = m.compiled
+			if re == nil || i >= len(re) {
+				return false, fmt.Sprintf("regex %q not compiled (load via Parse)", pat)
+			}
+			if re[i].MatchString(haystack) {
+				return true, fmt.Sprintf("regex %q matched", pat)
+			}
+		}
+		return false, "no regex matched"
+	}
+	return false, "unknown matcher"
+}
+
+func resolvePath(base *url.URL, p string) (*url.URL, error) {
+	ref, err := url.Parse(p)
+	if err != nil {
+		return nil, fmt.Errorf("bad path %q: %w", p, err)
+	}
+	if ref.IsAbs() {
+		return ref, nil
+	}
+	return base.ResolveReference(ref), nil
+}
+
+func headerDump(h http.Header) string {
+	keys := make([]string, 0, len(h))
+	for k := range h {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	for _, k := range keys {
+		for _, v := range h[k] {
+			b.WriteString(k)
+			b.WriteString(": ")
+			b.WriteString(v)
+			b.WriteString("\n")
+		}
+	}
+	return b.String()
+}
+
+func curlExample(method, url string, headers map[string]string, body string) string {
+	var b strings.Builder
+	b.WriteString("curl -X ")
+	b.WriteString(method)
+	b.WriteString(" ")
+	b.WriteString(url)
+	keys := make([]string, 0, len(headers))
+	for k := range headers {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		b.WriteString(" -H ")
+		b.WriteString(fmt.Sprintf("%q", k+": "+headers[k]))
+	}
+	if body != "" {
+		b.WriteString(" -d ")
+		b.WriteString(fmt.Sprintf("%q", body))
+	}
+	return b.String()
+}

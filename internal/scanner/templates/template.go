@@ -1,0 +1,185 @@
+// Package templates implements Nuclei-style YAML detection templates for
+// Sift: declarative request+matcher definitions an operator can audit,
+// version and share, evaluated through the same authorization Guard as
+// every other probe (audit competitive-parity item, 2026-12-08 — the
+// scanner previously had only hardcoded checks plus a static CVE
+// signature DB).
+//
+// Template format (subset, deliberately small):
+//
+//	id: example-missing-security-header
+//	info:
+//	  name: Missing security header
+//	  severity: medium          # critical|high|medium|low|info
+//	  description: ...
+//	  cwe: CWE-693               # optional
+//	  remediation: ...           # optional
+//	  tags: [headers]            # optional
+//	requests:
+//	  - method: GET              # optional, default GET
+//	    path: /health            # absolute URL or path resolved vs target
+//	    headers: {X-Probe: "1"}  # optional
+//	    body: "..."              # optional
+//	    condition: and           # optional: and (default) | or
+//	    matchers:
+//	      - type: status
+//	        status: [200]
+//	      - type: word
+//	        words: ["strict-transport-security"]  # any word present
+//	        negative: true       # invert this matcher
+//	      - type: regex
+//	        regex: ["(?i)server:.*apache"]
+//
+// Word/regex matchers test the response body plus a "Name: value" header
+// dump, mirroring Nuclei's part-less default. Every request goes through
+// the caller's Guard (scope, rate, budget, dial control, dry-run), so a
+// template can never widen what the operator authorized.
+package templates
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Info is template metadata.
+type Info struct {
+	Name        string   `yaml:"name"`
+	Severity    string   `yaml:"severity"`
+	Description string   `yaml:"description,omitempty"`
+	CWE         string   `yaml:"cwe,omitempty"`
+	Remediation string   `yaml:"remediation,omitempty"`
+	Tags        []string `yaml:"tags,omitempty"`
+}
+
+// Matcher is one assertion over a response. Exactly the fields for its
+// Type are consulted; others are ignored with a validation warning-free
+// pass (unknown types are rejected at load).
+type Matcher struct {
+	Type     string   `yaml:"type"` // status | word | regex
+	Status   []int    `yaml:"status,omitempty"`
+	Words    []string `yaml:"words,omitempty"`
+	Regex    []string `yaml:"regex,omitempty"`
+	Negative bool     `yaml:"negative,omitempty"`
+
+	compiled []*regexp.Regexp `yaml:"-"`
+}
+
+// Request is one HTTP probe inside a template.
+type Request struct {
+	Method    string            `yaml:"method,omitempty"`
+	Path      string            `yaml:"path"`
+	Headers   map[string]string `yaml:"headers,omitempty"`
+	Body      string            `yaml:"body,omitempty"`
+	Condition string            `yaml:"condition,omitempty"` // and (default) | or
+	Matchers  []Matcher         `yaml:"matchers"`
+}
+
+// Template is one parsed detection template.
+type Template struct {
+	ID       string    `yaml:"id"`
+	Info     Info      `yaml:"info"`
+	Requests []Request `yaml:"requests"`
+}
+
+// Parse decodes and validates one template document.
+func Parse(data []byte) (Template, error) {
+	var t Template
+	dec := yaml.NewDecoder(strings.NewReader(string(data)))
+	dec.KnownFields(true)
+	if err := dec.Decode(&t); err != nil {
+		return Template{}, fmt.Errorf("templates: parse: %w", err)
+	}
+	if err := t.Validate(); err != nil {
+		return Template{}, err
+	}
+	return t, nil
+}
+
+var validSeverities = map[string]bool{
+	"critical": true, "high": true, "medium": true, "low": true, "info": true,
+}
+
+// Validate checks the template's structural contract.
+func (t *Template) Validate() error {
+	if strings.TrimSpace(t.ID) == "" {
+		return fmt.Errorf("templates: id is required")
+	}
+	for _, r := range t.ID {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return fmt.Errorf("templates: id %q contains invalid character %q (use lowercase letters, digits, '-' or '_')", t.ID, r)
+		}
+	}
+	if strings.TrimSpace(t.Info.Name) == "" {
+		return fmt.Errorf("templates: %s: info.name is required", t.ID)
+	}
+	if !validSeverities[strings.ToLower(t.Info.Severity)] {
+		return fmt.Errorf("templates: %s: info.severity %q must be one of critical, high, medium, low, info", t.ID, t.Info.Severity)
+	}
+	t.Info.Severity = strings.ToLower(t.Info.Severity)
+	if len(t.Requests) == 0 {
+		return fmt.Errorf("templates: %s: at least one request is required", t.ID)
+	}
+	for i := range t.Requests {
+		req := &t.Requests[i]
+		if req.Method == "" {
+			req.Method = "GET"
+		}
+		switch strings.ToUpper(req.Method) {
+		case "GET", "POST", "PUT", "DELETE", "HEAD", "PATCH", "OPTIONS":
+			req.Method = strings.ToUpper(req.Method)
+		default:
+			return fmt.Errorf("templates: %s: request %d: unsupported method %q", t.ID, i, req.Method)
+		}
+		if req.Path == "" {
+			return fmt.Errorf("templates: %s: request %d: path is required", t.ID, i)
+		}
+		switch strings.ToLower(req.Condition) {
+		case "", "and":
+			req.Condition = "and"
+		case "or":
+			req.Condition = "or"
+		default:
+			return fmt.Errorf("templates: %s: request %d: condition %q must be and or or", t.ID, i, req.Condition)
+		}
+		if len(req.Matchers) == 0 {
+			return fmt.Errorf("templates: %s: request %d: at least one matcher is required", t.ID, i)
+		}
+		for j := range req.Matchers {
+			m := &req.Matchers[j]
+			switch strings.ToLower(m.Type) {
+			case "status":
+				if len(m.Status) == 0 {
+					return fmt.Errorf("templates: %s: request %d matcher %d: status matcher needs at least one status code", t.ID, i, j)
+				}
+				for _, code := range m.Status {
+					if code < 100 || code > 599 {
+						return fmt.Errorf("templates: %s: request %d matcher %d: status %d out of range 100-599", t.ID, i, j, code)
+					}
+				}
+			case "word":
+				if len(m.Words) == 0 {
+					return fmt.Errorf("templates: %s: request %d matcher %d: word matcher needs at least one word", t.ID, i, j)
+				}
+			case "regex":
+				if len(m.Regex) == 0 {
+					return fmt.Errorf("templates: %s: request %d matcher %d: regex matcher needs at least one pattern", t.ID, i, j)
+				}
+				m.compiled = m.compiled[:0]
+				for _, pat := range m.Regex {
+					re, err := regexp.Compile(pat)
+					if err != nil {
+						return fmt.Errorf("templates: %s: request %d matcher %d: bad regex %q: %w", t.ID, i, j, pat, err)
+					}
+					m.compiled = append(m.compiled, re)
+				}
+			default:
+				return fmt.Errorf("templates: %s: request %d matcher %d: unknown type %q (status|word|regex)", t.ID, i, j, m.Type)
+			}
+			m.Type = strings.ToLower(m.Type)
+		}
+	}
+	return nil
+}
