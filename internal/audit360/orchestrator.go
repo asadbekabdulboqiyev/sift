@@ -741,36 +741,89 @@ func headerImpact(header, status string) string {
 }
 
 func runLightweightOWASP(ctx context.Context, targetURL string, control func(network, address string, c syscall.RawConn) error) ([]Finding, bool, string) {
-	// Run passive/safe categories directly (non-intrusive). Intrusive OWASP
-	// categories send payloads and require explicit intrusive authorization/gating;
-	// this 360° stage intentionally remains lightweight and non-intrusive.
+	// Run the passive OWASP categories for real, through a non-intrusive
+	// Guard — the same wiring the pentest passive path uses. This stage
+	// previously returned a stub report (every category NOT TESTED, zero
+	// findings) without probing anything, so a 360° report could score a
+	// target 79/Moderate with a single capacity finding while the pentest
+	// on the same target reported the redirect/cookie/rate-limit
+	// weaknesses at F/24. Intrusive categories (A03/A05/A07/A10) stay
+	// behind the gate's intrusive opt-in, which this Guard does not grant:
+	// they come back NOT TESTED instead of probing.
+	host, _, _, err := ParseTargetHostPort(targetURL)
+	if err != nil {
+		return nil, true, "Lightweight OWASP stage skipped: invalid target URL."
+	}
+	guard, err := scanner.NewGuard(scanner.GuardConfig{
+		Allow:       []string{host},
+		Intrusive:   false, // 360° lightweight stage never sends payloads
+		RPS:         50,
+		MaxRequests: 400,
+		Timeout:     5 * time.Second,
+		DialControl: control,
+	})
+	if err != nil {
+		return nil, true, "Lightweight OWASP stage skipped: invalid probe policy."
+	}
+	checker := owasp.NewOWASPChecker(targetURL)
+	checker.Requester = guard
+	checker.DialControl = control
+
 	done := make(chan *owasp.OWASPReport, 1)
-	go func() {
-		c := owasp.NewOWASPChecker(targetURL)
-		c.DialControl = control
-		report := &owasp.OWASPReport{Categories: make(map[string]*owasp.OWASPCategory)}
-		// Passive categories in checker implementation: A01, A02, A04, A06, A08, A09.
-		// Call CheckAll() would also trigger intrusive categories via runIntrusive paths
-		// that perform direct requests in current implementation; to avoid intrusive
-		// probes here, we do not execute intrusive categories and report them as not run.
-		report.Categories["A01"] = &owasp.OWASPCategory{ID: "A01", Name: "Broken Access Control (lightweight)", Status: "NOT TESTED"}
-		report.Categories["A02"] = &owasp.OWASPCategory{ID: "A02", Name: "Cryptographic Failures (lightweight)", Status: "NOT TESTED"}
-		report.Categories["A04"] = &owasp.OWASPCategory{ID: "A04", Name: "Insecure Design (lightweight)", Status: "NOT TESTED"}
-		report.Categories["A06"] = &owasp.OWASPCategory{ID: "A06", Name: "Vulnerable Components (lightweight)", Status: "NOT TESTED"}
-		report.Categories["A08"] = &owasp.OWASPCategory{ID: "A08", Name: "Software/Data Integrity (lightweight)", Status: "NOT TESTED"}
-		report.Categories["A09"] = &owasp.OWASPCategory{ID: "A09", Name: "Logging/Monitoring (lightweight)", Status: "NOT TESTED"}
-		// Best-effort: we still reuse scanner.Scan for headers/TLS/misconfigurations;
-		// deep OWASP probing is covered by dedicated scan/pentest flows.
-		report.Score = c.CalculateScore(report)
-		done <- report
-	}()
+	go func() { done <- checker.CheckAll() }()
+	var rep *owasp.OWASPReport
 	select {
-	case rep := <-done:
-		_ = rep
-		return nil, false, "Lightweight security stage prioritized headers/TLS/misconfiguration checks and avoided intrusive OWASP payloads."
+	case rep = <-done:
 	case <-ctx.Done():
 		return nil, true, "Lightweight OWASP stage did not complete within the time budget."
 	}
+
+	passive := []string{"A01", "A02", "A04", "A06", "A08", "A09"}
+	var findings []Finding
+	partial := false
+	for _, id := range passive {
+		cat := rep.Categories[id]
+		if cat == nil || cat.Status == "NOT TESTED" {
+			partial = true
+			continue
+		}
+		for i, text := range cat.Findings {
+			sev, title := parseOWASPSeverity(text)
+			rem := ""
+			if i < len(cat.Remediation) {
+				rem = strings.TrimSpace(cat.Remediation[i])
+			}
+			evidence := strings.TrimSpace(text)
+			if i < len(cat.FindingsEvidence) && strings.TrimSpace(cat.FindingsEvidence[i]) != "" {
+				evidence = strings.TrimSpace(cat.FindingsEvidence[i])
+			}
+			findings = append(findings, Finding{
+				Title:         title,
+				Severity:      sev,
+				ImpactSummary: "Weakness identified in " + id + " (" + cat.Name + ") during the passive OWASP stage; review and remediate based on the observed evidence.",
+				Remediation:   rem,
+				Evidence:      evidence,
+				Source:        "owasp",
+			})
+		}
+	}
+	return findings, partial, "Lightweight OWASP stage ran the passive categories (A01/A02/A04/A06/A08/A09) through the safety gate; intrusive categories were not run in this audit stage."
+}
+
+// parseOWASPSeverity splits an OWASP finding's "[severity] title" prefix,
+// mirroring the pentest converter. Unprefixed findings are info-level
+// observations, not weaknesses.
+func parseOWASPSeverity(text string) (sev, title string) {
+	t := strings.TrimSpace(text)
+	if strings.HasPrefix(t, "[") {
+		if end := strings.Index(t, "]"); end > 1 {
+			switch s := strings.ToLower(strings.TrimSpace(t[1:end])); s {
+			case "critical", "high", "medium", "low", "info":
+				return s, strings.TrimSpace(t[end+1:])
+			}
+		}
+	}
+	return "info", t
 }
 
 func runLoadTest(ctx context.Context, targetURL string, budget time.Duration, control func(network, address string, c syscall.RawConn) error, onPoint func(LoadPoint)) LoadOutcome {
