@@ -7,10 +7,12 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/metadata"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
@@ -942,5 +944,94 @@ func TestUnitTLSOptionsEnabled(t *testing.T) {
 				t.Fatalf("Enabled() = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// --- StartRun dispatch rollback -------------------------------------------
+
+type fakeBidiStream struct {
+	failSend atomic.Bool
+	closed   atomic.Bool
+	sent     []*distproto.WorkerCommand
+}
+
+func (f *fakeBidiStream) Send(cmd *distproto.WorkerCommand) error {
+	if f.failSend.Load() {
+		return errors.New("send boom")
+	}
+	f.sent = append(f.sent, cmd)
+	return nil
+}
+func (f *fakeBidiStream) Recv() (*distproto.WorkerEvent, error) { return nil, io.EOF }
+func (f *fakeBidiStream) CloseSend() error                      { f.closed.Store(true); return nil }
+func (f *fakeBidiStream) Context() context.Context              { return context.Background() }
+func (f *fakeBidiStream) Header() (metadata.MD, error)          { return nil, nil }
+func (f *fakeBidiStream) Trailer() metadata.MD                  { return nil }
+func (f *fakeBidiStream) SendMsg(any) error                     { return nil }
+func (f *fakeBidiStream) RecvMsg(any) error                     { return nil }
+
+type fakeWorkerClient struct{ stream *fakeBidiStream }
+
+func (c *fakeWorkerClient) Coordinate(context.Context, ...grpc.CallOption) (grpc.BidiStreamingClient[distproto.WorkerCommand, distproto.WorkerEvent], error) {
+	return c.stream, nil
+}
+func (c *fakeWorkerClient) Ping(context.Context, *distproto.PingRequest, ...grpc.CallOption) (*distproto.PingResponse, error) {
+	return &distproto.PingResponse{}, nil
+}
+func (c *fakeWorkerClient) GetCapabilities(context.Context, *distproto.CapabilitiesRequest, ...grpc.CallOption) (*distproto.CapabilitiesResponse, error) {
+	return &distproto.CapabilitiesResponse{}, nil
+}
+func (c *fakeWorkerClient) Register(context.Context, *distproto.RegisterRequest, ...grpc.CallOption) (*distproto.RegisterResponse, error) {
+	return &distproto.RegisterResponse{Accepted: true}, nil
+}
+
+// TestStartRunDispatchFailureRollsBack pins the dispatch contract: when
+// worker B's stream dies mid-dispatch, worker A (already told to start its
+// engine) receives a StopRun, streams are torn down, and the master is
+// retryable instead of latched "already started" with orphaned engines.
+func TestStartRunDispatchFailureRollsBack(t *testing.T) {
+	m := NewMaster(MasterConfig{
+		Scenario: &config.Scenario{Name: "s", Profile: config.Profile{Users: 2}},
+		Logf:     unitNoopLogf,
+	})
+	okStream := &fakeBidiStream{}
+	badStream := &fakeBidiStream{}
+	badStream.failSend.Store(true)
+	m.clients["a-worker"] = &fakeWorkerClient{stream: okStream}
+	m.clients["b-worker"] = &fakeWorkerClient{stream: badStream}
+
+	err := m.StartRun(context.Background(), "run-1")
+	if err == nil || !strings.Contains(err.Error(), "b-worker start") {
+		t.Fatalf("StartRun error = %v, want b-worker start failure", err)
+	}
+	var sawStart, sawStop bool
+	for _, cmd := range okStream.sent {
+		switch cmd.Payload.(type) {
+		case *distproto.WorkerCommand_StartRun:
+			sawStart = true
+		case *distproto.WorkerCommand_StopRun:
+			sawStop = true
+		}
+	}
+	if !sawStart {
+		t.Fatal("worker A never received StartRun")
+	}
+	if !sawStop {
+		t.Fatal("worker A never received rollback StopRun (orphaned engine)")
+	}
+	if !okStream.closed.Load() {
+		t.Fatal("worker A stream not closed on rollback")
+	}
+	m.mu.Lock()
+	started := m.started
+	streams := len(m.streams)
+	m.mu.Unlock()
+	if started || streams != 0 {
+		t.Fatalf("post-rollback state: started=%v streams=%d, want false/0 (retryable)", started, streams)
+	}
+
+	badStream.failSend.Store(false)
+	if err := m.StartRun(context.Background(), "run-2"); err != nil {
+		t.Fatalf("retry after rollback failed: %v", err)
 	}
 }

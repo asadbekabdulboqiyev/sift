@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -466,5 +467,53 @@ func TestBridgeHelpers(t *testing.T) {
 	id := defaultWorkerIDBridge()
 	if !strings.Contains(id, "-") {
 		t.Errorf("worker id %q should end with the pid", id)
+	}
+}
+
+// TestBridgeLatePushCannotResurrectRunning hammers PushSnapshot and
+// RecordRequest concurrently with RunComplete: whatever the interleaving,
+// once completion is published a late streamer tick must never flip the
+// state back to "running" (generation+publish-lock ordering).
+func TestBridgeLatePushCannotResurrectRunning(t *testing.T) {
+	for iter := 0; iter < 25; iter++ {
+		b, srv, cfg := newTestBridge(t)
+		b.StartRun(cfg)
+
+		var wg sync.WaitGroup
+		stop := make(chan struct{})
+		for g := 0; g < 4; g++ {
+			wg.Add(1)
+			go func(g int) {
+				defer wg.Done()
+				for {
+					select {
+					case <-stop:
+						return
+					default:
+					}
+					if g%2 == 0 {
+						b.PushSnapshot(&LiveSnapshot{StatusCodes: map[int]uint64{200: 1}, TotalReq: 1})
+					} else {
+						b.RecordRequest(200, time.Millisecond, false)
+					}
+				}
+			}(g)
+		}
+
+		b.RunComplete()
+		close(stop)
+		wg.Wait()
+
+		// One more push after everything has drained: still terminal.
+		b.PushSnapshot(&LiveSnapshot{StatusCodes: map[int]uint64{200: 1}, TotalReq: 99})
+		if st := serverState(srv); st == nil || st.Status != "completed" {
+			t.Fatalf("iter %d: run state = %+v, want completed (late push resurrected it)", iter, st)
+		}
+
+		// And a fresh run must publish running again.
+		b.StartRun(cfg)
+		if st := serverState(srv); st == nil || st.Status != "running" {
+			t.Fatalf("iter %d: restarted run state = %+v, want running", iter, st)
+		}
 	}
 }

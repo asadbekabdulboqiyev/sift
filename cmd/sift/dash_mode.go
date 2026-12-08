@@ -177,20 +177,22 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 
 			// Stream telemetry live WHILE the engine runs (~ real-time).
 			streamStop := make(chan struct{})
-			go streamTelemetry(bridge, e, sc, selfMetrics, streamStop)
+			streamDone := make(chan struct{})
+			go streamTelemetry(bridge, e, sc, selfMetrics, streamStop, streamDone)
 
 			// Run the engine in the background.
 			go func() {
 				telemetry, runErr := e.Run(runCtx, engine.RunOptions{Out: io.Discard, Quiet: true})
 				close(streamStop) // stop the live streamer
-				mu.Lock()
-				running = false
-				mu.Unlock()
+				<-streamDone      // join it: no tick may land after the terminal state
 				if runErr != nil {
 					// User-initiated stop cancels the context; keep partial results.
 					if bridge.IsStopped() || errors.Is(runErr, context.Canceled) {
 						bridge.PushSnapshot(snapshotFromTelemetry(e, sc))
 						bridge.RunComplete()
+						mu.Lock()
+						running = false
+						mu.Unlock()
 						if telemetry != nil {
 							r := report.Build(telemetry, sc)
 							if _, err := r.SaveJSON(reportDir); err == nil {
@@ -200,11 +202,17 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 						return
 					}
 					bridge.RunFailed(runErr)
+					mu.Lock()
+					running = false
+					mu.Unlock()
 					return
 				}
 				// Final snapshot + complete (push through bridge so history gets real metrics).
 				bridge.PushSnapshot(snapshotFromTelemetry(e, sc))
 				bridge.RunComplete()
+				mu.Lock()
+				running = false
+				mu.Unlock()
 
 				// Persist a report so it is not lost.
 				r := report.Build(telemetry, sc)
@@ -317,7 +325,8 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 // tick's average latency is recorded once (the resulting histogram stays
 // truthful for the distribution's average and total, while its sample count is
 // per-tick rather than per-request).
-func streamTelemetry(bridge *dashboard.EngineBridge, e *engine.Engine, sc *config.Scenario, selfMetrics *prom.Metrics, stop <-chan struct{}) {
+func streamTelemetry(bridge *dashboard.EngineBridge, e *engine.Engine, sc *config.Scenario, selfMetrics *prom.Metrics, stop <-chan struct{}, done chan<- struct{}) {
+	defer close(done)
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 

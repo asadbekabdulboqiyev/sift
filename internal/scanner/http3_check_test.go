@@ -186,8 +186,11 @@ func TestHTTP3AltSvcThroughGuard(t *testing.T) {
 	if findings[0].Severity != "low" || !strings.Contains(findings[0].Title, "Alt-Svc") {
 		t.Fatalf("finding = %+v, want the Alt-Svc mismatch", findings[0])
 	}
-	if got := g.Stats().RequestsSent; got != 1 {
-		t.Fatalf("Guard RequestsSent = %d, want 1 (the probe must go through Guard accounting)", got)
+	if got := g.Stats().RequestsSent; got != 2 {
+		// 2 = the root probe reservation + the advertised-port (443) QUIC
+		// leg reservation: the retargeted dial goes through Guard.Check
+		// and budget like every other probe.
+		t.Fatalf("Guard RequestsSent = %d, want 2 (both probe legs must go through Guard accounting)", got)
 	}
 	if !strings.Contains(findings[0].Evidence, "advertises h3: true") {
 		t.Fatalf("evidence did not record the advertisement: %s", findings[0].Evidence)

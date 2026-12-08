@@ -57,13 +57,15 @@ const (
 type Server struct {
 	upgrader websocket.Upgrader
 	clients  map[*websocket.Conn]bool
-	// wsWrites holds one mutex per live connection. gorilla/websocket allows
-	// exactly one writer at a time per connection and panics otherwise, while
-	// snapshot broadcasts, run-state broadcasts and the initial handshake can
-	// all fire from different goroutines. Every write goes through writeWS, so
-	// they serialize on the connection's own mutex instead of killing the
-	// process. Guarded by mu.
-	wsWrites  map[*websocket.Conn]*sync.Mutex
+	// wsWrites holds one write-lock holder per live connection.
+	// gorilla/websocket allows exactly one writer at a time per connection
+	// and panics otherwise, while snapshot broadcasts, run-state broadcasts
+	// and the initial handshake can all fire from different goroutines.
+	// Every write goes through writeWS, so they serialize on the holder's
+	// mutex instead of killing the process. The holder is reference-counted
+	// (see ws.go) so cleanup can never delete the mutex under a writer and
+	// hand the next writer a second one for the same connection. Guarded by mu.
+	wsWrites  map[*websocket.Conn]*wsWriteMutex
 	wsSem     chan struct{} // caps simultaneous WebSocket connections
 	mu        sync.RWMutex
 	snapshot  *LiveSnapshot
@@ -130,7 +132,7 @@ func NewServer() *Server {
 			WriteBufferSize: 1024,
 		},
 		clients:      make(map[*websocket.Conn]bool),
-		wsWrites:     make(map[*websocket.Conn]*sync.Mutex),
+		wsWrites:     make(map[*websocket.Conn]*wsWriteMutex),
 		wsSem:        make(chan struct{}, maxWSConnections),
 		owaspSem:     make(chan struct{}, 1),
 		allowedHosts: make(map[string]struct{}),

@@ -75,3 +75,44 @@ func TestBroadcastConcurrentWritesAreSerialized(t *testing.T) {
 		t.Fatalf("%d goroutine(s) panicked writing to the same websocket connection", n)
 	}
 }
+
+// TestWSWriteLockRemovedOnlyAfterRefsDrain pins the refcount contract: a
+// holder marked removed while writers still reference it must stay in the
+// map (deleting it would hand the next writer a second mutex for the same
+// connection and restore the concurrent-write panic), and must disappear
+// exactly when the last reference drains.
+func TestWSWriteLockRemovedOnlyAfterRefsDrain(t *testing.T) {
+	s := NewServer()
+	var c *websocket.Conn // nil key exercises the map/refcount logic directly
+
+	h1 := s.acquireWSWriteLock(c)
+	h2 := s.acquireWSWriteLock(c)
+	if h1 != h2 {
+		t.Fatal("concurrent acquires returned different holders for one connection")
+	}
+	present := func() bool {
+		s.mu.RLock()
+		defer s.mu.RUnlock()
+		_, ok := s.wsWrites[c]
+		return ok
+	}
+
+	s.removeWSWriteLock(c)
+	if !present() {
+		t.Fatal("holder deleted while writers still hold references")
+	}
+	s.releaseWSWriteLock(c, h1)
+	if !present() {
+		t.Fatal("holder deleted with one reference still outstanding")
+	}
+	s.releaseWSWriteLock(c, h2)
+	if present() {
+		t.Fatal("holder still present after drain of a removed holder")
+	}
+
+	h3 := s.acquireWSWriteLock(c)
+	if h3 == h1 {
+		t.Fatal("acquire after drain returned the removed holder")
+	}
+	s.releaseWSWriteLock(c, h3)
+}

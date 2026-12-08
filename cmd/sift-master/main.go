@@ -47,22 +47,23 @@ var (
 	comparePath = flag.String("compare", "", "Baseline report for comparison")
 	// Kept registered for CLI compatibility (documented in DISTRIBUTED.md);
 	// the value is intentionally not read.
-	_           = flag.Bool("timeline", false, "Export CSV timeline")
-	expectP99   = flag.Float64("expect-p99-ms", 0, "SLA: max p99 latency")
-	expectErr   = flag.Float64("expect-error-rate", 0, "SLA: max error rate %")
-	expectRPS   = flag.Float64("expect-min-rps", 0, "SLA: min throughput")
-	token       = flag.String("token", "", "Shared control-plane token (empty = disabled; fallback: SIFT_MASTER_TOKEN env)")
-	runTimeout  = flag.Int("run-timeout", 0, "Overall run deadline in seconds (0 = duration + 60s)")
-	quiet       = flag.Bool("quiet", false, "Suppress live progress output")
-	tlsFP       = flag.String("tls-fingerprint", "", "TLS ClientHello fingerprint workers should present (chrome, firefox, ...)")
-	tlsCert     = flag.String("tls-cert", "", "TLS server certificate (serve control-plane gRPC over TLS; pair with -tls-key)")
-	tlsKey      = flag.String("tls-key", "", "TLS server private key (pair with -tls-cert)")
-	tlsCA       = flag.String("tls-ca", "", "CA bundle used to verify workers the master dials (static fleet)")
-	tlsSkip     = flag.Bool("tls-skip-verify", false, "Disable peer verification when dialing workers (self-signed demo fleets only)")
-	tlsRequire  = flag.Bool("tls-require", false, "require TLS for outgoing fleet dials (fails if no CA or skip-verify)")
-	httpAddr    = flag.String("http-addr", "0.0.0.0:9090", "HTTP health/metrics listen address (/healthz /readyz /metrics); empty disables")
-	requireAtt  = flag.Bool("require-attestation", false, "Discard worker telemetry that is not signed by the pinned key of its worker id (fail closed)")
-	authorizedK = flag.String("authorized-keys", "", "Comma-separated worker_id=hex Ed25519 public keys to pin (implies -require-attestation)")
+	_            = flag.Bool("timeline", false, "Export CSV timeline")
+	expectP99    = flag.Float64("expect-p99-ms", 0, "SLA: max p99 latency")
+	expectErr    = flag.Float64("expect-error-rate", 0, "SLA: max error rate %")
+	expectRPS    = flag.Float64("expect-min-rps", 0, "SLA: min throughput")
+	token        = flag.String("token", "", "Shared control-plane token (empty = disabled; fallback: SIFT_MASTER_TOKEN env)")
+	runTimeout   = flag.Int("run-timeout", 0, "Overall run deadline in seconds (0 = duration + 60s)")
+	quiet        = flag.Bool("quiet", false, "Suppress live progress output")
+	tlsFP        = flag.String("tls-fingerprint", "", "TLS ClientHello fingerprint workers should present (chrome, firefox, ...)")
+	tlsCert      = flag.String("tls-cert", "", "TLS server certificate (serve control-plane gRPC over TLS; pair with -tls-key)")
+	tlsKey       = flag.String("tls-key", "", "TLS server private key (pair with -tls-cert)")
+	tlsCA        = flag.String("tls-ca", "", "CA bundle used to verify workers the master dials (static fleet)")
+	tlsSkip      = flag.Bool("tls-skip-verify", false, "Disable peer verification when dialing workers (self-signed demo fleets only)")
+	tlsRequire   = flag.Bool("tls-require", false, "require TLS for outgoing fleet dials (fails if no CA or skip-verify)")
+	httpAddr     = flag.String("http-addr", "0.0.0.0:9090", "HTTP health/metrics listen address (/healthz /readyz /metrics); empty disables")
+	requireAtt   = flag.Bool("require-attestation", false, "Discard worker telemetry that is not signed by the pinned key of its worker id (fail closed)")
+	allowPartial = flag.Bool("allow-partial", false, "Exit 0 even when some workers failed or no final report was produced (partial results are expected and reviewed by hand)")
+	authorizedK  = flag.String("authorized-keys", "", "Comma-separated worker_id=hex Ed25519 public keys to pin (implies -require-attestation)")
 	// Default-off behavior change: self-registration from loopback/RFC1918 is
 	// refused unless an operator opts in. Static --workers dials are unaffected.
 	allowPrivateWorkers = flag.Bool("allow-private-workers", false, "Allow self-registering workers on loopback/private (RFC1918) addresses; default refuses them so an unauthenticated Register cannot make the master dial internal hosts (static --workers dials are unaffected)")
@@ -338,7 +339,8 @@ func main() {
 	close(stopProgress)
 	progressWG.Wait()
 
-	if failed := master.FailedWorkers(); len(failed) > 0 {
+	failed := master.FailedWorkers()
+	if len(failed) > 0 {
 		log.Printf("WARNING: %d worker(s) failed or disconnected: %v", len(failed), failed)
 	}
 
@@ -361,6 +363,15 @@ func main() {
 		}
 	} else {
 		log.Println("No final report produced (no worker reported results)")
+	}
+
+	// A fleet where workers failed is not a successful run, even when a
+	// merged (possibly synthesized-partial) report exists: CI consumers
+	// gating on exit code must see the failure unless they explicitly
+	// opted into partial results with -allow-partial.
+	if !*allowPartial && (len(failed) > 0 || finalReport == nil) {
+		grpcServer.GracefulStop()
+		fatalf("run incomplete: %d worker(s) failed and final report present=%v (pass -allow-partial to accept partial results)", len(failed), finalReport != nil)
 	}
 
 	grpcServer.GracefulStop()

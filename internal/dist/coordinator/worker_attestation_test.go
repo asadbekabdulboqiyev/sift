@@ -788,3 +788,43 @@ func TestRegisterChallengeReissueDoesNotInvalidatePending(t *testing.T) {
 		t.Fatalf("proof over first nonce rejected after reissue: accepted=%v msg=%s err=%v", resp.GetAccepted(), resp.GetMessage(), err)
 	}
 }
+
+// TestStaleSignedProgressDoesNotRejectWorker pins the replay/clock-step
+// behaviour: a validly signed progress frame older than the latest
+// accepted snapshot is dropped quietly — the worker is NOT rejected and
+// the newer snapshot stays live. (Previously any aggregator refusal,
+// stale included, terminated the honest worker.)
+func TestStaleSignedProgressDoesNotRejectWorker(t *testing.T) {
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	master := attestationTestMaster(t, "w1", kp)
+	master.mu.Lock()
+	master.runID = "run-1"
+	master.mu.Unlock()
+	const addr = "10.0.0.5:50061"
+
+	newer := attestationTestSnapshot()
+	newer.Timestamp = 2000
+	if !master.handleRunProgress(addr, signedProgress(t, kp, "w1", "run-1", newer), nil) {
+		t.Fatalf("newer signed progress rejected: %v", master.RejectedWorkers())
+	}
+
+	older := attestationTestSnapshot()
+	older.Timestamp = 1000
+	older.TotalRequests = 7
+	if !master.handleRunProgress(addr, signedProgress(t, kp, "w1", "run-1", older), nil) {
+		t.Fatalf("stale signed progress terminated the worker (rejected: %v)", master.RejectedWorkers())
+	}
+	if got := master.RejectedWorkers(); len(got) != 0 {
+		t.Fatalf("stale frame recorded rejections: %v", got)
+	}
+	snap, ok := master.Aggregator().SnapshotOf(addr)
+	if !ok || snap.GetTimestamp() != 2000 || snap.GetTotalRequests() != 42 {
+		t.Fatalf("live snapshot = %+v (ok=%v), want the newer ts=2000 snapshot", snap, ok)
+	}
+	if got := master.Aggregator().StaleCount(); got != 1 {
+		t.Fatalf("StaleCount = %d, want 1", got)
+	}
+}

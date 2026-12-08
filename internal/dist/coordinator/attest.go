@@ -510,13 +510,23 @@ func (m *Master) handleRunProgress(addr string, rp *distproto.RunProgress, strea
 		m.rejectWorker(addr, workerID, "connection is already bound to another worker identity", stream)
 		return false
 	}
-	if !m.agg.UpdateVerified(addr, rp.Telemetry, true) {
-		// Only reachable if the aggregator and the master disagree about the
-		// policy; refusing the snapshot is the safe reaction either way.
+	// Freshness under the signed timestamp, mirroring the heartbeat
+	// window — but a stale progress frame is DROPPED, not rejected: an
+	// on-path duplicator re-injecting an older (validly signed) frame, or
+	// a worker clock step, must not terminate an honest worker. The
+	// aggregator's monotonic guard drops stale snapshots the same way.
+	if ts := rp.GetTimestamp(); ts <= 0 || ts < time.Now().UnixMilli()-statusAttestMaxSkewMs || ts > time.Now().UnixMilli()+statusAttestMaxSkewMs {
+		return true
+	}
+	switch m.agg.updateVerified(addr, rp.Telemetry, true) {
+	case updateStored, updateStale:
+		return true
+	default:
+		// Only reachable if the aggregator and the master disagree about
+		// the policy; refusing the snapshot is the safe reaction.
 		m.rejectWorker(addr, workerID, "aggregator refused a verified snapshot", stream)
 		return false
 	}
-	return true
 }
 
 // handleRunCompleted verifies the attestation attached to a final report. It

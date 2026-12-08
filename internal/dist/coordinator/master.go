@@ -216,7 +216,11 @@ func (m *Master) Aggregator() *Aggregator { return m.agg }
 func (m *Master) Done() <-chan struct{} { return m.doneCh }
 
 // RunID returns the identifier of the current run.
-func (m *Master) RunID() string { return m.runID }
+func (m *Master) RunID() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.runID
+}
 
 // FailedWorkers lists workers that failed or disconnected during the run.
 func (m *Master) FailedWorkers() []string {
@@ -701,6 +705,27 @@ func (m *Master) StartRun(ctx context.Context, runID string) error {
 	m.started = true
 	m.mu.Unlock()
 
+	// rollback unwinds a partially dispatched start: workers that already
+	// received StartRun are told to stop (their engines start immediately
+	// on receipt), streams are closed, and the started latch is released
+	// so the caller can retry instead of being locked out forever while
+	// engines it can no longer observe keep running.
+	rollback := func(err error) error {
+		m.StopRun(runID, true)
+		m.mu.Lock()
+		streams := m.streams
+		m.streams = make(map[string]distproto.MasterWorker_CoordinateClient, len(streams))
+		m.started = false
+		m.runID = ""
+		m.runStartedAt = time.Time{}
+		m.workerCount = 0
+		m.mu.Unlock()
+		for _, st := range streams {
+			_ = st.CloseSend()
+		}
+		return err
+	}
+
 	total := m.workerCount
 	for i, addr := range addrs {
 		m.mu.Lock()
@@ -709,7 +734,7 @@ func (m *Master) StartRun(ctx context.Context, runID string) error {
 
 		stream, err := client.Coordinate(ctx)
 		if err != nil {
-			return fmt.Errorf("worker %s stream: %w", addr, err)
+			return rollback(fmt.Errorf("worker %s stream: %w", addr, err))
 		}
 		m.mu.Lock()
 		m.streams[addr] = stream
@@ -727,7 +752,7 @@ func (m *Master) StartRun(ctx context.Context, runID string) error {
 				},
 			},
 		}); err != nil {
-			return fmt.Errorf("worker %s start: %w", addr, err)
+			return rollback(fmt.Errorf("worker %s start: %w", addr, err))
 		}
 		m.cfg.Logf("started run %s on worker %s (%d users)", runID, addr, workerScenario.Profile.Users)
 	}

@@ -85,8 +85,8 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		s.mu.Lock()
 		delete(s.clients, conn)
-		delete(s.wsWrites, conn)
 		s.mu.Unlock()
+		s.removeWSWriteLock(conn)
 		_ = conn.Close()
 	}()
 
@@ -187,20 +187,56 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 
 // --- Broadcast --------------------------------------------------------------
 
-// wsWriteLock returns the write mutex for one connection, creating it on
-// first use. Callers must not hold s.mu when calling this.
-func (s *Server) wsWriteLock(c *websocket.Conn) *sync.Mutex {
+// wsWriteMutex is the per-connection write lock, reference-counted under
+// Server.mu. The count matters: writeWS fetches the holder, drops Server.mu,
+// then locks the holder — cleanup that simply deleted the map entry while a
+// writer held the old mutex would hand the next writer a *second* mutex for
+// the same connection, restoring the concurrent-WriteMessage panic this
+// lock exists to prevent. Entries are therefore only deleted once marked
+// removed AND drained to zero references.
+type wsWriteMutex struct {
+	mu      sync.Mutex
+	refs    int  // guarded by Server.mu
+	removed bool // guarded by Server.mu
+}
+
+// acquireWSWriteLock returns the connection's write holder and takes a
+// reference the caller must release with releaseWSWriteLock.
+func (s *Server) acquireWSWriteLock(c *websocket.Conn) *wsWriteMutex {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.wsWrites == nil {
-		s.wsWrites = make(map[*websocket.Conn]*sync.Mutex)
+		s.wsWrites = make(map[*websocket.Conn]*wsWriteMutex)
 	}
-	mu, ok := s.wsWrites[c]
+	h, ok := s.wsWrites[c]
 	if !ok {
-		mu = &sync.Mutex{}
-		s.wsWrites[c] = mu
+		h = &wsWriteMutex{}
+		s.wsWrites[c] = h
 	}
-	return mu
+	h.refs++
+	return h
+}
+
+func (s *Server) releaseWSWriteLock(c *websocket.Conn, h *wsWriteMutex) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h.refs--
+	if h.refs <= 0 && h.removed {
+		delete(s.wsWrites, c)
+	}
+}
+
+// removeWSWriteLock marks the connection's holder removed; the map entry
+// disappears once the last in-flight writer releases its reference.
+func (s *Server) removeWSWriteLock(c *websocket.Conn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if h, ok := s.wsWrites[c]; ok {
+		h.removed = true
+		if h.refs <= 0 {
+			delete(s.wsWrites, c)
+		}
+	}
 }
 
 // writeWS is the only path that writes a data frame to a dashboard client.
@@ -208,19 +244,21 @@ func (s *Server) wsWriteLock(c *websocket.Conn) *sync.Mutex {
 // panic happens in a broadcast goroutine, which takes the whole process down.
 // Serializing here keeps one slow or contended writer from crashing the server.
 func (s *Server) writeWS(c *websocket.Conn, msg []byte) error {
-	mu := s.wsWriteLock(c)
-	mu.Lock()
-	defer mu.Unlock()
+	h := s.acquireWSWriteLock(c)
+	h.mu.Lock()
 	// Bound every data write, including command_error frames sent after a
 	// denied start. Without this a client that never reads could fill its
 	// send buffer and wedge the read loop on the next denial, turning the
 	// authorization feedback path into a new denial-of-service vector.
 	// A timeout is treated like any other write error: broadcast drops the
 	// client, and the command loop returns on its next read.
-	if err := c.SetWriteDeadline(time.Now().Add(wsWriteTimeout)); err != nil {
-		return err
+	err := c.SetWriteDeadline(time.Now().Add(wsWriteTimeout))
+	if err == nil {
+		err = c.WriteMessage(websocket.TextMessage, msg)
 	}
-	return c.WriteMessage(websocket.TextMessage, msg)
+	h.mu.Unlock()
+	s.releaseWSWriteLock(c, h)
+	return err
 }
 
 func (s *Server) broadcast() {
@@ -250,11 +288,13 @@ func (s *Server) broadcast() {
 	if len(dead) > 0 {
 		s.mu.Lock()
 		for _, c := range dead {
-			_ = c.Close()
 			delete(s.clients, c)
-			delete(s.wsWrites, c)
 		}
 		s.mu.Unlock()
+		for _, c := range dead {
+			_ = c.Close()
+			s.removeWSWriteLock(c)
+		}
 	}
 }
 
@@ -285,10 +325,12 @@ func (s *Server) broadcastRunState() {
 	if len(dead) > 0 {
 		s.mu.Lock()
 		for _, c := range dead {
-			_ = c.Close()
 			delete(s.clients, c)
-			delete(s.wsWrites, c)
 		}
 		s.mu.Unlock()
+		for _, c := range dead {
+			_ = c.Close()
+			s.removeWSWriteLock(c)
+		}
 	}
 }

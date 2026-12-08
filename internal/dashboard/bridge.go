@@ -20,7 +20,15 @@ import (
 type EngineBridge struct {
 	server *Server
 
-	mu        sync.Mutex
+	mu sync.Mutex
+	// pubMu serializes run-state publication against finish/StartRun
+	// transitions. A snapshot push checks "not finished" and then
+	// publishes outside b.mu; without pubMu a finish landing in between
+	// could be overwritten by the stale push resurrecting "running"
+	// forever. runGen tags each run so a previous run's late push can
+	// never land on the next run either.
+	pubMu     sync.Mutex
+	runGen    uint64
 	stopCh    chan struct{}
 	stopped   bool
 	finished  bool
@@ -78,6 +86,9 @@ func (b *EngineBridge) StartRun(config *RunConfig) {
 	b.finished = false
 	b.config = config
 	b.startTime = time.Now()
+	startTime := b.startTime
+	b.runGen++
+	gen := b.runGen
 	b.lastSnap = nil
 	b.hist = metrics.Histogram{}
 	b.totalReqs = 0
@@ -89,12 +100,10 @@ func (b *EngineBridge) StartRun(config *RunConfig) {
 	b.initAttestation(config)
 
 	b.server.SetAttestationInfo(AttestationInfo{})
-	b.server.UpdateSnapshot(&LiveSnapshot{StatusCodes: make(map[int]uint64)})
-	b.server.SetRunState(&RunState{
-		Status:    "running",
-		Config:    config,
-		StartTime: b.startTime,
-		Duration:  time.Duration(config.DurationSeconds) * time.Second,
+	initial := buildRunState(config, startTime, "running")
+	b.publish(gen, func() {
+		b.server.UpdateSnapshot(&LiveSnapshot{StatusCodes: make(map[int]uint64)})
+		b.server.SetRunState(initial)
 	})
 }
 
@@ -141,14 +150,20 @@ func (b *EngineBridge) PushSnapshot(snap *LiveSnapshot) {
 		b.mu.Unlock()
 		return
 	}
+	gen := b.runGen
+	config := b.config
+	startTime := b.startTime
 	b.lastSnap = snap
 	stopped := b.stopped
 	b.mu.Unlock()
 
-	b.server.UpdateSnapshot(snap)
-	if !stopped {
-		b.pushState("running")
-	}
+	running := buildRunState(config, startTime, "running")
+	b.publish(gen, func() {
+		b.server.UpdateSnapshot(snap)
+		if !stopped {
+			b.server.SetRunState(running)
+		}
+	})
 }
 
 // RecordRequest records a single request result (per-request counting path).
@@ -156,10 +171,13 @@ func (b *EngineBridge) PushSnapshot(snap *LiveSnapshot) {
 // snapshot carries real P50/P95/P99/Avg/Max values instead of zeros.
 func (b *EngineBridge) RecordRequest(statusCode int, latency time.Duration, isError bool) {
 	b.mu.Lock()
-	if b.config == nil {
+	if b.config == nil || b.finished {
 		b.mu.Unlock()
 		return
 	}
+	gen := b.runGen
+	runConfig := b.config
+	runStart := b.startTime
 	b.hist.Add(latency)
 	seq := b.totalReqs
 	b.totalReqs++
@@ -226,8 +244,11 @@ func (b *EngineBridge) RecordRequest(statusCode int, latency time.Duration, isEr
 	b.lastSnap = snap
 	b.mu.Unlock()
 
-	b.server.UpdateSnapshot(snap)
-	b.pushState("running")
+	running := buildRunState(runConfig, runStart, "running")
+	b.publish(gen, func() {
+		b.server.UpdateSnapshot(snap)
+		b.server.SetRunState(running)
+	})
 }
 
 // SnapshotFromTelemetry converts the engine's live telemetry into a dashboard
@@ -313,6 +334,7 @@ func (b *EngineBridge) finish(failed bool, errMsg string) {
 
 	if failed {
 		endTime := startTime.Add(actualDuration)
+		b.pubMu.Lock()
 		b.server.SetRunState(&RunState{
 			Status:    "failed",
 			Config:    config,
@@ -322,6 +344,7 @@ func (b *EngineBridge) finish(failed bool, errMsg string) {
 			Duration:  time.Duration(config.DurationSeconds) * time.Second,
 			Error:     errMsg,
 		})
+		b.pubMu.Unlock()
 		return
 	}
 
@@ -332,10 +355,13 @@ func (b *EngineBridge) finish(failed bool, errMsg string) {
 	// Emit attestation on completion/stopped with the same actual duration used
 	// for the final run state and history entry, so overview/history/attestation
 	// cannot drift in timing.
+	attestErr := ""
 	if err := b.emitAttestation(actualDuration); err != nil {
 		// A completed run without its attestation bundle is a real loss (the
-		// evidence was never written), so surface it instead of swallowing.
+		// evidence was never written), so surface it instead of swallowing:
+		// in the log AND on the run state an operator actually reads.
 		log.Printf("dashboard: attestation emit failed: %v", err)
+		attestErr = "attestation bundle could not be written (see dashboard log)"
 	}
 
 	progress := 100.0
@@ -365,6 +391,7 @@ func (b *EngineBridge) finish(failed bool, errMsg string) {
 	// Record actual measured elapsed duration for integrity/consistency; keep
 	// planned duration in config separately (UI can compare planned vs actual).
 	endTime := startTime.Add(actualDuration)
+	b.pubMu.Lock()
 	b.server.SetRunState(&RunState{
 		Status:    status,
 		Config:    config,
@@ -373,7 +400,9 @@ func (b *EngineBridge) finish(failed bool, errMsg string) {
 		Elapsed:   actualDuration,
 		Duration:  plannedDuration,
 		Progress:  progress,
+		Error:     attestErr,
 	})
+	b.pubMu.Unlock()
 
 	errPct := 0.0
 	if totalReqs > 0 {
@@ -414,14 +443,24 @@ func (b *EngineBridge) finish(failed bool, errMsg string) {
 	b.server.AddHistoryEntry(entry)
 }
 
-// pushState broadcasts a RunState derived from the bridge's config and start
-// time, computing elapsed time and progress.
-func (b *EngineBridge) pushState(status string) {
+// publish runs fn (a snapshot/state publication for run generation gen)
+// only if that generation is still current and unfinished, serialized
+// against finish()/StartRun() transitions via pubMu. Terminal publishes in
+// finish() take pubMu directly, so ordering is total: a stale push either
+// lands fully before the terminal state or is dropped — never after.
+func (b *EngineBridge) publish(gen uint64, fn func()) {
+	b.pubMu.Lock()
+	defer b.pubMu.Unlock()
 	b.mu.Lock()
-	config := b.config
-	start := b.startTime
+	current := gen == b.runGen && !b.finished
 	b.mu.Unlock()
+	if current {
+		fn()
+	}
+}
 
+// buildRunState derives a RunState from a run's config+start. Pure.
+func buildRunState(config *RunConfig, start time.Time, status string) *RunState {
 	elapsed := time.Since(start)
 	progress := 0.0
 	if config != nil && config.DurationSeconds > 0 {
@@ -434,15 +473,27 @@ func (b *EngineBridge) pushState(status string) {
 	if config != nil {
 		duration = time.Duration(config.DurationSeconds) * time.Second
 	}
-
-	b.server.SetRunState(&RunState{
+	return &RunState{
 		Status:    status,
 		Config:    config,
 		StartTime: start,
 		Elapsed:   elapsed,
 		Duration:  duration,
 		Progress:  progress,
-	})
+	}
+}
+
+// pushState broadcasts a RunState derived from the bridge's config and start
+// time, computing elapsed time and progress. Dropped silently if the run
+// has finished or a new run has superseded the captured generation.
+func (b *EngineBridge) pushState(status string) {
+	b.mu.Lock()
+	config := b.config
+	start := b.startTime
+	gen := b.runGen
+	b.mu.Unlock()
+	st := buildRunState(config, start, status)
+	b.publish(gen, func() { b.server.SetRunState(st) })
 }
 
 func latencyMillis(d time.Duration) float64 {

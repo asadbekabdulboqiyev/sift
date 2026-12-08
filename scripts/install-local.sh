@@ -108,36 +108,67 @@ sign() {
 }
 
 failed=0
-for entry in "${BINARIES[@]}"; do
-  name="${entry%%:*}"
-  target="${DEST}/${name}"
 
-  # Atomic replace: write a sibling then rename, so a running instance keeps
-  # its old inode and a new launch sees the new file cleanly.
-  install -m 0755 "${TMP}/${name}" "${target}.new"
-  mv -f "${target}.new" "$target"
+# install_into installs every built binary into one directory: atomic
+# rename, macOS re-sign, and an exec probe per binary (see header).
+install_into() {
+  local dest="$1"
+  mkdir -p "$dest" || { err "cannot create $dest"; failed=$((failed + 1)); return; }
+  local entry name target lower rc
+  for entry in "${BINARIES[@]}"; do
+    name="${entry%%:*}"
+    target="${dest}/${name}"
 
-  sign "$target" || { failed=$((failed + 1)); continue; }
+    # Atomic replace: write a sibling then rename, so a running instance
+    # keeps its old inode and a new launch sees the new file cleanly.
+    # (A plain `cp` onto the destination — the manual refresh that left
+    # ~/.local/bin/sift SIGKILLed at every exec with "load code signature
+    # error 2" while `codesign --verify` still said valid — must never
+    # be used for these binaries.)
+    install -m 0755 "${TMP}/${name}" "${target}.new"
+    mv -f "${target}.new" "$target"
 
-  # Exec probe — the only check that catches a taskgated rejection.
-  set +e
-  "${target}" --version >/dev/null 2>&1
-  rc=$?
-  set -e
-  if [ "$rc" -eq 137 ]; then
-    err "${name}: SIGKILL (Code Signature Invalid) — signing did not take"
-    failed=$((failed + 1))
-  else
-    ok "${name} (launch rc=${rc})"
-  fi
+    sign "$target" || { failed=$((failed + 1)); continue; }
 
-  # Cross-platform convenience: lowercase aliases/symlinks (Linux is case-sensitive).
-  lower="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
-  if [ "$lower" != "$name" ] && [ "$(uname -s 2>/dev/null || echo)" != "Darwin" ]; then
-    ln -sf "$name" "${DEST}/${lower}"
-  fi
-done
+    # Exec probe — the only check that catches a taskgated rejection.
+    set +e
+    "${target}" --version >/dev/null 2>&1
+    rc=$?
+    set -e
+    if [ "$rc" -eq 137 ]; then
+      err "${name}: SIGKILL (Code Signature Invalid) — signing did not take"
+      failed=$((failed + 1))
+    else
+      ok "${name} (launch rc=${rc})"
+    fi
 
+    # Cross-platform convenience: lowercase aliases/symlinks (Linux is case-sensitive).
+    lower="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
+    if [ "$lower" != "$name" ] && [ "$(uname -s 2>/dev/null || echo)" != "Darwin" ]; then
+      ln -sf "$name" "${dest}/${lower}"
+    fi
+  done
+}
+
+install_into "$DEST"
+
+# If ~/.local/bin is on PATH ahead of DEST (the common macOS dev setup:
+# PATH has ~/.local/bin before ~/go/bin), mirror there too. Otherwise the
+# shell keeps resolving the stale copy in ~/.local/bin — and a manual
+# `cp` refresh of that copy is exactly how a binary ends up SIGKILLed at
+# exec while still passing `codesign --verify`.
+LOCAL_BIN="${HOME}/.local/bin"
+case ":${PATH}:" in
+  *":${LOCAL_BIN}:"*)
+    DEST_CANON="$(cd "$DEST" 2>/dev/null && pwd -P)"
+    LOCAL_CANON="$(cd "$LOCAL_BIN" 2>/dev/null && pwd -P)"
+    if [ -n "$LOCAL_CANON" ] && [ "$DEST_CANON" != "$LOCAL_CANON" ]; then
+      say
+      say "==> mirroring into ${LOCAL_BIN} (on PATH)"
+      install_into "$LOCAL_BIN"
+    fi
+    ;;
+esac
 say
 if [ "$failed" -ne 0 ]; then
   err "${failed} binary/binaries failed to install cleanly"

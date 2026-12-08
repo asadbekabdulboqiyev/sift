@@ -385,12 +385,12 @@ func startRun(bridge *dashboard.EngineBridge, srv *dashboard.Server, selfMetrics
 
 		runMu.Lock()
 		*runCancel = nil
-		*runActive = false
 		runMu.Unlock()
 
 		if runErr != nil {
 			fmt.Printf("  ✗ Run failed: %v\n", runErr)
 			bridge.RunFailed(runErr)
+			markInactive(runMu, runActive)
 			return
 		}
 
@@ -407,6 +407,7 @@ func startRun(bridge *dashboard.EngineBridge, srv *dashboard.Server, selfMetrics
 			fmt.Printf("  ✅ Run completed — %d requests\n", tel.TotalRequests())
 		}
 		bridge.RunComplete()
+		markInactive(runMu, runActive)
 	}()
 }
 

@@ -23,6 +23,7 @@ type Aggregator struct {
 	// cannot inject unverified telemetry while attestation is on.
 	strict   bool
 	rejected int
+	stale    int
 }
 
 // NewAggregator returns an empty Aggregator.
@@ -61,18 +62,35 @@ func (a *Aggregator) Update(worker string, snap *distproto.TelemetrySnapshot) bo
 	return a.UpdateVerified(worker, snap, false)
 }
 
+// updateOutcome distinguishes why a snapshot was not stored, because the
+// reactions differ: a stale (replayed or clock-stepped) but *verified*
+// snapshot must be dropped quietly, while an unverified one is a trust
+// violation. Collapsing both into "false" made the master reject — and
+// thereby kill — an honest worker whose older signed frame arrived late.
+type updateOutcome int
+
+const (
+	updateStored updateOutcome = iota
+	updateStale
+	updateRefused
+)
+
 // UpdateVerified stores the newest snapshot only when it is allowed in: either
 // the aggregator is not strict, or the caller proved the signature. It reports
 // whether the snapshot was stored.
 func (a *Aggregator) UpdateVerified(worker string, snap *distproto.TelemetrySnapshot, verified bool) bool {
+	return a.updateVerified(worker, snap, verified) == updateStored
+}
+
+func (a *Aggregator) updateVerified(worker string, snap *distproto.TelemetrySnapshot, verified bool) updateOutcome {
 	if snap == nil {
-		return false
+		return updateRefused
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.strict && !verified {
 		a.rejected++
-		return false
+		return updateRefused
 	}
 	// Snapshots are cumulative per worker. An older signed snapshot replayed
 	// later in the same run must not overwrite a newer one: that would roll back
@@ -81,10 +99,19 @@ func (a *Aggregator) UpdateVerified(worker string, snap *distproto.TelemetrySnap
 	// cannot raise it without breaking the signature. Equal timestamps (an exact
 	// re-send) stay harmless as before.
 	if prev, ok := a.latest[worker]; ok && snap.GetTimestamp() < prev.GetTimestamp() {
-		return false
+		a.stale++
+		return updateStale
 	}
 	a.latest[worker] = snap
-	return true
+	return updateStored
+}
+
+// StaleCount returns how many verified snapshots were dropped as stale
+// (replays or clock steps). Dropping them is not a trust violation.
+func (a *Aggregator) StaleCount() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.stale
 }
 
 // SnapshotOf returns the latest telemetry snapshot for worker, if present.
