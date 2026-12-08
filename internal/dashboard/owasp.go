@@ -194,17 +194,9 @@ func owaspGrade(score int) string {
 
 // owaspSplitConfidence lifts the "confidence=<level>; <observation>" prefix
 // scanner findings carry (there is no Confidence field on Vulnerability) back
-// into its own column.
+// into its own column. Delegates to the shared definition.
 func owaspSplitConfidence(evidence string) (confidence, rest string) {
-	const prefix = "confidence="
-	if !strings.HasPrefix(evidence, prefix) {
-		return "", evidence
-	}
-	rest = strings.TrimPrefix(evidence, prefix)
-	if i := strings.IndexAny(rest, "; "); i != -1 {
-		return rest[:i], strings.TrimSpace(strings.TrimLeft(rest[i:], "; "))
-	}
-	return rest, ""
+	return shared.SplitEvidenceConfidence(evidence)
 }
 
 // owaspToFinding converts a scanner finding into the API shape.

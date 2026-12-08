@@ -25,6 +25,26 @@ func TestParseOWASPSeverity(t *testing.T) {
 	}
 }
 
+func TestSplitEvidenceConfidence(t *testing.T) {
+	cases := []struct {
+		in       string
+		wantConf string
+		wantRest string
+	}{
+		{"confidence=high; observed payload", "high", "observed payload"},
+		{"confidence=heuristic; x; y", "heuristic", "x; y"},
+		{"confidence=confirmed", "confirmed", ""},
+		{"no prefix here", "", "no prefix here"},
+		{"", "", ""},
+	}
+	for _, c := range cases {
+		conf, rest := SplitEvidenceConfidence(c.in)
+		if conf != c.wantConf || rest != c.wantRest {
+			t.Errorf("SplitEvidenceConfidence(%q) = (%q,%q), want (%q,%q)", c.in, conf, rest, c.wantConf, c.wantRest)
+		}
+	}
+}
+
 func TestOWASPStatusSharedRule(t *testing.T) {
 	cases := []struct {
 		status   string

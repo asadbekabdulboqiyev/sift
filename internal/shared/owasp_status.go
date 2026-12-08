@@ -45,6 +45,24 @@ func OWASPWorstStatus(a, b string) string {
 	return a
 }
 
+// SplitEvidenceConfidence lifts the "confidence=<level>; <observation>"
+// prefix scanner findings carry (there is no Confidence field on
+// Vulnerability) into its own column. Single definition shared by the
+// dashboard pentest converter, the dashboard OWASP converter and the CLI
+// pentest converter — previously three copies that could drift
+// (audit W6 dedup, 2026-12-08).
+func SplitEvidenceConfidence(evidence string) (confidence, rest string) {
+	const prefix = "confidence="
+	if !strings.HasPrefix(evidence, prefix) {
+		return "", evidence
+	}
+	rest = strings.TrimPrefix(evidence, prefix)
+	if i := strings.IndexAny(rest, "; "); i != -1 {
+		return rest[:i], strings.TrimSpace(strings.TrimLeft(rest[i:], "; "))
+	}
+	return rest, ""
+}
+
 // ParseOWASPSeverity splits an OWASP checker's "[severity] title" finding
 // prefix into its severity and bare title. Unprefixed findings are
 // info-level observations, not weaknesses. Single definition shared by

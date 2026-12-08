@@ -86,6 +86,7 @@ github.com/asadbekabdulboqiyev/sift/examples/demo_store -> github.com/asadbekabd
 github.com/asadbekabdulboqiyev/sift/internal/adminlock -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/adminlock -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/app -> github.com/asadbekabdulboqiyev/sift/internal/scanner
+github.com/asadbekabdulboqiyev/sift/internal/app -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/attest -> github.com/asadbekabdulboqiyev/sift/internal/honesty
 github.com/asadbekabdulboqiyev/sift/internal/attest -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/app
