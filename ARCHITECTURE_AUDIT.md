@@ -94,6 +94,7 @@ Leaf-level healthy (clean vet, acyclic, 450 tests, strong engine/attest coverage
 
 - **W7 trustkernel:** new leaf package `internal/trustkernel` owns the canonical-JSON encoding and RFC6962 Merkle primitives. Migrated behind unchanged goldens: `bounty.canonicalizeJSON` (delegate, error prefix preserved) and `translog` leaf/node/root/empty-root (type alias `Hash = trustkernel.Hash`, proof logic untouched). All golden/RFC6962 vector tests pass byte-identical. Certificate/baseline/urlcheck keep struct-marshal canonicalization (different mechanisms; golden-pinned) — a future migration must beat those pins deliberately.
 - **W2 adapters phase 1:** `scanner/core.Vuln`, `report.PentestFinding`, `pentest.Finding` gained one-way `Canonical()` adapters to `finding.Finding` (mirroring existing certificate/audit360 adapters), with dropped-field semantics documented per type and unit tests. Reverse adapters and caller migration are later phases.
+- **W2 phase 2 (caller adoption):** `scanner.Vulnerability` (the rich scanner type) gained `Canonical()`; dashboard `pentestToVuln` and CLI `pentestVulnsFromScanner` now build carried fields from it (dashboard/CLI-only fields stay on the original value; confidence still lifted from the Evidence prefix, Description keeps its historical source). Suites pass unchanged.
 
 ## Resolution update — W6 app service slice 1 (2026-12-08, verified)
 
