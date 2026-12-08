@@ -30,6 +30,7 @@ def main():
     # every other package.
     regressions = []
     compared = 0
+    insignificant = 0
     tables = 0
     in_table = False
     for row in rows:
@@ -52,12 +53,36 @@ def main():
             continue
         compared += 1
         ratio = new / old
-        if ratio > limit:
-            regressions.append((name, old, new, (ratio - 1) * 100))
+        if ratio <= limit:
+            continue
+        # Absolute floor: on shared CI runners a cross-host median shift
+        # of a few microseconds is host noise, not a code regression —
+        # microbenchmarks in the tens-of-microseconds range routinely
+        # swing >10% between physical hosts with identical CPU model
+        # strings (observed: HistogramSnapshot +25% = +6.8µs). Require
+        # the absolute delta to clear timer-noise territory.
+        if new - old <= 1e-5:
+            insignificant += 1
+            continue
+        # benchstat's own significance: the p-value column ("p=0.002 n=8").
+        # An insignificant delta is noise by the tool's own test, however
+        # large the medians ratio looks on a handful of samples.
+        pval = None
+        if len(row) > 6:
+            for token in row[6].split():
+                if token.startswith("p="):
+                    try:
+                        pval = float(token[2:])
+                    except ValueError:
+                        pval = None
+        if pval is not None and pval >= 0.05:
+            insignificant += 1
+            continue
+        regressions.append((name, old, new, (ratio - 1) * 100))
 
     if tables == 0 or compared == 0:
         sys.exit("::error::benchstat produced no comparable sec/op rows; refusing to pass an empty gate")
-    print("compared %d medians across %d table(s) against +%g%%" % (compared, tables, pct_limit))
+    print("compared %d medians across %d table(s) against +%g%% (%d below noise floor/significance, skipped)" % (compared, tables, pct_limit, insignificant))
     if regressions:
         for name, old, new, pct in regressions:
             print("::error::%s: %.9f -> %.9f sec/op (+%.1f%%)" % (name, old, new, pct))
