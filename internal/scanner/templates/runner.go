@@ -39,15 +39,33 @@ func Run(ctx context.Context, baseURL string, gate *scanner.Guard, tmpls []Templ
 			"Hostname": base.Hostname(),
 			"Port":     base.Port(),
 		}
+		// OAST (local listener, see oast.go): templates that embed
+		// {{interactsh-url}} or match on interactsh_protocol get a
+		// fresh loopback listener and token for this run.
+		var oast *oastListener
+		oastToken := ""
+		if templateNeedsOAST(t) {
+			if listener, lerr := startOASTListener(); lerr == nil {
+				oast = listener
+				oastToken = newOASTToken()
+				vars["interactsh-url"] = oastToken + ".localhost:" + strconv.Itoa(listener.port())
+			}
+		}
+		closeOAST := func() {
+			if oast != nil {
+				_ = oast.close()
+			}
+		}
 		// Prior response bodies/header dumps in execution order, for
 		// body_N/header_N part references from later requests.
 		var priorBodies, priorHeaders []string
 		for ri, req := range t.Requests {
 			if ctx.Err() != nil {
+				closeOAST()
 				errs = append(errs, fmt.Errorf("templates: %s: %w", t.ID, ctx.Err()))
 				return findings, errs
 			}
-			f, respBody, respHeaders, err := runRequest(ctx, base, gate, t, req, ri, vars, priorBodies, priorHeaders)
+			f, respBody, respHeaders, err := runRequest(ctx, base, gate, t, req, ri, vars, priorBodies, priorHeaders, oast, oastToken)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("templates: %s request %d: %w", t.ID, ri, err))
 				continue
@@ -58,8 +76,42 @@ func Run(ctx context.Context, baseURL string, gate *scanner.Guard, tmpls []Templ
 				findings = append(findings, *f)
 			}
 		}
+		closeOAST()
 	}
 	return findings, errs
+}
+
+// templateNeedsOAST reports whether any request embeds the
+// {{interactsh-url}} variable or matches on interactsh_protocol.
+func templateNeedsOAST(t Template) bool {
+	for _, req := range t.Requests {
+		if requestNeedsOAST(req) {
+			return true
+		}
+	}
+	return false
+}
+
+func requestNeedsOAST(req Request) bool {
+	if strings.Contains(req.Path, "interactsh-url") || strings.Contains(req.Body, "interactsh-url") {
+		return true
+	}
+	for _, v := range req.Headers {
+		if strings.Contains(v, "interactsh-url") {
+			return true
+		}
+	}
+	for _, m := range req.Matchers {
+		if m.Part == "interactsh_protocol" || m.Part == "interactsh_request" {
+			return true
+		}
+		for _, expr := range m.DSL {
+			if strings.Contains(expr, "interactsh") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // substituteVars replaces {{name}} placeholders from extractor vars.
@@ -76,7 +128,7 @@ func substituteVars(s string, vars map[string]string) (string, error) {
 	return out, nil
 }
 
-func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Template, req Request, ri int, vars map[string]string, priorBodies, priorHeaders []string) (*scanner.Vulnerability, string, string, error) {
+func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Template, req Request, ri int, vars map[string]string, priorBodies, priorHeaders []string, oast *oastListener, oastToken string) (*scanner.Vulnerability, string, string, error) {
 	path, err := substituteVars(req.Path, vars)
 	if err != nil {
 		return nil, "", "", err
@@ -123,8 +175,22 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 	// body_N/header_N parts and DSL variables index into these.
 	allBodies := append(append([]string(nil), priorBodies...), bodyHaystack)
 	allHeaders := append(append([]string(nil), priorHeaders...), headerHaystack)
+	// OAST: give a blind callback a brief window to land before matchers
+	// evaluate. Synchronous callbacks (target fetches during our request)
+	// are already recorded; the wait covers slightly delayed ones.
+	var protocols, interactionRequests []string
+	if oast != nil && requestNeedsOAST(req) {
+		for _, hit := range oast.waitFor(oastToken, 2*time.Second) {
+			protocols = append(protocols, hit.Protocol)
+			interactionRequests = append(interactionRequests, hit.Method+" "+hit.Host+hit.Path)
+		}
+	}
 	pickPart := func(part string) string {
 		switch {
+		case part == "interactsh_protocol":
+			return strings.Join(protocols, "\n")
+		case part == "interactsh_request":
+			return strings.Join(interactionRequests, "\n")
 		case part == "header":
 			return headerHaystack
 		case part == "body":
@@ -147,19 +213,21 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 	}
 
 	env := dslEnv{
-		StatusCode:    resp.StatusCode,
-		Body:          bodyHaystack,
-		Header:        headerHaystack,
-		ContentType:   resp.Header.Get("Content-Type"),
-		ContentLength: len(bodyBytes),
-		DurationSec:   durationSec,
-		Scheme:        base.Scheme,
-		Host:          base.Hostname(),
-		Port:          base.Port(),
-		Bodies:        allBodies,
-		Headers:       allHeaders,
-		Path:          target.Path,
-		Vars:          vars,
+		StatusCode:          resp.StatusCode,
+		Body:                bodyHaystack,
+		Header:              headerHaystack,
+		ContentType:         resp.Header.Get("Content-Type"),
+		ContentLength:       len(bodyBytes),
+		DurationSec:         durationSec,
+		Scheme:              base.Scheme,
+		Host:                base.Hostname(),
+		Port:                base.Port(),
+		Bodies:              allBodies,
+		Headers:             allHeaders,
+		Interactions:        protocols,
+		InteractionRequests: interactionRequests,
+		Path:                target.Path,
+		Vars:                vars,
 	}
 
 	// Extractors run on every response (matched or not — chaining is
@@ -255,6 +323,10 @@ func evalMatcher(m Matcher, status int, headerHaystack, bodyHaystack string, env
 	// the response; all (the default) tests the historical combined dump.
 	haystack := headerHaystack + "\n" + bodyHaystack
 	switch {
+	case m.Part == "interactsh_protocol":
+		haystack = strings.Join(env.Interactions, "\n")
+	case m.Part == "interactsh_request":
+		haystack = strings.Join(env.InteractionRequests, "\n")
 	case m.Part == "header":
 		haystack = headerHaystack
 	case m.Part == "body":

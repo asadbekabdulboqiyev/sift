@@ -3,10 +3,12 @@ package templates
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Nuclei-format documents (http: blocks, path lists, {{BaseURL}},
@@ -216,6 +218,50 @@ http:
 	}
 	if len(findings) != 2 {
 		t.Fatalf("findings = %d, want 2: %+v", len(findings), findings)
+	}
+}
+
+// Local OAST: the target fetches the {{interactsh-url}} callback during
+// request handling; the interactsh_protocol matcher fires on the
+// captured HTTP interaction. Skips on hosts whose resolver does not map
+// *.localhost to loopback (the mechanism the local listener relies on).
+func TestRunTemplatesOASTLocalCallback(t *testing.T) {
+	if _, err := net.LookupHost("sift-oast-probe.localhost"); err != nil {
+		t.Skipf("*.localhost does not resolve here: %v", err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/trigger", func(w http.ResponseWriter, r *http.Request) {
+		cb := r.URL.Query().Get("cb")
+		if cb != "" {
+			client := &http.Client{Timeout: 2 * time.Second}
+			if resp, err := client.Get("http://" + cb + "/callback"); err == nil {
+				resp.Body.Close()
+			}
+		}
+		fmt.Fprint(w, "triggered")
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	tmpl, err := Parse([]byte(`
+id: oast-test
+info: {name: OAST probe, severity: high}
+requests:
+  - path: "/trigger?cb={{interactsh-url}}"
+    matchers:
+      - type: word
+        part: interactsh_protocol
+        words: ["http"]
+`))
+	if err != nil {
+		t.Fatalf("Parse oast template: %v", err)
+	}
+	findings, errs := Run(context.Background(), srv.URL, testGuard(t, false), []Template{tmpl})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if len(findings) != 1 {
+		t.Fatalf("findings = %d, want 1 (local OAST callback): %+v", len(findings), findings)
 	}
 }
 

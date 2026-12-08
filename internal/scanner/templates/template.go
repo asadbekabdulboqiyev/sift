@@ -244,6 +244,8 @@ func (t *Template) Validate() error {
 				ex.Part = lowered
 			case isIndexedPart(lowered):
 				ex.Part = lowered
+			case lowered == "interactsh_protocol" || lowered == "interactsh_request":
+				ex.Part = lowered
 			case lowered == "content_type" || lowered == "set_cookie":
 				ex.Part = "header"
 			default:
@@ -289,6 +291,8 @@ func (t *Template) Validate() error {
 			case isIndexedPart(loweredPart):
 				// body_2 / header_1: the Nth response of this template
 				// (1-based), Nuclei multi-request part referencing.
+				m.Part = loweredPart
+			case loweredPart == "interactsh_protocol" || loweredPart == "interactsh_request":
 				m.Part = loweredPart
 			case loweredPart == "content_type" || loweredPart == "set_cookie":
 				// Nuclei corpus parts that name a specific response

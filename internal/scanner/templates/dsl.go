@@ -42,8 +42,14 @@ type dslEnv struct {
 	// body_N/header_N part and variable references.
 	Bodies  []string
 	Headers []string
-	Path    string
-	Vars    map[string]string
+	// Interactions holds OAST callback protocols captured for this
+	// template (local listener; see oast.go).
+	Interactions []string
+	// InteractionRequests holds "METHOD host/path" lines for captured
+	// OAST interactions (the interactsh_request part).
+	InteractionRequests []string
+	Path                string
+	Vars                map[string]string
 }
 
 type dslKind int
@@ -448,6 +454,10 @@ func dslVarValue(name string, env dslEnv) (dslValue, error) {
 		return strVal(env.Port), nil
 	case "path":
 		return strVal(env.Path), nil
+	case "interactsh_protocol":
+		return strVal(strings.Join(env.Interactions, "\n")), nil
+	case "interactsh_request":
+		return strVal(strings.Join(env.InteractionRequests, "\n")), nil
 	}
 	if isIndexedPart(name) {
 		idx := indexedPartIndex(name)
