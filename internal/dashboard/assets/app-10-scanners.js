@@ -789,6 +789,8 @@ bindSlider('inpUsers', 'rngUsers', 'hintUsers', fmtUsersHint);
 bindSlider('inpDuration', 'rngDuration', 'hintDuration', fmtDurationHint);
 var _profSel = document.getElementById('inpProfile');
 if (_profSel) _profSel.addEventListener('change', updateFieldHints);
+var _protoSel = document.getElementById('inpProtocol');
+if (_protoSel) _protoSel.addEventListener('change', updateFieldHints);
 updateFieldHints();
 
 /* ---- Lock overlay buttons ---- */

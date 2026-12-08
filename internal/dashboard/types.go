@@ -54,7 +54,13 @@ type RunConfig struct {
 	// plan the operator has to compute.
 	FindLimit      bool   `json:"find_limit,omitempty"`
 	TLSFingerprint string `json:"tls_fingerprint,omitempty"`
-	Authorized     string `json:"authorized,omitempty"`
+	// Protocol selects the load protocol for the generated step: "" or
+	// "http" (TCP HTTP/1.1-2) or "http3" (QUIC/UDP, https targets only).
+	Protocol string `json:"protocol,omitempty"`
+	// InsecureSkipVerify skips TLS certificate verification (self-signed
+	// lab targets, the common HTTP/3 case).
+	InsecureSkipVerify bool   `json:"insecure_skip_verify,omitempty"`
+	Authorized         string `json:"authorized,omitempty"`
 }
 
 // RunState is the current status and timing of a dashboard load run.

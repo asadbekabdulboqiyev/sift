@@ -529,6 +529,17 @@
         </select>
       </div>
       <div class="field field-sm">
+        <label class="field-label" for="inpProtocol">Protocol</label>
+        <select id="inpProtocol" title="Load transport (HTTP/3 uses QUIC/UDP and needs an https target)" aria-label="Load protocol">
+          <option value="">HTTP / TCP</option>
+          <option value="http3">HTTP/3 (QUIC)</option>
+        </select>
+      </div>
+      <div class="field field-sm" id="fieldInsecure" hidden>
+        <label class="field-label" for="inpInsecureSkipVerify"><input id="inpInsecureSkipVerify" type="checkbox"> Skip TLS verify</label>
+        <span class="field-hint">self-signed lab targets only</span>
+      </div>
+      <div class="field field-sm">
         <label class="field-label" for="inpRate">Rate Limit</label>
         <input id="inpRate" type="number" value="0" min="0" placeholder="req/s" title="Maximum requests per second (0 = unlimited)" aria-label="Rate limit in requests per second">
       </div>

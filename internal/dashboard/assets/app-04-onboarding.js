@@ -222,6 +222,10 @@ function updateFieldHints() {
     var el = document.getElementById(id);
     if (el) el.hidden = !isStep;
   });
+  // Skip-TLS-verify only applies to HTTP/3 (QUIC) runs.
+  var proto = document.getElementById('inpProtocol');
+  var f = document.getElementById('fieldInsecure');
+  if (f) f.hidden = !(proto && proto.value === 'http3');
 }
 function setHint(id, txt) {
   var h = document.getElementById(id);

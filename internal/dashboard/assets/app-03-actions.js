@@ -24,7 +24,9 @@ function collectConfig() {
     steps: elementValue('inpSteps', '').split(',').map(function(v) { return parseInt(v, 10); }).filter(function(n) { return n > 0; }),
     step_duration: parseInt(elementValue('inpStepDuration', '10'), 10) || 10,
     find_limit: !!(document.getElementById('inpFindLimit') && document.getElementById('inpFindLimit').checked),
-    tls_fingerprint: elementValue('inpFingerprint')
+    tls_fingerprint: elementValue('inpFingerprint'),
+    protocol: elementValue('inpProtocol') || '',
+    insecure_skip_verify: !!(document.getElementById('inpInsecureSkipVerify') && document.getElementById('inpInsecureSkipVerify').checked)
   };
 }
 
@@ -43,6 +45,11 @@ function startRun() {
   }
   if (!validUrl(url)) {
     setUrlError('Enter a full http(s) URL, e.g. ' + DEMO_URL);
+    document.getElementById('inpUrl').focus();
+    return;
+  }
+  if (elementValue('inpProtocol') === 'http3' && url.indexOf('https://') !== 0) {
+    setUrlError('HTTP/3 needs an https:// target URL (QUIC is TLS-only).');
     document.getElementById('inpUrl').focus();
     return;
   }
@@ -149,7 +156,9 @@ function saveLastConfig(cfg) {
     steps: cfg.steps,
     step_duration: cfg.step_duration,
     find_limit: cfg.find_limit,
-    tls_fingerprint: cfg.tls_fingerprint
+    tls_fingerprint: cfg.tls_fingerprint,
+    protocol: cfg.protocol || '',
+    insecure_skip_verify: !!cfg.insecure_skip_verify
   }));
 }
 function restoreLastConfig() {
@@ -173,6 +182,11 @@ function restoreLastConfig() {
   if (typeof c.method === 'string' && selectHasOption('inpMethod', c.method)) {
     setVal('inpMethod', c.method);
   }
+  if (typeof c.protocol === 'string' && selectHasOption('inpProtocol', c.protocol)) {
+    setVal('inpProtocol', c.protocol);
+  }
+  var insEl = document.getElementById('inpInsecureSkipVerify');
+  if (insEl) insEl.checked = !!c.insecure_skip_verify;
   if (typeof c.rate_limit === 'number' && c.rate_limit >= 0) {
     setVal('inpRate', c.rate_limit);
   }

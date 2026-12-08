@@ -82,6 +82,13 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 					}
 					return "GET"
 				}(),
+				Protocol: func() string {
+					if len(scenario.Steps) > 0 && scenario.Steps[0].Type == "http3" {
+						return "http3"
+					}
+					return ""
+				}(),
+				InsecureSkipVerify: scenario.Profile.InsecureSkipVerify,
 			}
 			if argv, ok := args["config"].(map[string]interface{}); ok {
 				if v := getS(argv, "target_url"); v != "" {
@@ -96,15 +103,34 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 				if v := getS(argv, "method"); v != "" {
 					cfg.Method = v
 				}
+				if v := getS(argv, "protocol"); v != "" {
+					cfg.Protocol = v
+				}
+				if v, ok := argv["insecure_skip_verify"].(bool); ok {
+					cfg.InsecureSkipVerify = v
+				}
+			}
+			switch cfg.Protocol {
+			case "", "http", "http3":
+			default:
+				bridge.RunFailed(fmt.Errorf("unsupported protocol %q (use http or http3)", cfg.Protocol))
+				mu.Lock()
+				running = false
+				mu.Unlock()
+				return
 			}
 
 			bridge.StartRun(cfg)
 
 			// Build a fresh scenario from the (possibly overridden) config.
-			sc, err := quickScenario(
+			stepType := ""
+			if cfg.Protocol == "http3" {
+				stepType = "http3"
+			}
+			sc, err := quickScenarioTyped(
 				scenario.Name, cfg.TargetURL, cfg.Method, "", headerFlags{},
 				"steady", cfg.Users, cfg.DurationSeconds,
-				0, 0, 0, 0, 0, 0, 0, scenario.Profile.Timeout, true,
+				0, 0, 0, 0, 0, 0, 0, scenario.Profile.Timeout, true, stepType,
 			)
 			if err != nil {
 				bridge.RunFailed(err)
@@ -113,6 +139,7 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 				mu.Unlock()
 				return
 			}
+			sc.Profile.InsecureSkipVerify = cfg.InsecureSkipVerify
 			sc.SLA = sla
 
 			runCtx, runCancel := context.WithCancel(context.Background())
