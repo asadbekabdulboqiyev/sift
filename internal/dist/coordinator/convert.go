@@ -292,35 +292,56 @@ func ScenarioToProto(sc *config.Scenario) *distproto.Scenario {
 		Sla: scenarioSLAToProto(sc.SLA),
 	}
 	for _, s := range sc.Steps {
-		step := &distproto.Step{
-			Name:          s.Name,
-			Type:          s.Type,
-			Method:        s.Method,
-			Url:           s.URL,
-			Headers:       s.Headers,
-			Body:          s.Body,
-			Timeout:       int32(s.Timeout), // #nosec G115 -- configuration/protocol values are within expected int32 range
-			FrameType:     s.FrameType,
-			GrpcMethod:    s.GrpcMethod,
-			AwaitResponse: s.AwaitResponse,
-			Session:       s.Session,
-		}
-		for _, ext := range s.Extract {
-			step.Extract = append(step.Extract, &distproto.Extract{
-				Name: ext.Name,
-				From: ext.From,
-				Path: ext.Path,
-			})
-		}
-		for _, ass := range s.Assertions {
-			step.Assertions = append(step.Assertions, &distproto.Assertion{
-				Type:  ass.Type,
-				Value: ass.Value,
-			})
-		}
-		out.Steps = append(out.Steps, step)
+		out.Steps = append(out.Steps, stepToProto(s))
 	}
 	return out
+}
+
+// stepToProto converts one step (recursively, for type:if branches).
+// Every serialized config.Step field must be mapped here — the
+// completeness ratchet in convert_completeness_test.go fails CI when a
+// new config field is added without a wire counterpart. Parsed-at-
+// Normalize fields (Cond, StopStatusLower/Upper) are intentionally not
+// carried: the worker re-derives them in Normalize.
+func stepToProto(s config.Step) *distproto.Step {
+	step := &distproto.Step{
+		Name:          s.Name,
+		Type:          s.Type,
+		Method:        s.Method,
+		Url:           s.URL,
+		Headers:       s.Headers,
+		Body:          s.Body,
+		Timeout:       int32(s.Timeout), // #nosec G115 -- configuration/protocol values are within expected int32 range
+		FrameType:     s.FrameType,
+		GrpcMethod:    s.GrpcMethod,
+		GrpcStream:    s.GrpcStream,
+		AwaitResponse: s.AwaitResponse,
+		Session:       s.Session,
+		ThinkTime:     s.ThinkTime,
+		SkipOnError:   s.SkipOnError,
+		OnError:       s.OnError,
+		Retries:       int32(s.Retries), // #nosec G115 -- configuration/protocol values are within expected int32 range
+		RetryBackoff:  s.RetryBackoff,
+		StopOnStatus:  s.StopOnStatus,
+		Condition:     s.Condition,
+	}
+	for _, ext := range s.Extract {
+		step.Extract = append(step.Extract, &distproto.Extract{
+			Name: ext.Name,
+			From: ext.From,
+			Path: ext.Path,
+		})
+	}
+	for _, ass := range s.Assertions {
+		step.Assertions = append(step.Assertions, &distproto.Assertion{
+			Type:  ass.Type,
+			Value: ass.Value,
+		})
+	}
+	for _, nested := range s.Steps {
+		step.Steps = append(step.Steps, stepToProto(nested))
+	}
+	return step
 }
 
 // ScenarioFromProto rebuilds a scenario from the wire representation. It
@@ -353,33 +374,7 @@ func ScenarioFromProto(p *distproto.Scenario) (*config.Scenario, bool) {
 		}
 	}
 	for _, s := range p.Steps {
-		step := config.Step{
-			Name:          s.Name,
-			Type:          s.Type,
-			Method:        s.Method,
-			URL:           s.Url,
-			Headers:       s.Headers,
-			Body:          s.Body,
-			Timeout:       int(s.Timeout),
-			FrameType:     s.FrameType,
-			GrpcMethod:    s.GrpcMethod,
-			AwaitResponse: s.AwaitResponse,
-			Session:       s.Session,
-		}
-		for _, ext := range s.Extract {
-			step.Extract = append(step.Extract, config.Extract{
-				Name: ext.Name,
-				From: ext.From,
-				Path: ext.Path,
-			})
-		}
-		for _, ass := range s.Assertions {
-			step.Assertions = append(step.Assertions, config.Assertion{
-				Type:  ass.Type,
-				Value: ass.Value,
-			})
-		}
-		sc.Steps = append(sc.Steps, step)
+		sc.Steps = append(sc.Steps, stepFromProto(s))
 	}
 	if p.Sla != nil {
 		sc.SLA = &config.SLA{
@@ -390,6 +385,52 @@ func ScenarioFromProto(p *distproto.Scenario) (*config.Scenario, bool) {
 		}
 	}
 	return sc, true
+}
+
+// stepFromProto rebuilds one step (recursively, for type:if branches).
+// Mirror of stepToProto: every serialized config.Step field maps here.
+func stepFromProto(s *distproto.Step) config.Step {
+	if s == nil {
+		return config.Step{}
+	}
+	step := config.Step{
+		Name:          s.Name,
+		Type:          s.Type,
+		Method:        s.Method,
+		URL:           s.Url,
+		Headers:       s.Headers,
+		Body:          s.Body,
+		Timeout:       int(s.Timeout),
+		FrameType:     s.FrameType,
+		GrpcMethod:    s.GrpcMethod,
+		GrpcStream:    s.GrpcStream,
+		AwaitResponse: s.AwaitResponse,
+		Session:       s.Session,
+		ThinkTime:     s.ThinkTime,
+		SkipOnError:   s.SkipOnError,
+		OnError:       s.OnError,
+		Retries:       int(s.Retries),
+		RetryBackoff:  s.RetryBackoff,
+		StopOnStatus:  s.StopOnStatus,
+		Condition:     s.Condition,
+	}
+	for _, ext := range s.Extract {
+		step.Extract = append(step.Extract, config.Extract{
+			Name: ext.Name,
+			From: ext.From,
+			Path: ext.Path,
+		})
+	}
+	for _, ass := range s.Assertions {
+		step.Assertions = append(step.Assertions, config.Assertion{
+			Type:  ass.Type,
+			Value: ass.Value,
+		})
+	}
+	for _, nested := range s.Steps {
+		step.Steps = append(step.Steps, stepFromProto(nested))
+	}
+	return step
 }
 
 // invalidSLAThreshold is the finite, always-failing value used when a

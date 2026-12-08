@@ -143,7 +143,7 @@ message LoadProfile {
 
 message Step {
   string name = 1;
-  string type = 2;  // http, ws, grpc, tcp, udp
+  string type = 2;  // http, http3, ws, grpc, grpc-stream, tcp, udp, if
   string method = 3;
   string url = 4;
   map<string, string> headers = 5;
@@ -155,6 +155,18 @@ message Step {
   string grpc_method = 11;
   bool await_response = 12;
   bool session = 13;
+  // Control-flow and protocol fields below mirror internal/config.Step
+  // (added 2026-12-08: fleet runs previously dropped them silently).
+  // All additive proto3 fields; older workers ignore them.
+  bool grpc_stream = 14;        // grpc: client-streaming RPC
+  double think_time = 15;       // seconds to pause after this step
+  bool skip_on_error = 16;      // skip when the previous step errored
+  string on_error = 17;         // "continue" | "stop" (default stop)
+  int32 retries = 18;           // extra attempts on failure
+  double retry_backoff = 19;    // seconds between retries
+  string stop_on_status = 20;   // "4xx"|"5xx"|"2xx"|exact code: halt run
+  string condition = 21;        // type:if condition expression
+  repeated Step steps = 22;     // nested steps for type:if branches
 }
 
 message Extract {

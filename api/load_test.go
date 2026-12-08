@@ -75,6 +75,47 @@ func TestRunTLSFingerprintPlainHTTP(t *testing.T) {
 	}
 }
 
+// SLA thresholds from the api-local type must reach the scenario and
+// produce per-check results (regression: cfg.SLA was previously never
+// wired into the scenario at all, and its type was unusable externally).
+func TestRunSLA(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, "ok")
+	}))
+	defer srv.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	// Generous thresholds must pass with named results.
+	res, err := Run(ctx, Config{
+		URL: srv.URL, Users: 2, Duration: time.Second,
+		SLA: &SLA{MaxP99Ms: 60_000, MaxErrorRatePct: 50},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.SLAResults) == 0 {
+		t.Fatal("SLAResults empty: SLA was not wired into the scenario")
+	}
+	if !res.SLAPassed {
+		t.Errorf("generous SLA failed unexpectedly: %+v", res.SLAResults)
+	}
+
+	// An impossible throughput floor must fail the gate.
+	res, err = Run(ctx, Config{
+		URL: srv.URL, Users: 2, Duration: time.Second,
+		SLA: &SLA{MinRPS: 1e9},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.SLAPassed {
+		t.Errorf("impossible MinRPS SLA passed: %+v", res.SLAResults)
+	}
+}
+
 // Headers configured on the api.Config must reach the server on every request.
 func TestRunHeaders(t *testing.T) {
 	var (

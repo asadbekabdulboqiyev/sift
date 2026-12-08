@@ -15,6 +15,26 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
 )
 
+// SLA defines pass/fail thresholds for a run. A zero field disables that
+// specific check. This is an api-local type: external modules cannot import
+// internal/config, so the public API must not reference it (filled the
+// leak 2026-12-08 — the previous *config.SLA field was unusable outside
+// this module and was also never wired into the scenario).
+type SLA struct {
+	MaxP99Ms        float64
+	MaxAvgMs        float64
+	MaxErrorRatePct float64
+	MinRPS          float64
+}
+
+// SLAResult is the outcome of one SLA check (api-local mirror type).
+type SLAResult struct {
+	Metric string
+	Target string
+	Actual string
+	Pass   bool
+}
+
 // Config describes a single load test to run against one HTTP endpoint.
 type Config struct {
 	URL       string
@@ -32,7 +52,7 @@ type Config struct {
 	TLSFingerprint string
 	// SLA optionally defines pass/fail thresholds; Result.SLAPassed reports
 	// the verdict so callers can fail builds or deployment gates.
-	SLA *config.SLA
+	SLA *SLA
 }
 
 // Result summarizes a completed load test.
@@ -45,7 +65,7 @@ type Result struct {
 	StatusCodes   map[int]uint64
 	Errors        map[string]uint64
 	// SLAResults holds per-threshold outcomes (nil when no SLA configured).
-	SLAResults []report.SLAResult
+	SLAResults []SLAResult
 	// SLAPassed is true when every SLA check passed.
 	SLAPassed bool
 }
@@ -96,6 +116,14 @@ func Run(ctx context.Context, cfg Config) (*Result, error) {
 			{Name: "request", Method: method, URL: cfg.URL, Headers: cfg.Headers},
 		},
 	}
+	if cfg.SLA != nil {
+		sc.SLA = &config.SLA{
+			MaxP99Ms:        cfg.SLA.MaxP99Ms,
+			MaxAvgMs:        cfg.SLA.MaxAvgMs,
+			MaxErrorRatePct: cfg.SLA.MaxErrorRatePct,
+			MinRPS:          cfg.SLA.MinRPS,
+		}
+	}
 	if err := sc.Normalize(); err != nil {
 		return nil, fmt.Errorf("api: invalid config: %w", err)
 	}
@@ -110,7 +138,14 @@ func Run(ctx context.Context, cfg Config) (*Result, error) {
 	}
 	rep := report.Build(tel, sc)
 	res := resultFrom(tel)
-	res.SLAResults = rep.SLA
+	for _, r := range rep.SLA {
+		res.SLAResults = append(res.SLAResults, SLAResult{
+			Metric: r.Metric,
+			Target: r.Target,
+			Actual: r.Actual,
+			Pass:   r.Pass,
+		})
+	}
 	res.SLAPassed = report.SLAPassed(rep.SLA)
 	return res, nil
 }

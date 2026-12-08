@@ -1176,7 +1176,7 @@ func (x *LoadProfile) GetTlsFingerprint() string {
 type Step struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"` // http, ws, grpc, tcp, udp
+	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"` // http, http3, ws, grpc, grpc-stream, tcp, udp, if
 	Method        string                 `protobuf:"bytes,3,opt,name=method,proto3" json:"method,omitempty"`
 	Url           string                 `protobuf:"bytes,4,opt,name=url,proto3" json:"url,omitempty"`
 	Headers       map[string]string      `protobuf:"bytes,5,rep,name=headers,proto3" json:"headers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -1188,6 +1188,18 @@ type Step struct {
 	GrpcMethod    string                 `protobuf:"bytes,11,opt,name=grpc_method,json=grpcMethod,proto3" json:"grpc_method,omitempty"`
 	AwaitResponse bool                   `protobuf:"varint,12,opt,name=await_response,json=awaitResponse,proto3" json:"await_response,omitempty"`
 	Session       bool                   `protobuf:"varint,13,opt,name=session,proto3" json:"session,omitempty"`
+	// Control-flow and protocol fields below mirror internal/config.Step
+	// (added 2026-12-08: fleet runs previously dropped them silently).
+	// All additive proto3 fields; older workers ignore them.
+	GrpcStream    bool    `protobuf:"varint,14,opt,name=grpc_stream,json=grpcStream,proto3" json:"grpc_stream,omitempty"`        // grpc: client-streaming RPC
+	ThinkTime     float64 `protobuf:"fixed64,15,opt,name=think_time,json=thinkTime,proto3" json:"think_time,omitempty"`          // seconds to pause after this step
+	SkipOnError   bool    `protobuf:"varint,16,opt,name=skip_on_error,json=skipOnError,proto3" json:"skip_on_error,omitempty"`   // skip when the previous step errored
+	OnError       string  `protobuf:"bytes,17,opt,name=on_error,json=onError,proto3" json:"on_error,omitempty"`                  // "continue" | "stop" (default stop)
+	Retries       int32   `protobuf:"varint,18,opt,name=retries,proto3" json:"retries,omitempty"`                                // extra attempts on failure
+	RetryBackoff  float64 `protobuf:"fixed64,19,opt,name=retry_backoff,json=retryBackoff,proto3" json:"retry_backoff,omitempty"` // seconds between retries
+	StopOnStatus  string  `protobuf:"bytes,20,opt,name=stop_on_status,json=stopOnStatus,proto3" json:"stop_on_status,omitempty"` // "4xx"|"5xx"|"2xx"|exact code: halt run
+	Condition     string  `protobuf:"bytes,21,opt,name=condition,proto3" json:"condition,omitempty"`                             // type:if condition expression
+	Steps         []*Step `protobuf:"bytes,22,rep,name=steps,proto3" json:"steps,omitempty"`                                     // nested steps for type:if branches
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1311,6 +1323,69 @@ func (x *Step) GetSession() bool {
 		return x.Session
 	}
 	return false
+}
+
+func (x *Step) GetGrpcStream() bool {
+	if x != nil {
+		return x.GrpcStream
+	}
+	return false
+}
+
+func (x *Step) GetThinkTime() float64 {
+	if x != nil {
+		return x.ThinkTime
+	}
+	return 0
+}
+
+func (x *Step) GetSkipOnError() bool {
+	if x != nil {
+		return x.SkipOnError
+	}
+	return false
+}
+
+func (x *Step) GetOnError() string {
+	if x != nil {
+		return x.OnError
+	}
+	return ""
+}
+
+func (x *Step) GetRetries() int32 {
+	if x != nil {
+		return x.Retries
+	}
+	return 0
+}
+
+func (x *Step) GetRetryBackoff() float64 {
+	if x != nil {
+		return x.RetryBackoff
+	}
+	return 0
+}
+
+func (x *Step) GetStopOnStatus() string {
+	if x != nil {
+		return x.StopOnStatus
+	}
+	return ""
+}
+
+func (x *Step) GetCondition() string {
+	if x != nil {
+		return x.Condition
+	}
+	return ""
+}
+
+func (x *Step) GetSteps() []*Step {
+	if x != nil {
+		return x.Steps
+	}
+	return nil
 }
 
 type Extract struct {
@@ -2732,7 +2807,7 @@ const file_internal_dist_proto_coordinator_proto_rawDesc = "" +
 	"keep_alive\x18\v \x01(\bR\tkeepAlive\x12\x1d\n" +
 	"\n" +
 	"target_rps\x18\f \x01(\x05R\ttargetRps\x12'\n" +
-	"\x0ftls_fingerprint\x18\r \x01(\tR\x0etlsFingerprint\"\xdf\x03\n" +
+	"\x0ftls_fingerprint\x18\r \x01(\tR\x0etlsFingerprint\"\x88\x06\n" +
 	"\x04Step\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x16\n" +
@@ -2751,7 +2826,18 @@ const file_internal_dist_proto_coordinator_proto_rawDesc = "" +
 	"\vgrpc_method\x18\v \x01(\tR\n" +
 	"grpcMethod\x12%\n" +
 	"\x0eawait_response\x18\f \x01(\bR\rawaitResponse\x12\x18\n" +
-	"\asession\x18\r \x01(\bR\asession\x1a:\n" +
+	"\asession\x18\r \x01(\bR\asession\x12\x1f\n" +
+	"\vgrpc_stream\x18\x0e \x01(\bR\n" +
+	"grpcStream\x12\x1d\n" +
+	"\n" +
+	"think_time\x18\x0f \x01(\x01R\tthinkTime\x12\"\n" +
+	"\rskip_on_error\x18\x10 \x01(\bR\vskipOnError\x12\x19\n" +
+	"\bon_error\x18\x11 \x01(\tR\aonError\x12\x18\n" +
+	"\aretries\x18\x12 \x01(\x05R\aretries\x12#\n" +
+	"\rretry_backoff\x18\x13 \x01(\x01R\fretryBackoff\x12$\n" +
+	"\x0estop_on_status\x18\x14 \x01(\tR\fstopOnStatus\x12\x1c\n" +
+	"\tcondition\x18\x15 \x01(\tR\tcondition\x12%\n" +
+	"\x05steps\x18\x16 \x03(\v2\x0f.sift.dist.StepR\x05steps\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"E\n" +
@@ -2984,35 +3070,36 @@ var file_internal_dist_proto_coordinator_proto_depIdxs = []int32{
 	33, // 18: sift.dist.Step.headers:type_name -> sift.dist.Step.HeadersEntry
 	15, // 19: sift.dist.Step.extract:type_name -> sift.dist.Extract
 	16, // 20: sift.dist.Step.assertions:type_name -> sift.dist.Assertion
-	34, // 21: sift.dist.TelemetrySnapshot.status_codes:type_name -> sift.dist.TelemetrySnapshot.StatusCodesEntry
-	35, // 22: sift.dist.TelemetrySnapshot.error_types:type_name -> sift.dist.TelemetrySnapshot.ErrorTypesEntry
-	19, // 23: sift.dist.TelemetrySnapshot.latency:type_name -> sift.dist.LatencyPercentiles
-	20, // 24: sift.dist.TelemetrySnapshot.steps:type_name -> sift.dist.StepTelemetry
-	19, // 25: sift.dist.StepTelemetry.latency:type_name -> sift.dist.LatencyPercentiles
-	36, // 26: sift.dist.StepTelemetry.status_codes:type_name -> sift.dist.StepTelemetry.StatusCodesEntry
-	37, // 27: sift.dist.StepTelemetry.error_types:type_name -> sift.dist.StepTelemetry.ErrorTypesEntry
-	38, // 28: sift.dist.Report.status_codes:type_name -> sift.dist.Report.StatusCodesEntry
-	39, // 29: sift.dist.Report.errors:type_name -> sift.dist.Report.ErrorsEntry
-	23, // 30: sift.dist.Report.overall:type_name -> sift.dist.StepReport
-	23, // 31: sift.dist.Report.steps:type_name -> sift.dist.StepReport
-	24, // 32: sift.dist.Report.sla:type_name -> sift.dist.SLAResult
-	25, // 33: sift.dist.Report.timeline:type_name -> sift.dist.TimelineSample
-	40, // 34: sift.dist.StepReport.status_codes:type_name -> sift.dist.StepReport.StatusCodesEntry
-	41, // 35: sift.dist.StepReport.error_types:type_name -> sift.dist.StepReport.ErrorTypesEntry
-	29, // 36: sift.dist.RegisterRequest.capabilities:type_name -> sift.dist.CapabilitiesResponse
-	0,  // 37: sift.dist.MasterWorker.Coordinate:input_type -> sift.dist.WorkerCommand
-	26, // 38: sift.dist.MasterWorker.Ping:input_type -> sift.dist.PingRequest
-	28, // 39: sift.dist.MasterWorker.GetCapabilities:input_type -> sift.dist.CapabilitiesRequest
-	30, // 40: sift.dist.MasterWorker.Register:input_type -> sift.dist.RegisterRequest
-	5,  // 41: sift.dist.MasterWorker.Coordinate:output_type -> sift.dist.WorkerEvent
-	27, // 42: sift.dist.MasterWorker.Ping:output_type -> sift.dist.PingResponse
-	29, // 43: sift.dist.MasterWorker.GetCapabilities:output_type -> sift.dist.CapabilitiesResponse
-	31, // 44: sift.dist.MasterWorker.Register:output_type -> sift.dist.RegisterResponse
-	41, // [41:45] is the sub-list for method output_type
-	37, // [37:41] is the sub-list for method input_type
-	37, // [37:37] is the sub-list for extension type_name
-	37, // [37:37] is the sub-list for extension extendee
-	0,  // [0:37] is the sub-list for field type_name
+	14, // 21: sift.dist.Step.steps:type_name -> sift.dist.Step
+	34, // 22: sift.dist.TelemetrySnapshot.status_codes:type_name -> sift.dist.TelemetrySnapshot.StatusCodesEntry
+	35, // 23: sift.dist.TelemetrySnapshot.error_types:type_name -> sift.dist.TelemetrySnapshot.ErrorTypesEntry
+	19, // 24: sift.dist.TelemetrySnapshot.latency:type_name -> sift.dist.LatencyPercentiles
+	20, // 25: sift.dist.TelemetrySnapshot.steps:type_name -> sift.dist.StepTelemetry
+	19, // 26: sift.dist.StepTelemetry.latency:type_name -> sift.dist.LatencyPercentiles
+	36, // 27: sift.dist.StepTelemetry.status_codes:type_name -> sift.dist.StepTelemetry.StatusCodesEntry
+	37, // 28: sift.dist.StepTelemetry.error_types:type_name -> sift.dist.StepTelemetry.ErrorTypesEntry
+	38, // 29: sift.dist.Report.status_codes:type_name -> sift.dist.Report.StatusCodesEntry
+	39, // 30: sift.dist.Report.errors:type_name -> sift.dist.Report.ErrorsEntry
+	23, // 31: sift.dist.Report.overall:type_name -> sift.dist.StepReport
+	23, // 32: sift.dist.Report.steps:type_name -> sift.dist.StepReport
+	24, // 33: sift.dist.Report.sla:type_name -> sift.dist.SLAResult
+	25, // 34: sift.dist.Report.timeline:type_name -> sift.dist.TimelineSample
+	40, // 35: sift.dist.StepReport.status_codes:type_name -> sift.dist.StepReport.StatusCodesEntry
+	41, // 36: sift.dist.StepReport.error_types:type_name -> sift.dist.StepReport.ErrorTypesEntry
+	29, // 37: sift.dist.RegisterRequest.capabilities:type_name -> sift.dist.CapabilitiesResponse
+	0,  // 38: sift.dist.MasterWorker.Coordinate:input_type -> sift.dist.WorkerCommand
+	26, // 39: sift.dist.MasterWorker.Ping:input_type -> sift.dist.PingRequest
+	28, // 40: sift.dist.MasterWorker.GetCapabilities:input_type -> sift.dist.CapabilitiesRequest
+	30, // 41: sift.dist.MasterWorker.Register:input_type -> sift.dist.RegisterRequest
+	5,  // 42: sift.dist.MasterWorker.Coordinate:output_type -> sift.dist.WorkerEvent
+	27, // 43: sift.dist.MasterWorker.Ping:output_type -> sift.dist.PingResponse
+	29, // 44: sift.dist.MasterWorker.GetCapabilities:output_type -> sift.dist.CapabilitiesResponse
+	31, // 45: sift.dist.MasterWorker.Register:output_type -> sift.dist.RegisterResponse
+	42, // [42:46] is the sub-list for method output_type
+	38, // [38:42] is the sub-list for method input_type
+	38, // [38:38] is the sub-list for extension type_name
+	38, // [38:38] is the sub-list for extension extendee
+	0,  // [0:38] is the sub-list for field type_name
 }
 
 func init() { file_internal_dist_proto_coordinator_proto_init() }
