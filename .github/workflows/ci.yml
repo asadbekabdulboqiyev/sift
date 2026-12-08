@@ -544,6 +544,21 @@ jobs:
                   echo "::warning::baseline from run $id used GOMAXPROCS suffix '${candidate_suffix:-none}', this run uses '${current_suffix:-none}'; benchstat cannot compare different suffixes, trying an earlier run"
                   continue
                 fi
+                # Final proof: benchstat must actually compare the two
+                # files. It keys configurations on the RAW header lines
+                # (cpu string spacing included), so a baseline that passed
+                # every normalized check above can still emit one-column
+                # tables with zero comparable rows. Require real overlap:
+                # at least 3 sec/op rows carrying both files' values.
+                if ! benchstat -format=csv "$candidate" bench.txt > /tmp/bench-compare.csv 2>/dev/null; then
+                  echo "::warning::benchstat failed on baseline from run $id; trying an earlier run"
+                  continue
+                fi
+                comparable="$(awk -F, 'BEGIN{s=0;n=0} /,sec\/op,/{s=1;next} /^$/{s=0;next} s&&NF>=4{n++} END{print n}' /tmp/bench-compare.csv)"
+                if [ "$comparable" -lt 3 ]; then
+                  echo "::warning::baseline from run $id yields only $comparable comparable sec/op row(s) against this run; trying an earlier run"
+                  continue
+                fi
                 baseline_file="$candidate"
                 echo "baseline: run $id ($baseline_file), max $samples samples/benchmark, CPU $current_cpu"
                 break
