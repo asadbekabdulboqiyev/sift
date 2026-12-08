@@ -710,6 +710,13 @@
       <p class="page-sub">Run OWASP checks, pentest, crawling, fuzzing and focused scanners from one place. Each tool enforces scope/authorization gates where applicable.</p>
     </div>
 
+    <div class="tool-guide" aria-label="Which tool when">
+      <div class="tool-guide-card"><strong>360° Audit</strong><span>Overview — the full picture</span><p>Security checks + load/breaking point + sealed, verifiable report in one run. <em>Strongest for: a complete pre-launch verdict.</em></p></div>
+      <div class="tool-guide-card"><strong>Pentest</strong><span>Deep offensive scan (ticket required)</span><p>OWASP Top 10 plus intrusive families (SQLi, SSRF, traversal, write methods) with a live War Room. <em>Strongest for: an authorized deep assessment.</em></p></div>
+      <div class="tool-guide-card"><strong>OWASP</strong><span>Standard Top-10 baseline</span><p>Fast passive-first category check that reports NOT TESTED instead of pretending PASS. <em>Strongest for: quick routine screening.</em></p></div>
+      <div class="tool-guide-card"><strong>URL Safety</strong><span>Insights — instant link verdict</span><p>Phishing signals, brand look-alikes and IP-logger links scored in seconds. <em>Strongest for: a suspicious message or link, right now.</em></p></div>
+    </div>
+
     <nav class="sec-nav" aria-label="Security tools">
       <a class="sec-chip" href="#owaspSection">OWASP</a>
       <a class="sec-chip" href="#pentestSection">Pentest</a>
@@ -734,6 +741,7 @@
       The passive (read-only) check family is on by default.
       A category whose probes never reached the server is reported <strong>NOT TESTED</strong>, never PASS.
     </p>
+    <p class="tool-sharh"><strong>Short take:</strong> the honest baseline — fast, passive-first, and it refuses to call an untested category PASS. Start here for routine checks.</p>
 
     <form class="owasp-form" id="owaspForm" autocomplete="off" novalidate>
       <div class="field field-url owasp-field">
@@ -803,6 +811,7 @@
       authorization ticket is active for the target. A category whose probes never
       reached the server is reported <strong>NOT TESTED</strong>, never PASS.
     </p>
+    <p class="tool-sharh"><strong>Short take:</strong> the deepest scan we have — intrusive reach with a signed certificate at the end. Slower than OWASP and ticket-gated on purpose; worth it for a serious assessment.</p>
 
     <form class="pentest-form" id="pentestForm" autocomplete="off" novalidate>
       <div class="field field-url pentest-field">

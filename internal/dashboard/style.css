@@ -3857,3 +3857,22 @@ body.asm-expand-open::after {
 @media (prefers-reduced-motion: reduce) {
   .war-room.wr-focus-mode .wr-panel--focused, .asm--expanded { animation: none; }
 }
+
+/* Tool guide + short takes: which scanner, when, and why it is strong. */
+.tool-guide { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0 0 14px; }
+.tool-guide-card {
+  border: 1px solid var(--border); border-radius: 12px; background: var(--bg-1);
+  padding: 12px 14px; transition: border-color .25s ease, transform .25s ease;
+}
+.tool-guide-card:hover { border-color: rgba(214, 237, 23, .4); transform: translateY(-2px); }
+.tool-guide-card strong { display: block; font-size: 13px; color: var(--text-0); letter-spacing: .02em; }
+.tool-guide-card span { display: block; font-size: 10.5px; color: var(--green); font-family: var(--font-mono); letter-spacing: .06em; text-transform: uppercase; margin: 2px 0 6px; }
+.tool-guide-card p { margin: 0; font-size: 12px; line-height: 1.55; color: var(--text-1); }
+.tool-guide-card em { color: var(--green); font-style: normal; font-weight: 600; }
+.tool-sharh {
+  margin: 0 0 12px; padding: 8px 12px; font-size: 12px; line-height: 1.55; color: var(--text-1);
+  border-left: 3px solid var(--green); background: var(--green-dim); border-radius: 0 8px 8px 0;
+}
+.tool-sharh strong { color: var(--green); }
+@media (max-width: 1100px) { .tool-guide { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .tool-guide { grid-template-columns: 1fr; } }
