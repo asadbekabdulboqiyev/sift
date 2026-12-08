@@ -271,12 +271,10 @@ func curlExample(method, url string, headers map[string]string, body string) str
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		b.WriteString(" -H ")
-		b.WriteString(fmt.Sprintf("%q", k+": "+headers[k]))
+		fmt.Fprintf(&b, " -H %q", k+": "+headers[k])
 	}
 	if body != "" {
-		b.WriteString(" -d ")
-		b.WriteString(fmt.Sprintf("%q", body))
+		fmt.Fprintf(&b, " -d %q", body)
 	}
 	return b.String()
 }

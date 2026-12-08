@@ -43,7 +43,11 @@ func currentEdges(t *testing.T, root string) map[string]bool {
 		t.Fatalf("go list failed: %v", err)
 	}
 	edges := map[string]bool{}
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	// Normalize CRLF: on Windows the golden file may be checked out with
+	// CRLF line endings while `go list` output here is LF; without this
+	// every golden line carries a trailing \r and the whole DAG reads as
+	// changed (239 added / 239 removed on windows-latest, 2026-12-08).
+	for _, line := range strings.Split(strings.TrimSpace(strings.ReplaceAll(string(out), "\r\n", "\n")), "\n") {
 		parts := strings.SplitN(line, "|", 2)
 		if len(parts) != 2 {
 			continue
@@ -65,7 +69,7 @@ func TestImportEdgesMatchGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	golden := map[string]bool{}
-	for _, l := range strings.Split(strings.TrimSpace(string(goldenBytes)), "\n") {
+	for _, l := range strings.Split(strings.TrimSpace(strings.ReplaceAll(string(goldenBytes), "\r\n", "\n")), "\n") {
 		if l != "" {
 			golden[l] = true
 		}

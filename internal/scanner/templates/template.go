@@ -141,7 +141,8 @@ func (t *Template) Validate() error {
 		return fmt.Errorf("templates: id is required")
 	}
 	for _, r := range t.ID {
-		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+		ok := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_'
+		if !ok {
 			return fmt.Errorf("templates: id %q contains invalid character %q (use lowercase letters, digits, '-' or '_')", t.ID, r)
 		}
 	}

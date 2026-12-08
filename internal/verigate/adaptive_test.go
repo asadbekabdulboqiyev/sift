@@ -1,6 +1,7 @@
 package verigate
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -240,10 +241,22 @@ func TestAdaptiveChallengeBindsQuotedDifficulty(t *testing.T) {
 	}
 
 	// A proof solved for a cheaper difficulty must not satisfy the quoted one.
-	if nonce := solveProof(prefix, 1); nonce != "" {
-		if validProof(prefix, nonce, quoted) {
-			t.Fatalf("a difficulty-1 proof satisfied difficulty %d", quoted)
+	// Find a nonce that passes difficulty 1 but NOT the quoted difficulty —
+	// the first difficulty-1 nonce occasionally also carries the deeper
+	// prefix by chance (p=1/4096), which made the naive form flaky on CI.
+	// Search for a genuinely-cheap proof instead, deterministically.
+	cheap := ""
+	for n := 0; n < 1<<24 && cheap == ""; n++ {
+		candidate := fmt.Sprintf("%d", n)
+		if validProof(prefix, candidate, 1) && !validProof(prefix, candidate, quoted) {
+			cheap = candidate
 		}
+	}
+	if cheap == "" {
+		t.Fatal("no difficulty-1-only proof found to test against the quoted difficulty")
+	}
+	if validProof(prefix, cheap, quoted) {
+		t.Fatalf("a difficulty-1 proof satisfied difficulty %d", quoted)
 	}
 }
 
