@@ -11,11 +11,11 @@ package templates
 //
 // Deliberately unsupported (a template using them fails validation with a
 // clear error instead of silently mis-firing): xpath extractors, workflows,
-// and the non-HTTP protocols beyond DNS and TCP (ssl/file/headless/
-// javascript/code). DNS and TCP templates lower onto protocol requests and
-// run through the same guard. The lenient decode ignores Nuclei fields
-// outside the subset (author, redirects, threads, ...) rather than rejecting
-// the whole template.
+// and the non-HTTP protocols beyond DNS, TCP and SSL (file/headless/
+// javascript/code). Those templates lower onto protocol requests and run
+// through the same guard. The lenient decode ignores Nuclei fields outside
+// the subset (author, redirects, threads, ...) rather than rejecting the
+// whole template.
 
 import (
 	"fmt"
@@ -130,12 +130,23 @@ type nucleiTCPBlock struct {
 	Extractors        []nucleiExtractor `yaml:"extractors"`
 }
 
+type nucleiSSLBlock struct {
+	Address           flexStringList    `yaml:"address"`
+	MinVersion        flexString        `yaml:"min_version"`
+	MaxVersion        flexString        `yaml:"max_version"`
+	MatchersCondition string            `yaml:"matchers-condition"`
+	Condition         string            `yaml:"condition"`
+	Matchers          []Matcher         `yaml:"matchers"`
+	Extractors        []nucleiExtractor `yaml:"extractors"`
+}
+
 type nucleiDoc struct {
 	ID   string               `yaml:"id"`
 	Info nucleiInfo           `yaml:"info"`
 	HTTP []nucleiRequestBlock `yaml:"http"`
 	DNS  []nucleiDNSBlock     `yaml:"dns"`
 	TCP  []nucleiTCPBlock     `yaml:"tcp"`
+	SSL  []nucleiSSLBlock     `yaml:"ssl"`
 }
 
 // parseNucleiCompat decodes the Nuclei subset leniently and lowers it to
@@ -147,7 +158,7 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 	if err := dec.Decode(&doc); err != nil {
 		return Template{}, false, err
 	}
-	if len(doc.HTTP) == 0 && len(doc.DNS) == 0 && len(doc.TCP) == 0 {
+	if len(doc.HTTP) == 0 && len(doc.DNS) == 0 && len(doc.TCP) == 0 && len(doc.SSL) == 0 {
 		return Template{}, false, nil
 	}
 	// Nuclei corpus IDs mix case (CNVD-2017-03561, CVE-2021-...); the
@@ -284,41 +295,98 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 					Inputs:     inputs,
 					ReadSize:   block.ReadSize,
 					Condition:  condition,
-					Matchers:   tcpParts(block.Matchers),
-					Extractors: tcpExtractorParts(convertNucleiExtractors(block.Extractors)),
+					Matchers:   rawParts(block.Matchers),
+					Extractors: rawExtractorParts(convertNucleiExtractors(block.Extractors)),
 				})
 			}
+		}
+	}
+	for _, block := range doc.SSL {
+		condition := block.MatchersCondition
+		if condition == "" {
+			condition = block.Condition
+		}
+		addrs := []string(block.Address)
+		if len(addrs) == 0 {
+			addrs = []string{"{{Host}}:{{Port}}"}
+		}
+		for _, a := range addrs {
+			t.Requests = append(t.Requests, Request{
+				Protocol:      "ssl",
+				Path:          a,
+				TLSMinVersion: string(block.MinVersion),
+				TLSMaxVersion: string(block.MaxVersion),
+				Condition:     condition,
+				Matchers:      rawParts(block.Matchers),
+				Extractors:    rawExtractorParts(convertNucleiExtractors(block.Extractors)),
+			})
 		}
 	}
 	return t, true, nil
 }
 
-// tcpParts maps network-response part names onto the single tcp haystack.
+// rawParts maps raw-protocol response part names onto the single response
+// haystack. raw/body/response all mean "the bytes the peer sent".
 // raw/body/response all mean "the bytes the peer sent".
-func tcpParts(in []Matcher) []Matcher {
+func rawParts(in []Matcher) []Matcher {
 	out := make([]Matcher, len(in))
 	copy(out, in)
 	for i := range out {
-		out[i].Part = tcpPart(out[i].Part)
+		out[i].Part = rawPart(out[i].Part)
 	}
 	return out
 }
 
-func tcpExtractorParts(in []Extractor) []Extractor {
+func rawExtractorParts(in []Extractor) []Extractor {
 	out := make([]Extractor, len(in))
 	copy(out, in)
 	for i := range out {
-		out[i].Part = tcpPart(out[i].Part)
+		out[i].Part = rawPart(out[i].Part)
 	}
 	return out
 }
 
-func tcpPart(part string) string {
+func rawPart(part string) string {
 	switch strings.ToLower(part) {
 	case "", "all", "raw", "body", "response":
 		return "all"
 	}
 	return part
+}
+
+// splitDSLList splits a comma-separated DSL expression list at the top level
+// only: commas inside parentheses, brackets or quotes stay.
+func splitDSLList(expr string) []string {
+	var out []string
+	depth := 0
+	var quote rune
+	start := 0
+	for i, r := range expr {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case r == '\'' || r == '"':
+			quote = r
+		case r == '(' || r == '[':
+			depth++
+		case r == ')' || r == ']':
+			depth--
+		case r == ',' && depth == 0:
+			if part := strings.TrimSpace(expr[start:i]); part != "" {
+				out = append(out, part)
+			}
+			start = i + 1
+		}
+	}
+	if part := strings.TrimSpace(expr[start:]); part != "" {
+		out = append(out, part)
+	}
+	if len(out) == 0 {
+		return []string{expr}
+	}
+	return out
 }
 
 // convertNucleiExtractors lowers Nuclei extractor entries onto the native
@@ -334,7 +402,14 @@ func convertNucleiExtractors(nes []nucleiExtractor) []Extractor {
 		}
 		switch strings.ToLower(ne.Type) {
 		case "dsl":
-			extractors = append(extractors, Extractor{Type: "dsl", Name: name, DSL: ne.DSL, Group: ne.Group, Part: ne.Part})
+			var exprs []string
+			for _, e := range ne.DSL {
+				// Nuclei DSL extractors sometimes list several
+				// expressions comma-separated ("tls_version, cipher");
+				// split at the top level only.
+				exprs = append(exprs, splitDSLList(e)...)
+			}
+			extractors = append(extractors, Extractor{Type: "dsl", Name: name, DSL: exprs, Group: ne.Group, Part: ne.Part})
 			continue
 		case "json":
 			extractors = append(extractors, Extractor{Type: "json", Name: name, JSON: ne.JSON, Group: ne.Group, Part: ne.Part})

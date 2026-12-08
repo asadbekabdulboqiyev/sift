@@ -155,14 +155,18 @@ type Request struct {
 	ReadSize int `yaml:"read-size,omitempty"`
 	// TLS wraps a tcp probe's connection in TLS (Nuclei hosts written as
 	// tls://host).
-	TLS        bool              `yaml:"tls,omitempty"`
-	Method     string            `yaml:"method,omitempty"`
-	Path       string            `yaml:"path"`
-	Headers    map[string]string `yaml:"headers,omitempty"`
-	Body       string            `yaml:"body,omitempty"`
-	Condition  string            `yaml:"condition,omitempty"` // and (default) | or
-	Matchers   []Matcher         `yaml:"matchers"`
-	Extractors []Extractor       `yaml:"extractors,omitempty"`
+	TLS bool `yaml:"tls,omitempty"`
+	// TLSMinVersion/TLSMaxVersion pin the TLS version for ssl probes
+	// (ssl30, tls10, tls11, tls12, tls13); empty means the Go defaults.
+	TLSMinVersion string            `yaml:"tls-min-version,omitempty"`
+	TLSMaxVersion string            `yaml:"tls-max-version,omitempty"`
+	Method        string            `yaml:"method,omitempty"`
+	Path          string            `yaml:"path"`
+	Headers       map[string]string `yaml:"headers,omitempty"`
+	Body          string            `yaml:"body,omitempty"`
+	Condition     string            `yaml:"condition,omitempty"` // and (default) | or
+	Matchers      []Matcher         `yaml:"matchers"`
+	Extractors    []Extractor       `yaml:"extractors,omitempty"`
 }
 
 // Template is one parsed detection template.
@@ -277,8 +281,20 @@ func (t *Template) Validate() error {
 					return fmt.Errorf("templates: %s: request %d input %d: read %d out of range (0-%d)", t.ID, i, j, req.Inputs[j].Read, maxResponseBody)
 				}
 			}
+		case "ssl":
+			req.Protocol = "ssl"
+			req.Method = "SSL" // display only: evidence and reports
+			if req.Headers != nil || req.Body != "" {
+				return fmt.Errorf("templates: %s: request %d: ssl probes cannot carry headers or a body", t.ID, i)
+			}
+			if _, ok := tlsVersionValue(req.TLSMinVersion); !ok && req.TLSMinVersion != "" {
+				return fmt.Errorf("templates: %s: request %d: unknown tls version %q (ssl30|tls10|tls11|tls12|tls13)", t.ID, i, req.TLSMinVersion)
+			}
+			if _, ok := tlsVersionValue(req.TLSMaxVersion); !ok && req.TLSMaxVersion != "" {
+				return fmt.Errorf("templates: %s: request %d: unknown tls version %q (ssl30|tls10|tls11|tls12|tls13)", t.ID, i, req.TLSMaxVersion)
+			}
 		default:
-			return fmt.Errorf("templates: %s: request %d: unsupported protocol %q (http or dns)", t.ID, i, req.Protocol)
+			return fmt.Errorf("templates: %s: request %d: unsupported protocol %q (http, dns, tcp or ssl)", t.ID, i, req.Protocol)
 		}
 		if req.Path == "" {
 			return fmt.Errorf("templates: %s: request %d: path is required", t.ID, i)

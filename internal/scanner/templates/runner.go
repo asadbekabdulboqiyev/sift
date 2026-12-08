@@ -177,6 +177,19 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		bodyBytes = []byte(response)
 		target = base
 		resp = &http.Response{Header: http.Header{}, Request: &http.Request{URL: base}}
+	case "ssl":
+		started := time.Now()
+		doc, fields, serr := runSSL(ctx, gate, name, req.TLSMinVersion, req.TLSMaxVersion)
+		if serr != nil {
+			return nil, "", "", serr
+		}
+		for k, v := range fields {
+			vars[k] = v
+		}
+		durationSec = time.Since(started).Seconds()
+		bodyBytes = []byte(doc)
+		target = base
+		resp = &http.Response{Header: http.Header{}, Request: &http.Request{URL: base}}
 	default:
 		target, err = resolvePath(base, name)
 		if err != nil {
@@ -397,6 +410,8 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		poc = fmt.Sprintf("dig +short %s %s", req.DNSRecordType, strings.TrimSuffix(name, "."))
 	case "tcp":
 		poc = fmt.Sprintf("nc %s", name)
+	case "ssl":
+		poc = fmt.Sprintf("openssl s_client -connect %s", name)
 	}
 	return &scanner.Vulnerability{
 		ID:          t.ID,
@@ -559,6 +574,18 @@ func extractKVal(text string, keys []string) (string, bool) {
 	want := make(map[string]bool, len(keys))
 	for _, k := range keys {
 		want[normalize(k)] = true
+	}
+	// JSON object form: ssl probes and any JSON response expose their
+	// fields as keys (Nuclei's kval extractor reads a response map).
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(text), &obj); err == nil {
+		for k, v := range obj {
+			if want[normalize(k)] {
+				if s := formatJSONValue(v); s != "" {
+					return s, true
+				}
+			}
+		}
 	}
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)

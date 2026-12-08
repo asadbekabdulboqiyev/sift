@@ -131,11 +131,21 @@ func printTemplatesHelp(fs *flag.FlagSet) {
           words: ["strict-transport-security"]
           negative: true                  # fires when the header is absent
 
-  Matcher types: status | word | regex | size. Multiple matchers combine
-  with condition: and (default) or or; negative inverts one matcher;
-  case-insensitive: true folds case for word/regex (needed for header-name
-  probes against canonical header casing); part: header|body|all scopes
-  word/regex/size to one slice of the response.
+    - protocol: dns                       # or: tcp
+      path: "{{FQDN}}"
+      dns-type: TXT
+
+  Matcher types: status | word | regex | size | binary | dsl. Multiple
+  matchers combine with condition: and (default) or or; negative inverts
+  one matcher; case-insensitive: true folds case for word/regex (needed
+  for header-name probes against canonical header casing); part:
+  header|body|all scopes word/regex/size to one slice of the response.
+
+  Protocols: http (default), dns (A/AAAA/CNAME/MX/NS/TXT/SRV/PTR), tcp
+  (inputs with per-step read sizes, tls) and ssl (certificate and TLS
+  metadata as JSON plus DSL variables). Nuclei-format http:, dns:, tcp:
+  and ssl: blocks are accepted as well; xpath extractors and the other
+  protocols are rejected with a clear error.
 `)
 	_, _ = fmt.Fprintf(w, "═══════════════════════════════════════════════════════════════════\n")
 	_, _ = fmt.Fprintf(w, " EXAMPLES\n")
