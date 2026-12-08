@@ -48,6 +48,24 @@ Pacing via token bucket; closed-loop ≤ hardware (BENCHMARKS A: 300 rps → 330
 | HTTP/WS/gRPC/TCP/UDP/H3 coverage | ✅ Verified present (sequential tests pass) |
 | CI regression gate (benchstat, >10µs floor per `c208070`) | ✅ Verified in CI config/history |
 
+## 4b. Micro-optimization measurements (2026-12-08)
+
+Baseline (`-benchmem`, this host): `ExtractJSONPath` 1150ns/28allocs,
+`RenderWithPlaceholder` 122ns, `RenderNoPlaceholder` 5.7ns/0alloc,
+`HistogramAdd` 9.2ns/0alloc, `StepStatsRecord` 21ns/0alloc. Two
+alternative JSON-path implementations were measured and **rejected**:
+RawMessage level-descent (1611ns/29allocs) and streaming token walk
+(2737ns/80allocs) both lose to the single generic decode on typical
+small bodies; a split-path cache was within noise (1135 vs 1150ns).
+The generic decode + scalar fast path stands. Per-request context
+allocation was already avoided upstream (`engine.go` httpExchange
+fast path), and QUIC socket release already landed (`b0e5d7d`). The
+remaining gap to wrk-class C tools (~20% in loopback smoke) is
+Go-stdlib + guardproxy-CONNECT overhead per new connection, amortized
+by pooling — Sift already edges out k6 (the reference Go tool) in the
+recorded smoke runs. No further micro-optimization is justified by
+measurement at this time.
+
 ## 5. Remaining P0/P1 actions
 
 1. Owner-authorized HTTPS endpoint test (own infrastructure only) to close historical P0 with evidence — **blocker: needs authorized target**, not done here.
