@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -62,9 +63,9 @@ type OWASPChecker struct {
 
 	// OnCategory, when non-nil, is called with each category ID as its
 	// checks complete during CheckAll. Live UIs use it for progress (the
-	// full CheckAll otherwise runs silent for its entire duration). It must
-	// be cheap and must not block: CheckAll runs sequentially on the
-	// caller's goroutine.
+	// full CheckAll otherwise runs silent for its entire duration). It may
+	// be called concurrently from multiple goroutines and must be cheap
+	// and must not block.
 	OnCategory func(id string)
 
 	// Requester, when set, is the safety gate every probe goes through. This
@@ -212,27 +213,64 @@ func (c *OWASPChecker) CheckAll() *OWASPReport {
 		InsecureTLS: c.InsecureTLS,
 	}
 
-	report.Categories["A01"] = c.checkA01()
-	c.onCategoryDone("A01")
-	report.Categories["A02"] = c.checkA02()
-	c.onCategoryDone("A02")
-	// A03/A05/A07/A10 send payloads that can trigger server-side effects:
-	// injection probes, directory traversal, twenty failed logins in a row
-	// (lockout testing) and SSRF. They run only when intrusive probes are
-	// authorised. With the gate closed, the Requester refuses them and the
-	// category comes back with no evidence instead of quietly probing.
-	c.runIntrusive(func() { report.Categories["A03"] = c.checkA03(); c.onCategoryDone("A03") })
-	report.Categories["A04"] = c.checkA04()
-	c.onCategoryDone("A04")
-	c.runIntrusive(func() { report.Categories["A05"] = c.checkA05(); c.onCategoryDone("A05") })
-	report.Categories["A06"] = c.checkA06()
-	c.onCategoryDone("A06")
-	c.runIntrusive(func() { report.Categories["A07"] = c.checkA07(); c.onCategoryDone("A07") })
-	report.Categories["A08"] = c.checkA08()
-	c.onCategoryDone("A08")
-	report.Categories["A09"] = c.checkA09()
-	c.onCategoryDone("A09")
-	c.runIntrusive(func() { report.Categories["A10"] = c.checkA10(); c.onCategoryDone("A10") })
+	// Categories run concurrently on per-category checker clones: each clone
+	// owns its probe attribution (probeCat/probesOK) and intrusive mark, so
+	// no shared mutable state crosses goroutines. The gate's rate limiter
+	// still bounds total request rate; parallelism removes the per-probe
+	// latency sum that made sequential scans drag on slow targets.
+	// A03/A05/A07/A10 send payloads that can trigger server-side effects
+	// (injection probes, traversal, lockout testing, SSRF): their clones
+	// run with intrusiveNow set, exactly as runIntrusive did before. With
+	// the gate closed they come back with no evidence instead of probing.
+	type categoryRun struct {
+		id        string
+		intrusive bool
+		check     func(*OWASPChecker) *OWASPCategory
+	}
+	runs := []categoryRun{
+		{"A01", false, (*OWASPChecker).checkA01},
+		{"A02", false, (*OWASPChecker).checkA02},
+		{"A03", true, (*OWASPChecker).checkA03},
+		{"A04", false, (*OWASPChecker).checkA04},
+		{"A05", true, (*OWASPChecker).checkA05},
+		{"A06", false, (*OWASPChecker).checkA06},
+		{"A07", true, (*OWASPChecker).checkA07},
+		{"A08", false, (*OWASPChecker).checkA08},
+		{"A09", false, (*OWASPChecker).checkA09},
+		{"A10", true, (*OWASPChecker).checkA10},
+	}
+	// Pre-initialize the coverage map before any goroutine copies the
+	// checker: a lazy init inside the merge would race the struct copies.
+	if c.probesOK == nil {
+		c.probesOK = make(map[string]int, len(runs))
+	}
+	const categoryParallelism = 5
+	sem := make(chan struct{}, categoryParallelism)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	for _, run := range runs {
+		wg.Add(1)
+		go func(run categoryRun) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			clone := *c
+			clone.probesOK = make(map[string]int, 1)
+			clone.intrusiveNow = run.intrusive
+			clone.Results = nil
+			cat := run.check(&clone)
+
+			mu.Lock()
+			report.Categories[run.id] = cat
+			for id, n := range clone.probesOK {
+				c.probesOK[id] += n
+			}
+			mu.Unlock()
+			c.onCategoryDone(run.id)
+		}(run)
+	}
+	wg.Wait()
 
 	// A category with zero probe coverage produced no evidence: the gate
 	// refused every probe, the scan was a dry run, or the server was never
@@ -273,13 +311,6 @@ func (c *OWASPChecker) onCategoryDone(id string) {
 	if c.OnCategory != nil {
 		c.OnCategory(id)
 	}
-}
-
-// runIntrusive runs fn with the checker marked intrusive, then clears the mark.
-func (c *OWASPChecker) runIntrusive(fn func()) {
-	c.intrusiveNow = true
-	defer func() { c.intrusiveNow = false }()
-	fn()
 }
 
 func (c *OWASPChecker) newCategory(id string) *OWASPCategory {

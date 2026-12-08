@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	proreport "github.com/asadbekabdulboqiyev/sift/internal/report"
@@ -903,5 +904,30 @@ func TestOWASPA05DirectoryTraversal(t *testing.T) {
 	}
 	if !foundTraversal {
 		t.Error("A05 should detect directory traversal")
+	}
+}
+
+// TestCheckAllParallelReportsEveryCategoryOnce pins the concurrent
+// CheckAll: every category completes exactly once and is reported.
+func TestCheckAllParallelReportsEveryCategoryOnce(t *testing.T) {
+	server := mockVulnerableServer()
+	defer server.Close()
+
+	checker := NewOWASPChecker(server.URL)
+	var mu sync.Mutex
+	seen := make(map[string]int)
+	checker.OnCategory = func(id string) {
+		mu.Lock()
+		seen[id]++
+		mu.Unlock()
+	}
+	report := checker.CheckAll()
+	if report == nil || len(report.Categories) != 10 {
+		t.Fatalf("categories = %v, want 10", report)
+	}
+	for id := range owaspCategories {
+		if seen[id] != 1 {
+			t.Errorf("OnCategory(%s) fired %d times, want exactly 1 (all: %v)", id, seen[id], seen)
+		}
 	}
 }
