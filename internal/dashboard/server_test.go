@@ -398,6 +398,7 @@ func TestServeHTTP_StopRunPOST(t *testing.T) {
 	s.SetCommandHandler(func(cmd string, args map[string]interface{}) {
 		receivedCmd = cmd
 	})
+	s.SetRunState(&RunState{Status: "running"})
 
 	req := httptest.NewRequest("POST", "/api/run/stop", nil)
 	w := httptest.NewRecorder()
@@ -1430,5 +1431,55 @@ func TestServeHTTP_UnknownAPIPathIsJSON404(t *testing.T) {
 		if strings.Contains(w.Body.String(), "<html") {
 			t.Errorf("GET %s unexpectedly returned the HTML shell", path)
 		}
+	}
+}
+
+// TestRunStartStopWithoutHandlerAreHonest pins the handler-less semantics:
+// start/stop on a Server with no command handler must fail (503), never
+// report success for a run that does not exist.
+func TestRunStartStopWithoutHandlerAreHonest(t *testing.T) {
+	s := NewServer()
+
+	req := httptest.NewRequest("POST", "/api/run/start", strings.NewReader(`{"target_url":"https://example.com"}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, req)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("handler-less start = %d: %s, want 503", w.Code, w.Body.String())
+	}
+
+	req = httptest.NewRequest("POST", "/api/run/stop", nil)
+	w = httptest.NewRecorder()
+	s.ServeHTTP(w, req)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("handler-less stop = %d: %s, want 503", w.Code, w.Body.String())
+	}
+}
+
+// TestStopRunWhenIdleReportsIdle pins: stopping with no run in progress is
+// a successful no-op that says so (status idle), and does not forward a
+// spurious stop command to the host.
+func TestStopRunWhenIdleReportsIdle(t *testing.T) {
+	s := NewServer()
+	var receivedCmd string
+	s.SetCommandHandler(func(cmd string, args map[string]interface{}) {
+		receivedCmd = cmd
+	})
+
+	req := httptest.NewRequest("POST", "/api/run/stop", nil)
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("idle stop = %d: %s, want 200", w.Code, w.Body.String())
+	}
+	var resp map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp["status"] != "idle" || resp["running"] != false {
+		t.Fatalf("idle stop body = %v, want status idle running false", resp)
+	}
+	if receivedCmd != "" {
+		t.Fatalf("idle stop forwarded command %q to the host", receivedCmd)
 	}
 }

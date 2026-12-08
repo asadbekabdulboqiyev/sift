@@ -118,15 +118,22 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "a run is already in progress"})
 		return
 	}
-	if s.onCommand != nil {
-		// The bridge decodes the config as a JSON object (map), not as a typed
-		// struct. Round-trip through JSON so browser overrides (target url,
-		// users, duration, method) survive the hand-off to the engine bridge.
-		raw, _ := json.Marshal(runCfg)
-		asMap := map[string]interface{}{}
-		_ = json.Unmarshal(raw, &asMap)
-		s.onCommand("start", map[string]interface{}{"config": asMap})
+	// Honest success: with no command handler wired there is no host to
+	// start anything, and reporting "started" would be a lie the UI then
+	// waits on forever.
+	if s.onCommand == nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "no run handler installed"})
+		return
 	}
+	// The bridge decodes the config as a JSON object (map), not as a typed
+	// struct. Round-trip through JSON so browser overrides (target url,
+	// users, duration, method) survive the hand-off to the engine bridge.
+	raw, _ := json.Marshal(runCfg)
+	asMap := map[string]interface{}{}
+	_ = json.Unmarshal(raw, &asMap)
+	s.onCommand("start", map[string]interface{}{"config": asMap})
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": "started"})
 }
@@ -202,11 +209,26 @@ func (s *Server) handleStopRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxAPIRequestBody)
-	if s.onCommand != nil {
-		s.onCommand("stop", nil)
+	if s.onCommand == nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "no run handler installed"})
+		return
 	}
+	s.mu.RLock()
+	running := s.runState != nil && s.runState.Status == "running"
+	s.mu.RUnlock()
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]string{"status": "stopped"})
+	if !running {
+		// Nothing to stop: say so instead of claiming a stop happened.
+		// The command is not forwarded — hosts treat a stray stop as a
+		// no-op at best, and forwarding it can cancel a just-started run
+		// that raced this check on the host side.
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "idle", "running": false})
+		return
+	}
+	s.onCommand("stop", nil)
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "stopping", "running": true})
 }
 
 // --- Demo store control plane ------------------------------------------------

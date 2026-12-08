@@ -31,7 +31,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -115,7 +117,18 @@ func (p *PassiveScanner) checkHTTP3(ctx context.Context, acc *passiveFindingSet,
 	}
 
 	host := p.base.Hostname()
-	res, err := http3.ProbeWithGateContext(ctx, host, http3Port(p), control, g.cfg.InsecureSkipVerify, core.ScannerUserAgent)
+	// The advertised Alt-Svc port is target-controlled input: before the
+	// probe retargets its QUIC dial there, that exact URL must pass the
+	// same Guard.Check (and draw budget) as the root probe, so a
+	// port-scoped allowlist actually scopes the UDP leg too.
+	portValidator := func(vctx context.Context, h string, port int) error {
+		altURL := (&url.URL{Scheme: "https", Host: net.JoinHostPort(h, strconv.Itoa(port)), Path: "/"}).String()
+		if err := g.Check(vctx, http.MethodGet, altURL, false); err != nil {
+			return err
+		}
+		return g.reserveRawProbe(vctx, altURL)
+	}
+	res, err := http3.ProbeWithGateContextValidated(ctx, host, http3Port(p), control, g.cfg.InsecureSkipVerify, core.ScannerUserAgent, portValidator)
 	if err != nil {
 		p.passiveNote(rootStr, http.MethodGet, fmt.Errorf("http3: %w", err))
 		return

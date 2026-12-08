@@ -1,11 +1,15 @@
 package http3
 
 import (
+	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -255,5 +259,53 @@ func TestCheckAltSvcIPv6HostHeader(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("the probe never reached the server")
+	}
+}
+
+// TestProbePortValidatorRefusesAdvertisedPort pins the Alt-Svc port-scope
+// fix: when the server advertises h3 on a different port and the
+// validator refuses it, no QUIC dial is attempted there and the refusal
+// is reported (the scanner also maps it to a gate-refusal note, never a
+// target finding).
+func TestProbePortValidatorRefusesAdvertisedPort(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Alt-Svc", `h3=":9999"; ma=86400`)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	host, portStr, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("split: %v", err)
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		t.Fatalf("parse port: %v", err)
+	}
+
+	var validatedPort int
+	res, err := ProbeWithOptions(host, port, ProbeOptions{
+		InsecureSkipVerify: true,
+		DialControl:        func(network, address string, c syscall.RawConn) error { return nil },
+		PortValidator: func(ctx context.Context, h string, p int) error {
+			validatedPort = p
+			return errors.New("out of scope: port not allowed")
+		},
+	})
+	if err != nil {
+		t.Fatalf("probe: %v", err)
+	}
+	if validatedPort != 9999 {
+		t.Fatalf("validator saw port %d, want advertised 9999", validatedPort)
+	}
+	if res.H3Reachable {
+		t.Fatal("H3 reported reachable although the advertised port was refused")
+	}
+	if !strings.Contains(res.Error, "refusing QUIC dial to advertised port 9999") {
+		t.Fatalf("error = %q, want refusal naming the advertised port", res.Error)
+	}
+	if !res.AltSvcH3 || res.AltSvcPort != 9999 {
+		t.Fatalf("advertisement lost: %+v", res)
 	}
 }

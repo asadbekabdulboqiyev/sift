@@ -278,3 +278,60 @@ func TestLiveReplayBattery(t *testing.T) {
 		})
 	}
 }
+
+// TestManagerLiveEventsAreReplayable drives a real run and asserts the
+// production wiring buffers numbered live events: after completion,
+// LiveSince(0) must return them (seal events at minimum) with monotonic
+// sequences starting at 1. Before the publishLive wiring fix the buffer
+// stayed empty in production and reconnects lost the whole stream.
+func TestManagerLiveEventsAreReplayable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	m := NewManagerWithSignerKey(filepath.Join(t.TempDir(), "audit360-key.pem"))
+	id, err := m.Start(context.Background(), srv.URL, 5*time.Second, "", ModePassive)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		st, ok := m.Get(id)
+		if ok && st.State == "completed" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("job did not complete in time (state=%v)", st)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	events, ok := m.LiveSince(id, 0)
+	if !ok {
+		t.Fatal("LiveSince: job not found")
+	}
+	if len(events) == 0 {
+		t.Fatal("LiveSince(0) returned no events after a completed run; live stream is not buffered")
+	}
+	sawSeal := false
+	for i, ev := range events {
+		wantSeq := uint64(i + 1)
+		if ev.Seq != wantSeq {
+			t.Fatalf("event %d seq=%d, want %d (monotonic from 1)", i, ev.Seq, wantSeq)
+		}
+		if ev.Type == LiveSeal {
+			sawSeal = true
+		}
+	}
+	if !sawSeal {
+		t.Fatalf("no seal events in replay buffer: %+v", events)
+	}
+	last := events[len(events)-1].Seq
+	if tail, _ := m.LiveSince(id, last); len(tail) != 0 {
+		t.Fatalf("LiveSince(last) returned %d events, want 0", len(tail))
+	}
+	if mid, _ := m.LiveSince(id, events[0].Seq); len(mid) != len(events)-1 {
+		t.Fatalf("LiveSince(first) returned %d events, want %d", len(mid), len(events)-1)
+	}
+}

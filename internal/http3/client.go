@@ -50,11 +50,10 @@ func LoadTransport(control dialControlFunc, insecure bool) http.RoundTripper {
 	}
 	if control != nil {
 		lt.tr.Dial = func(ctx context.Context, addr string, tlsCfg *tls.Config, cfg *quic.Config) (*quic.Conn, error) {
+			gen := lt.beginDial()
 			conn, closers, err := dialLoadConn(ctx, addr, tlsCfg, cfg, control)
 			if err == nil {
-				for _, cl := range closers {
-					lt.track(cl)
-				}
+				lt.trackConn(gen, conn, closers)
 			}
 			return conn, err
 		}
@@ -62,36 +61,96 @@ func LoadTransport(control dialControlFunc, insecure bool) http.RoundTripper {
 	return lt
 }
 
+// trackedPair is one dialed QUIC connection's owned transport+socket,
+// tagged with the generation in which its dial started.
+type trackedPair struct {
+	id      uint64
+	gen     uint64
+	closers []io.Closer
+}
+
 // loadTransport wraps qhttp3.Transport with ownership of the per-connection
 // quic.Transports and UDP sockets the custom Dial creates.
 type loadTransport struct {
 	tr *qhttp3.Transport
 
-	mu      sync.Mutex
-	closers []io.Closer
+	mu     sync.Mutex
+	gen    uint64
+	nextID uint64
+	pairs  []trackedPair
 }
 
 func (l *loadTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return l.tr.RoundTrip(req)
 }
 
-func (l *loadTransport) track(c io.Closer) {
+// beginDial captures the current generation for a dial about to start.
+func (l *loadTransport) beginDial() uint64 {
 	l.mu.Lock()
-	l.closers = append(l.closers, c)
+	defer l.mu.Unlock()
+	return l.gen
+}
+
+// trackConn registers a freshly dialed connection's closers, unless a
+// CloseIdleConnections generation boundary passed while the dial was in
+// flight — then the pair belongs to a torn-down generation and is closed
+// immediately instead of leaking past teardown. A watcher prunes the
+// entry when the connection dies, so the registry does not accumulate
+// closers for dead pooled connections.
+func (l *loadTransport) track(progen uint64, closers []io.Closer) (uint64, bool) {
+	l.mu.Lock()
+	if progen != l.gen {
+		l.mu.Unlock()
+		for _, c := range closers {
+			_ = c.Close()
+		}
+		return 0, false
+	}
+	l.nextID++
+	id := l.nextID
+	l.pairs = append(l.pairs, trackedPair{id: id, gen: progen, closers: closers})
 	l.mu.Unlock()
+	return id, true
+}
+
+func (l *loadTransport) trackConn(gen uint64, conn *quic.Conn, closers []io.Closer) {
+	id, ok := l.track(gen, closers)
+	if !ok {
+		return
+	}
+	go func() {
+		<-conn.Context().Done()
+		l.removePair(id)
+	}()
+}
+
+func (l *loadTransport) removePair(id uint64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i, p := range l.pairs {
+		if p.id == id {
+			l.pairs = append(l.pairs[:i], l.pairs[i+1:]...)
+			return
+		}
+	}
 }
 
 // CloseIdleConnections releases pooled connections and every tracked
-// socket/transport pair. Safe to call repeatedly and concurrently with
-// RoundTrip: a later request simply dials a fresh connection.
+// socket/transport pair, and advances the generation so a dial racing
+// teardown closes its pair on arrival instead of surviving it.
+// Safe to call repeatedly and concurrently with RoundTrip: a later request
+// simply dials a fresh connection in the new generation.
 func (l *loadTransport) CloseIdleConnections() {
 	l.tr.CloseIdleConnections()
 	l.mu.Lock()
-	closers := l.closers
-	l.closers = nil
+	l.gen++
+	pairs := l.pairs
+	l.pairs = nil
 	l.mu.Unlock()
-	for _, c := range closers {
-		_ = c.Close()
+	for _, p := range pairs {
+		for _, c := range p.closers {
+			_ = c.Close()
+		}
 	}
 }
 

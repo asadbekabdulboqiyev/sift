@@ -212,7 +212,12 @@ func (m *Manager) run(ctx context.Context, j *job, target string, maxDur time.Du
 
 	kp, kerr := m.signerKeypair()
 	rep, err := Run(ctx, Options{TargetURL: target, MaxDuration: maxDur, DemoStoreURL: j.demoStore, Mode: j.mode, DialControl: control, SignerKey: kp, SignerKeyErr: kerr, Live: func(ev LiveEvent) {
-		j.publish(Event{Type: ev.Type, Live: &ev})
+		// publishLive numbers and buffers the event: the SSE/polling
+		// replay contract (Last-Event-ID, ?after=) depends on it. Plain
+		// publish sent live events unnumbered and unbuffered, so a
+		// reconnecting War Room lost everything streamed before the drop
+		// while the replay buffer stayed empty in production.
+		j.publishLive(ev)
 	}}, func(stageID, status, detail, errMsg string) {
 		j.update(func(s *JobStatus) {
 			applyStageUpdate(s, stageID, status, detail, errMsg)
@@ -281,37 +286,31 @@ func (m *Manager) anchorSeal(j *job, rep *Audit360Report) {
 	anchor := m.sealAnchor
 	m.sealMu.Unlock()
 	if anchor == nil {
-		j.publish(sealEventPayload(SealMerkle, SealSkipped, "Transparency anchoring is not configured for this run.", rep.CertificateID))
-		j.publish(sealEventPayload(SealWitness, SealSkipped, "Witness cosigning is not configured for this run.", rep.CertificateID))
+		j.publishLive(sealEvent(SealMerkle, SealSkipped, "Transparency anchoring is not configured for this run.", rep.CertificateID))
+		j.publishLive(sealEvent(SealWitness, SealSkipped, "Witness cosigning is not configured for this run.", rep.CertificateID))
 		return
 	}
-	j.publish(sealEventPayload(SealMerkle, SealRunning, "Appending the sealed payload to the STL Merkle log…", rep.CertificateID))
+	j.publishLive(sealEvent(SealMerkle, SealRunning, "Appending the sealed payload to the STL Merkle log…", rep.CertificateID))
 	b, err := anchor(rep)
 	if err != nil {
-		j.publish(sealEventPayload(SealMerkle, SealFailed, "Transparency anchor failed: "+err.Error(), rep.CertificateID))
-		j.publish(sealEventPayload(SealWitness, SealSkipped, "No tree head to cosign.", rep.CertificateID))
+		j.publishLive(sealEvent(SealMerkle, SealFailed, "Transparency anchor failed: "+err.Error(), rep.CertificateID))
+		j.publishLive(sealEvent(SealWitness, SealSkipped, "No tree head to cosign.", rep.CertificateID))
 		return
 	}
 	if b == nil {
-		j.publish(sealEventPayload(SealMerkle, SealSkipped, "Transparency is disabled for this dashboard.", rep.CertificateID))
-		j.publish(sealEventPayload(SealWitness, SealSkipped, "Witness cosigning is disabled.", rep.CertificateID))
+		j.publishLive(sealEvent(SealMerkle, SealSkipped, "Transparency is disabled for this dashboard.", rep.CertificateID))
+		j.publishLive(sealEvent(SealWitness, SealSkipped, "Witness cosigning is disabled.", rep.CertificateID))
 		return
 	}
 	// The bundle is excluded from the seal payload, so attaching it after
 	// sealing keeps the report verifiable.
 	rep.Transparency = b
-	j.publish(sealEventPayload(SealMerkle, SealCompleted, fmt.Sprintf("Leaf #%d anchored (Merkle root %s…).", b.LeafIndex, shortHash(b.TreeHead.RootHash)), rep.CertificateID))
+	j.publishLive(sealEvent(SealMerkle, SealCompleted, fmt.Sprintf("Leaf #%d anchored (Merkle root %s…).", b.LeafIndex, shortHash(b.TreeHead.RootHash)), rep.CertificateID))
 	if b.Witness != nil {
-		j.publish(sealEventPayload(SealWitness, SealCompleted, "Tree head cosigned by the witness.", rep.CertificateID))
+		j.publishLive(sealEvent(SealWitness, SealCompleted, "Tree head cosigned by the witness.", rep.CertificateID))
 	} else {
-		j.publish(sealEventPayload(SealWitness, SealSkipped, "Witness cosigning is disabled or no witness is configured.", rep.CertificateID))
+		j.publishLive(sealEvent(SealWitness, SealSkipped, "Witness cosigning is disabled or no witness is configured.", rep.CertificateID))
 	}
-}
-
-// sealEventPayload wraps one seal step in an SSE event.
-func sealEventPayload(step, status, detail, certID string) Event {
-	ev := sealEvent(step, status, detail, certID)
-	return Event{Type: ev.Type, Live: &ev}
 }
 
 // shortHash shortens a hex hash for the UI detail line.

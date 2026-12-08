@@ -194,7 +194,7 @@ func TestLoadTransportCloseIdleConnectionsReleasesTracked(t *testing.T) {
 		t.Fatalf("body = %q, want hello-h3", body)
 	}
 	lt.mu.Lock()
-	tracked := len(lt.closers)
+	tracked := len(lt.pairs)
 	lt.mu.Unlock()
 	if tracked == 0 {
 		t.Fatal("no closers tracked after a successful dial — sockets would leak")
@@ -202,7 +202,7 @@ func TestLoadTransportCloseIdleConnectionsReleasesTracked(t *testing.T) {
 
 	lt.CloseIdleConnections()
 	lt.mu.Lock()
-	remaining := len(lt.closers)
+	remaining := len(lt.pairs)
 	lt.mu.Unlock()
 	if remaining != 0 {
 		t.Fatalf("closers after CloseIdleConnections = %d, want 0", remaining)
@@ -213,4 +213,39 @@ func TestLoadTransportCloseIdleConnectionsReleasesTracked(t *testing.T) {
 		t.Fatalf("body after close = %q, want hello-h3", body)
 	}
 	lt.CloseIdleConnections()
+}
+
+type fakeCloser struct{ closed atomic.Bool }
+
+func (f *fakeCloser) Close() error { f.closed.Store(true); return nil }
+
+// TestLoadTransportStaleGenerationClosesOnTrack pins the teardown race:
+// a dial that started before CloseIdleConnections and completes after it
+// must have its closers closed on arrival, not tracked into the next
+// generation where nothing would ever release them.
+func TestLoadTransportStaleGenerationClosesOnTrack(t *testing.T) {
+	lt := &loadTransport{tr: &qhttp3.Transport{}}
+
+	staleGen := lt.beginDial()
+	lt.CloseIdleConnections() // generation advances past staleGen
+	stale := &fakeCloser{}
+	if _, ok := lt.track(staleGen, []io.Closer{stale}); ok {
+		t.Fatal("stale-generation pair was tracked")
+	}
+	if !stale.closed.Load() {
+		t.Fatal("stale-generation closers were not closed on arrival")
+	}
+
+	freshGen := lt.beginDial()
+	fresh := &fakeCloser{}
+	if _, ok := lt.track(freshGen, []io.Closer{fresh}); !ok {
+		t.Fatal("fresh-generation pair was refused")
+	}
+	if fresh.closed.Load() {
+		t.Fatal("fresh-generation closers closed early")
+	}
+	lt.CloseIdleConnections()
+	if !fresh.closed.Load() {
+		t.Fatal("fresh-generation closers not released by CloseIdleConnections")
+	}
 }

@@ -48,8 +48,11 @@ var checkRedirect = func(req *http.Request, via []*http.Request) error {
 // guardedTransports tracks the guard-proxy listener owned by each controlled
 // transport (shared client and pre-warm clients). The engine has no public
 // Close in its original API, so the run teardown in closeSessions looks the
-// closers up by transport pointer; a finalizer on guardproxy.Lazy is the
-// backstop for transports that never see a teardown.
+// closers up by transport pointer and deletes the entry as it closes it
+// (LoadAndDelete): keeping the entry would pin the transport and its Lazy
+// proxy in the map for the process lifetime, one per run, forever. A
+// finalizer on guardproxy.Lazy remains the backstop for transports that
+// are dropped without a teardown.
 var guardedTransports sync.Map // map[*http.Transport]io.Closer
 
 // guardedEngines tracks guard proxies created for non-HTTP paths (WebSocket)
@@ -63,12 +66,15 @@ func registerTransportGuard(tr *http.Transport, closer io.Closer) {
 }
 
 // closeTransportGuard closes the listener for one transport, if it owns one.
-// Closing is idempotent; the next request transparently starts a fresh proxy.
+// Closing is idempotent; the next request transparently starts a fresh proxy
+// (whose lifetime is then bounded by the Lazy finalizer, since the registry
+// entry is gone). LoadAndDelete — not Load — so long-lived processes do not
+// pin every run's transport+proxy in the map forever.
 func closeTransportGuard(tr *http.Transport) {
 	if tr == nil {
 		return
 	}
-	if closer, ok := guardedTransports.Load(tr); ok {
+	if closer, ok := guardedTransports.LoadAndDelete(tr); ok {
 		_ = closer.(io.Closer).Close()
 	}
 }
@@ -85,7 +91,7 @@ func (e *Engine) Close() error {
 	for _, pc := range e.prewarmed.clients {
 		closeTransportGuard(pc.transport)
 	}
-	if closer, ok := guardedEngines.Load(e); ok {
+	if closer, ok := guardedEngines.LoadAndDelete(e); ok {
 		_ = closer.(io.Closer).Close()
 	}
 	return nil

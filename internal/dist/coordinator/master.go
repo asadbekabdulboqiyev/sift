@@ -49,11 +49,20 @@ const registerChallengeTTL = 30 * time.Second
 
 // registerChallenge is the one-time nonce the master issues during the first
 // Register call of an attested worker. The worker must sign it (bound to its
-// worker_id and address) and retry; the master consumes it on success or
-// failure so no nonce can be used twice.
+// worker_id and address) and retry; the master consumes it on success so no
+// nonce can be used twice. Challenges are keyed by (worker_id, address) and
+// an unexpired one is re-issued verbatim: a phase-1 call carries no proof, so
+// letting it replace the pending nonce would let anyone who can reach
+// Register invalidate an honest worker's in-flight proof (registration DoS).
 type registerChallenge struct {
 	nonce   []byte
 	expires time.Time
+}
+
+// registerChallengeKey scopes a challenge to one claimant identity at one
+// address: the proof is bound to both, so the stored nonce is too.
+func registerChallengeKey(workerID, address string) string {
+	return workerID + "\x00" + address
 }
 
 // MasterConfig configures a distributed coordinator.
@@ -108,7 +117,8 @@ type Master struct {
 	registered   map[string]*distproto.RegisterRequest
 	registeredAt map[string]time.Time
 	// registerChallenges holds outstanding registration nonces, keyed by
-	// worker_id, for the challenge-response proof of key possession (F-1).
+	// (worker_id, address) via registerChallengeKey, for the
+	// challenge-response proof of key possession (F-1).
 	registerChallenges map[string]*registerChallenge
 	// registerLimiter caps Register attempts per remote IP (or worker id for
 	// in-process callers). It is a flood brake, not an authentication gate.
@@ -280,22 +290,31 @@ func (m *Master) Register(ctx context.Context, req *distproto.RegisterRequest) (
 			m.mu.Unlock()
 			return &distproto.RegisterResponse{Accepted: false, Message: fmt.Sprintf("worker %q has no pinned key; attested registration is required", req.WorkerId)}, nil
 		}
+		challengeKey := registerChallengeKey(req.WorkerId, req.Address)
 		if len(req.GetSignature()) == 0 {
-			// First phase: issue a fresh one-time nonce. Do not register yet.
+			// First phase: issue a one-time nonce. Do not register yet.
+			// An unexpired nonce for this (id, address) is re-issued
+			// as-is — never replaced — so an unauthenticated phase-1
+			// flood cannot invalidate the honest worker's proof.
+			if ch, ok := m.registerChallenges[challengeKey]; ok && time.Now().Before(ch.expires) {
+				nonce := ch.nonce
+				m.mu.Unlock()
+				return &distproto.RegisterResponse{Accepted: false, Message: "registration challenge issued", Challenge: nonce}, nil
+			}
 			nonce := make([]byte, 32)
 			if _, err := rand.Read(nonce); err != nil {
 				m.mu.Unlock()
 				return &distproto.RegisterResponse{Accepted: false, Message: "could not issue registration challenge"}, nil
 			}
-			m.registerChallenges[req.WorkerId] = &registerChallenge{nonce: nonce, expires: time.Now().Add(registerChallengeTTL)}
+			m.registerChallenges[challengeKey] = &registerChallenge{nonce: nonce, expires: time.Now().Add(registerChallengeTTL)}
 			m.mu.Unlock()
 			return &distproto.RegisterResponse{Accepted: false, Message: "registration challenge issued", Challenge: nonce}, nil
 		}
 		// Second phase: verify the proof against OUR stored nonce (never one
 		// supplied by the caller), then consume it so it cannot be replayed.
-		ch, ok := m.registerChallenges[req.WorkerId]
+		ch, ok := m.registerChallenges[challengeKey]
 		if !ok || time.Now().After(ch.expires) {
-			delete(m.registerChallenges, req.WorkerId)
+			delete(m.registerChallenges, challengeKey)
 			m.mu.Unlock()
 			return &distproto.RegisterResponse{Accepted: false, Message: "registration challenge missing or expired; retry"}, nil
 		}
@@ -308,7 +327,7 @@ func (m *Master) Register(ctx context.Context, req *distproto.RegisterRequest) (
 			m.mu.Unlock()
 			return &distproto.RegisterResponse{Accepted: false, Message: "invalid registration proof"}, nil
 		}
-		delete(m.registerChallenges, req.WorkerId)
+		delete(m.registerChallenges, challengeKey)
 	}
 
 	m.registered[req.WorkerId] = req

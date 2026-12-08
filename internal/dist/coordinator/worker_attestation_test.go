@@ -116,7 +116,7 @@ func TestRegisterChallengeProofIsBoundAndOneTime(t *testing.T) {
 	// An expired challenge is refused.
 	ch = issue()
 	master.mu.Lock()
-	master.registerChallenges[id].expires = time.Now().Add(-time.Second)
+	master.registerChallenges[registerChallengeKey(id, addr)].expires = time.Now().Add(-time.Second)
 	master.mu.Unlock()
 	expSig, _ := SignRegistration(kp, id, addr, ch)
 	if resp, err := master.Register(ctx, &distproto.RegisterRequest{WorkerId: id, Address: addr, Signature: expSig}); err != nil || resp.GetAccepted() {
@@ -744,5 +744,47 @@ func TestAggregatorStrictGate(t *testing.T) {
 	a.SetRequireVerified(false)
 	if !a.Update("w2", attestationTestSnapshot()) {
 		t.Fatal("unstrict aggregator must accept unsigned snapshots")
+	}
+}
+
+// TestRegisterChallengeReissueDoesNotInvalidatePending proves an
+// unauthenticated phase-1 flood cannot rotate a victim worker's pending
+// nonce: re-issuing for the same (id, address) returns the same nonce,
+// and a proof over the first nonce still registers.
+func TestRegisterChallengeReissueDoesNotInvalidatePending(t *testing.T) {
+	const id = "w1"
+	const addr = "10.0.0.1:50061"
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatalf("keypair: %v", err)
+	}
+	master := NewMaster(MasterConfig{
+		AuthorizedWorkers:   map[string]string{id: attest.PublicKeyHex(kp.Public)},
+		AllowPrivateWorkers: true,
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	issue := func() []byte {
+		t.Helper()
+		resp, err := master.Register(ctx, &distproto.RegisterRequest{WorkerId: id, Address: addr})
+		if err != nil || len(resp.GetChallenge()) == 0 {
+			t.Fatalf("challenge issue failed: accepted=%v err=%v", resp.GetAccepted(), err)
+		}
+		return resp.GetChallenge()
+	}
+
+	first := issue()
+	second := issue()
+	if string(first) != string(second) {
+		t.Fatal("second phase-1 call rotated the pending nonce (registration DoS)")
+	}
+	sig, err := SignRegistration(kp, id, addr, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := master.Register(ctx, &distproto.RegisterRequest{WorkerId: id, Address: addr, Signature: sig})
+	if err != nil || !resp.GetAccepted() {
+		t.Fatalf("proof over first nonce rejected after reissue: accepted=%v msg=%s err=%v", resp.GetAccepted(), resp.GetMessage(), err)
 	}
 }

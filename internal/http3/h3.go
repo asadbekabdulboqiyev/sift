@@ -72,6 +72,15 @@ type ProbeOptions struct {
 	// the gate's scanner User-Agent so the probe is identifiable like every
 	// other request; empty preserves the header-less lab behaviour.
 	UserAgent string
+
+	// PortValidator, when non-nil, is consulted before the QUIC dial is
+	// retargeted to a *different* advertised Alt-Svc port. The dial hook
+	// authorizes addresses (IP class), never ports, so without this a
+	// target advertising h3=":9999" could pull probe traffic to a UDP
+	// port outside the operator's port-scoped allowlist. Scan paths
+	// implement it with Guard.Check (+budget) on https://host:port/.
+	// A refusal skips the QUIC dial and is reported in ProbeResult.Error.
+	PortValidator func(ctx context.Context, host string, port int) error
 }
 
 // Probe checks whether host:port supports HTTP/3 over QUIC with secure TLS
@@ -110,6 +119,12 @@ func ProbeWithGate(host string, port int, control func(network, address string, 
 // that hold a context should prefer it so a cancelled scan cannot leave a
 // probe running to its internal timeouts.
 func ProbeWithGateContext(ctx context.Context, host string, port int, control func(network, address string, c syscall.RawConn) error, insecure bool, userAgent string) (*ProbeResult, error) {
+	return ProbeWithGateContextValidated(ctx, host, port, control, insecure, userAgent, nil)
+}
+
+// ProbeWithGateContextValidated is ProbeWithGateContext plus a
+// PortValidator consulted before dialing a retargeted Alt-Svc port.
+func ProbeWithGateContextValidated(ctx context.Context, host string, port int, control func(network, address string, c syscall.RawConn) error, insecure bool, userAgent string, portValidator func(context.Context, string, int) error) (*ProbeResult, error) {
 	if control == nil {
 		return nil, errors.New("http3: ProbeWithGateContext requires a non-nil DialControl; use Probe only in tests/lab")
 	}
@@ -118,6 +133,7 @@ func ProbeWithGateContext(ctx context.Context, host string, port int, control fu
 		DialControl:        control,
 		Context:            ctx,
 		UserAgent:          userAgent,
+		PortValidator:      portValidator,
 	})
 }
 
@@ -162,6 +178,13 @@ func ProbeWithOptions(host string, port int, opts ProbeOptions) (*ProbeResult, e
 	dialPort := port
 	if altPort > 0 && altPort < 65536 {
 		dialPort = altPort
+	}
+	if dialPort != port && opts.PortValidator != nil {
+		if verr := opts.PortValidator(probeCtx, host, dialPort); verr != nil {
+			res.H3Latency = time.Since(start)
+			res.Error = fmt.Sprintf("refusing QUIC dial to advertised port %d: %v", dialPort, verr)
+			return res, nil
+		}
 	}
 	addr := net.JoinHostPort(host, fmt.Sprintf("%d", dialPort))
 	ctx, cancel := context.WithTimeout(probeCtx, 6*time.Second)
