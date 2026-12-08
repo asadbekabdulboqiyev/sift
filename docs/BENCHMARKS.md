@@ -67,13 +67,26 @@ per-tool parsers, run manifest). First verified run, same machine:
 Reading honestly: on a trivial loopback endpoint both clients are
 bounded by the shared CPU/server, and these two numbers say nothing
 about over-the-network behaviour or superiority. They prove the harness
-parses both tools natively and reproducibly (rep spread <1%). wrk2,
-Gatling and Locust legs are implemented but **unverified on this
-machine** (tools not installed) — treat their output as unproven until
-a run with those binaries installed is recorded here. Two parser traps
-found live and fixed: k6 `--summary-export` inverts Rate
+parses both tools natively and reproducibly (rep spread <1%). Two parser
+traps found live and fixed: k6 `--summary-export` inverts Rate
 passes/fails (the reliable field is `value`), and Sift's `--duration`
 takes bare integer seconds.
+
+**wrk leg verified 2026-12-08** (wrk 4.2.0 via Homebrew, same harness):
+median 125,902 req/s, 0 errors (reps 167,913 / 83,891 — high variance on
+this loaded host). Gatling and Locust legs remain **unverified** (tools
+not installed on the audit machine).
+
+**Environmental caveat (2026-12-08 evening):** later harness runs the
+same day showed the Go clients (Sift, k6) collapsing to ~250–4,200 req/s
+with ~100% connection errors while wrk and a python client against the
+identical server stayed clean (python burst: 200/200 in 0.03s). The same
+Sift code had measured 104k req/s hours earlier, and the engine test
+suite passes unaffected, so this is recorded as host-environment
+degradation (suspected endpoint-security filtering of rebuilt binaries
+and/or accumulated loopback port pressure after a day of loopback
+testing), not a Sift regression. Re-run on a quiet host before quoting
+any of these numbers comparatively.
 
 ## Pending
 
