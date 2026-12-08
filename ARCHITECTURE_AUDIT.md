@@ -108,7 +108,12 @@ cmd/sift suite passes. audit360's lightweight stage intentionally does
 not use families (OWASP-checker-based, intrusive off by design).
 Remaining W6/W1 work: unifying the CLI pentest command tree and deep-scan
 path onto app services, then god-package splits (cmd/sift thin CLI,
-dashboard handlers-only).
+dashboard handlers-only). Slice 3: `app.NewBoundOWASPChecker` now owns
+checker-to-guard wiring for dashboard (both handlers, via the retained
+`newBoundOWASPChecker` name) and audit360's lightweight OWASP stage —
+previously three hand-wired copies, one of which (audit360) bound the raw
+control func instead of the guard's. Behavior preserved (dashboard +
+audit360 suites pass).
 
 ## Resolution update — Phase C P0 cont. (2026-12-08, verified)
 

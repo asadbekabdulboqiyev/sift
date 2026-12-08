@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/app"
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"github.com/asadbekabdulboqiyev/sift/internal/engine"
@@ -765,9 +766,9 @@ func runLightweightOWASP(ctx context.Context, targetURL string, control func(net
 	if err != nil {
 		return nil, true, "Lightweight OWASP stage skipped: invalid probe policy."
 	}
-	checker := owasp.NewOWASPChecker(targetURL)
-	checker.Requester = guard
-	checker.DialControl = control
+	// Shared bound-checker wiring (internal/app): Requester + dial control
+	// from the guard just built above (which carries `control`).
+	checker := app.NewBoundOWASPChecker(targetURL, guard)
 
 	done := make(chan *owasp.OWASPReport, 1)
 	go func() { done <- checker.CheckAll() }()

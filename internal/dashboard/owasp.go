@@ -378,11 +378,9 @@ func owaspValidateFlags(req *OWASPScanRequest) (rps float64, budget int64, timeo
 // the OWASP and the pentest handlers use it: the checker owns dial paths the
 // Guard's HTTP client never sees (the deprecated-TLS probe), so binding only
 // Requester would leave those sockets outside the authorization decision.
+// The wiring itself lives in internal/app (shared with audit360).
 func newBoundOWASPChecker(base string, gate *scanner.Guard) *scanner.OWASPChecker {
-	checker := scanner.NewOWASPChecker(base)
-	checker.Requester = gate
-	checker.DialControl = gate.DialControl()
-	return checker
+	return app.NewBoundOWASPChecker(base, gate)
 }
 
 // owaspGate runs the authorization decision the CLI runs before it scans. The
