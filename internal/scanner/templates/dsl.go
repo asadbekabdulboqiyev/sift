@@ -37,8 +37,13 @@ type dslEnv struct {
 	Scheme        string
 	Host          string
 	Port          string
-	Path          string
-	Vars          map[string]string
+	// Bodies/Headers hold every response body/header-dump of this
+	// template run in execution order (current response last), enabling
+	// body_N/header_N part and variable references.
+	Bodies  []string
+	Headers []string
+	Path    string
+	Vars    map[string]string
 }
 
 type dslKind int
@@ -443,6 +448,19 @@ func dslVarValue(name string, env dslEnv) (dslValue, error) {
 		return strVal(env.Port), nil
 	case "path":
 		return strVal(env.Path), nil
+	}
+	if isIndexedPart(name) {
+		idx := indexedPartIndex(name)
+		if strings.HasPrefix(name, "body_") {
+			if idx >= 1 && idx <= len(env.Bodies) {
+				return strVal(env.Bodies[idx-1]), nil
+			}
+			return strVal(""), nil
+		}
+		if idx >= 1 && idx <= len(env.Headers) {
+			return strVal(env.Headers[idx-1]), nil
+		}
+		return strVal(""), nil
 	}
 	if env.Vars != nil {
 		if v, ok := env.Vars[name]; ok {

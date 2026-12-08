@@ -39,16 +39,21 @@ func Run(ctx context.Context, baseURL string, gate *scanner.Guard, tmpls []Templ
 			"Hostname": base.Hostname(),
 			"Port":     base.Port(),
 		}
+		// Prior response bodies/header dumps in execution order, for
+		// body_N/header_N part references from later requests.
+		var priorBodies, priorHeaders []string
 		for ri, req := range t.Requests {
 			if ctx.Err() != nil {
 				errs = append(errs, fmt.Errorf("templates: %s: %w", t.ID, ctx.Err()))
 				return findings, errs
 			}
-			f, err := runRequest(ctx, base, gate, t, req, ri, vars)
+			f, respBody, respHeaders, err := runRequest(ctx, base, gate, t, req, ri, vars, priorBodies, priorHeaders)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("templates: %s request %d: %w", t.ID, ri, err))
 				continue
 			}
+			priorBodies = append(priorBodies, respBody)
+			priorHeaders = append(priorHeaders, respHeaders)
 			if f != nil {
 				findings = append(findings, *f)
 			}
@@ -71,55 +76,71 @@ func substituteVars(s string, vars map[string]string) (string, error) {
 	return out, nil
 }
 
-func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Template, req Request, ri int, vars map[string]string) (*scanner.Vulnerability, error) {
+func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Template, req Request, ri int, vars map[string]string, priorBodies, priorHeaders []string) (*scanner.Vulnerability, string, string, error) {
 	path, err := substituteVars(req.Path, vars)
 	if err != nil {
-		return nil, err
+		return nil, "", "", err
 	}
 	target, err := resolvePath(base, path)
 	if err != nil {
-		return nil, err
+		return nil, "", "", err
 	}
 	var body io.Reader
 	if req.Body != "" {
 		substitutedBody, err := substituteVars(req.Body, vars)
 		if err != nil {
-			return nil, err
+			return nil, "", "", err
 		}
 		body = strings.NewReader(substitutedBody)
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, req.Method, target.String(), body)
 	if err != nil {
-		return nil, err
+		return nil, "", "", err
 	}
 	httpReq.Header.Set("User-Agent", "Sift-Templates/1.0")
 	for k, v := range req.Headers {
 		substituted, err := substituteVars(v, vars)
 		if err != nil {
-			return nil, err
+			return nil, "", "", err
 		}
 		httpReq.Header.Set(k, substituted)
 	}
 	started := time.Now()
 	resp, err := gate.Do(httpReq)
 	if err != nil {
-		return nil, err
+		return nil, "", "", err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
 	if err != nil {
-		return nil, err
+		return nil, "", "", err
 	}
 	durationSec := time.Since(started).Seconds()
 	headerHaystack := headerDump(resp.Header)
 	bodyHaystack := string(bodyBytes)
 	haystack := headerHaystack + "\n" + bodyHaystack
+	// Every response of this template in execution order, current last:
+	// body_N/header_N parts and DSL variables index into these.
+	allBodies := append(append([]string(nil), priorBodies...), bodyHaystack)
+	allHeaders := append(append([]string(nil), priorHeaders...), headerHaystack)
 	pickPart := func(part string) string {
-		switch part {
-		case "header":
+		switch {
+		case part == "header":
 			return headerHaystack
-		case "body":
+		case part == "body":
 			return bodyHaystack
+		case isIndexedPart(part):
+			idx := indexedPartIndex(part)
+			if strings.HasPrefix(part, "body_") {
+				if idx >= 1 && idx <= len(allBodies) {
+					return allBodies[idx-1]
+				}
+				return ""
+			}
+			if idx >= 1 && idx <= len(allHeaders) {
+				return allHeaders[idx-1]
+			}
+			return ""
 		default:
 			return haystack
 		}
@@ -135,6 +156,8 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		Scheme:        base.Scheme,
 		Host:          base.Hostname(),
 		Port:          base.Port(),
+		Bodies:        allBodies,
+		Headers:       allHeaders,
 		Path:          target.Path,
 		Vars:          vars,
 	}
@@ -204,7 +227,7 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		matched = matchedAny
 	}
 	if !matched {
-		return nil, nil
+		return nil, bodyHaystack, headerHaystack, nil
 	}
 	finalURL := target.String()
 	if resp.Request != nil && resp.Request.URL != nil {
@@ -224,18 +247,28 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		Evidence:    ev,
 		Remediation: t.Info.Remediation,
 		PoC:         curlExample(req.Method, finalURL, req.Headers, req.Body),
-	}, nil
+	}, bodyHaystack, headerHaystack, nil
 }
 
 func evalMatcher(m Matcher, status int, headerHaystack, bodyHaystack string, env dslEnv) (bool, string) {
 	// Part selection (Nuclei parity): header/body test only that slice of
 	// the response; all (the default) tests the historical combined dump.
 	haystack := headerHaystack + "\n" + bodyHaystack
-	switch m.Part {
-	case "header":
+	switch {
+	case m.Part == "header":
 		haystack = headerHaystack
-	case "body":
+	case m.Part == "body":
 		haystack = bodyHaystack
+	case isIndexedPart(m.Part):
+		idx := indexedPartIndex(m.Part)
+		haystack = ""
+		if strings.HasPrefix(m.Part, "body_") {
+			if idx >= 1 && idx <= len(env.Bodies) {
+				haystack = env.Bodies[idx-1]
+			}
+		} else if idx >= 1 && idx <= len(env.Headers) {
+			haystack = env.Headers[idx-1]
+		}
 	}
 	switch m.Type {
 	case "status":

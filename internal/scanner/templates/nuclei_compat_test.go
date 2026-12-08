@@ -218,3 +218,47 @@ http:
 		t.Fatalf("findings = %d, want 2: %+v", len(findings), findings)
 	}
 }
+
+// Multi-response parts: a matcher on the second request can scope to the
+// first response's body via part: body_1 (Nuclei multi-request shape).
+func TestRunTemplatesIndexedPart(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/first", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "token=xyz")
+	})
+	mux.HandleFunc("/second", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "unrelated")
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	tmpl, err := Parse([]byte(`
+id: indexed-part-test
+info: {name: Indexed part, severity: low}
+requests:
+  - path: /first
+    matchers:
+      - type: word
+        words: ["token=xyz"]
+  - path: /second
+    matchers:
+      - type: word
+        part: body_1
+        words: ["token=xyz"]
+      - type: dsl
+        dsl: ["contains(body_1, 'xyz')"]
+`))
+	if err != nil {
+		t.Fatalf("Parse indexed-part template: %v", err)
+	}
+	findings, errs := Run(context.Background(), srv.URL, testGuard(t, false), []Template{tmpl})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if len(findings) != 2 {
+		t.Fatalf("findings = %d, want 2 (both requests): %+v", len(findings), findings)
+	}
+	if !strings.HasSuffix(findings[1].URL, "/second") {
+		t.Fatalf("second finding URL = %q, want /second (body_1 matcher fired on wrong request)", findings[1].URL)
+	}
+}

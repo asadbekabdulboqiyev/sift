@@ -48,6 +48,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -232,16 +233,18 @@ func (t *Template) Validate() error {
 			if ex.Group < 0 {
 				return fmt.Errorf("templates: %s: request %d extractor %d (%s): group %d out of range (must be >= 0)", t.ID, i, j, ex.Name, ex.Group)
 			}
-			switch strings.ToLower(ex.Part) {
-			case "", "all":
+			switch lowered := strings.ToLower(ex.Part); {
+			case lowered == "" || lowered == "all":
 				if ex.Type == "json" {
 					ex.Part = "body"
 				} else {
 					ex.Part = "all"
 				}
-			case "header", "body":
-				ex.Part = strings.ToLower(ex.Part)
-			case "content_type", "set_cookie":
+			case lowered == "header" || lowered == "body":
+				ex.Part = lowered
+			case isIndexedPart(lowered):
+				ex.Part = lowered
+			case lowered == "content_type" || lowered == "set_cookie":
 				ex.Part = "header"
 			default:
 				return fmt.Errorf("templates: %s: request %d extractor %d (%s): part %q must be header, body or all", t.ID, i, j, ex.Name, ex.Part)
@@ -277,12 +280,17 @@ func (t *Template) Validate() error {
 		}
 		for j := range req.Matchers {
 			m := &req.Matchers[j]
-			switch strings.ToLower(m.Part) {
-			case "", "all":
+			loweredPart := strings.ToLower(m.Part)
+			switch {
+			case loweredPart == "" || loweredPart == "all":
 				m.Part = "all"
-			case "header", "body":
-				m.Part = strings.ToLower(m.Part)
-			case "content_type", "set_cookie":
+			case loweredPart == "header" || loweredPart == "body":
+				m.Part = loweredPart
+			case isIndexedPart(loweredPart):
+				// body_2 / header_1: the Nth response of this template
+				// (1-based), Nuclei multi-request part referencing.
+				m.Part = loweredPart
+			case loweredPart == "content_type" || loweredPart == "set_cookie":
 				// Nuclei corpus parts that name a specific response
 				// header; both live in the header dump, so header
 				// scoping is the faithful available approximation.
@@ -365,6 +373,31 @@ func (t *Template) Validate() error {
 		}
 	}
 	return nil
+}
+
+// isIndexedPart reports whether part is body_<n> or header_<n> with
+// n >= 1 (Nuclei multi-response part reference, 1-based).
+func isIndexedPart(part string) bool {
+	for _, prefix := range []string{"body_", "header_"} {
+		if strings.HasPrefix(part, prefix) {
+			n, err := strconv.Atoi(part[len(prefix):])
+			return err == nil && n >= 1
+		}
+	}
+	return false
+}
+
+// indexedPartIndex extracts the 1-based index from body_<n>/header_<n>.
+func indexedPartIndex(part string) int {
+	i := strings.IndexByte(part, '_')
+	if i < 0 {
+		return 0
+	}
+	n, err := strconv.Atoi(part[i+1:])
+	if err != nil || n < 1 {
+		return 0
+	}
+	return n
 }
 
 // decodeBinaryPattern decodes a binary-matcher pattern the way Nuclei
