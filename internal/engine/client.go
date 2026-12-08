@@ -112,7 +112,7 @@ func (e *Engine) closeGuardLocked() error {
 // platform at the TLS layer (measurable via JA3). Every controlled path now
 // reaches the destination through the loopback guard proxy: plain HTTP via
 // Transport.Proxy, uTLS via an explicit CONNECT performed in the dial seam.
-func baseTransportWithControl(keepAlive bool, tlsFP fingerprint.Profile, control func(network, address string, c syscall.RawConn) error, insecure ...bool) *http.Transport {
+func baseTransportWithControl(keepAlive bool, tlsFP fingerprint.Profile, control func(network, address string, c syscall.RawConn) error, proxyMaxConns int, insecure ...bool) *http.Transport {
 	skipVerify := len(insecure) > 0 && insecure[0]
 	tr := &http.Transport{
 		DialContext: (&net.Dialer{
@@ -142,7 +142,7 @@ func baseTransportWithControl(keepAlive bool, tlsFP fingerprint.Profile, control
 		// destination, checks EVERY answer with control and dials the checked
 		// literal IP with the same hook. This also ignores ambient egress
 		// proxies, whose independent DNS lookup was the split-horizon gap.
-		guarded, closer, err := guardproxy.WrapTransport(tr, control)
+		guarded, closer, err := guardproxy.WrapTransportWithMaxConns(tr, control, proxyMaxConns)
 		if err == nil {
 			registerTransportGuard(guarded, closer)
 			return guarded
@@ -178,7 +178,7 @@ func baseTransportWithControl(keepAlive bool, tlsFP fingerprint.Profile, control
 			// CONNECT over that TLS socket. Instead Proxy stays nil and the
 			// dial seam owns the CONNECT, so uTLS handshakes with the origin
 			// over a guard-authorized tunnel.
-			lazy := guardproxy.NewLazy(guardproxy.Options{Control: control})
+			lazy := guardproxy.NewLazy(guardproxy.Options{Control: control, MaxConns: proxyMaxConns})
 			opts.DialContext = guardConnectDialContext(lazy, control)
 			registerTransportGuard(tr, lazy)
 		} else {
@@ -353,7 +353,12 @@ func newTransportWithControl(keepAlive bool, maxConnsPerHost int, tlsFP fingerpr
 	if maxConnsPerHost > maxConnsPerHostCap {
 		maxConnsPerHost = maxConnsPerHostCap
 	}
-	tr := baseTransportWithControl(keepAlive, tlsFP, control, insecure...)
+	// The guard proxy's own connection bound must cover this transport's
+	// per-host budget, or runs wider than the proxy default (64) would be
+	// throttled by the safety layer itself with 503s (empirical twin run,
+	// 2026-12-08: an 80-user stage against a healthy bounded-pool server
+	// returned 130k guard 5xx instead of target measurements).
+	tr := baseTransportWithControl(keepAlive, tlsFP, control, maxConnsPerHost, insecure...)
 	// Idle pool is sized generously (4x): MaxConnsPerHost caps live
 	// connections, and idle sockets need headroom so a burst of HTTP/1.1
 	// keep-alive requests never sits behind a fresh dial.

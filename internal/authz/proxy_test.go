@@ -150,7 +150,7 @@ func TestControlledTransportsUseGuardProxy(t *testing.T) {
 		"../scanner/auth/auth.go":       "guardproxy.WrapTransport(tr, control)",
 		"../scanner/verify.go":          "guardproxy.WrapTransport(base, control)",
 		"../scanner/vuln_scanner.go":    "guardproxy.WrapTransport(tr, control)",
-		"../engine/client.go":           "guardproxy.WrapTransport(tr, control)",
+		"../engine/client.go":           "guardproxy.WrapTransportWithMaxConns(tr, control, proxyMaxConns)",
 		"../engine/ws_client.go":        "guardproxy.NewLazy(guardproxy.Options{Control: control})",
 		"../../cmd/sift/cmd_pentest.go": "guardproxy.WrapTransport(tr, control)",
 	} {

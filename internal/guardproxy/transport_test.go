@@ -87,6 +87,52 @@ func TestWrapTransportNonNilControlUsesLoopbackGuard(t *testing.T) {
 	}
 }
 
+func TestWrapTransportWithMaxConnsScalesGuardProxy(t *testing.T) {
+	// Load engines pass their per-host connection budget so runs wider
+	// than the conservative 64-socket default are not throttled by the
+	// guard itself (503 "too many proxy connections").
+	tr, closer, err := WrapTransportWithMaxConns(&http.Transport{}, allowAll, 300)
+	if err != nil {
+		t.Fatalf("WrapTransportWithMaxConns: %v", err)
+	}
+	defer closer.Close()
+	req, err := http.NewRequest(http.MethodGet, "http://example.com/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tr.Proxy(req); err != nil {
+		t.Fatalf("guard proxy selector: %v", err)
+	}
+	lazy, ok := closer.(*Lazy)
+	if !ok {
+		t.Fatalf("closer type = %T, want *Lazy", closer)
+	}
+	p, err := lazy.get()
+	if err != nil {
+		t.Fatalf("lazy.get: %v", err)
+	}
+	if p.maxConns != 300 {
+		t.Fatalf("guard maxConns = %d, want 300 (transport budget)", p.maxConns)
+	}
+
+	// The plain wrapper keeps the conservative default.
+	tr2, closer2, err := WrapTransport(&http.Transport{}, allowAll)
+	if err != nil {
+		t.Fatalf("WrapTransport: %v", err)
+	}
+	defer closer2.Close()
+	if _, err := tr2.Proxy(req); err != nil {
+		t.Fatalf("guard proxy selector: %v", err)
+	}
+	p2, err := closer2.(*Lazy).get()
+	if err != nil {
+		t.Fatalf("lazy.get: %v", err)
+	}
+	if p2.maxConns != defaultMaxConn {
+		t.Fatalf("default guard maxConns = %d, want %d", p2.maxConns, defaultMaxConn)
+	}
+}
+
 func TestLazyReopensAfterClose(t *testing.T) {
 	lazy := NewLazy(Options{Control: allowAll})
 	u1, err := lazy.URL()

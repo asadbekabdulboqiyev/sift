@@ -376,7 +376,7 @@ func (e *Engine) preWarmConnections(count int) {
 		go func(idx int) {
 			defer func() { <-sem; done <- struct{}{} }()
 
-			transport := baseTransportWithControl(true, fingerprint.Profile(e.scenario.Profile.TLSFingerprint), e.dialControl, e.scenario.Profile.InsecureSkipVerify)
+			transport := baseTransportWithControl(true, fingerprint.Profile(e.scenario.Profile.TLSFingerprint), e.dialControl, 1, e.scenario.Profile.InsecureSkipVerify)
 			transport.MaxIdleConns = 1
 			transport.MaxIdleConnsPerHost = 1
 			transport.MaxConnsPerHost = 1

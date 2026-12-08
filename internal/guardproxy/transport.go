@@ -166,6 +166,20 @@ func (noopCloser) Close() error { return nil }
 // guardConnectDialContext); this helper deliberately refuses to misconfigure
 // such a transport instead of silently leaving the destination unchecked.
 func WrapTransport(base *http.Transport, control Control) (*http.Transport, io.Closer, error) {
+	return WrapTransportWithMaxConns(base, control, 0)
+}
+
+// WrapTransportWithMaxConns is WrapTransport with an explicit bound on
+// simultaneous client sockets accepted by the local guard proxy. Load
+// engines know their per-host connection budget up front; without this
+// plumbing every controlled transport inherits the conservative default
+// of 64, so a run with more concurrent virtual users than that sees the
+// guard itself answer 503 "too many proxy connections" — the load tool
+// would be measuring its own safety proxy, not the target. maxConns <= 0
+// keeps the default. The bound still exists (it is the proxy's local
+// DoS guard); callers raise it deliberately, in step with their own
+// transport limits.
+func WrapTransportWithMaxConns(base *http.Transport, control Control, maxConns int) (*http.Transport, io.Closer, error) {
 	tr := base
 	if tr == nil {
 		tr = http.DefaultTransport.(*http.Transport).Clone()
@@ -178,7 +192,7 @@ func WrapTransport(base *http.Transport, control Control) (*http.Transport, io.C
 	if tr.DialTLSContext != nil {
 		return nil, nil, fmt.Errorf("guardproxy: custom DialTLSContext cannot be proxied (fingerprint path)")
 	}
-	lazy := NewLazy(Options{Control: control})
+	lazy := NewLazy(Options{Control: control, MaxConns: maxConns})
 	tr.Proxy = lazy.ProxySelector()
 
 	// Go resolves the proxy itself and calls DialContext with the proxy's
