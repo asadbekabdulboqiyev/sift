@@ -245,7 +245,14 @@ func (t *Template) Validate() error {
 			case "GET", "POST", "PUT", "DELETE", "HEAD", "PATCH", "OPTIONS":
 				req.Method = strings.ToUpper(req.Method)
 			default:
-				return fmt.Errorf("templates: %s: request %d: unsupported method %q", t.ID, i, req.Method)
+				// The compat layer keeps the full HTTP method space
+				// (TRACE, PURGE, CONNECT, payload-substituted
+				// {{verb}}, ...): any RFC 7230 token is a legal
+				// method. Native templates stay strict so typos
+				// cannot silently neuter a check.
+				if !t.compat || !validMethodToken(req.Method) {
+					return fmt.Errorf("templates: %s: request %d: unsupported method %q", t.ID, i, req.Method)
+				}
 			}
 		case "dns":
 			req.Protocol = "dns"
@@ -489,6 +496,25 @@ func (t *Template) Validate() error {
 		}
 	}
 	return nil
+}
+
+// validMethodToken reports whether s is an RFC 7230 method token, allowing
+// {{...}} placeholders that payload expansion or extractors fill at run time.
+func validMethodToken(s string) bool {
+	if s == "" {
+		return false
+	}
+	const extra = "!#$%&'*+-.^_`|~"
+	for _, r := range s {
+		switch {
+		case r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+		case strings.ContainsRune(extra, r):
+		case r == '{' || r == '}':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // isNamedPart reports whether part looks like a Nuclei named part: an

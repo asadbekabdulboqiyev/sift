@@ -542,6 +542,7 @@ func substitutePayloads(req Request, combo map[string]string) Request {
 		return s
 	}
 	out := req
+	out.Method = sub(req.Method)
 	out.Path = sub(req.Path)
 	out.Body = sub(req.Body)
 	if len(req.Headers) > 0 {

@@ -203,7 +203,12 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 			}
 			body = strings.NewReader(substitutedBody)
 		}
-		httpReq, herr := http.NewRequestWithContext(ctx, req.Method, target.String(), body)
+		method, merr := substituteVars(req.Method, vars)
+		if merr != nil {
+			return nil, "", "", merr
+		}
+		req.Method = method
+		httpReq, herr := http.NewRequestWithContext(ctx, method, target.String(), body)
 		if herr != nil {
 			return nil, "", "", herr
 		}
