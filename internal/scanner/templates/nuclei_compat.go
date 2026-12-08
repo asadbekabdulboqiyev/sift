@@ -109,11 +109,17 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 	// Nuclei corpus IDs mix case (CNVD-2017-03561, CVE-2021-...); the
 	// native contract is lowercase-only, so compat documents normalize
 	// here instead of relaxing the native rule for everyone.
+	// Nuclei corpus uses severity "unknown" for unrated templates; the
+	// native ladder has no such rung — compat documents map it to info.
+	severity := strings.ToLower(strings.TrimSpace(doc.Info.Severity))
+	if severity == "unknown" {
+		severity = "info"
+	}
 	t := Template{
 		ID: strings.ToLower(doc.ID),
 		Info: Info{
 			Name:        doc.Info.Name,
-			Severity:    doc.Info.Severity,
+			Severity:    severity,
 			Description: doc.Info.Description,
 			CWE:         doc.Info.CWE,
 			Remediation: doc.Info.Remediation,
