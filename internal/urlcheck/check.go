@@ -60,7 +60,34 @@ var (
 	suspiciousHostWords = []string{"login", "signin", "verify", "secure", "account", "update", "password", "wallet", "bank", "support", "billing", "confirm", "bonus", "free", "gift", "prize", "urgent", "recover", "reset", "appleid", "microsoft"}
 	suspiciousTLDs      = map[string]struct{}{"zip": {}, "mov": {}, "top": {}, "xyz": {}, "click": {}, "country": {}, "gq": {}, "tk": {}, "ml": {}, "cf": {}, "work": {}, "support": {}, "cam": {}, "rest": {}}
 	shortenerHosts      = map[string]struct{}{"bit.ly": {}, "tinyurl.com": {}, "t.co": {}, "goo.gl": {}, "ow.ly": {}, "is.gd": {}, "cutt.ly": {}, "rb.gy": {}, "rebrand.ly": {}}
-	brandDomains        = map[string]string{
+	// ipLoggerHosts are registrable domains whose purpose is covert
+	// IP-logging: opening a link on them silently records the opener's IP
+	// address, user-agent, timezone and approximate location and shows them
+	// to the link owner. Community blocklists (Piperun's IP-Logger filter,
+	// hagezi dns-blocklists, Anti-Grabify) track the same core set plus
+	// Grabify's rotating masking domains; this list is the stable core.
+	ipLoggerHosts = map[string]struct{}{
+		"iplogger.org": {}, "iplogger.com": {}, "iplogger.ru": {}, "iplogger.info": {}, "iplogger.us": {},
+		"grabify.link": {}, "grabify.icu": {},
+		"blasze.com": {}, "blasze.tk": {},
+		"2no.co": {}, "yip.su": {}, "mapper.info": {},
+		"02ip.ru": {}, "iplo.ru": {}, "iplis.ru": {}, "ezstat.ru": {},
+		"ipgrab.org": {}, "ip-trap.com": {}, "myiptest.com": {},
+		"webresolver.nl": {}, "gyazo.nl": {}, "ctrlhub.co": {},
+		"skypegrab.net": {}, "whatstheirip.com": {},
+		// Grabify masking domains (rotate often; core names kept).
+		"bmwforum.co": {}, "leancoding.co": {}, "spottyfly.com": {}, "stopify.co": {},
+		"joinmy.site": {}, "catsnthings.fun": {}, "catsnthing.com": {}, "curiouscat.club": {},
+		"stonks.boats": {}, "stonks.fun": {}, "yum.mom": {}, "freegiftcards.co": {},
+		"fortnight.space": {}, "fortnitechat.site": {},
+	}
+	// ipLoggerToolHosts are mainstream tracking-lookup sites that also host
+	// IP-logger tool pages; the path decides (see IP logger tool rule).
+	ipLoggerToolHosts = map[string]struct{}{"iptrackeronline.com": {}}
+	// ipLoggerKeywords catch lookalike logger domains that are not on the
+	// known list yet. Compounds only, so ordinary words never match.
+	ipLoggerKeywords = []string{"iplogger", "ip-logger", "ipgrab", "ip-grab", "grabify", "blasze", "logmyip", "trackmyip", "iptrap", "ip-trap", "skypegrab", "whoclicked"}
+	brandDomains     = map[string]string{
 		"google.com": "Google", "accounts.google.com": "Google", "googleapis.com": "Google", "apple.com": "Apple", "icloud.com": "Apple", "microsoft.com": "Microsoft", "live.com": "Microsoft", "microsoftonline.com": "Microsoft",
 		"facebook.com": "Facebook", "instagram.com": "Instagram", "telegram.org": "Telegram", "paypal.com": "PayPal", "amazon.com": "Amazon", "github.com": "GitHub",
 		"netflix.com": "Netflix", "yahoo.com": "Yahoo", "binance.com": "Binance",
@@ -116,6 +143,18 @@ func Check(ctx context.Context, raw string) Result {
 		if status == "warn" || status == "fail" {
 			resp.Signals = append(resp.Signals, name+": "+detail)
 		}
+	}
+	// IP-logger / IP-grabber services: links whose only purpose is to capture
+	// the opener's IP address and device details for the link owner. They are
+	// not phishing pages, so brand/lookalike checks score them 0 — they need
+	// this dedicated signal.
+	if matched, ok := ipLoggerHostMatch(host); ok {
+		add("IP logger service", "fail", fmt.Sprintf("This link belongs to %s, a known IP-logging service. Opening it silently records your IP address, device/browser details and approximate location and reports them to whoever sent the link.", matched), 65)
+		resp.Recommendations = append(resp.Recommendations, "Do not open IP-logger links from unexpected senders: they exist only to capture your IP and device details. If you already opened one, the sender has your IP address.")
+	} else if kw := ipLoggerKeyword(host); kw != "" {
+		add("IP logger keyword", "warn", fmt.Sprintf("The domain contains %q, a name associated with IP-logging/tracking services that capture visitors' IP addresses and device details.", kw), 45)
+	} else if _, isTool := ipLoggerToolHosts[host]; isTool && strings.Contains(strings.ToLower(u.Path), "logger") {
+		add("IP logger tool", "warn", "This page is on a tracking site and appears to be an IP-logger tool page: links it generates capture the opener's IP address and device details.", 40)
 	}
 	// URL encoding obfuscation: double-encoded traversal characters (%252e / %252f).
 	// These are commonly used to hide directory traversal behind encoding layers.
@@ -331,6 +370,12 @@ func Check(ctx context.Context, raw string) Result {
 	resp.Recommendations = append(resp.Recommendations, httpRes.recommendations...)
 	resp.RedirectChain = httpRes.redirectChain
 	resp.FinalURL = httpRes.finalURL
+	if loggerHost, hit := ipLoggerInChain(resp.RedirectChain, resp.FinalURL); hit {
+		if _, self := ipLoggerHostMatch(host); !self {
+			add("Redirects to IP logger", "fail", fmt.Sprintf("This link redirects (possibly through masked/shortened hops) to %s, an IP-logging service: opening the final destination silently records your IP address and device details for the sender.", loggerHost), 65)
+			resp.Recommendations = append(resp.Recommendations, "The final destination is an IP logger whatever the first link looked like. Do not open it.")
+		}
+	}
 	if resp.FinalURL == "" {
 		resp.FinalURL = resp.NormalizedURL
 	}
@@ -365,6 +410,45 @@ func Check(ctx context.Context, raw string) Result {
 	resp.Recommendations = uniqueStrings(append(resp.Recommendations, baseRecs...))
 	resp.Signals = uniqueStrings(resp.Signals)
 	return resp
+}
+
+// ipLoggerHostMatch reports whether host is, or sits under, a known
+// IP-logger registrable domain, returning the matched domain.
+func ipLoggerHostMatch(host string) (string, bool) {
+	for d := range ipLoggerHosts {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return d, true
+		}
+	}
+	return "", false
+}
+
+// ipLoggerKeyword returns the first IP-logger keyword found in host, or "".
+func ipLoggerKeyword(host string) string {
+	for _, kw := range ipLoggerKeywords {
+		if strings.Contains(host, kw) {
+			return kw
+		}
+	}
+	return ""
+}
+
+// ipLoggerInChain reports whether any redirect hop (or the final URL) lands
+// on a known IP-logger host — the masked-link case, where the first hop
+// looks innocent but the destination captures the opener's IP.
+func ipLoggerInChain(chain []RedirectHop, finalURL string) (string, bool) {
+	for _, hop := range chain {
+		if _, ok := ipLoggerHostMatch(strings.ToLower(hop.Host)); ok {
+			return strings.ToLower(hop.Host), true
+		}
+	}
+	if parsed, err := url.Parse(finalURL); err == nil && parsed.Hostname() != "" {
+		h := strings.ToLower(parsed.Hostname())
+		if _, ok := ipLoggerHostMatch(h); ok {
+			return h, true
+		}
+	}
+	return "", false
 }
 
 type httpCheckResult struct {
