@@ -11,11 +11,11 @@ package templates
 //
 // Deliberately unsupported (a template using them fails validation with a
 // clear error instead of silently mis-firing): xpath extractors, workflows,
-// and the non-HTTP protocols beyond DNS (tcp/ssl/file/headless/javascript/
-// code). DNS templates lower onto dns-protocol requests and run through the
-// same guard. The lenient decode ignores Nuclei fields outside the subset
-// (author, redirects, threads, ...) rather than rejecting the whole
-// template.
+// and the non-HTTP protocols beyond DNS and TCP (ssl/file/headless/
+// javascript/code). DNS and TCP templates lower onto protocol requests and
+// run through the same guard. The lenient decode ignores Nuclei fields
+// outside the subset (author, redirects, threads, ...) rather than rejecting
+// the whole template.
 
 import (
 	"fmt"
@@ -25,6 +25,18 @@ import (
 
 	"gopkg.in/yaml.v3"
 )
+
+// flexString accepts any YAML scalar as its literal text (Nuclei mixes
+// ints and strings: port: 21 vs port: "{{Port}}").
+type flexString string
+
+func (f *flexString) UnmarshalYAML(value *yaml.Node) error {
+	if value.Kind != yaml.ScalarNode {
+		return fmt.Errorf("templates: expected scalar, got kind %v", value.Kind)
+	}
+	*f = flexString(value.Value)
+	return nil
+}
 
 // flexStringList accepts either a YAML sequence or a comma-separated
 // scalar (Nuclei's info.tags appears in both shapes across the corpus).
@@ -100,11 +112,30 @@ type nucleiDNSBlock struct {
 	Extractors        []nucleiExtractor `yaml:"extractors"`
 }
 
+type nucleiTCPInput struct {
+	Data string `yaml:"data"`
+	Type string `yaml:"type"`
+	Read int    `yaml:"read"`
+	Name string `yaml:"name"`
+}
+
+type nucleiTCPBlock struct {
+	Inputs            []nucleiTCPInput  `yaml:"inputs"`
+	Host              flexStringList    `yaml:"host"`
+	Port              flexString        `yaml:"port"`
+	ReadSize          int               `yaml:"read-size"`
+	MatchersCondition string            `yaml:"matchers-condition"`
+	Condition         string            `yaml:"condition"`
+	Matchers          []Matcher         `yaml:"matchers"`
+	Extractors        []nucleiExtractor `yaml:"extractors"`
+}
+
 type nucleiDoc struct {
 	ID   string               `yaml:"id"`
 	Info nucleiInfo           `yaml:"info"`
 	HTTP []nucleiRequestBlock `yaml:"http"`
 	DNS  []nucleiDNSBlock     `yaml:"dns"`
+	TCP  []nucleiTCPBlock     `yaml:"tcp"`
 }
 
 // parseNucleiCompat decodes the Nuclei subset leniently and lowers it to
@@ -116,7 +147,7 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 	if err := dec.Decode(&doc); err != nil {
 		return Template{}, false, err
 	}
-	if len(doc.HTTP) == 0 && len(doc.DNS) == 0 {
+	if len(doc.HTTP) == 0 && len(doc.DNS) == 0 && len(doc.TCP) == 0 {
 		return Template{}, false, nil
 	}
 	// Nuclei corpus IDs mix case (CNVD-2017-03561, CVE-2021-...); the
@@ -216,7 +247,78 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 			Extractors:    convertNucleiExtractors(block.Extractors),
 		})
 	}
+	for _, block := range doc.TCP {
+		condition := block.MatchersCondition
+		if condition == "" {
+			condition = block.Condition
+		}
+		inputs := make([]TCPInput, 0, len(block.Inputs))
+		for _, in := range block.Inputs {
+			inputs = append(inputs, TCPInput{Data: in.Data, Hex: strings.EqualFold(in.Type, "hex"), Read: in.Read, Name: in.Name})
+		}
+		hosts := []string(block.Host)
+		if len(hosts) == 0 {
+			hosts = []string{"{{Hostname}}"}
+		}
+		var ports []string
+		for _, p := range strings.Split(string(block.Port), ",") {
+			if p = strings.TrimSpace(p); p != "" {
+				ports = append(ports, p)
+			}
+		}
+		if len(ports) == 0 {
+			ports = []string{"{{Port}}"}
+		}
+		for _, h := range hosts {
+			useTLS := strings.HasPrefix(h, "tls://")
+			h = strings.TrimPrefix(h, "tls://")
+			for _, port := range ports {
+				addr := h
+				if !strings.Contains(h, ":") {
+					addr = h + ":" + port
+				}
+				t.Requests = append(t.Requests, Request{
+					Protocol:   "tcp",
+					TLS:        useTLS,
+					Path:       addr,
+					Inputs:     inputs,
+					ReadSize:   block.ReadSize,
+					Condition:  condition,
+					Matchers:   tcpParts(block.Matchers),
+					Extractors: tcpExtractorParts(convertNucleiExtractors(block.Extractors)),
+				})
+			}
+		}
+	}
 	return t, true, nil
+}
+
+// tcpParts maps network-response part names onto the single tcp haystack.
+// raw/body/response all mean "the bytes the peer sent".
+func tcpParts(in []Matcher) []Matcher {
+	out := make([]Matcher, len(in))
+	copy(out, in)
+	for i := range out {
+		out[i].Part = tcpPart(out[i].Part)
+	}
+	return out
+}
+
+func tcpExtractorParts(in []Extractor) []Extractor {
+	out := make([]Extractor, len(in))
+	copy(out, in)
+	for i := range out {
+		out[i].Part = tcpPart(out[i].Part)
+	}
+	return out
+}
+
+func tcpPart(part string) string {
+	switch strings.ToLower(part) {
+	case "", "all", "raw", "body", "response":
+		return "all"
+	}
+	return part
 }
 
 // convertNucleiExtractors lowers Nuclei extractor entries onto the native

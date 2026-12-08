@@ -129,22 +129,40 @@ type Extractor struct {
 	compiled *regexp.Regexp `yaml:"-"`
 }
 
+// TCPInput is one step a tcp probe performs, in order: write Data (empty =
+// read only), then read up to Read bytes (0 = the probe's remaining budget).
+// Hex inputs are decoded after variable substitution. Name stores that read's
+// response as a matcher/extractor part (Nuclei's named inputs).
+type TCPInput struct {
+	Data string `yaml:"data"`
+	Hex  bool   `yaml:"hex,omitempty"`
+	Read int    `yaml:"read,omitempty"`
+	Name string `yaml:"name,omitempty"`
+}
+
 // Request is one probe inside a template. HTTP is the default transport;
-// Protocol "dns" resolves Path as a DNS name instead and evaluates matchers
-// and extractors over the textual answer records.
+// Protocol "dns" resolves Path as a DNS name, "tcp" dials Path as host:port.
 type Request struct {
-	// Protocol selects the probe transport: "" / "http" (default) or "dns".
+	// Protocol selects the probe transport: "" / "http" (default), "dns"
+	// or "tcp".
 	Protocol string `yaml:"protocol,omitempty"`
 	// DNSRecordType is the record type queried by a dns probe (A, AAAA,
 	// CNAME, MX, NS, TXT, SRV, PTR; A when empty).
-	DNSRecordType string            `yaml:"dns-type,omitempty"`
-	Method        string            `yaml:"method,omitempty"`
-	Path          string            `yaml:"path"`
-	Headers       map[string]string `yaml:"headers,omitempty"`
-	Body          string            `yaml:"body,omitempty"`
-	Condition     string            `yaml:"condition,omitempty"` // and (default) | or
-	Matchers      []Matcher         `yaml:"matchers"`
-	Extractors    []Extractor       `yaml:"extractors,omitempty"`
+	DNSRecordType string `yaml:"dns-type,omitempty"`
+	// Inputs are the byte sequences a tcp probe writes, in order.
+	Inputs []TCPInput `yaml:"inputs,omitempty"`
+	// ReadSize caps the response bytes a tcp probe reads (default 4096).
+	ReadSize int `yaml:"read-size,omitempty"`
+	// TLS wraps a tcp probe's connection in TLS (Nuclei hosts written as
+	// tls://host).
+	TLS        bool              `yaml:"tls,omitempty"`
+	Method     string            `yaml:"method,omitempty"`
+	Path       string            `yaml:"path"`
+	Headers    map[string]string `yaml:"headers,omitempty"`
+	Body       string            `yaml:"body,omitempty"`
+	Condition  string            `yaml:"condition,omitempty"` // and (default) | or
+	Matchers   []Matcher         `yaml:"matchers"`
+	Extractors []Extractor       `yaml:"extractors,omitempty"`
 }
 
 // Template is one parsed detection template.
@@ -234,6 +252,30 @@ func (t *Template) Validate() error {
 			}
 			if req.Headers != nil || req.Body != "" {
 				return fmt.Errorf("templates: %s: request %d: dns probes cannot carry headers or a body", t.ID, i)
+			}
+		case "tcp":
+			req.Protocol = "tcp"
+			req.Method = "TCP" // display only: evidence and reports
+			if req.Headers != nil || req.Body != "" {
+				return fmt.Errorf("templates: %s: request %d: tcp probes cannot carry headers or a body (use inputs)", t.ID, i)
+			}
+			if req.ReadSize == 0 {
+				req.ReadSize = 4096
+			}
+			if req.ReadSize < 0 || req.ReadSize > maxResponseBody {
+				return fmt.Errorf("templates: %s: request %d: read-size %d out of range (0-%d)", t.ID, i, req.ReadSize, maxResponseBody)
+			}
+			for j := range req.Inputs {
+				// Hex with template variables can only be checked after
+				// substitution, at run time.
+				if req.Inputs[j].Hex && !strings.Contains(req.Inputs[j].Data, "{{") {
+					if _, herr := hex.DecodeString(strings.TrimSpace(req.Inputs[j].Data)); herr != nil {
+						return fmt.Errorf("templates: %s: request %d input %d: bad hex %q: %w", t.ID, i, j, req.Inputs[j].Data, herr)
+					}
+				}
+				if req.Inputs[j].Read < 0 || req.Inputs[j].Read > maxResponseBody {
+					return fmt.Errorf("templates: %s: request %d input %d: read %d out of range (0-%d)", t.ID, i, j, req.Inputs[j].Read, maxResponseBody)
+				}
 			}
 		default:
 			return fmt.Errorf("templates: %s: request %d: unsupported protocol %q (http or dns)", t.ID, i, req.Protocol)

@@ -464,7 +464,30 @@ func (g *Guard) AuthorizeDNS(ctx context.Context, host string) error {
 	if g == nil {
 		return core.ErrOutOfScope
 	}
-	u := &url.URL{Scheme: "http", Host: host}
+	return g.authorizeRaw(ctx, &url.URL{Scheme: "http", Host: host})
+}
+
+// AuthorizeTCP applies the same scope, budget and rate policy to a raw TCP
+// connection to address (host:port) that Do applies to an HTTP request.
+// The caller dials itself, but only after this returns nil, and should
+// install DialControl on its dialer so the resolved peer is re-checked.
+func (g *Guard) AuthorizeTCP(ctx context.Context, address string) error {
+	if g == nil {
+		return core.ErrOutOfScope
+	}
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return g.refuse(fmt.Errorf("%w: invalid tcp address %q: %w", core.ErrOutOfScope, address, err), nil)
+	}
+	if n, cerr := strconv.Atoi(port); cerr != nil || n < 1 || n > 65535 {
+		return g.refuse(fmt.Errorf("%w: invalid tcp port %q", core.ErrOutOfScope, port), nil)
+	}
+	return g.authorizeRaw(ctx, &url.URL{Scheme: "http", Host: net.JoinHostPort(host, port)})
+}
+
+// authorizeRaw is the shared policy path for probes that speak a protocol
+// other than HTTP (DNS, TCP): scope, dry-run, budget and per-host rate.
+func (g *Guard) authorizeRaw(ctx context.Context, u *url.URL) error {
 	if err := g.checkScope(u); err != nil {
 		return g.refuse(err, nil)
 	}

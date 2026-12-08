@@ -141,7 +141,8 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		durationSec float64
 		target      *url.URL
 	)
-	if req.Protocol == "dns" {
+	switch req.Protocol {
+	case "dns":
 		started := time.Now()
 		answer, derr := lookupDNS(ctx, gate, base, name, req.DNSRecordType)
 		if derr != nil {
@@ -153,7 +154,30 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		// A synthetic response: DNS answers have no HTTP status or
 		// headers, but the shared matcher/extractor path expects one.
 		resp = &http.Response{Header: http.Header{}, Request: &http.Request{URL: base}}
-	} else {
+	case "tcp":
+		started := time.Now()
+		inputs := make([]TCPInput, len(req.Inputs))
+		for i, in := range req.Inputs {
+			data, serr := substituteVars(in.Data, vars)
+			if serr != nil {
+				return nil, "", "", serr
+			}
+			inputs[i] = TCPInput{Data: data, Hex: in.Hex, Read: in.Read, Name: in.Name}
+		}
+		response, named, terr := runTCP(ctx, gate, name, inputs, req.ReadSize, req.TLS)
+		if terr != nil {
+			return nil, "", "", terr
+		}
+		// Named input responses become parts for matchers/extractors
+		// (Nuclei's `name:` on an input).
+		for k, v := range named {
+			vars[k] = v
+		}
+		durationSec = time.Since(started).Seconds()
+		bodyBytes = []byte(response)
+		target = base
+		resp = &http.Response{Header: http.Header{}, Request: &http.Request{URL: base}}
+	default:
 		target, err = resolvePath(base, name)
 		if err != nil {
 			return nil, "", "", err
@@ -240,6 +264,18 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		}
 	}
 
+	// raw/body are per-response built-ins for tcp probes (Nuclei network
+	// templates use them in DSL matchers); do not leak them into the
+	// template-wide variables.
+	envVars := vars
+	if req.Protocol == "tcp" {
+		envVars = make(map[string]string, len(vars)+2)
+		for k, v := range vars {
+			envVars[k] = v
+		}
+		envVars["raw"] = bodyHaystack
+		envVars["body"] = bodyHaystack
+	}
 	env := dslEnv{
 		StatusCode:          resp.StatusCode,
 		Body:                bodyHaystack,
@@ -255,7 +291,7 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		Interactions:        protocols,
 		InteractionRequests: interactionRequests,
 		Path:                target.Path,
-		Vars:                vars,
+		Vars:                envVars,
 	}
 
 	// Extractors run on every response (matched or not — chaining is
@@ -355,9 +391,12 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		ev += " — " + t.Info.Description
 	}
 	poc := curlExample(req.Method, finalURL, req.Headers, req.Body)
-	if req.Protocol == "dns" {
+	switch req.Protocol {
+	case "dns":
 		// curl cannot express a DNS query; show the equivalent lookup.
 		poc = fmt.Sprintf("dig +short %s %s", req.DNSRecordType, strings.TrimSuffix(name, "."))
+	case "tcp":
+		poc = fmt.Sprintf("nc %s", name)
 	}
 	return &scanner.Vulnerability{
 		ID:          t.ID,
