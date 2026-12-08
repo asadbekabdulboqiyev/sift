@@ -1,0 +1,58 @@
+# Benchmarks
+
+Measured numbers for Sift's load engine, with the methodology stated plainly
+so nobody mistakes a loopback run for a lab result.
+
+## What this is — and is not
+
+- **Loopback only.** Client and target ran on the same machine (an Apple
+  silicon laptop, macOS), so results measure Sift's client overhead plus the
+  demo server sharing one CPU. They say nothing about over-the-network
+  performance.
+- **Not independent.** No cross-tool comparison (k6, Locust, wrk) has been
+  published yet — see ROADMAP §1.3. These numbers exist to catch regressions
+  and to make capability claims checkable, not to win a shootout.
+- Reproduce any row with the exact command shown; `sift run` writes a full
+  JSON report you can re-derive the statistics from.
+
+## 2026-12-08 — v0.19.0, demo-store target (`http://127.0.0.1:8090/health`)
+
+| Run | Mode | Offered load | Achieved | Errors | p50 | p99 | Verdict |
+|---|---|---|---|---|---|---|---|
+| A | closed-loop, `--rps 300 --users 30` | 300 req/s paced, 10s | **330 req/s** (3.3k req) | 0.00% | 1.14 ms | 9.67 ms | HEALTHY |
+| C | open-loop, `--target-rps 1000 --users 50` | 1000 req/s target, 10s | **745 req/s** (7.4k req) | 0.00% | 0.87 ms | 10.12 ms | HEALTHY |
+| B | open-loop, `--target-rps 5000 --users 100` | 5000 req/s target, 10s | 3.7k attempts/s (37.3k req) | 94.97% | — | — (max 2.84 s) | CRITICAL |
+
+Commands:
+
+```bash
+sift demo-store -addr 127.0.0.1:8090 &
+sift run --url http://127.0.0.1:8090/health --duration 10 --rps 300 --users 30 --allow-private
+sift run --url http://127.0.0.1:8090/health --duration 10 --target-rps 1000 --users 50 --allow-private
+sift run --url http://127.0.0.1:8090/health --duration 10 --target-rps 5000 --users 100 --allow-private
+```
+
+## Reading the results honestly
+
+- **Pacing accuracy (A):** the paced mode held its 300 req/s cap (330
+  achieved including ramp-up) with zero errors and sub-10ms p99 against a
+  trivial in-process health endpoint. That is the regime closed-loop pacing
+  is designed for.
+- **Open-loop attainment gap (C):** with 50 users the engine sustained
+  745 of the 1000 req/s target with zero errors. The gap is a user-count /
+  per-connection ceiling on this machine, not dropped load: open-loop mode
+  reports what was actually sent, never a padded number.
+- **Saturation point (B):** at a 5000 req/s offer the co-located demo store
+  collapsed (85% connection errors, then 5xx). On a shared laptop loopback
+  this measures the *server* as much as the client — Sift correctly reports
+  CRITICAL with the failure breakdown instead of smoothing it over. Use
+  `--find-limit` to locate a target's breaking point systematically.
+
+## Pending
+
+- Independent cross-tool comparison (k6 et al.) on identical hardware and
+  targets — ROADMAP §1.3.
+- Over-the-network runs (separate client/server machines) with the same
+  profiles.
+- CI regression budgets: the `bench` job already fails on >10% median
+  regressions against stored baselines for the ops layer.

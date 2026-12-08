@@ -15,7 +15,7 @@ This roadmap is based on current project review findings. Items are grouped by c
 - **Estimate:** ~2 months (ongoing).
 
 ### 1.3 Benchmarks are mostly loopback/local
-- **Current state:** limited independent cross-tool/system benchmarking; published comparison matrix is incomplete.
+- **Current state:** limited independent cross-tool/system benchmarking; published comparison matrix is incomplete. First loopback numbers with methodology and honest caveats are published in `docs/BENCHMARKS.md` (2026-12-08); the cross-tool comparison itself is still pending.
 - **Planned improvements:** reproducible benchmark harness (e.g. comparisons with k6/wrk2 where appropriate), multi-platform runs (macOS/Linux/Windows), and independently verifiable results.
 - **Estimate:** ~4 weeks.
 
