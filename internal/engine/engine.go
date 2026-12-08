@@ -528,7 +528,11 @@ func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, 
 			close(e.startGate)
 		}()
 	} else {
-		go e.controller(runCtx)
+		// Capture telemetry+observer as arguments: the controller
+		// goroutine can outlive this Run call, and reading the fields
+		// on each tick raced the next Run's reinitialization writes
+		// (caught by -race on concurrent-reuse).
+		go e.controller(runCtx, e.telemetry, e.stageObserver)
 	}
 
 	// Early termination: when stop_on_status fires, close the run window
@@ -589,7 +593,7 @@ func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, 
 	return e.telemetry, nil
 }
 
-func (e *Engine) controller(ctx context.Context) {
+func (e *Engine) controller(ctx context.Context, tel *metrics.Telemetry, stageObserver func(StageMeasurement) bool) {
 	ticker := time.NewTicker(adjustInterval)
 	defer ticker.Stop()
 	// Staircase early stop: at each stage boundary measure the stage that just
@@ -605,9 +609,9 @@ func (e *Engine) controller(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			elapsed := time.Since(e.telemetry.Start)
-			if isStep && e.stageObserver != nil && stepSec > 0 {
-				if stageBoundaryStop(step, e.stageObserver, e.telemetry.Timeline.Snapshot(), &checkedStage) {
+			elapsed := time.Since(tel.Start)
+			if isStep && stageObserver != nil && stepSec > 0 {
+				if stageBoundaryStop(step, stageObserver, tel.Timeline.Snapshot(), &checkedStage) {
 					e.stopFlag().mark(fmt.Sprintf("breaking point reached at stage %d", checkedStage))
 					return
 				}
@@ -617,9 +621,9 @@ func (e *Engine) controller(ctx context.Context) {
 				e.target.Store(int64(target))
 				e.signal.notify()
 			}
-			e.telemetry.ActiveUsers.Store(int64(target))
-			if int64(target) > e.telemetry.PeakUsers.Load() {
-				e.telemetry.PeakUsers.Store(int64(target))
+			tel.ActiveUsers.Store(int64(target))
+			if int64(target) > tel.PeakUsers.Load() {
+				tel.PeakUsers.Store(int64(target))
 			}
 
 			// For constant-rps, dynamically adjust the token bucket rate.
