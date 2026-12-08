@@ -332,38 +332,14 @@ func owaspValidatePaths(paths []string) ([]string, error) {
 // "use the default"; anything out of range is a usage error, not something to
 // silently clamp — the operator should know what will actually be enforced.
 func owaspValidateFlags(req *OWASPScanRequest) (rps float64, budget int64, timeout time.Duration, err error) {
-	rps = req.Rate
-	switch {
-	case rps == 0:
-		rps = scanner.DefaultRPS
-	case rps < 1 || rps > owaspMaxRate:
-		return 0, 0, 0, fmt.Errorf("rate must be between 1 and %g, got %g", owaspMaxRate, rps)
-	}
-
-	budget = req.Budget
-	switch {
-	case budget == 0:
-		budget = owaspDefaultBudget
-	case budget < 1 || budget > owaspMaxBudget:
-		return 0, 0, 0, fmt.Errorf("budget must be between 1 and %d, got %d", owaspMaxBudget, budget)
-	}
-
-	secs := req.TimeoutSec
-	switch {
-	case secs == 0:
-		secs = 10
-	case secs < 1 || secs > owaspMaxTimeout:
-		return 0, 0, 0, fmt.Errorf("timeout must be between 1 and %d seconds, got %d", owaspMaxTimeout, secs)
-	}
-
-	// budget/rate is the wall-clock floor of a rate-limited scan. Refuse a
-	// combination that would hold the HTTP request open past the cap.
-	if seconds := float64(budget) / rps; seconds > owaspMaxScanSeconds {
-		return 0, 0, 0, fmt.Errorf(
-			"budget/rate is %.0fs, over the %gs cap for a web scan: lower budget or raise rate",
-			seconds, owaspMaxScanSeconds)
-	}
-	return rps, budget, time.Duration(secs) * time.Second, nil
+	return app.ValidateScanFlags(req.Rate, req.Budget, req.TimeoutSec, app.ScanFlagLimits{
+		DefaultRate:    scanner.DefaultRPS,
+		MaxRate:        owaspMaxRate,
+		DefaultBudget:  owaspDefaultBudget,
+		MaxBudget:      owaspMaxBudget,
+		MaxTimeoutSec:  owaspMaxTimeout,
+		MaxScanSeconds: owaspMaxScanSeconds,
+	})
 }
 
 // newBoundOWASPChecker is the single place a checker is wired to a Guard. Both
