@@ -48,11 +48,36 @@ sift run --url http://127.0.0.1:8090/health --duration 10 --target-rps 5000 --us
   CRITICAL with the failure breakdown instead of smoothing it over. Use
   `--find-limit` to locate a target's breaking point systematically.
 
+## Cross-tool smoke comparison — 2026-12-08 (rewritten harness)
+
+`scripts/bench-compare.sh` was rewritten for measurement integrity
+(fresh demo server per repetition, 2s cooldowns, median of reps, native
+per-tool parsers, run manifest). First verified run, same machine:
+
+- Manifest: `Darwin 27.2.0 arm64`, `go1.26.11`, Sift `0.19.0`, commit
+  `f9332d9` (+ subsequent uncommitted audit changes), 20 users, 3s runs,
+  2 reps, target `http://127.0.0.1:8899/health` (trivial 200 endpoint;
+  client and server share one CPU — loopback smoke, not a lab result).
+
+| Tool | Median req/s | Errors (last rep) | Reps |
+|---|---|---|---|
+| Sift | 104,294 | 0 | 104,539 / 105,103 req/s raw |
+| k6 | 97,794 | 0 | 97,458 / 98,130 req/s |
+
+Reading honestly: on a trivial loopback endpoint both clients are
+bounded by the shared CPU/server, and these two numbers say nothing
+about over-the-network behaviour or superiority. They prove the harness
+parses both tools natively and reproducibly (rep spread <1%). wrk2,
+Gatling and Locust legs are implemented but **unverified on this
+machine** (tools not installed) — treat their output as unproven until
+a run with those binaries installed is recorded here. Two parser traps
+found live and fixed: k6 `--summary-export` inverts Rate
+passes/fails (the reliable field is `value`), and Sift's `--duration`
+takes bare integer seconds.
+
 ## Pending
 
-- Independent cross-tool comparison (k6 et al.) on identical hardware and
-  targets — ROADMAP §1.3.
-- Over-the-network runs (separate client/server machines) with the same
-  profiles.
+- Cross-tool runs with wrk2/Gatling/Locust installed; over-the-network
+  runs (separate client/server machines) with the same profiles.
 - CI regression budgets: the `bench` job already fails on >10% median
   regressions against stored baselines for the ops layer.

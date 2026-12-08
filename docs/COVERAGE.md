@@ -12,6 +12,24 @@ This document tracks test coverage status and policy for Sift.
 | Uncovered/low-covered areas (real code) | `store/memstore` 0%, `tenant` 0%, `version` 0%, `auditdb` 0%, parts of `replay/pcap`, engine internals | Requires targeted tests |
 | CLI entrypoints (`cmd/*/main.go`) | 0.0% | Expected; `main()` is typically not exercised by unit tests |
 
+## Current measurement (2026-12-08, local)
+
+| Metric | Value | How it was measured |
+|---|---:|---|
+| Aggregate suite | **78.1%** | `go test -p 1 -count=1 -covermode=atomic -coverpkg=./... ./...` (local, no `-race`; CI adds `-race`) |
+| `store/memstore` | 100.0% | package-local `-cover` (stale baseline below listed 0%) |
+| `tenant` | 100.0% | package-local `-cover` (stale baseline listed 0%) |
+| `version` | 78.9% | package-local `-cover` (stale baseline listed 0%) |
+| `auditdb` | 100.0% | package-local `-cover` (stale baseline listed 0%) |
+| `store/postgres` | 19.4% without a server; **84.7% against live PostgreSQL 16** | The integration suite self-skips when PG is unreachable (19.4% is the skip-state number). Verified 2026-12-08 against a throwaway PG16 cluster (`initdb` + unix socket): 21 tests PASS, 0 SKIP, 84.7% package-local. Point `SIFT_TEST_PG_DSN` at any reachable PG16 to reproduce. |
+| `attest` | 84.5% | package-local `-cover` |
+| `trustkernel` (new) | 81.9% | package-local `-cover` |
+
+The 2026-11-05 baseline rows below are historical and no longer describe
+`memstore`/`tenant`/`version`/`auditdb` (all now covered); they are kept
+for the trend record. `-p 1` remains mandatory on this host class (see
+Test determinism below).
+
 ## Current measurement (2026-11-21)
 
 | Metric | Value | How it was measured |
@@ -60,8 +78,8 @@ The `test` job runs `go test -p 1 -race -count=1 -covermode=atomic -coverprofile
 
 ## Follow-up goals
 
-- Maintain and improve the current level (76.2% overall, 78.0% excluding generated `.pb.go` files) over time; document meaningful floor changes in this file.
-- Add unit/integration tests for currently uncovered real-code packages (e.g. `store/memstore`, `tenant`, `version`, `auditdb`) where practical.
+- Maintain and improve the current level (78.1% aggregate locally, 2026-12-08) over time; document meaningful floor changes in this file.
+- `store/postgres` integration tests exist and pass at 84.7% against live PG16 (they self-skip without a server — the 19.4% figure is the skip state, not a test gap). CI should provision PG16 via `SIFT_TEST_PG_DSN` so the gate measures the real number; `memstore`/`tenant`/`auditdb` are at 100% locally and `version` at 78.9%.
 - Treat `main()` coverage gaps as expected unless an integration test strategy is added.
 - Monitor flaky behavior in race/coverage runs (especially `internal/engine`) and stabilize tests as needed.
 
