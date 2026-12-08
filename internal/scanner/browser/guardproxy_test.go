@@ -87,6 +87,35 @@ func TestGuardProxyListensOnEphemeralLoopback(t *testing.T) {
 	}
 }
 
+// Chromium pools many connections at once; the browser guard must not answer
+// 503 "too many proxy connections" at the guardproxy default of 64 sockets.
+// Hold 64 idle client sockets open, then prove the next request is still
+// proxied (here: 502 for a closed destination, never the guard's own 503).
+func TestBrowserGuardProxyAdmitsBeyondDefault64(t *testing.T) {
+	p := startTestProxy(t, authz.ClassLoopback)
+	addr := proxyHost(t, p)
+
+	held := make([]net.Conn, 0, 64)
+	defer func() {
+		for _, c := range held {
+			_ = c.Close()
+		}
+	}()
+	for i := 0; i < 64; i++ {
+		c, err := net.Dial("tcp", addr)
+		if err != nil {
+			t.Fatalf("held dial %d: %v", i, err)
+		}
+		held = append(held, c)
+	}
+
+	resp := rawProxyResponse(t, "http://"+addr, "GET http://127.0.0.1:1/ HTTP/1.1\r\nHost: 127.0.0.1:1\r\n\r\n")
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusServiceUnavailable {
+		t.Fatal("browser guard throttled at the 64-socket default (503); want a proxied verdict")
+	}
+}
+
 func TestGuardProxyAbsoluteFormClassDecision(t *testing.T) {
 	var hits atomic.Int32
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

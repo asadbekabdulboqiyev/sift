@@ -261,7 +261,7 @@ func NewAuthSession(cfg AuthConfig, timeout time.Duration) (*AuthSession, error)
 	// operator-configured login host would bypass the same gate every other
 	// scanner request obeys.
 	if cfg.DialControl != nil {
-		tr, closer := controlledTransport(timeout, cfg.DialControl)
+		tr, closer := controlledTransport(timeout, cfg.DialControl, 0)
 		s.authClient.Transport = tr
 		s.addCloser(closer)
 	}
@@ -288,14 +288,14 @@ func (s *AuthSession) Client() *http.Client { return s.client }
 // control. Shared by the login client and by ClientWithDialControl so the two
 // cannot drift on proxy/timeout/keepalive settings. The returned closer owns
 // the local guard proxy; the caller must keep it alive with its session.
-func controlledTransport(timeout time.Duration, control func(network, address string, c syscall.RawConn) error) (*http.Transport, io.Closer) {
+func controlledTransport(timeout time.Duration, control func(network, address string, c syscall.RawConn) error, maxConns int) (*http.Transport, io.Closer) {
 	tr := &http.Transport{
 		DialContext:         (&net.Dialer{Timeout: timeout, KeepAlive: 30 * time.Second, Control: control}).DialContext,
 		TLSHandshakeTimeout: timeout,
 		MaxIdleConns:        100,
 		IdleConnTimeout:     90 * time.Second,
 	}
-	guarded, closer, err := guardproxy.WrapTransport(tr, control)
+	guarded, closer, err := guardproxy.WrapTransportWithMaxConns(tr, control, maxConns)
 	if err != nil {
 		// Defense in depth: never leave a controlled client uncontrolled.
 		tr.Proxy = authz.ProxyWithControl(http.ProxyFromEnvironment, control)
@@ -310,11 +310,20 @@ func controlledTransport(timeout time.Duration, control func(network, address st
 // callers that would otherwise swap in this client must not silently drop the
 // Guard's DNS-rebind/SSRF check.
 func (s *AuthSession) ClientWithDialControl(control func(network, address string, c syscall.RawConn) error) *http.Client {
+	return s.ClientWithDialControlAndMaxConns(control, 0)
+}
+
+// ClientWithDialControlAndMaxConns is ClientWithDialControl with an explicit
+// guard-proxy connection bound (maxConns <= 0 keeps the guard default).
+// Concurrent callers (the pentest crawler at --threads workers) pass their
+// worker count so the guard does not throttle the scan at its default while
+// the client transport itself would happily open more sockets.
+func (s *AuthSession) ClientWithDialControlAndMaxConns(control func(network, address string, c syscall.RawConn) error, maxConns int) *http.Client {
 	if control == nil || s.client == nil {
 		return s.client
 	}
 	clone := *s.client
-	baseRT, closer := controlledTransport(s.client.Timeout, control)
+	baseRT, closer := controlledTransport(s.client.Timeout, control, maxConns)
 	s.addCloser(closer)
 	var rt http.RoundTripper = baseRT
 	switch s.cfg.Type {

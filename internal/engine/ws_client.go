@@ -78,7 +78,20 @@ func (e *Engine) engineWSDialer(timeout time.Duration) *websocket.Dialer {
 	if existing, ok := guardedEngines.Load(e); ok {
 		lazy = existing.(*guardproxy.Lazy)
 	} else {
-		lazy = guardproxy.NewLazy(guardproxy.Options{Control: e.dialControl})
+		// Same budget rule as the shared HTTP transport (profile users ×2,
+		// clamped): a WS-heavy run must not be throttled by this fallback
+		// guard's 64-socket default while the HTTP path already scaled.
+		maxConns := 256
+		if e.profile != nil {
+			maxConns = e.profile.MaxConcurrency() * 2
+			if maxConns < 256 {
+				maxConns = 256
+			}
+			if maxConns > maxConnsPerHostCap {
+				maxConns = maxConnsPerHostCap
+			}
+		}
+		lazy = guardproxy.NewLazy(guardproxy.Options{Control: e.dialControl, MaxConns: maxConns})
 		guardedEngines.Store(e, lazy)
 	}
 	return wsDialerForGuard(timeout, e.dialControl, lazy)

@@ -147,12 +147,12 @@ func TestProxyWithControlRefusesDestinationBeforeProxyDial(t *testing.T) {
 // now pin their Proxy to a local guard proxy that dials the checked literal IP.
 func TestControlledTransportsUseGuardProxy(t *testing.T) {
 	for path, want := range map[string]string{
-		"../scanner/auth/auth.go":       "guardproxy.WrapTransport(tr, control)",
+		"../scanner/auth/auth.go":       "guardproxy.WrapTransportWithMaxConns(tr, control, maxConns)",
 		"../scanner/verify.go":          "guardproxy.WrapTransport(base, control)",
 		"../scanner/vuln_scanner.go":    "guardproxy.WrapTransport(tr, control)",
 		"../engine/client.go":           "guardproxy.WrapTransportWithMaxConns(tr, control, proxyMaxConns)",
 		"../engine/ws_client.go":        "guardproxy.NewLazy(guardproxy.Options{Control: control})",
-		"../../cmd/sift/cmd_pentest.go": "guardproxy.WrapTransport(tr, control)",
+		"../../cmd/sift/cmd_pentest.go": "guardproxy.WrapTransportWithMaxConns(tr, control, maxConns)",
 	} {
 		src, err := os.ReadFile(path)
 		if err != nil {

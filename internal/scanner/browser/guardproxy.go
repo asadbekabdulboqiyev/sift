@@ -67,6 +67,15 @@ func (p *guardProxy) close() error {
 	return p.Close()
 }
 
+// browserGuardMaxConns bounds simultaneous client sockets at the browser's
+// guard proxy. Chromium is not a Go transport with a known per-host budget:
+// it pools connections per host (and HTTPS CONNECT tunnels stay open for the
+// pooled connection's lifetime), so the guardproxy default of 64 — sized for
+// sequential scanner clients — would answer 503 to a heavy page's own asset
+// requests. 512 leaves generous headroom for a rendered page while keeping
+// the local DoS bound explicit.
+const browserGuardMaxConns = 512
+
 // startGuardProxy starts the proxy on an ephemeral loopback port. A nil control
 // means the caller has no gate decision to enforce, so no proxy is started at
 // all and the browser keeps its direct network access (dev/default behavior).
@@ -74,7 +83,7 @@ func startGuardProxy(control dialControl, timeout time.Duration) (*guardProxy, e
 	if control == nil {
 		return nil, nil
 	}
-	p, err := guardproxy.New(guardproxy.Options{Control: control, Timeout: timeout})
+	p, err := guardproxy.New(guardproxy.Options{Control: control, Timeout: timeout, MaxConns: browserGuardMaxConns})
 	if err != nil {
 		return nil, err
 	}
