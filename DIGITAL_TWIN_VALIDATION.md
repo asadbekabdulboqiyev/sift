@@ -102,6 +102,22 @@ The run also exposed (and fixed) a staged-path bug: crash-inflated
 aggregate RPS (7554) broke the capacity-assessment interval and silently
 forced single-point fallback; observed-RPS now comes from the top usable
 stage and the fallback no longer inherits staged assumptions via the
-shared ModelInfo pointer. Caveat stands: one local server shape;
-multi-system empirical validation is still required before quoting
-accuracy externally.
+shared ModelInfo pointer.
+
+**Empirical run #2 (2026-12-08, second shape + guardproxy fix):** bounded-pool
+HTTP server (2 workers × 50ms sleep, theoretical mu=40 rps) under
+`sift run --steps 5,10,20,40,80 --step-duration 4`: every stage saturated at
+~39 rps with p50 105→256→512→1023→2048ms; the 80-user stage is a measured
+latency crash (0% errors), excluded from the fit. Staged fit recovered
+**capacity 41.0 rps [39.7, 45.6]** (2.6% above theoretical 40; interval
+contains it), sustainable 37.7 rps [35.0, 41.0]. The first attempt at this
+run stopped at the 80-user stage with 130,111 guard-proxy 5xx in 4s against
+a curl-healthy server: root cause was the guard proxy's conservative
+64-socket default (`defaultMaxConn`) sitting under the engine transport's
+256-connection budget, so the tool measured its own safety proxy. Fixed by
+plumbing the transport budget into the guard
+(`guardproxy.WrapTransportWithMaxConns`, engine `newTransportWithControl`);
+the rerun above is post-fix (0 errors, all five stages usable as
+measurements). Caveat stands: two local synthetic bounded-pool shapes
+(4×20ms/mu=200, 2×50ms/mu=40) are not multi-system validation; no external
+accuracy claim is supported yet.
