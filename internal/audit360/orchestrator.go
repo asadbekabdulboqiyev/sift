@@ -19,6 +19,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/engine"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner/owasp"
+	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 )
 
 // Options configures one audit run.
@@ -811,20 +812,11 @@ func runLightweightOWASP(ctx context.Context, targetURL string, control func(net
 	return findings, partial, "Lightweight OWASP stage ran the passive categories (A01/A02/A04/A06/A08/A09) through the safety gate; intrusive categories were not run in this audit stage."
 }
 
-// parseOWASPSeverity splits an OWASP finding's "[severity] title" prefix,
-// mirroring the pentest converter. Unprefixed findings are info-level
-// observations, not weaknesses.
+// parseOWASPSeverity splits an OWASP finding's "[severity] title" prefix.
+// Delegates to the shared definition (internal/shared) — the pentest
+// converter uses the same function, so the two surfaces cannot drift.
 func parseOWASPSeverity(text string) (sev, title string) {
-	t := strings.TrimSpace(text)
-	if strings.HasPrefix(t, "[") {
-		if end := strings.Index(t, "]"); end > 1 {
-			switch s := strings.ToLower(strings.TrimSpace(t[1:end])); s {
-			case "critical", "high", "medium", "low", "info":
-				return s, strings.TrimSpace(t[end+1:])
-			}
-		}
-	}
-	return "info", t
+	return shared.ParseOWASPSeverity(text)
 }
 
 func runLoadTest(ctx context.Context, targetURL string, budget time.Duration, control func(network, address string, c syscall.RawConn) error, onPoint func(LoadPoint)) LoadOutcome {

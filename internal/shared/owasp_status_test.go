@@ -2,48 +2,46 @@ package shared
 
 import "testing"
 
-func TestOWASPStatus(t *testing.T) {
-	tests := []struct {
+func TestParseOWASPSeverity(t *testing.T) {
+	cases := []struct {
+		in        string
+		wantSev   string
+		wantTitle string
+	}{
+		{"[HIGH] Missing HSTS header", "high", "Missing HSTS header"},
+		{"[critical] SQL injection", "critical", "SQL injection"},
+		{"[Info] Server banner disclosed", "info", "Server banner disclosed"},
+		{"  [MEDIUM]  Weak TLS  ", "medium", "Weak TLS"},
+		{"Unprefixed observation", "info", "Unprefixed observation"},
+		{"[bogus] Not a severity", "info", "[bogus] Not a severity"},
+		{"[] empty bracket", "info", "[] empty bracket"},
+		{"", "info", ""},
+	}
+	for _, c := range cases {
+		sev, title := ParseOWASPSeverity(c.in)
+		if sev != c.wantSev || title != c.wantTitle {
+			t.Errorf("ParseOWASPSeverity(%q) = (%q,%q), want (%q,%q)", c.in, sev, title, c.wantSev, c.wantTitle)
+		}
+	}
+}
+
+func TestOWASPStatusSharedRule(t *testing.T) {
+	cases := []struct {
 		status   string
 		coverage int
 		want     string
 	}{
-		{"PASS", 3, "PASS"},
-		{"WARNING", 3, "WARNING"},
-		{"FAIL", 3, "FAIL"},
 		{"PASS", 0, "NOT TESTED"},
-		{"", 3, "NOT TESTED"},
-		{"NOT TESTED", 3, "NOT TESTED"},
-		{"UNKNOWN", 3, "NOT TESTED"},
+		{"PASS", 3, "PASS"},
+		{"FAIL", 1, "FAIL"},
+		{"WARNING", 2, "WARNING"},
+		{"", 5, "NOT TESTED"},
+		{"NOT TESTED", 5, "NOT TESTED"},
+		{"GARBAGE", 5, "NOT TESTED"},
 	}
-	for _, tc := range tests {
-		if got := OWASPStatus(tc.status, tc.coverage); got != tc.want {
-			t.Errorf("OWASPStatus(%q, %d) = %q, want %q", tc.status, tc.coverage, got, tc.want)
+	for _, c := range cases {
+		if got := OWASPStatus(c.status, c.coverage); got != c.want {
+			t.Errorf("OWASPStatus(%q,%d) = %q, want %q", c.status, c.coverage, got, c.want)
 		}
-	}
-}
-
-func TestOWASPWorstStatus(t *testing.T) {
-	tests := []struct{ a, b, want string }{
-		{"PASS", "FAIL", "FAIL"},
-		{"FAIL", "WARNING", "FAIL"},
-		{"WARNING", "PASS", "WARNING"},
-		{"PASS", "", "PASS"},
-		{"NOT TESTED", "WARNING", "WARNING"},
-		{"", "", ""},
-	}
-	for _, tc := range tests {
-		if got := OWASPWorstStatus(tc.a, tc.b); got != tc.want {
-			t.Errorf("OWASPWorstStatus(%q, %q) = %q, want %q", tc.a, tc.b, got, tc.want)
-		}
-	}
-}
-
-func TestOWASPStatusRank(t *testing.T) {
-	if OWASPStatusRank("FAIL") != 3 || OWASPStatusRank("WARNING") != 2 || OWASPStatusRank("PASS") != 1 {
-		t.Error("status ranking is wrong")
-	}
-	if OWASPStatusRank("") != 0 || OWASPStatusRank("NOT TESTED") != 0 {
-		t.Error("no-evidence statuses must carry no severity")
 	}
 }

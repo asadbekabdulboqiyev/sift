@@ -115,6 +115,17 @@ previously three hand-wired copies, one of which (audit360) bound the raw
 control func instead of the guard's. Behavior preserved (dashboard +
 audit360 suites pass).
 
+## Resolution update — W6 slice 4 (2026-12-08, verified)
+
+`shared.ParseOWASPSeverity` is now the single definition for splitting
+`[severity] title` checker findings (dashboard pentest converter and
+audit360 lightweight stage delegate to it). Deliberately NOT unified:
+the OWASP view scores over tested categories only
+(`(100*passed + tested/2)/tested`, counts reported alongside), while the
+pentest view scores coverage-share over all ten (untested = 0 share).
+Both semantics are documented at their sites; converging them is a
+product decision, not a refactor.
+
 ## Resolution update — Phase C P0 cont. (2026-12-08, verified)
 
 - **W10 fixed (README):** all 67 `Sift v0.19.0` injections removed (pattern `Sift v0.19.0\n\nSift<rest>` → `<rest>`), title version restored, CLI invocations lowercased to `sift …`, binary list distinction (capital canonical vs lowercase aliases) preserved. Verified by grep (1 legit title hit remains).
