@@ -169,7 +169,22 @@ jobs:
             [ -n "$asset" ] || continue
             echo "removing stale asset: $asset"
             # One asset per invocation; --yes avoids an interactive prompt.
-            gh release delete-asset "$tag" "$asset" --repo "$GITHUB_REPOSITORY" --yes
+            # A single failed delete (secondary rate limit, transient 5xx,
+            # or an asset a previous attempt already removed) must not
+            # abort the whole release: retry briefly, then warn and move
+            # on — GoReleaser overwrites by name on upload.
+            ok=""
+            for attempt in 1 2 3; do
+              if gh release delete-asset "$tag" "$asset" --repo "$GITHUB_REPOSITORY" --yes; then
+                ok=1
+                break
+              fi
+              echo "delete attempt $attempt failed for $asset; retrying"
+              sleep $((attempt * 2))
+            done
+            if [ -z "$ok" ]; then
+              echo "::warning::could not remove stale asset $asset; continuing"
+            fi
           done <<< "$assets"
 
       - name: Install GoReleaser
