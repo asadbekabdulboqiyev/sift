@@ -289,6 +289,19 @@ func (p *Proxy) serve() {
 
 func (p *Proxy) handleConn(conn net.Conn) {
 	br := bufio.NewReader(conn)
+	// Keep-alive state for plain-HTTP forwarding: one upstream socket per
+	// client connection, reused only while requests keep targeting the
+	// authority that socket was authorized and dialed for. handleHTTP
+	// closes and forgets it on any error, protocol close, or authority
+	// change; the defer covers client disconnects between requests.
+	var upstream net.Conn
+	var upBR *bufio.Reader
+	var upstreamAuthority string
+	defer func() {
+		if upstream != nil {
+			p.closeUpstream(upstream)
+		}
+	}()
 	for {
 		_ = conn.SetDeadline(time.Now().Add(p.timeout))
 		req, err := http.ReadRequest(br)
@@ -302,10 +315,16 @@ func (p *Proxy) handleConn(conn net.Conn) {
 			return
 		}
 		if req.Method == http.MethodConnect {
+			if upstream != nil {
+				p.closeUpstream(upstream)
+				upstream, upBR, upstreamAuthority = nil, nil, ""
+			}
 			p.handleConnect(conn, br, req)
 			return
 		}
-		if !p.handleHTTP(conn, br, req) {
+		var keep bool
+		keep, upstream, upBR, upstreamAuthority = p.handleHTTP(conn, br, req, upstream, upBR, upstreamAuthority)
+		if !keep {
 			return
 		}
 	}
@@ -442,20 +461,39 @@ func (p *Proxy) handleConnect(conn net.Conn, br *bufio.Reader, req *http.Request
 	p.bridge(conn, br, upstream, upstream)
 }
 
-// handleHTTP forwards one absolute-form HTTP request. It returns false when
-// the connection is consumed and must be closed: a refused request, a
-// transport error, an upgraded (WebSocket) connection that was bridged, or the
-// deliberate Connection: close after a normal response. Closing after one
-// response means a second request for a different host can never ride an
-// already-authorized socket.
-func (p *Proxy) handleHTTP(conn net.Conn, br *bufio.Reader, req *http.Request) bool {
+// handleHTTP forwards one absolute-form HTTP request. It returns keep=true
+// when both the client connection and the upstream socket may carry the next
+// request: that is when the client asked to keep the connection alive, the
+// origin's response allows it, and the next request targets the same
+// authority. Reuse is what pooled transports expect from a proxy — closing
+// both sockets after every response forces two fresh TCP connections per
+// request (client→proxy and proxy→origin), and at load-tool churn rates the
+// ephemeral-port space itself becomes the ceiling (measured 2026-12-08:
+// 100-user closed-loop run collapsed to ~250 rps of connection errors while
+// k6/wrk on the same target sustained 85k/184k rps over reused sockets).
+//
+// Safety: the held upstream socket is dialed to a *checked literal IP* for
+// upstreamAuthority. A later request reuses it only when its authority
+// matches exactly, so no request can ride a socket authorized for a
+// different host, and no second DNS resolution happens for reuse — the
+// socket already went through CheckedDialIPs + the Control hook at dial
+// time. Any authority change closes the held socket and re-authorizes.
+func (p *Proxy) handleHTTP(conn net.Conn, br *bufio.Reader, req *http.Request, upstream net.Conn, upBR *bufio.Reader, upstreamAuthority string) (bool, net.Conn, *bufio.Reader, string) {
+	dropHeld := func() {
+		if upstream != nil {
+			p.closeUpstream(upstream)
+		}
+		upstream, upBR, upstreamAuthority = nil, nil, ""
+	}
 	if req.URL == nil || req.URL.Host == "" {
 		writeProxyError(conn, http.StatusForbidden, errors.New("absolute-form request required"))
-		return false
+		dropHeld()
+		return false, nil, nil, ""
 	}
 	if !allowedProxyMethods[req.Method] {
 		writeProxyError(conn, http.StatusMethodNotAllowed, fmt.Errorf("method %q is not allowed through the guard proxy", req.Method))
-		return false
+		dropHeld()
+		return false, nil, nil, ""
 	}
 	// Absolute-form requests carry a cleartext target. HTTPS (and WSS) must use
 	// CONNECT so TLS is established end-to-end with the origin; accepting
@@ -463,19 +501,28 @@ func (p *Proxy) handleHTTP(conn net.Conn, br *bufio.Reader, req *http.Request) b
 	scheme := strings.ToLower(req.URL.Scheme)
 	if scheme != "http" {
 		writeProxyError(conn, http.StatusForbidden, fmt.Errorf("unsupported absolute-form proxy scheme %q", scheme))
-		return false
+		dropHeld()
+		return false, nil, nil, ""
 	}
 	host, port, err := SplitAuthority(req)
 	if err != nil {
 		writeProxyError(conn, http.StatusForbidden, err)
-		return false
+		dropHeld()
+		return false, nil, nil, ""
 	}
-	upstream, err := p.authorize(p.ctx, host, port)
-	if err != nil {
-		writeProxyError(conn, proxyErrorStatus(err), err)
-		return false
+	authority := net.JoinHostPort(host, port)
+	if upstream != nil && upstreamAuthority != authority {
+		dropHeld()
 	}
-	defer func() { p.closeUpstream(upstream) }()
+	if upstream == nil {
+		upstream, err = p.authorize(p.ctx, host, port)
+		if err != nil {
+			writeProxyError(conn, proxyErrorStatus(err), err)
+			return false, nil, nil, ""
+		}
+		upBR = bufio.NewReader(upstream)
+		upstreamAuthority = authority
+	}
 
 	// Turn the proxy-form request into an origin-form one before writing it to
 	// the destination, and strip hop-by-hop proxy credentials.
@@ -485,34 +532,47 @@ func (p *Proxy) handleHTTP(conn net.Conn, br *bufio.Reader, req *http.Request) b
 	req.Header.Del("Proxy-Authorization")
 	req.Header.Del("Proxy-Connection")
 	if err := req.Write(upstream); err != nil {
-		return false
+		dropHeld()
+		return false, nil, nil, ""
 	}
 
 	// Keep the reader used for the response: for a 101 upgrade it may have
 	// already buffered the origin's first WebSocket frame(s) when they were
 	// coalesced with the headers. The bridge must drain THAT reader, not the
 	// raw socket, or those frames are silently lost.
-	upBR := bufio.NewReader(upstream)
 	upResp, err := http.ReadResponse(upBR, req)
 	if err != nil {
-		return false
+		dropHeld()
+		return false, nil, nil, ""
 	}
 	if upResp.StatusCode == http.StatusSwitchingProtocols {
 		// WebSocket upgrade: relay the 101 and then pipe the upgraded stream.
 		// The single authorization above covers the whole upgraded connection.
 		if err := upResp.Write(conn); err != nil {
-			return false
+			dropHeld()
+			return false, nil, nil, ""
 		}
 		_ = conn.SetDeadline(time.Time{})
 		_ = upstream.SetDeadline(time.Time{})
 		p.bridge(conn, br, upstream, upBR)
-		return false
+		return false, nil, nil, ""
 	}
-	upResp.Close = true
+	keepClient := !req.Close
+	keepUpstream := !upResp.Close
+	if !keepClient {
+		// Tell the client this connection closes after the response, the
+		// same way an origin signaling close would.
+		upResp.Close = true
+	}
 	if err := upResp.Write(conn); err != nil {
-		return false
+		dropHeld()
+		return false, nil, nil, ""
 	}
-	return false
+	if !keepClient || !keepUpstream {
+		dropHeld()
+		return false, nil, nil, ""
+	}
+	return true, upstream, upBR, upstreamAuthority
 }
 
 // bridge copies bytes in both directions until either side closes, then tears

@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
@@ -162,6 +163,78 @@ func TestAbsoluteFormDialsCheckedLiteralIP(t *testing.T) {
 		if err != nil || net.ParseIP(host) == nil || port != "80" {
 			t.Fatalf("dial address = %q, want a checked literal IP on port 80", address)
 		}
+	}
+}
+
+// TestPlainHTTPKeepAliveReusesUpstreamSocket pins the connection-reuse
+// contract: sequential requests on one client connection to the same
+// authority ride ONE upstream socket (the origin sees a single remote
+// address), while a request for a different authority on the same client
+// connection is re-authorized and dialed fresh — never written onto the
+// previous host's socket. The pre-fix behavior closed both sockets after
+// every response, forcing two TCP setups per request; at load-tool churn
+// rates that collapsed a 100-user run to ~250 rps of connection errors.
+func TestPlainHTTPKeepAliveReusesUpstreamSocket(t *testing.T) {
+	var mu sync.Mutex
+	var remotesA, remotesB []string
+	record := func(dst *[]string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			*dst = append(*dst, r.RemoteAddr)
+			mu.Unlock()
+			fmt.Fprint(w, "ok")
+		}
+	}
+	srvA := httptest.NewServer(record(&remotesA))
+	defer srvA.Close()
+	srvB := httptest.NewServer(record(&remotesB))
+	defer srvB.Close()
+
+	p, err := New(Options{Control: allowAll})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+
+	conn, err := net.DialTimeout("tcp", p.Addr(), 2*time.Second)
+	if err != nil {
+		t.Fatalf("dial proxy: %v", err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	br := bufio.NewReader(conn)
+
+	send := func(target string) {
+		t.Helper()
+		authority := strings.TrimPrefix(target, "http://")
+		if _, err := fmt.Fprintf(conn, "GET %s HTTP/1.1\r\nHost: %s\r\n\r\n", target, authority); err != nil {
+			t.Fatalf("write request to %s: %v", target, err)
+		}
+		resp, err := http.ReadResponse(br, nil)
+		if err != nil {
+			t.Fatalf("read response for %s: %v", target, err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || string(body) != "ok" {
+			t.Fatalf("response for %s = %d %q, want 200 ok", target, resp.StatusCode, body)
+		}
+	}
+
+	send(srvA.URL + "/one")
+	send(srvA.URL + "/two")
+	send(srvB.URL + "/three")
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(remotesA) != 2 {
+		t.Fatalf("origin A hits = %d, want 2 (third request must not ride A's socket)", len(remotesA))
+	}
+	if len(remotesB) != 1 {
+		t.Fatalf("origin B hits = %d, want 1", len(remotesB))
+	}
+	if remotesA[0] != remotesA[1] {
+		t.Fatalf("origin A remote addrs = %v, want one reused upstream socket", remotesA)
 	}
 }
 
