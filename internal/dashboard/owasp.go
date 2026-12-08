@@ -218,57 +218,43 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	statuses := make(map[string]string, len(owaspCategoryIDs))
 	findings := make(map[string][]OWASPFinding, len(owaspCategoryIDs))
-	remediation := make(map[string][]string, len(owaspCategoryIDs))
-	names := make(map[string]string, len(owaspCategoryIDs))
-	coverage := make(map[string]int, len(owaspCategoryIDs))
 
 	var scanInsecureTLS bool
+	// Multi-base merge via the shared app merger (same core as pentest);
+	// detail rows stream through the callback.
+	merger := app.NewCategoryMerger(owaspCategoryIDs)
+	merger.OnFinding = func(base, catID string, cat *scanner.OWASPCategory, idx int, text string) {
+		conf, ev, req, resp := "", "", "", ""
+		if idx < len(cat.FindingsConfidence) {
+			conf = cat.FindingsConfidence[idx]
+		}
+		if idx < len(cat.FindingsEvidence) {
+			ev = cat.FindingsEvidence[idx]
+		}
+		if idx < len(cat.FindingsRequest) {
+			req = cat.FindingsRequest[idx]
+		}
+		if idx < len(cat.FindingsResponse) {
+			resp = cat.FindingsResponse[idx]
+		}
+		findings[catID] = append(findings[catID], OWASPFinding{
+			Title:      text,
+			Confidence: conf,
+			Evidence:   ev,
+			Request:    req,
+			Response:   resp,
+		})
+	}
 	for _, base := range bases {
 		checker := newBoundOWASPChecker(base, gate)
 		report := checker.CheckAll()
 		if report.InsecureTLS || checker.InsecureTLS {
 			scanInsecureTLS = true
 		}
-		for _, id := range owaspCategoryIDs {
-			cat, ok := report.Categories[id]
-			if !ok {
-				continue
-			}
-			names[id] = cat.Name
-			coverage[id] += checker.ProbeCoverage()[id]
-			// Several paths are scanned: keep the worst verdict seen for the
-			// category, never the best one.
-			statuses[id] = owaspWorstStatus(statuses[id], cat.Status)
-			for i, f := range cat.Findings {
-				conf := ""
-				ev := ""
-				req := ""
-				resp := ""
-				if i < len(cat.FindingsConfidence) {
-					conf = cat.FindingsConfidence[i]
-				}
-				if i < len(cat.FindingsEvidence) {
-					ev = cat.FindingsEvidence[i]
-				}
-				if i < len(cat.FindingsRequest) {
-					req = cat.FindingsRequest[i]
-				}
-				if i < len(cat.FindingsResponse) {
-					resp = cat.FindingsResponse[i]
-				}
-				findings[id] = append(findings[id], OWASPFinding{
-					Title:      f,
-					Confidence: conf,
-					Evidence:   ev,
-					Request:    req,
-					Response:   resp,
-				})
-			}
-			remediation[id] = append(remediation[id], cat.Remediation...)
-		}
+		merger.Add(base, report, checker.ProbeCoverage())
 	}
+	statuses, names, coverage, remediation := merger.Statuses, merger.Names, merger.Coverage, merger.Remediation
 
 	// Passive and intrusive families: extra, finer-grained findings on top of
 	// the ten categories. Both go through the same gate, via the shared

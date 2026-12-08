@@ -89,6 +89,7 @@ github.com/asadbekabdulboqiyev/sift/internal/adminlock -> github.com/asadbekabdu
 github.com/asadbekabdulboqiyev/sift/internal/adminlock -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/app -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/app -> github.com/asadbekabdulboqiyev/sift/internal/scanner
+github.com/asadbekabdulboqiyev/sift/internal/app -> github.com/asadbekabdulboqiyev/sift/internal/scanner/owasp
 github.com/asadbekabdulboqiyev/sift/internal/app -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/attest -> github.com/asadbekabdulboqiyev/sift/internal/honesty
 github.com/asadbekabdulboqiyev/sift/internal/attest -> github.com/asadbekabdulboqiyev/sift/internal/shared
