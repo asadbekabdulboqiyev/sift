@@ -297,14 +297,16 @@ func (vs *VulnScanner) compileReport(report *VulnReport) {
 	totalFindings := len(report.Critical) + len(report.High) + len(report.Medium) +
 		len(report.Low) + len(report.Info)
 
+	// Weights unify with the pentest report (report.ScoreForFindings:
+	// 25/15/8/3, info findings do not deduct, saturation floors at 1).
+	// This scanner previously kept private weights (20/12/5/2/1), so the
+	// same findings scored differently here vs the pentest summary —
+	// one scoring definition now (audit W2-adjacent drift, 2026-12-08).
+	// The preset-RiskScore path (no findings) is unchanged.
 	score := 100
 	switch {
 	case totalFindings > 0:
-		score -= len(report.Critical) * 20
-		score -= len(report.High) * 12
-		score -= len(report.Medium) * 5
-		score -= len(report.Low) * 2
-		score -= len(report.Info) * 1
+		score = proreport.ScoreForFindings(len(report.Critical), len(report.High), len(report.Medium), len(report.Low))
 	case report.RiskScore > 0:
 		score = report.RiskScore
 	}
@@ -314,14 +316,6 @@ func (vs *VulnScanner) compileReport(report *VulnReport) {
 	}
 	if score > 100 {
 		score = 100
-	}
-	// Floor (audit P1): saturation must not read as "0 = no risk" next to
-	// an F grade; a tested run with findings scores at least 1. NOTE: this
-	// scanner's weights (20/12/5/2/1) still differ from
-	// report.FindingPenalty (25/15/8/3/0) — unification is a separate
-	// product decision, not folded into the floor fix.
-	if score == 0 && totalFindings > 0 {
-		score = 1
 	}
 
 	report.RiskScore = score
