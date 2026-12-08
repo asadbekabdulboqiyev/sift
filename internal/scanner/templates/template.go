@@ -119,6 +119,10 @@ type Extractor struct {
 	// response environment (dsl.go); the first successful result becomes
 	// the variable value.
 	DSL []string `yaml:"dsl,omitempty"`
+	// KVal lists key names for type:kval extractors (Nuclei parity): the
+	// first "key: value" / "key=value" line in the selected part whose key
+	// matches case-insensitively supplies the variable value.
+	KVal []string `yaml:"kval,omitempty"`
 
 	compiledDSL []*dslNode `yaml:"-"`
 
@@ -229,10 +233,10 @@ func (t *Template) Validate() error {
 				return fmt.Errorf("templates: %s: request %d extractor %d: name is required", t.ID, i, j)
 			}
 			switch strings.ToLower(ex.Type) {
-			case "regex", "json", "dsl":
+			case "regex", "json", "dsl", "kval":
 				ex.Type = strings.ToLower(ex.Type)
 			default:
-				return fmt.Errorf("templates: %s: request %d extractor %d: unknown type %q (regex|json|dsl are supported)", t.ID, i, j, ex.Type)
+				return fmt.Errorf("templates: %s: request %d extractor %d: unknown type %q (regex|json|dsl|kval are supported)", t.ID, i, j, ex.Type)
 			}
 			if ex.Group < 0 {
 				return fmt.Errorf("templates: %s: request %d extractor %d (%s): group %d out of range (must be >= 0)", t.ID, i, j, ex.Name, ex.Group)
@@ -260,6 +264,12 @@ func (t *Template) Validate() error {
 			if ex.Type == "json" {
 				if len(ex.JSON) == 0 {
 					return fmt.Errorf("templates: %s: request %d extractor %d (%s): json extractor needs at least one path", t.ID, i, j, ex.Name)
+				}
+				continue
+			}
+			if ex.Type == "kval" {
+				if len(ex.KVal) == 0 {
+					return fmt.Errorf("templates: %s: request %d extractor %d (%s): kval extractor needs at least one key", t.ID, i, j, ex.Name)
 				}
 				continue
 			}

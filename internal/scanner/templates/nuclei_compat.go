@@ -70,6 +70,7 @@ type nucleiExtractor struct {
 	Regex []string `yaml:"regex"`
 	DSL   []string `yaml:"dsl"`
 	JSON  []string `yaml:"json"`
+	KVal  []string `yaml:"kval"`
 	Group int      `yaml:"group"`
 	Part  string   `yaml:"part"`
 }
@@ -146,6 +147,9 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 				continue
 			case "json":
 				extractors = append(extractors, Extractor{Type: "json", Name: name, JSON: ne.JSON, Group: ne.Group, Part: ne.Part})
+				continue
+			case "kval":
+				extractors = append(extractors, Extractor{Type: "kval", Name: name, KVal: ne.KVal, Group: ne.Group, Part: ne.Part})
 				continue
 			}
 			if len(ne.Regex) == 0 {

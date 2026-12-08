@@ -242,6 +242,13 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 			}
 			continue
 		}
+		if ex.Type == "kval" {
+			if val, found := extractKVal(part, ex.KVal); found {
+				vars[ex.Name] = val
+				captured++
+			}
+			continue
+		}
 		if ex.Type == "dsl" {
 			nodes := ex.compiledDSL
 			if len(nodes) == 0 {
@@ -460,6 +467,44 @@ func truncateStr(s string, max int) string {
 		return s
 	}
 	return s[:max] + "..."
+}
+
+// extractKVal finds the first "key: value" or "key=value" line whose key
+// matches one of keys case-insensitively (Nuclei's kval extractor).
+func extractKVal(text string, keys []string) (string, bool) {
+	// Nuclei writes keys in snake_case while headers use dashes
+	// (content_type vs Content-Type), so both sides normalize dash and
+	// space to underscore before comparing.
+	normalize := func(k string) string {
+		k = strings.ToLower(strings.TrimSpace(k))
+		k = strings.ReplaceAll(k, "-", "_")
+		k = strings.ReplaceAll(k, " ", "_")
+		return k
+	}
+	want := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		want[normalize(k)] = true
+	}
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		sep := strings.IndexAny(line, ":=")
+		if sep <= 0 {
+			continue
+		}
+		key := normalize(line[:sep])
+		if !want[key] {
+			continue
+		}
+		value := strings.TrimSpace(line[sep+1:])
+		if value == "" {
+			continue
+		}
+		return value, true
+	}
+	return "", false
 }
 
 // extractJSONPath resolves the first matching dot-path against a JSON

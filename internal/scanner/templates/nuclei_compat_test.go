@@ -301,6 +301,44 @@ requests:
 	}
 }
 
+// kval extractors pull a named key out of header/body key-value lines,
+// case-insensitively, feeding later requests as variables.
+func TestRunTemplatesKVal(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		// kval is line-oriented: plain key=value body lines, not JSON.
+		fmt.Fprint(w, "token=abc")
+	}))
+	defer srv.Close()
+
+	tmpl, err := Parse([]byte(`
+id: kval-test
+info: {name: KVal probe, severity: low}
+requests:
+  - path: /
+    extractors:
+      - type: kval
+        name: ctype
+        kval: ["content_type"]
+      - type: kval
+        name: tok
+        kval: ["token"]
+    matchers:
+      - type: dsl
+        dsl: ["contains(ctype, 'application/json') && tok == 'abc'"]
+`))
+	if err != nil {
+		t.Fatalf("Parse kval template: %v", err)
+	}
+	findings, errs := Run(context.Background(), srv.URL, testGuard(t, false), []Template{tmpl})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if len(findings) != 1 {
+		t.Fatalf("kval findings = %d, want 1 (both keys captured): %+v", len(findings), findings)
+	}
+}
+
 // Local OAST: the target fetches the {{interactsh-url}} callback during
 // request handling; the interactsh_protocol matcher fires on the
 // captured HTTP interaction. Skips on hosts whose resolver does not map
