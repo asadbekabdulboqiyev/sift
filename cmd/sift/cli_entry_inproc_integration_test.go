@@ -102,7 +102,7 @@ func TestInprocStreamTelemetry(t *testing.T) {
 			time.Sleep(550 * time.Millisecond)
 			close(stop)
 		}()
-		streamTelemetry(dashboard.NewServer(), eng, sc, nil, stop)
+		streamTelemetry(dashboard.NewEngineBridge(dashboard.NewServer()), eng, sc, nil, stop)
 	})
 
 	t.Run("with metrics", func(t *testing.T) {
@@ -111,7 +111,7 @@ func TestInprocStreamTelemetry(t *testing.T) {
 			time.Sleep(550 * time.Millisecond)
 			close(stop)
 		}()
-		streamTelemetry(dashboard.NewServer(), eng, sc, prom.NewMetrics(), stop)
+		streamTelemetry(dashboard.NewEngineBridge(dashboard.NewServer()), eng, sc, prom.NewMetrics(), stop)
 	})
 }
 
