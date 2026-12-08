@@ -501,16 +501,25 @@ func scenarioFromConfig(cfg *dashboard.RunConfig) (*config.Scenario, error) {
 		steps = config.FindLimitSteps(users, 8)
 		stopOnCrash = true
 	}
+	stepType := ""
+	switch strings.ToLower(strings.TrimSpace(cfg.Protocol)) {
+	case "", "http":
+	case "http3":
+		stepType = "http3"
+	default:
+		return nil, fmt.Errorf("unsupported protocol %q (use http or http3)", cfg.Protocol)
+	}
 	profile := config.Profile{
-		Type:           profileType,
-		Users:          users,
-		Duration:       duration,
-		Steps:          steps,
-		StepDuration:   cfg.StepDuration,
-		StopOnCrash:    stopOnCrash,
-		RPS:            cfg.RateLimit,
-		KeepAlive:      &keepAlive,
-		TLSFingerprint: cfg.TLSFingerprint,
+		Type:               profileType,
+		Users:              users,
+		Duration:           duration,
+		Steps:              steps,
+		StepDuration:       cfg.StepDuration,
+		StopOnCrash:        stopOnCrash,
+		RPS:                cfg.RateLimit,
+		KeepAlive:          &keepAlive,
+		TLSFingerprint:     cfg.TLSFingerprint,
+		InsecureSkipVerify: cfg.InsecureSkipVerify,
 	}
 	// For constant-rps the rate limit acts as the target; Normalize requires
 	// target_rps > 0 for that profile.
@@ -524,6 +533,7 @@ func scenarioFromConfig(cfg *dashboard.RunConfig) (*config.Scenario, error) {
 		Steps: []config.Step{
 			{
 				Name:    "request",
+				Type:    stepType,
 				Method:  method,
 				URL:     cfg.TargetURL,
 				Headers: cfg.Headers,
@@ -582,6 +592,8 @@ func runConfigFromMap(m map[string]interface{}) *dashboard.RunConfig {
 		}
 	}
 	c.TLSFingerprint = getString(m, "tls_fingerprint", "")
+	c.Protocol = getString(m, "protocol", "")
+	c.InsecureSkipVerify = getBool(m, "insecure_skip_verify", false)
 	c.Body = getString(m, "body", "")
 	c.Headers = getStringMap(m, "headers")
 	return c

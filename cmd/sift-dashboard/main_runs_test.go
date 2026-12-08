@@ -404,3 +404,67 @@ func TestApplyFindLimitPlanBattery(t *testing.T) {
 		t.Fatalf("plain step duration = %d, want 4", c.DurationSeconds)
 	}
 }
+
+func TestScenarioFromConfigHTTP3(t *testing.T) {
+	sc, err := scenarioFromConfig(&dashboard.RunConfig{
+		TargetURL:          "https://127.0.0.1:8443/hello",
+		Protocol:           "http3",
+		InsecureSkipVerify: true,
+	})
+	if err != nil {
+		t.Fatalf("scenarioFromConfig(http3): %v", err)
+	}
+	if len(sc.Steps) != 1 || sc.Steps[0].Type != "http3" {
+		t.Fatalf("steps = %+v, want one http3 step", sc.Steps)
+	}
+	if !sc.Profile.InsecureSkipVerify {
+		t.Error("profile insecure_skip_verify = false, want true")
+	}
+
+	// HTTP/3 over plain http must be refused by scenario validation.
+	if _, err := scenarioFromConfig(&dashboard.RunConfig{
+		TargetURL: "http://127.0.0.1:8443/hello",
+		Protocol:  "http3",
+	}); err == nil {
+		t.Fatal("http3 with http:// target: expected error, got nil")
+	}
+
+	// Unknown protocols are refused, not silently downgraded to HTTP.
+	if _, err := scenarioFromConfig(&dashboard.RunConfig{
+		TargetURL: "https://127.0.0.1:8443/hello",
+		Protocol:  "quic-udp-bogus",
+	}); err == nil {
+		t.Fatal("bogus protocol: expected error, got nil")
+	}
+
+	// Default protocol stays the historical HTTP step.
+	sc, err = scenarioFromConfig(&dashboard.RunConfig{TargetURL: "http://127.0.0.1:1/health"})
+	if err != nil {
+		t.Fatalf("scenarioFromConfig(default): %v", err)
+	}
+	if sc.Steps[0].Type != "http" {
+		t.Errorf("default step type = %q, want http", sc.Steps[0].Type)
+	}
+}
+
+func TestRunConfigFromMapHTTP3(t *testing.T) {
+	cfg := runConfigFromMap(map[string]interface{}{
+		"target_url":           "https://127.0.0.1:8443/hello",
+		"protocol":             "http3",
+		"insecure_skip_verify": true,
+		"users":                float64(5),
+	})
+	if cfg.Protocol != "http3" {
+		t.Errorf("protocol = %q, want http3 (map conversion must not drop it)", cfg.Protocol)
+	}
+	if !cfg.InsecureSkipVerify {
+		t.Error("insecure_skip_verify dropped by map conversion")
+	}
+	sc, err := scenarioFromConfig(cfg)
+	if err != nil {
+		t.Fatalf("scenarioFromConfig: %v", err)
+	}
+	if len(sc.Steps) != 1 || sc.Steps[0].Type != "http3" {
+		t.Fatalf("steps = %+v, want one http3 step", sc.Steps)
+	}
+}
