@@ -147,6 +147,7 @@ github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdu
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/revocation
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/scanner
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/scanner/owasp
+github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/scanner/templates
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/scanner/tls
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/store

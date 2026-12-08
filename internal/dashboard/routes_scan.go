@@ -24,5 +24,6 @@ func scanRoutes() []appRoute {
 		{path: "/api/jwt/scan", handler: (*Server).handleJWTScan},
 		{path: "/api/graphql/scan", handler: (*Server).handleGraphQLScan},
 		{path: "/api/websocket/scan", handler: (*Server).handleWebSocketScan},
+		{path: "/api/templates/run", handler: (*Server).handleTemplatesRun},
 	}
 }

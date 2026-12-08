@@ -1,0 +1,89 @@
+package dashboard
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func templatesPost(t *testing.T, s *Server, target, ticket, tmplYAML string) *httptest.ResponseRecorder {
+	t.Helper()
+	body, _ := json.Marshal(map[string]string{
+		"target": target, "authorized": ticket, "template": tmplYAML,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/templates/run", strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	s.handleTemplatesRun(rec, req)
+	return rec
+}
+
+const testLoginTemplate = `
+id: test-login-page
+info:
+  name: Login page present
+  severity: medium
+requests:
+  - path: /admin
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        words: ["Login"]
+`
+
+func TestTemplatesRunAuthorizedFinding(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "<title>Login</title>")
+	}))
+	defer srv.Close()
+
+	s := owaspTestServer(t)
+	writeDashboardPolicy(t, "127.0.0.1", "PT-1")
+
+	rec := templatesPost(t, s, srv.URL, "PT-1", testLoginTemplate)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("templates run = %d, want 200\nbody: %s", rec.Code, rec.Body.String())
+	}
+	var res TemplatesRunResult
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	if !res.OK || res.Found != 1 || res.Template != "test-login-page" {
+		t.Fatalf("result = %+v, want ok/found=1/template id", res)
+	}
+	if len(res.Findings) == 0 || res.Findings[0].Title != "Login page present" {
+		t.Fatalf("findings = %+v", res.Findings)
+	}
+}
+
+func TestTemplatesRunRequiresTicket(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "<title>Login</title>")
+	}))
+	defer srv.Close()
+
+	s := owaspTestServer(t)
+	writeDashboardPolicy(t, "127.0.0.1", "PT-1")
+
+	rec := templatesPost(t, s, srv.URL, "", testLoginTemplate)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("no-ticket run = %d, want 403\nbody: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "denied") {
+		t.Fatalf("body = %s, want denied reason", rec.Body.String())
+	}
+}
+
+func TestTemplatesRunBadTemplateRejected(t *testing.T) {
+	s := owaspTestServer(t)
+	writeDashboardPolicy(t, "127.0.0.1", "PT-1")
+
+	rec := templatesPost(t, s, "http://127.0.0.1:9", "PT-1", "id: [broken")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad template = %d, want 400\nbody: %s", rec.Code, rec.Body.String())
+	}
+}
