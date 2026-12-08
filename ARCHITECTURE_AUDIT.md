@@ -95,6 +95,17 @@ Leaf-level healthy (clean vet, acyclic, 450 tests, strong engine/attest coverage
 - **W7 trustkernel:** new leaf package `internal/trustkernel` owns the canonical-JSON encoding and RFC6962 Merkle primitives. Migrated behind unchanged goldens: `bounty.canonicalizeJSON` (delegate, error prefix preserved) and `translog` leaf/node/root/empty-root (type alias `Hash = trustkernel.Hash`, proof logic untouched). All golden/RFC6962 vector tests pass byte-identical. Certificate/baseline/urlcheck keep struct-marshal canonicalization (different mechanisms; golden-pinned) — a future migration must beat those pins deliberately.
 - **W2 adapters phase 1:** `scanner/core.Vuln`, `report.PentestFinding`, `pentest.Finding` gained one-way `Canonical()` adapters to `finding.Finding` (mirroring existing certificate/audit360 adapters), with dropped-field semantics documented per type and unit tests. Reverse adapters and caller migration are later phases.
 
+## Resolution update — W6 app service slice 1 (2026-12-08, verified)
+
+New `internal/app.RunFamilies` owns passive+intrusive scanner execution
+(construction, ordering, optional verifier annotation, error points).
+Both dashboard copies (pentest handler with live events+verifier, OWASP
+handler without) now call it; presentation stays in callbacks. Behavior
+preserved exactly — full dashboard suite passes unchanged. Remaining
+W6/W1 work: CLI pentest tree and audit360 orchestration onto the same
+service façade, then god-package splits (cmd/sift thin CLI, dashboard
+handlers-only).
+
 ## Resolution update — Phase C P0 cont. (2026-12-08, verified)
 
 - **W10 fixed (README):** all 67 `Sift v0.19.0` injections removed (pattern `Sift v0.19.0\n\nSift<rest>` → `<rest>`), title version restored, CLI invocations lowercased to `sift …`, binary list distinction (capital canonical vs lowercase aliases) preserved. Verified by grep (1 legit title hit remains).

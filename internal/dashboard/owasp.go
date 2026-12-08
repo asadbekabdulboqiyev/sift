@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/adminlock"
+	"github.com/asadbekabdulboqiyev/sift/internal/app"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	pentestgraph "github.com/asadbekabdulboqiyev/sift/internal/pentest"
 	proreport "github.com/asadbekabdulboqiyev/sift/internal/report"
@@ -712,30 +713,29 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Passive and intrusive families: extra, finer-grained findings on top of
-	// the ten categories. Both go through the same gate.
+	// the ten categories. Both go through the same gate, via the shared
+	// app service (no verifier annotation on this surface — same as before).
 	var allFindings []OWASPFinding
-	if req.Passive {
-		if ps, perr := scanner.NewPassiveScanner(target, gate, scanner.PassiveOptions{Paths: paths, HTTP3: req.HTTP3}); perr == nil {
-			for _, f := range ps.ScanAll(context.Background()) {
-				allFindings = append(allFindings, owaspToFinding(f))
-			}
-		} else {
-			notes = append(notes, "Passive checks skipped: "+perr.Error())
-		}
-	}
-	if intrusive {
-		if is, ierr := scanner.NewIntrusiveScanner(target, gate, intrusiveOpts); ierr == nil {
-			if families := is.Enabled(); len(families) > 0 {
-				notes = append(notes, "Intrusive families: "+strings.Join(families, ", ")+
-					". These probes can change server state; the target must be yours.")
-				for _, f := range is.ScanAll(context.Background()) {
-					allFindings = append(allFindings, owaspToFinding(f))
-				}
-			}
-		} else {
-			notes = append(notes, "Intrusive checks skipped: "+ierr.Error())
-		}
-	}
+	app.RunFamilies(context.Background(), target, gate, nil, app.FamilyOptions{
+		Passive:       req.Passive,
+		PassiveOpts:   scanner.PassiveOptions{Paths: paths, HTTP3: req.HTTP3},
+		Intrusive:     intrusive,
+		IntrusiveOpts: intrusiveOpts,
+	}, app.FamilyCallbacks{
+		OnFinding: func(f scanner.Vulnerability) {
+			allFindings = append(allFindings, owaspToFinding(f))
+		},
+		OnPassiveError: func(err error) {
+			notes = append(notes, "Passive checks skipped: "+err.Error())
+		},
+		OnIntrusiveFamilies: func(families []string) {
+			notes = append(notes, "Intrusive families: "+strings.Join(families, ", ")+
+				". These probes can change server state; the target must be yours.")
+		},
+		OnIntrusiveError: func(err error) {
+			notes = append(notes, "Intrusive checks skipped: "+err.Error())
+		},
+	})
 
 	// --- Honest assembly ----------------------------------------------------
 	cats := make([]OWASPCategoryResult, 0, len(owaspCategoryIDs))
