@@ -13,9 +13,11 @@ requests:
         status: [200]
       - type: word
         words: ["swagger"]
+        case-insensitive: true
   - path: /swagger
     matchers:
       - type: status
         status: [200]
       - type: word
         words: ["swagger"]
+        case-insensitive: true

@@ -12,3 +12,4 @@ requests:
       - type: word
         words: ["strict-transport-security"]
         negative: true
+        case-insensitive: true

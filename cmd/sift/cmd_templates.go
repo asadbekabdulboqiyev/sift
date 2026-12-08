@@ -132,7 +132,9 @@ func printTemplatesHelp(fs *flag.FlagSet) {
           negative: true                  # fires when the header is absent
 
   Matcher types: status | word | regex. Multiple matchers combine with
-  condition: and (default) or or; negative inverts one matcher.
+  condition: and (default) or or; negative inverts one matcher;
+  case-insensitive: true folds case for word/regex (needed for header-name
+  probes against canonical header casing).
 `)
 	_, _ = fmt.Fprintf(w, "═══════════════════════════════════════════════════════════════════\n")
 	_, _ = fmt.Fprintf(w, " EXAMPLES\n")

@@ -171,8 +171,16 @@ func evalMatcher(m Matcher, status int, haystack string) (bool, string) {
 		}
 		return false, fmt.Sprintf("status %d not in %v", status, m.Status)
 	case "word":
+		hay := haystack
+		if m.CaseInsensitive {
+			hay = strings.ToLower(haystack)
+		}
 		for _, w := range m.Words {
-			if strings.Contains(haystack, w) {
+			needle := w
+			if m.CaseInsensitive {
+				needle = strings.ToLower(w)
+			}
+			if strings.Contains(hay, needle) {
 				return true, fmt.Sprintf("word %q present", w)
 			}
 		}

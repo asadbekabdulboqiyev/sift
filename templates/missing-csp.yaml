@@ -12,3 +12,4 @@ requests:
       - type: word
         words: ["content-security-policy"]
         negative: true
+        case-insensitive: true

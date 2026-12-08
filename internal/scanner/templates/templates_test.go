@@ -124,6 +124,80 @@ requests:
 	}
 }
 
+// Header-dump keys use canonical casing ("Content-Security-Policy"), so a
+// lowercase word only matches when the matcher opts into case-insensitive
+// comparison. Without the flag a negated "missing header" matcher fires on
+// healthy targets — the exact false positive the bundled corpus used to
+// ship before this option existed.
+func TestRunTemplatesCaseInsensitive(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'self'")
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		w.Header().Set("Server", "Apache/2.4.1")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, "ok")
+	}))
+	defer srv.Close()
+
+	parse := func(id, body string) Template {
+		t.Helper()
+		tmpl, err := Parse([]byte(body))
+		if err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		return tmpl
+	}
+	ciNegative := parse("ci", `
+id: test-ci-missing-csp
+info: {name: CI missing CSP, severity: low}
+requests:
+  - path: /
+    matchers:
+      - type: word
+        words: ["content-security-policy"]
+        negative: true
+        case-insensitive: true
+`)
+	sensitiveNegative := parse("sensitive", `
+id: test-sensitive-missing-csp
+info: {name: Sensitive missing CSP, severity: low}
+requests:
+  - path: /
+    matchers:
+      - type: word
+        words: ["content-security-policy"]
+        negative: true
+`)
+	ciRegex := parse("ci-regex", `
+id: test-ci-server-regex
+info: {name: CI server regex, severity: info}
+requests:
+  - path: /
+    matchers:
+      - type: regex
+        regex: ["server:\\s+apache/"]
+        case-insensitive: true
+`)
+
+	findings, errs := Run(context.Background(), srv.URL, testGuard(t, false), []Template{ciNegative, sensitiveNegative, ciRegex})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	byID := map[string]bool{}
+	for _, f := range findings {
+		byID[f.ID] = true
+	}
+	if byID["test-ci-missing-csp"] {
+		t.Error("case-insensitive negated matcher fired on a present CSP header (false positive)")
+	}
+	if !byID["test-sensitive-missing-csp"] {
+		t.Error("case-sensitive negated matcher did not fire; default semantics changed unexpectedly")
+	}
+	if !byID["test-ci-server-regex"] {
+		t.Error("case-insensitive regex matcher did not fire on Server: Apache header")
+	}
+}
+
 func TestRunTemplatesExtractorChaining(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/start", func(w http.ResponseWriter, r *http.Request) {

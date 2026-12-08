@@ -66,6 +66,12 @@ type Matcher struct {
 	Words    []string `yaml:"words,omitempty"`
 	Regex    []string `yaml:"regex,omitempty"`
 	Negative bool     `yaml:"negative,omitempty"`
+	// CaseInsensitive folds case for word matching and compiles regex
+	// matchers with (?i). Header-name probes need it: the header dump uses
+	// canonical casing ("Content-Security-Policy"), so a case-sensitive
+	// lowercase word would never match a present header and a negated
+	// "missing header" matcher would fire on healthy targets.
+	CaseInsensitive bool `yaml:"case-insensitive,omitempty"`
 
 	compiled []*regexp.Regexp `yaml:"-"`
 }
@@ -77,6 +83,9 @@ type Extractor struct {
 	Type  string `yaml:"type"` // regex (only supported kind for now)
 	Name  string `yaml:"name"`
 	Regex string `yaml:"regex"`
+	// CaseInsensitive compiles the extractor regex with (?i), mirroring
+	// Nuclei's extractor option.
+	CaseInsensitive bool `yaml:"case-insensitive,omitempty"`
 
 	compiled *regexp.Regexp `yaml:"-"`
 }
@@ -174,7 +183,7 @@ func (t *Template) Validate() error {
 			if ex.Regex == "" {
 				return fmt.Errorf("templates: %s: request %d extractor %d (%s): regex is required", t.ID, i, j, ex.Name)
 			}
-			re, err := regexp.Compile(ex.Regex)
+			re, err := regexp.Compile(caseInsensitivePattern(ex.Regex, ex.CaseInsensitive))
 			if err != nil {
 				return fmt.Errorf("templates: %s: request %d extractor %d (%s): bad regex: %w", t.ID, i, j, ex.Name, err)
 			}
@@ -202,7 +211,7 @@ func (t *Template) Validate() error {
 				}
 				m.compiled = m.compiled[:0]
 				for _, pat := range m.Regex {
-					re, err := regexp.Compile(pat)
+					re, err := regexp.Compile(caseInsensitivePattern(pat, m.CaseInsensitive))
 					if err != nil {
 						return fmt.Errorf("templates: %s: request %d matcher %d: bad regex %q: %w", t.ID, i, j, pat, err)
 					}
@@ -215,4 +224,14 @@ func (t *Template) Validate() error {
 		}
 	}
 	return nil
+}
+
+// caseInsensitivePattern compiles pat case-insensitively when requested.
+// A leading (?i) scope is prepended; patterns that already carry their own
+// flag groups (e.g. (?m), (?P<name>...)) remain valid after it.
+func caseInsensitivePattern(pat string, insensitive bool) string {
+	if !insensitive || strings.HasPrefix(pat, "(?i)") {
+		return pat
+	}
+	return "(?i)" + pat
 }
