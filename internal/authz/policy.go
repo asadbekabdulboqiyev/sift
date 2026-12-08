@@ -3,6 +3,7 @@ package authz
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -178,6 +179,14 @@ func (ps PermissionSet) Add(p Permission) {
 }
 
 // Check reports whether a permission allows the given operation on a resource.
+//
+// All three dimensions must match: operation, resource (exact name, or "*"
+// wildcard on the permission side — the map key and struct field are both
+// consulted so hand-built sets fail closed), and organization (empty OrgID
+// on a permission is global; an org-scoped permission never grants another
+// org, and an empty caller orgID does not inherit org-scoped grants).
+// (Fixed 2026-12-08, audit P5: the previous wildcard loop ignored the
+// requested resource entirely, granting any resource under the operation.)
 func (ps PermissionSet) Check(op Operation, resource string, orgID string) bool {
 	if ps[op] == nil {
 		return false
@@ -185,17 +194,17 @@ func (ps PermissionSet) Check(op Operation, resource string, orgID string) bool 
 	active := func(p Permission) bool {
 		return p.Until.IsZero() || time.Now().Before(p.Until)
 	}
-	// Check exact resource match
-	if perm, ok := ps[op][resource]; ok && active(perm) {
-		if perm.OrgID == "" || perm.OrgID == orgID {
-			return true
+	for key, perm := range ps[op] {
+		if !active(perm) {
+			continue
 		}
-	}
-	// Check wildcard/resource matches
-	for _, perm := range ps[op] {
-		if active(perm) && perm.OrgID == orgID {
-			return true
+		if key != "*" && key != resource && perm.Resource != "*" && perm.Resource != resource {
+			continue
 		}
+		if perm.OrgID != "" && perm.OrgID != orgID {
+			continue
+		}
+		return true
 	}
 	return false
 }
@@ -485,6 +494,12 @@ func LoadPolicyOrDefault(path string) (Policy, error) {
 
 // AddEnvRules appends rules from a comma-separated SIFT_ALLOW-style
 // value. Each entry is a pattern, optionally "pattern@RFC3339" for an expiry.
+//
+// Every injected rule is logged at Info level (audit P7): environment-
+// supplied authorization must be visible in the process log even though
+// it never appears in argv (the audit trail deliberately avoids putting
+// secrets in argv, so env rules need their own record). Patterns are
+// host/CIDR patterns, not credentials, and logging them is the point.
 func (p *Policy) AddEnvRules(spec string) error {
 	for _, item := range strings.Split(spec, ",") {
 		item = strings.TrimSpace(item)
@@ -502,6 +517,11 @@ func (p *Policy) AddEnvRules(spec string) error {
 			return fmt.Errorf("empty allow pattern in %q", spec)
 		}
 		p.Rules = append(p.Rules, r)
+		attrs := []any{"pattern", r.Pattern, "approver", r.Approver, "source", "SIFT_ALLOW"}
+		if !r.Until.IsZero() {
+			attrs = append(attrs, "until", r.Until.Format(time.RFC3339))
+		}
+		slog.Info("authz: environment allow rule injected", attrs...)
 	}
 	return nil
 }

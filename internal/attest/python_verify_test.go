@@ -276,3 +276,26 @@ func TestStandalonePythonVerifierEnforcesAnchor(t *testing.T) {
 		t.Fatalf("--require-anchor without a pin was accepted (exit %d): %v", code, rep.failures())
 	}
 }
+
+// TestStandalonePythonVerifierUnpinnedFailsByDefault pins the fail-closed
+// standalone default (audit P1-A): with no pin and no flag, a perfectly
+// self-consistent bundle signed by a fresh key must NOT come back valid.
+// Integrity-only consumers use the Go library's Verify; this script is an
+// end-user acceptance tool and defaults to requiring an anchor.
+func TestStandalonePythonVerifierUnpinnedFailsByDefault(t *testing.T) {
+	py, script := requirePython(t)
+
+	b, samples, _ := newFixture(t, false)
+	bundlePath, samplesPath := writePack(t, b, samples)
+
+	rep, code := runPython(t, py, script,
+		"--bundle", bundlePath,
+		"--samples", samplesPath,
+	)
+	if code != 1 || rep.Valid {
+		t.Fatalf("unpinned bundle accepted by default (exit %d, valid=%v): %v", code, rep.Valid, rep.failures())
+	}
+	if joined := strings.Join(rep.failures(), "\n"); !strings.Contains(joined, "UNPINNED") {
+		t.Fatalf("failure did not name the unpinned issuer:\n%s", joined)
+	}
+}

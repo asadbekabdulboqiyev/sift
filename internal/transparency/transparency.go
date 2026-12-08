@@ -163,6 +163,11 @@ type Status struct {
 	Present  bool // a log exists on this machine
 	Anchored bool
 	Verified bool
+	// Pinned reports whether verification was anchored to a caller-pinned
+	// key (local log key in Check, --log-key in the CLI certificate flow).
+	// Verified without Pinned means self-consistent only: the bundle's own
+	// key vouches for itself (TOFU) — never present that as anchored trust.
+	Pinned   bool
 	Index    int64
 	TreeSize int64
 }
@@ -185,6 +190,7 @@ func (c Config) Check(artifact []byte) (Status, error) {
 		Present:  true,
 		Anchored: st.Anchored,
 		Verified: st.Verified,
+		Pinned:   true, // verified against this machine log's own key
 		Index:    st.Index,
 		TreeSize: st.TreeHead.TreeSize,
 	}, nil

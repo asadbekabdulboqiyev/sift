@@ -596,11 +596,15 @@ type certificateVerifyJSON struct {
 
 // transparencyJSON is the inclusion-proof verdict for one certificate.
 type transparencyJSON struct {
-	Enabled  bool   `json:"enabled"`
-	Required bool   `json:"required"`
-	Present  bool   `json:"present"`
-	Anchored bool   `json:"anchored"`
-	Verified bool   `json:"verified"`
+	Enabled  bool `json:"enabled"`
+	Required bool `json:"required"`
+	Present  bool `json:"present"`
+	Anchored bool `json:"anchored"`
+	Verified bool `json:"verified"`
+	// Pinned distinguishes "verified against a caller-pinned log key" from
+	// TOFU self-consistency (Verified with no pinned key). Consumers making
+	// trust decisions must require Pinned.
+	Pinned   bool   `json:"pinned"`
 	Index    int64  `json:"index,omitempty"`
 	TreeSize int64  `json:"tree_size,omitempty"`
 	Status   string `json:"status"`
@@ -672,6 +676,7 @@ func certificateTransparency(c *certificate.Certificate, tr transparency.Config,
 			st := transparency.Status{
 				Present:  true,
 				Anchored: true,
+				Pinned:   logKey != nil,
 				Index:    c.Transparency.LeafIndex,
 				TreeSize: c.Transparency.TreeHead.TreeSize,
 			}
@@ -694,6 +699,7 @@ func certificateTransparency(c *certificate.Certificate, tr transparency.Config,
 	st := transparency.Status{
 		Present:  true,
 		Anchored: true,
+		Pinned:   logKey != nil,
 		Index:    b.LeafIndex,
 		TreeSize: b.TreeHead.TreeSize,
 	}
@@ -711,6 +717,7 @@ func transparencyJSONOf(st transparency.Status, tr transparency.Config) *transpa
 		Present:  st.Present,
 		Anchored: st.Anchored,
 		Verified: st.Verified,
+		Pinned:   st.Pinned,
 		Index:    st.Index,
 		TreeSize: st.TreeSize,
 		Status:   st.Describe(),

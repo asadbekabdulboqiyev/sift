@@ -127,6 +127,23 @@ func VerifyBundle(b Bundle, artifact []byte, logKey, witnessKey ed25519.PublicKe
 	return nil
 }
 
+// VerifyBundlePinned is VerifyBundle with trust-on-first-use refused: the
+// log key must be pinned by the caller (a bundle whose tree head was signed
+// by whatever key the head itself carries proves only self-consistency),
+// and a witness cosignature, when the bundle carries one, must likewise be
+// pinned. Acceptance decisions about *where* an artifact was anchored must
+// use this entry point; VerifyBundle remains for integrity-only checks
+// (audit P1-B, 2026-12-08).
+func VerifyBundlePinned(b Bundle, artifact []byte, logKey, witnessKey ed25519.PublicKey) error {
+	if logKey == nil {
+		return fmt.Errorf("translog: unpinned bundle refused: no log key pinned (TOFU proves only self-consistency)")
+	}
+	if b.Witness != nil && witnessKey == nil {
+		return fmt.Errorf("translog: bundle carries a witness cosignature but no witness key is pinned (TOFU refused)")
+	}
+	return VerifyBundle(b, artifact, logKey, witnessKey, false)
+}
+
 // Witnessed reports whether the bundle carries a witness cosignature.
 func (b Bundle) Witnessed() bool { return b.Witness != nil }
 

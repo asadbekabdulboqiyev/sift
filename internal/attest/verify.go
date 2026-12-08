@@ -277,6 +277,18 @@ func Verify(b Bundle, samples map[string][]Record) VerifyResult {
 	return VerifyWith(b, samples, VerifyOptions{})
 }
 
+// VerifyStrict is Verify with the trust anchor mandatory: the bundle's
+// signing key must be present in store, and store may be nil only to mean
+// "accept no issuer" (which fails closed). Use this whenever the verdict
+// must establish *who* issued the evidence, not merely that the bytes are
+// internally consistent. Plain Verify leaves issuer-trust unpinned when no
+// store is configured — correct for integrity-only checks, dangerous as an
+// acceptance decision (audit P1-A, 2026-12-08: a forger's fresh key passed
+// library-default verification as VALID).
+func VerifyStrict(b Bundle, samples map[string][]Record, store *TrustStore) VerifyResult {
+	return VerifyWith(b, samples, VerifyOptions{TrustStore: store, RequireTrustAnchor: true})
+}
+
 // VerifyWith is Verify with explicit limits.
 //
 // The result is named (G-1) because a recovered panic skips the final

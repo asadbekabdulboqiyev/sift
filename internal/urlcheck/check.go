@@ -458,6 +458,70 @@ type httpCheckResult struct {
 	finalURL        string
 }
 
+// allowPrivateURLCheckTargets is a test-only opt-in: the urlcheck suite
+// spins up httptest servers on 127.0.0.1, which the SSRF dial guard below
+// correctly refuses in production. TestMain sets this true; production
+// leaves it false. It is never set from request data or configuration.
+var allowPrivateURLCheckTargets bool
+
+// blockedDialIP reports whether dialing ip would reach a non-public target:
+// loopback, RFC1918/ULA private space, link-local (incl. the cloud metadata
+// address 169.254.169.254), multicast, unspecified, CGNAT 100.64/10, and
+// 0.0.0.0/8. This is stricter than isPrivateIP (which exists for scoring).
+func blockedDialIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		return true
+	}
+	if ip4 := ip.To4(); ip4 != nil {
+		if ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127 { // 100.64.0.0/10 CGNAT
+			return true
+		}
+		if ip4[0] == 0 { // 0.0.0.0/8 "this host on this network"
+			return true
+		}
+	}
+	return false
+}
+
+// ssrfSafeDialContext resolves the destination and refuses the connection
+// when any resolved address is blocked (see blockedDialIP) — checked at
+// dial time, so DNS rebinding between a pre-check and the dial cannot slip
+// a private target past, and every redirect hop is covered because each
+// hop dials through here. The checked IP is dialed directly; TLS
+// ServerName still comes from the URL hostname via the transport.
+func ssrfSafeDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	if allowPrivateURLCheckTargets {
+		return dialer.DialContext(ctx, network, addr)
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if blockedDialIP(ip) {
+			return nil, fmt.Errorf("urlcheck: blocked non-public target %s", host)
+		}
+		return dialer.DialContext(ctx, network, addr)
+	}
+	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	if len(addrs) == 0 {
+		return nil, fmt.Errorf("urlcheck: no addresses for host %s", host)
+	}
+	for _, a := range addrs {
+		if blockedDialIP(a.IP) {
+			return nil, fmt.Errorf("urlcheck: host %s resolves to a non-public address %s — blocked", host, a.IP)
+		}
+	}
+	return dialer.DialContext(ctx, network, net.JoinHostPort(addrs[0].IP.String(), port))
+}
+
 var newURLCheckHTTPClient = func(u *url.URL, hops *[]RedirectHop) *http.Client {
 	client := &http.Client{Timeout: 6 * time.Second, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		*hops = append(*hops, RedirectHop{URL: req.URL.String(), Host: req.URL.Hostname()})
@@ -466,9 +530,11 @@ var newURLCheckHTTPClient = func(u *url.URL, hops *[]RedirectHop) *http.Client {
 		}
 		return nil
 	}}
+	transport := &http.Transport{DialContext: ssrfSafeDialContext}
 	if u.Scheme == "https" {
-		client.Transport = &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}
-	} //nolint:gosec // diagnostic inspection
+		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12} //nolint:gosec // diagnostic inspection
+	}
+	client.Transport = transport
 	return client
 }
 

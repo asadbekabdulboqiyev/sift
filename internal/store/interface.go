@@ -1,6 +1,17 @@
 // Package store defines the persistence interfaces for the control-plane.
 // These are intentionally storage-agnostic: the in-memory implementation
 // satisfies the contracts for local tests; Postgres is the enterprise target.
+//
+// Status (2026-12-08 audit W8): this control plane (store/tenant/rbac/
+// auditdb + postgres) is implemented and tested — memstore at 100%
+// statement coverage, postgres at 84.7% against live PG16 — but it is NOT
+// yet wired into any shipped binary; the dashboard still uses file-based
+// authz + demostore. Wiring it (replacing file auth incrementally) or
+// formally marking it experimental under internal/controlplane is an
+// open product decision tracked in ARCHITECTURE_AUDIT.md. Until then,
+// treat this package as a tested-but-unshipped second persistence stack:
+// do not build new features on the assumption it is reachable in
+// production paths.
 package store
 
 import (

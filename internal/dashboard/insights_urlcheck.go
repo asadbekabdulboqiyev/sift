@@ -3,6 +3,7 @@ package dashboard
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -65,12 +66,55 @@ func urlCheckHistoryPath() string {
 	return filepath.Join(authz.ConfigHome(), "url-check-history.jsonl")
 }
 
+// sensitiveQueryKey reports whether a query parameter name looks like it
+// carries a credential. Matching is substring-based on the lowercase name
+// for the high-signal fragments, plus an exact set for short common names.
+func sensitiveQueryKey(name string) bool {
+	n := strings.ToLower(name)
+	for _, frag := range []string{"token", "secret", "password", "passwd", "api_key", "apikey", "auth", "session", "signature", "credential", "private"} {
+		if strings.Contains(n, frag) {
+			return true
+		}
+	}
+	switch n {
+	case "key", "pwd", "pass", "sig", "sid", "jwt", "code", "reset", "verify":
+		return true
+	}
+	return false
+}
+
+// redactURLForHistory strips credentials from a URL before it is persisted
+// to the history JSONL (audit P6): userinfo is removed, sensitive query
+// values become REDACTED, and the fragment is dropped (it can carry OAuth
+// tokens and is never needed for audit traceability). Unparseable input
+// is replaced wholesale rather than persisted raw — a URL that cannot be
+// parsed cannot be proven credential-free.
+func redactURLForHistory(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "<redacted-unparseable-url>"
+	}
+	u.User = nil
+	u.Fragment = ""
+	u.RawFragment = ""
+	if u.RawQuery != "" {
+		q := u.Query()
+		for key := range q {
+			if sensitiveQueryKey(key) {
+				q.Set(key, "REDACTED")
+			}
+		}
+		u.RawQuery = q.Encode()
+	}
+	return u.String()
+}
+
 // appendUrlCheckHistory appends one JSONL line for CI/audit traceability.
 // It never fails the request if the append itself fails.
 func appendUrlCheckHistory(rawURL string, res urlcheck.Result) {
 	entry := urlCheckHistoryEntry{
 		CheckedAt: res.CheckedAt,
-		URL:       rawURL,
+		URL:       redactURLForHistory(rawURL),
 		Verdict:   res.Verdict,
 		RiskLevel: res.RiskLevel,
 		RiskScore: res.RiskScore,

@@ -547,16 +547,16 @@ def check_trust(
     issuer_key: Optional[str], pinned: Sequence[str], require_anchor: bool, report: Report
 ) -> None:
     if not pinned:
-        if require_anchor:
-            report.fail(
-                "issuer-trust",
-                "no issuer key was pinned but --require-anchor was given",
-            )
-            return
-        report.skip(
+        # Fail-closed by default (audit P1-A, 2026-12-08): an unpinned
+        # bundle is "not corrupted", never "trusted" — a forger's fresh key
+        # produces exactly that. --require-anchor is kept for compatibility
+        # and now merely restates the default.
+        report.fail(
             "issuer-trust",
-            "UNPINNED: the bundle carries its own signer key; pass --trust-key "
-            "or --trust-store to establish who issued it",
+            "UNPINNED: no issuer key was pinned; the bundle carries its own "
+            "signer key, which proves integrity only. Pass --trust-key or "
+            "--trust-store to establish who issued it"
+            + (" (--require-anchor given)" if require_anchor else ""),
         )
         return
 
@@ -893,7 +893,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--require-anchor",
         action="store_true",
-        help="fail unless the bundle's signer is pinned",
+        help="fail unless the bundle's signer is pinned (this is already the default; flag kept for compatibility)",
     )
     parser.add_argument("--json", action="store_true", help="emit a JSON report")
     parser.add_argument(

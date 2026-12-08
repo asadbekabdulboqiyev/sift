@@ -11,16 +11,18 @@
 package translog
 
 import (
-	"crypto/sha256"
 	"errors"
-	"math/bits"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/trustkernel"
 )
 
 // HashSize is the size in bytes of a leaf or node hash (SHA-256).
-const HashSize = sha256.Size
+const HashSize = trustkernel.HashSize
 
-// Hash is one 32-byte Merkle hash.
-type Hash [HashSize]byte
+// Hash is one 32-byte Merkle hash. It aliases trustkernel.Hash so values
+// are interchangeable with the shared primitives (consolidated
+// 2026-12-08, audit W7); the RFC6962 vector tests pin the bytes.
+type Hash = trustkernel.Hash
 
 // ErrBadIndex is returned when a leaf index is outside the tree.
 var ErrBadIndex = errors.New("translog: leaf index outside the tree")
@@ -29,51 +31,20 @@ var ErrBadIndex = errors.New("translog: leaf index outside the tree")
 var ErrBadSize = errors.New("translog: tree size outside the log")
 
 // EmptyRoot returns the RFC 6962 empty-tree hash, SHA-256 of the empty string.
-func EmptyRoot() Hash { return sha256.Sum256(nil) }
+func EmptyRoot() Hash { return trustkernel.EmptyRoot() }
 
 // LeafHash returns SHA-256(0x00 || data), the RFC 6962 leaf hash.
-func LeafHash(data []byte) Hash {
-	h := sha256.New()
-	h.Write([]byte{0})
-	h.Write(data)
-	var out Hash
-	copy(out[:], h.Sum(nil))
-	return out
-}
+func LeafHash(data []byte) Hash { return trustkernel.LeafHash(data) }
 
 // nodeHash returns SHA-256(0x01 || left || right), the RFC 6962 node hash.
-func nodeHash(left, right Hash) Hash {
-	h := sha256.New()
-	h.Write([]byte{1})
-	h.Write(left[:])
-	h.Write(right[:])
-	var out Hash
-	copy(out[:], h.Sum(nil))
-	return out
-}
+func nodeHash(left, right Hash) Hash { return trustkernel.NodeHash(left, right) }
 
 // largestPow2LessThan returns the largest power of two strictly less than n,
 // for n > 1.
-func largestPow2LessThan(n int) int {
-	return 1 << (bits.Len(uint(n-1)) - 1)
-}
+func largestPow2LessThan(n int) int { return trustkernel.LargestPow2LessThan(n) }
 
-// root computes the Merkle Tree Hash of leafHashes per RFC 6962:
-//
-//	MTH({})     = SHA-256()
-//	MTH({d0})   = SHA-256(0x00 || d0)
-//	MTH(D[n])   = SHA-256(0x01 || MTH(D[0:k]) || MTH(D[k:n])), k = largest pow2 < n
-func root(leafHashes []Hash) Hash {
-	n := len(leafHashes)
-	switch n {
-	case 0:
-		return EmptyRoot()
-	case 1:
-		return leafHashes[0]
-	}
-	k := largestPow2LessThan(n)
-	return nodeHash(root(leafHashes[:k]), root(leafHashes[k:]))
-}
+// root computes the Merkle Tree Hash of leafHashes per RFC 6962.
+func root(leafHashes []Hash) Hash { return trustkernel.MerkleRoot(leafHashes) }
 
 // inclusionPath returns the audit path proving leaf m is in a tree of size n,
 // per RFC 6962 PATH.
