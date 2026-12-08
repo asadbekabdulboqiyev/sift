@@ -1,6 +1,7 @@
 package templates
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -27,7 +28,14 @@ func Run(ctx context.Context, baseURL string, gate *scanner.Guard, tmpls []Templ
 	for _, t := range tmpls {
 		// Extractor variables are scoped to one template run (request
 		// chaining): values captured by earlier requests feed later ones.
-		vars := map[string]string{}
+		// Nuclei built-ins are seeded first so {{BaseURL}} & friends work
+		// in converted templates; extractors may shadow them per run.
+		vars := map[string]string{
+			"BaseURL":  base.Scheme + "://" + base.Host,
+			"Scheme":   base.Scheme,
+			"Hostname": base.Hostname(),
+			"Port":     base.Port(),
+		}
 		for ri, req := range t.Requests {
 			if ctx.Err() != nil {
 				errs = append(errs, fmt.Errorf("templates: %s: %w", t.ID, ctx.Err()))
@@ -112,11 +120,14 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		if m == nil {
 			continue
 		}
-		val := m[0]
-		if len(m) > 1 {
-			val = m[1]
+		group := ex.Group
+		if group == 0 && len(m) > 1 {
+			group = 1
 		}
-		vars[ex.Name] = val
+		if group >= len(m) {
+			continue // requested group does not exist in this match
+		}
+		vars[ex.Name] = m[group]
 	}
 
 	matchedAny := false
@@ -191,6 +202,22 @@ func evalMatcher(m Matcher, status int, headerHaystack, bodyHaystack string) (bo
 			}
 		}
 		return false, fmt.Sprintf("size %d not in %v (%s)", n, m.Size, partOrAll(m.Part))
+	case "binary":
+		patterns := m.compiledBytes
+		if len(patterns) == 0 {
+			// Hand-built template bypassing Parse: decode defensively.
+			for _, pat := range m.Binary {
+				if decoded, derr := decodeBinaryPattern(pat); derr == nil {
+					patterns = append(patterns, decoded)
+				}
+			}
+		}
+		for _, pat := range patterns {
+			if bytes.Contains([]byte(haystack), pat) {
+				return true, fmt.Sprintf("binary pattern %q present (%s)", pat, partOrAll(m.Part))
+			}
+		}
+		return false, fmt.Sprintf("no binary pattern present (%s)", partOrAll(m.Part))
 	case "word":
 		hay := haystack
 		if m.CaseInsensitive {

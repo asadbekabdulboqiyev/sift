@@ -44,6 +44,8 @@
 package templates
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"regexp"
 	"strings"
@@ -65,11 +67,14 @@ type Info struct {
 // Type are consulted; others are ignored with a validation warning-free
 // pass (unknown types are rejected at load).
 type Matcher struct {
-	Type   string   `yaml:"type"` // status | word | regex | size
+	Type   string   `yaml:"type"` // status | word | regex | size | binary
 	Status []int    `yaml:"status,omitempty"`
 	Words  []string `yaml:"words,omitempty"`
 	Regex  []string `yaml:"regex,omitempty"`
 	Size   []int    `yaml:"size,omitempty"`
+	// Binary holds hex- or base64-encoded byte patterns (Nuclei parity);
+	// decoded once at validation into compiledBytes.
+	Binary []string `yaml:"binary,omitempty"`
 	// Part selects what word/regex/size matchers test: header (canonical
 	// "Name: value" dump), body, or all (default: dump + body, the
 	// historical combined haystack). Nuclei parity.
@@ -82,7 +87,8 @@ type Matcher struct {
 	// "missing header" matcher would fire on healthy targets.
 	CaseInsensitive bool `yaml:"case-insensitive,omitempty"`
 
-	compiled []*regexp.Regexp `yaml:"-"`
+	compiled      []*regexp.Regexp `yaml:"-"`
+	compiledBytes [][]byte         `yaml:"-"`
 }
 
 // Extractor captures a value from a response into a named variable for
@@ -92,6 +98,9 @@ type Extractor struct {
 	Type  string `yaml:"type"` // regex (only supported kind for now)
 	Name  string `yaml:"name"`
 	Regex string `yaml:"regex"`
+	// Group selects the numbered capture group (Nuclei parity); 0 means
+	// group 1 when the pattern has one, else the whole match.
+	Group int `yaml:"group,omitempty"`
 	// CaseInsensitive compiles the extractor regex with (?i), mirroring
 	// Nuclei's extractor option.
 	CaseInsensitive bool `yaml:"case-insensitive,omitempty"`
@@ -117,13 +126,25 @@ type Template struct {
 	Requests []Request `yaml:"requests"`
 }
 
-// Parse decodes and validates one template document.
+// Parse decodes and validates one template document. The native format
+// decodes strictly (unknown fields are errors, so typos cannot silently
+// neuter a check). A document that fails strict decoding gets one chance
+// at the Nuclei-format subset (nuclei_compat.go): if it carries `http:`
+// blocks it is lowered onto the native model and validated by the same
+// rules; otherwise the original strict error is returned unchanged.
 func Parse(data []byte) (Template, error) {
 	var t Template
 	dec := yaml.NewDecoder(strings.NewReader(string(data)))
 	dec.KnownFields(true)
 	if err := dec.Decode(&t); err != nil {
-		return Template{}, fmt.Errorf("templates: parse: %w", err)
+		converted, ok, cerr := parseNucleiCompat(data)
+		if cerr != nil || !ok {
+			return Template{}, fmt.Errorf("templates: parse: %w", err)
+		}
+		if verr := converted.Validate(); verr != nil {
+			return Template{}, verr
+		}
+		return converted, nil
 	}
 	if err := t.Validate(); err != nil {
 		return Template{}, err
@@ -190,6 +211,9 @@ func (t *Template) Validate() error {
 				return fmt.Errorf("templates: %s: request %d extractor %d: unknown type %q (only regex is supported)", t.ID, i, j, ex.Type)
 			}
 			ex.Type = "regex"
+			if ex.Group < 0 {
+				return fmt.Errorf("templates: %s: request %d extractor %d (%s): group %d out of range (must be >= 0)", t.ID, i, j, ex.Name, ex.Group)
+			}
 			if ex.Regex == "" {
 				return fmt.Errorf("templates: %s: request %d extractor %d (%s): regex is required", t.ID, i, j, ex.Name)
 			}
@@ -206,6 +230,11 @@ func (t *Template) Validate() error {
 				m.Part = "all"
 			case "header", "body":
 				m.Part = strings.ToLower(m.Part)
+			case "content_type", "set_cookie":
+				// Nuclei corpus parts that name a specific response
+				// header; both live in the header dump, so header
+				// scoping is the faithful available approximation.
+				m.Part = "header"
 			default:
 				return fmt.Errorf("templates: %s: request %d matcher %d: part %q must be header, body or all", t.ID, i, j, m.Part)
 			}
@@ -234,6 +263,21 @@ func (t *Template) Validate() error {
 				if m.Part == "all" {
 					m.Part = "body"
 				}
+			case "binary":
+				if len(m.Binary) == 0 {
+					return fmt.Errorf("templates: %s: request %d matcher %d: binary matcher needs at least one pattern", t.ID, i, j)
+				}
+				m.compiledBytes = m.compiledBytes[:0]
+				for _, pat := range m.Binary {
+					decoded, derr := decodeBinaryPattern(pat)
+					if derr != nil {
+						return fmt.Errorf("templates: %s: request %d matcher %d: bad binary pattern %q: %w", t.ID, i, j, pat, derr)
+					}
+					m.compiledBytes = append(m.compiledBytes, decoded)
+				}
+				if m.Part == "all" {
+					m.Part = "body"
+				}
 			case "word":
 				if len(m.Words) == 0 {
 					return fmt.Errorf("templates: %s: request %d matcher %d: word matcher needs at least one word", t.ID, i, j)
@@ -251,12 +295,29 @@ func (t *Template) Validate() error {
 					m.compiled = append(m.compiled, re)
 				}
 			default:
-				return fmt.Errorf("templates: %s: request %d matcher %d: unknown type %q (status|word|regex|size)", t.ID, i, j, m.Type)
+				return fmt.Errorf("templates: %s: request %d matcher %d: unknown type %q (status|word|regex|size|binary)", t.ID, i, j, m.Type)
 			}
 			m.Type = strings.ToLower(m.Type)
 		}
 	}
 	return nil
+}
+
+// decodeBinaryPattern decodes a binary-matcher pattern the way Nuclei
+// templates write them: hex first, then base64 (padded or raw). Anything
+// else is a validation error — a pattern that silently degraded to its
+// literal text would match the wrong bytes.
+func decodeBinaryPattern(pat string) ([]byte, error) {
+	if decoded, err := hex.DecodeString(pat); err == nil {
+		return decoded, nil
+	}
+	if decoded, err := base64.StdEncoding.DecodeString(pat); err == nil {
+		return decoded, nil
+	}
+	if decoded, err := base64.RawStdEncoding.DecodeString(pat); err == nil {
+		return decoded, nil
+	}
+	return nil, fmt.Errorf("neither hex nor base64")
 }
 
 // caseInsensitivePattern compiles pat case-insensitively when requested.
