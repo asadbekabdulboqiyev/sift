@@ -3,13 +3,11 @@ package dashboard
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/app"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
-	pentestgraph "github.com/asadbekabdulboqiyev/sift/internal/pentest"
 	proreport "github.com/asadbekabdulboqiyev/sift/internal/report"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner"
 	"github.com/asadbekabdulboqiyev/sift/internal/shared"
@@ -326,71 +324,22 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	// Score and grade cover the categories that were actually tested. Claiming
-	// a grade over untested categories would be the exact dishonesty this tool
-	// exists to avoid, so the counts travel with the score.
-	score, grade := 0, ""
-	if tested > 0 {
-		score = (100*passed + tested/2) / tested
-		grade = owaspGrade(score)
-	}
-	if len(notTested) > 0 {
-		notes = append(notes, fmt.Sprintf(
-			"NOT TESTED: %s — no probe reached the server for these categories (gate refusal, dry run, or connection failure). Score covers %d of %d categories.",
-			strings.Join(notTested, ", "), tested, len(owaspCategoryIDs)))
-	}
-
-	// Confidence summary: regroup the confidence already carried by findings.
-	// No new findings are created; empty/unknown values count as unchecked.
-	confidences := make([]string, 0, len(allFindings))
-	for _, f := range allFindings {
-		confidences = append(confidences, f.Confidence)
-	}
-	notes = append(notes, dashboardConfidenceSummary(confidences))
-	if warn := dashboardTLSVerifyWarning(scanInsecureTLS); warn != "" {
-		notes = append(notes, warn)
-	}
-
-	st := gate.Stats()
-	if st.RequestsRefused > 0 {
-		notes = append(notes, fmt.Sprintf(
-			"Gate refused %d probe(s): out-of-scope=%d intrusive-off=%d budget=%d rate=%d dry-run=%d.",
-			st.RequestsRefused, st.RefusedOutOfScope, st.RefusedIntrusive,
-			st.RefusedBudget, st.RefusedRate, st.RefusedDryRun))
-	}
-
-	scopeOut := scope
-	if req.AllowAll {
-		scopeOut = []string{"* (allow-all)"}
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	var graphRows []pentestgraph.Finding
-	for _, f := range allFindings {
-		graphRows = append(graphRows, pentestgraph.Finding{
-			ID: f.ID, Title: f.Title, Severity: f.Severity, CWE: f.CWE,
-			URL: target, Evidence: f.Evidence,
-			Request: f.Request, Response: f.Response,
-		})
-	}
-
-	writeJSON(w, OWASPScanResult{
-		OK:            true,
-		Target:        target,
-		Scope:         scopeOut,
-		DryRun:        req.DryRun,
-		Intrusive:     intrusive,
-		Passive:       req.Passive,
-		Tested:        tested,
-		Total:         len(owaspCategoryIDs),
-		Score:         score,
-		Grade:         grade,
-		Categories:    cats,
-		Findings:      allFindings,
-		Gate:          st,
-		Notes:         notes,
-		AttackSurface: pentestgraph.BuildGraph(target, graphRows),
+	result := assembleOWASPResult(owaspAssembly{
+		target:          target,
+		cats:            cats,
+		allFindings:     allFindings,
+		tested:          tested,
+		passed:          passed,
+		notTested:       notTested,
+		notes:           notes,
+		gateStats:       gate.Stats(),
+		scope:           scope,
+		req:             req,
+		intrusive:       intrusive,
+		scanInsecureTLS: scanInsecureTLS,
 	})
+	w.Header().Set("Content-Type", "application/json")
+	writeJSON(w, result)
 }
 
 // owaspWriteError writes a JSON error body, so the UI never has to parse a
