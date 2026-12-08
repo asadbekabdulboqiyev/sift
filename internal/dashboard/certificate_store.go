@@ -42,8 +42,9 @@ var (
 	// if its signature is valid.
 	revokedStoreMu   sync.Mutex
 	revokedStorePath string
-	revokedStore     map[string]struct{}          // certificate_id -> {}
-	revocationProofs map[string]*revocation.Proof // certificate_id -> signed proof
+	revokedStore     map[string]struct{}            // certificate_id -> {}
+	revocationProofs map[string]*revocation.Proof   // certificate_id -> signed proof
+	revocationMeta   map[string]revocationMetaEntry // certificate_id -> unsigned/proof reason+time
 	revokedStoreInit sync.Once
 	revokedStoreErr  error
 
@@ -54,6 +55,15 @@ var (
 	orgStoreInit sync.Once
 	orgStoreErr  error
 )
+
+// revocationMetaEntry is the human-readable part of a revocation record. The
+// unsigned dashboard entry and the signed proof both carry it; keeping it
+// separately lets status surfaces answer "when/why" even before (or without)
+// a portable signed proof.
+type revocationMetaEntry struct {
+	Reason    string
+	RevokedAt string
+}
 
 func certStoreEnsure() error {
 	certStoreInit.Do(func() {
@@ -233,6 +243,7 @@ func revokedStoreInitOnce() error {
 	revokedStorePath = filepath.Join(home, "revoked.jsonl")
 	revokedStore = make(map[string]struct{})
 	revocationProofs = make(map[string]*revocation.Proof)
+	revocationMeta = make(map[string]revocationMetaEntry)
 
 	f, err := os.Open(filepath.Clean(revokedStorePath)) // #nosec G304
 	if err != nil {
@@ -261,103 +272,71 @@ func revokedStoreInitOnce() error {
 		}
 		if entry.CertificateID != "" {
 			revokedStore[entry.CertificateID] = struct{}{}
+			meta := revocationMeta[entry.CertificateID]
+			if entry.Reason != "" {
+				meta.Reason = entry.Reason
+			}
+			if entry.RevokedAt != "" {
+				meta.RevokedAt = entry.RevokedAt
+			}
 			if entry.Proof != nil {
 				revocationProofs[entry.CertificateID] = entry.Proof
+				if entry.Proof.Statement.Reason != "" {
+					meta.Reason = entry.Proof.Statement.Reason
+				}
+				if entry.Proof.Statement.RevokedAt != "" {
+					meta.RevokedAt = entry.Proof.Statement.RevokedAt
+				}
 			}
+			revocationMeta[entry.CertificateID] = meta
 		}
 	}
 	return sc.Err()
 }
 
+// revocationStoreSnapshot is one consistent read of the local revocation
+// store for an ID: the unsigned local mark, its reason/time, and the signed
+// proof when one has been stored. Status helpers verify the proof against
+// the artifact before calling it authoritative; the local mark alone is
+// already decisive inside this dashboard (same trust posture as the verify
+// endpoints).
+type revocationStoreSnapshot struct {
+	LocalRevoked bool
+	Reason       string
+	RevokedAt    string
+	Proof        *revocation.Proof
+}
+
+func certStoreRevocationSnapshot(id string) revocationStoreSnapshot {
+	if id == "" {
+		return revocationStoreSnapshot{}
+	}
+	if err := revokedStoreEnsure(); err != nil {
+		return revocationStoreSnapshot{}
+	}
+	revokedStoreMu.Lock()
+	defer revokedStoreMu.Unlock()
+	_, local := revokedStore[id]
+	meta := revocationMeta[id]
+	return revocationStoreSnapshot{
+		LocalRevoked: local,
+		Reason:       meta.Reason,
+		RevokedAt:    meta.RevokedAt,
+		Proof:        revocationProofs[id],
+	}
+}
+
 // certStoreIsRevoked returns true if the given certificate ID is revoked.
 func certStoreIsRevoked(id string) bool {
-	if id == "" {
-		return false
-	}
-	if err := revokedStoreEnsure(); err != nil {
-		return false
-	}
-	revokedStoreMu.Lock()
-	defer revokedStoreMu.Unlock()
-	_, ok := revokedStore[id]
-	return ok
+	return certStoreRevocationSnapshot(id).LocalRevoked
 }
 
-// certStoreRevoke marks a certificate as revoked and appends to the revocation
-// store. Returns false (no-op) if already revoked.
-func certStoreRevoke(id, reason string) (bool, error) {
-	if id == "" {
-		return false, nil
-	}
-	if err := revokedStoreEnsure(); err != nil {
-		return false, err
-	}
-	revokedStoreMu.Lock()
-	defer revokedStoreMu.Unlock()
-	if _, ok := revokedStore[id]; ok {
-		return false, nil // already revoked
-	}
-	revokedStore[id] = struct{}{}
-
-	entry := map[string]any{
-		"certificate_id": id,
-		"reason":         reason,
-		"revoked_at":     certTimestamp(),
-	}
-	line, err := json.Marshal(entry)
-	if err != nil {
-		return false, err
-	}
-	f, err := os.OpenFile(filepath.Clean(revokedStorePath), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600) // #nosec G304
-	if err != nil {
-		return false, err
-	}
-	if _, err := f.Write(append(line, '\n')); err != nil {
-		_ = f.Close()
-		return false, err
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		return false, err
-	}
-	if err := f.Close(); err != nil {
-		return false, err
-	}
-	if err := certSyncDir(filepath.Dir(revokedStorePath)); err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
-// certStoreRevocationProof returns the signed revocation proof for id, if any.
-func certStoreRevocationProof(id string) *revocation.Proof {
-	if id == "" {
-		return nil
-	}
-	if err := revokedStoreEnsure(); err != nil {
-		return nil
-	}
-	revokedStoreMu.Lock()
-	defer revokedStoreMu.Unlock()
-	return revocationProofs[id]
-}
-
-// certStoreStoreRevocation persists a signed revocation proof for id.
-func certStoreStoreRevocation(id string, p *revocation.Proof) error {
-	if id == "" || p == nil {
-		return nil
-	}
-	if err := revokedStoreEnsure(); err != nil {
-		return err
-	}
-	revokedStoreMu.Lock()
-	defer revokedStoreMu.Unlock()
-	revocationProofs[id] = p
-	line, err := json.Marshal(map[string]any{"certificate_id": id, "proof": p})
-	if err != nil {
-		return err
-	}
-	f, err := os.OpenFile(filepath.Clean(revokedStorePath), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600) // #nosec G304
+// appendRevokedLineLocked persists one JSONL revocation record. Callers hold
+// revokedStoreMu and must only update the in-memory maps after it succeeds:
+// the previous order (mark memory first, persist second) left a failed write
+// reported as revoked in this process but valid again after a restart.
+func appendRevokedLineLocked(line []byte) error {
+	f, err := os.OpenFile(filepath.Clean(revokedStorePath), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600) // #nosec G304 -- application-managed revocation store in config home
 	if err != nil {
 		return err
 	}
@@ -373,6 +352,93 @@ func certStoreStoreRevocation(id string, p *revocation.Proof) error {
 		return err
 	}
 	return certSyncDir(filepath.Dir(revokedStorePath))
+}
+
+func ensureRevocationMapsLocked() {
+	if revokedStore == nil {
+		revokedStore = make(map[string]struct{})
+	}
+	if revocationProofs == nil {
+		revocationProofs = make(map[string]*revocation.Proof)
+	}
+	if revocationMeta == nil {
+		revocationMeta = make(map[string]revocationMetaEntry)
+	}
+}
+
+// certStoreRevoke marks a certificate as revoked and appends to the revocation
+// store. Returns false (no-op) if already revoked.
+func certStoreRevoke(id, reason string) (bool, error) {
+	if id == "" {
+		return false, nil
+	}
+	if err := revokedStoreEnsure(); err != nil {
+		return false, err
+	}
+	revokedStoreMu.Lock()
+	defer revokedStoreMu.Unlock()
+	ensureRevocationMapsLocked()
+	if _, ok := revokedStore[id]; ok {
+		return false, nil // already revoked
+	}
+	revokedAt := certTimestamp()
+	line, err := json.Marshal(map[string]any{
+		"certificate_id": id,
+		"reason":         reason,
+		"revoked_at":     revokedAt,
+	})
+	if err != nil {
+		return false, err
+	}
+	if err := appendRevokedLineLocked(line); err != nil {
+		return false, err
+	}
+	revokedStore[id] = struct{}{}
+	revocationMeta[id] = revocationMetaEntry{Reason: reason, RevokedAt: revokedAt}
+	return true, nil
+}
+
+// certStoreRevocationProof returns the signed revocation proof for id, if any.
+func certStoreRevocationProof(id string) *revocation.Proof {
+	return certStoreRevocationSnapshot(id).Proof
+}
+
+// certStoreStoreRevocation persists a signed revocation proof for id. A
+// stored proof is also a local revocation: the 360° revoke endpoint stores
+// only the proof (no separate unsigned entry), so without this the running
+// dashboard kept reporting the report Active until the next restart reloaded
+// revoked.jsonl. The first proof wins; repeat calls are no-ops.
+func certStoreStoreRevocation(id string, p *revocation.Proof) error {
+	if id == "" || p == nil {
+		return nil
+	}
+	if err := revokedStoreEnsure(); err != nil {
+		return err
+	}
+	revokedStoreMu.Lock()
+	defer revokedStoreMu.Unlock()
+	ensureRevocationMapsLocked()
+	if revocationProofs[id] != nil {
+		return nil // already stored; revocations are immutable
+	}
+	line, err := json.Marshal(map[string]any{"certificate_id": id, "proof": p})
+	if err != nil {
+		return err
+	}
+	if err := appendRevokedLineLocked(line); err != nil {
+		return err
+	}
+	revocationProofs[id] = p
+	revokedStore[id] = struct{}{}
+	meta := revocationMeta[id]
+	if p.Statement.Reason != "" {
+		meta.Reason = p.Statement.Reason
+	}
+	if p.Statement.RevokedAt != "" {
+		meta.RevokedAt = p.Statement.RevokedAt
+	}
+	revocationMeta[id] = meta
+	return nil
 }
 
 // --- Org store ---
@@ -470,7 +536,10 @@ func certStoreRegisterOrg(name, orgID string) (bool, error) {
 	return true, nil
 }
 
-// CertificateSummary is a lightweight view for the history list.
+// CertificateSummary is a lightweight view for the history list. Revocation
+// fields are derived live from the revocation store: the stored certificate
+// is frozen at issuance, so without them a revoked certificate is
+// indistinguishable from an active one in history (the reported bug).
 type CertificateSummary struct {
 	CertificateID           string `json:"certificate_id"`
 	Target                  string `json:"target"`
@@ -480,13 +549,23 @@ type CertificateSummary struct {
 	SignedAt                string `json:"signed_at"`
 	ExperimentReference     string `json:"experiment_reference"`
 	PreviousCertificateHash string `json:"previous_certificate_hash"`
+	Revoked                 bool   `json:"revoked"`
+	Status                  string `json:"status"`
+	RevocationReason        string `json:"revocation_reason,omitempty"`
+	RevokedAt               string `json:"revoked_at,omitempty"`
+	RevocationLogged        bool   `json:"revocation_logged,omitempty"`
+	RevocationProofVerified bool   `json:"revocation_proof_verified,omitempty"`
 }
 
 func certStoreSummaries() []CertificateSummary {
-	certStoreMu.Lock()
-	defer certStoreMu.Unlock()
-	out := make([]CertificateSummary, len(certStore))
-	for i, c := range certStore {
+	// Snapshot first, then resolve revocation without holding certStoreMu:
+	// status derivation takes revokedStoreMu, and keeping the lock order
+	// one-directional (never certMu -> revokedMu while certMu is held) is
+	// what keeps this deadlock-free.
+	certs := certStoreList()
+	out := make([]CertificateSummary, len(certs))
+	for i, c := range certs {
+		st := dashboardCertificateRevocationStatus(c)
 		out[i] = CertificateSummary{
 			CertificateID:           c.CertificateID,
 			Target:                  c.Assessment.Target,
@@ -496,6 +575,12 @@ func certStoreSummaries() []CertificateSummary {
 			SignedAt:                c.SignedAt,
 			ExperimentReference:     c.ExperimentReference,
 			PreviousCertificateHash: c.PreviousCertificateHash,
+			Revoked:                 st.Revoked,
+			Status:                  st.Status,
+			RevocationReason:        st.Reason,
+			RevokedAt:               st.RevokedAt,
+			RevocationLogged:        st.Logged,
+			RevocationProofVerified: st.ProofVerified,
 		}
 	}
 	// Sort newest first by SignedAt (defensive; in-memory is already ordered)

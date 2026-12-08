@@ -187,6 +187,15 @@ type JobStatus struct {
 	ProgressPct  int             `json:"progress_pct"`
 	Error        string          `json:"error,omitempty"`
 	Report       *Audit360Report `json:"report,omitempty"`
+	// Revocation is the live revocation view resolved by the dashboard at
+	// serve time (the sealed report itself is frozen at seal time).
+	// Status is "active" or "revoked"; empty on legacy payloads.
+	Revoked                 bool   `json:"revoked,omitempty"`
+	Status                  string `json:"status,omitempty"`
+	RevocationReason        string `json:"revocation_reason,omitempty"`
+	RevokedAt               string `json:"revoked_at,omitempty"`
+	RevocationLogged        bool   `json:"revocation_logged,omitempty"`
+	RevocationProofVerified bool   `json:"revocation_proof_verified,omitempty"`
 	// Events replays live War Room events after the ?after= cursor. They are
 	// only filled for a status request that asked for them, so the default
 	// payload stays small.

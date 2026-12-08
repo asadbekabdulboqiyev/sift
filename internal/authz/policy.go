@@ -182,15 +182,18 @@ func (ps PermissionSet) Check(op Operation, resource string, orgID string) bool 
 	if ps[op] == nil {
 		return false
 	}
+	active := func(p Permission) bool {
+		return p.Until.IsZero() || time.Now().Before(p.Until)
+	}
 	// Check exact resource match
-	if perm, ok := ps[op][resource]; ok {
+	if perm, ok := ps[op][resource]; ok && active(perm) {
 		if perm.OrgID == "" || perm.OrgID == orgID {
 			return true
 		}
 	}
 	// Check wildcard/resource matches
 	for _, perm := range ps[op] {
-		if perm.OrgID == orgID {
+		if active(perm) && perm.OrgID == orgID {
 			return true
 		}
 	}

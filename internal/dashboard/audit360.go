@@ -202,7 +202,23 @@ func (s *Server) handleAudit360Status(w http.ResponseWriter, r *http.Request) {
 			st.Events, _ = mgr.LiveSince(jobID, seq)
 		}
 	}
-	writeAudit360JSON(w, http.StatusOK, st)
+	// Live revocation view: the sealed report is frozen at seal time, so a
+	// revocation after completion must be resolved here or status keeps
+	// presenting the report as active. Copy before enriching — the
+	// manager's report pointer is shared and treated as immutable.
+	out := *st
+	if st.Report != nil {
+		rep := audit360ReportWithLiveRevocation(st.Report)
+		out.Report = rep
+		rs := dashboardAudit360RevocationStatus(rep)
+		out.Revoked = rs.Revoked
+		out.Status = rs.Status
+		out.RevocationReason = rs.Reason
+		out.RevokedAt = rs.RevokedAt
+		out.RevocationLogged = rs.Logged
+		out.RevocationProofVerified = rs.ProofVerified
+	}
+	writeAudit360JSON(w, http.StatusOK, &out)
 }
 
 func (s *Server) handleAudit360Stream(w http.ResponseWriter, r *http.Request) {
@@ -338,26 +354,16 @@ func (s *Server) handleAudit360Verify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	check, err := audit360.VerifyReport(report, "")
-	// Revocation: a signed statement from the report's own signer is
-	// authoritative; the local store is the fallback.
-	revoked := false
-	revocationReason := ""
-	revProof := report.Revocation
-	if revProof == nil {
-		revProof = certStoreRevocationProof(report.CertificateID)
+	// Revocation via the shared resolver: embedded and stored proofs are
+	// tried independently (an invalid embedded proof must not mask a
+	// valid stored one), with the local mark as fallback.
+	revStatus := dashboardAudit360RevocationStatus(report)
+	revoked := revStatus.Revoked
+	revocationReason := revStatus.Reason
+	if revStatus.ProofError != "" && !revStatus.ProofVerified {
+		log.Printf("dashboard: audit360 revocation proof ignored: %s", revStatus.ProofError)
 	}
-	if revProof != nil && check != nil {
-		if ok, reason := verifyAudit360Revocation(report, check.SignerKey, revProof); ok {
-			revoked = true
-			revocationReason = reason
-		} else {
-			log.Printf("dashboard: audit360 revocation proof ignored: %s", reason)
-		}
-	}
-	if !revoked && certStoreIsRevoked(report.CertificateID) {
-		revoked = true
-		revocationReason = "report has been revoked"
-	}
+	_ = check
 
 	// Transparency: same second axis as the CLI. A valid seal is not enough
 	// when a log exists or the operator requires one.
@@ -372,15 +378,18 @@ func (s *Server) handleAudit360Verify(w http.ResponseWriter, r *http.Request) {
 	}
 	trOK := tr.OK(trStatus)
 	resp := map[string]any{
-		"ok":                err == nil && trOK && !revoked,
-		"valid":             err == nil && trOK && !revoked,
-		"revoked":           revoked,
-		"certificate_id":    report.CertificateID,
-		"target_url":        report.TargetURL,
-		"risk_level":        report.RiskLevel,
-		"resilience_score":  report.ResilienceScore,
-		"timestamp":         report.Timestamp,
-		"raw_evidence_hash": report.RawEvidenceHash,
+		"ok":                        err == nil && trOK && !revoked,
+		"valid":                     err == nil && trOK && !revoked,
+		"revoked":                   revoked,
+		"status":                    revStatus.Status,
+		"revocation_logged":         revStatus.Logged,
+		"revocation_proof_verified": revStatus.ProofVerified,
+		"certificate_id":            report.CertificateID,
+		"target_url":                report.TargetURL,
+		"risk_level":                report.RiskLevel,
+		"resilience_score":          report.ResilienceScore,
+		"timestamp":                 report.Timestamp,
+		"raw_evidence_hash":         report.RawEvidenceHash,
 	}
 	if check != nil {
 		resp["signer_key"] = check.SignerKey
@@ -398,6 +407,12 @@ func (s *Server) handleAudit360Verify(w http.ResponseWriter, r *http.Request) {
 			"required":  tr.Require,
 			"status":    trStatus.Describe(),
 		}
+	}
+	if revStatus.RevokedAt != "" {
+		resp["revoked_at"] = revStatus.RevokedAt
+	}
+	if revStatus.ProofError != "" && !revStatus.ProofVerified {
+		resp["revocation_error"] = revStatus.ProofError
 	}
 	if revoked {
 		resp["reason"] = revocationReason
@@ -441,12 +456,20 @@ func (s *Server) handleAudit360ByCertificate(w http.ResponseWriter, r *http.Requ
 		writeAudit360JSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": "audit360 job not found"})
 		return
 	}
+	rep := audit360ReportWithLiveRevocation(st.Report)
+	rs := dashboardAudit360RevocationStatus(rep)
 	writeAudit360JSON(w, http.StatusOK, map[string]any{
-		"ok":             true,
-		"job_id":         jobID,
-		"certificate_id": certID,
-		"state":          st.State,
-		"report":         st.Report,
+		"ok":                        true,
+		"job_id":                    jobID,
+		"certificate_id":            certID,
+		"state":                     st.State,
+		"revoked":                   rs.Revoked,
+		"revocation_status":         rs.Status,
+		"revocation_reason":         rs.Reason,
+		"revoked_at":                rs.RevokedAt,
+		"revocation_logged":         rs.Logged,
+		"revocation_proof_verified": rs.ProofVerified,
+		"report":                    rep,
 	})
 }
 
@@ -616,15 +639,25 @@ func (s *Server) anchorAudit360(report *audit360.Audit360Report) (*translog.Bund
 }
 
 // audit360WithTransparency returns a copy of report carrying an embedded
-// bundle when it is anchored. With anchorIfEnabled and transparency on, it
-// anchors the sealed report first so the exported file is self-verifying. It
-// never mutates the manager's report.
+// bundle when it is anchored, plus the stored signed revocation proof when
+// one exists and verifies. With anchorIfEnabled and transparency on, it
+// anchors the sealed report first so the exported file is self-verifying.
+// It never mutates the manager's report.
+//
+// The revocation attach used to live only on the transparency-success
+// path: with transparency off (or no anchor yet) exports carried no proof
+// even for a revoked report, so the downloaded HTML/PDF still read
+// "active". The proof now attaches on every path.
 func (s *Server) audit360WithTransparency(report *audit360.Audit360Report, anchorIfEnabled bool) (*audit360.Audit360Report, int64) {
+	if report == nil {
+		return report, -1
+	}
+	out := audit360ReportWithLiveRevocation(report)
 	tr := s.transparencyConfig()
 	payload, err := audit360.SealPayload(report)
 	if err != nil {
 		log.Printf("dashboard: audit360 seal payload: %v", err)
-		return report, -1
+		return out, -1
 	}
 	b, ok, err := tr.Embed(payload)
 	if err != nil {
@@ -646,12 +679,10 @@ func (s *Server) audit360WithTransparency(report *audit360.Audit360Report, ancho
 		}
 	}
 	if !ok {
-		return report, -1
+		return out, -1
 	}
-	out := *report
 	out.Transparency = &b
-	out.Revocation = certStoreRevocationProof(report.CertificateID)
-	return &out, b.LeafIndex
+	return out, b.LeafIndex
 }
 
 // handleAudit360Revoke signs and stores a revocation for a sealed report.
@@ -680,6 +711,10 @@ func (s *Server) handleAudit360Revoke(w http.ResponseWriter, r *http.Request) {
 		writeAudit360JSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "certificate_id is required"})
 		return
 	}
+	if !s.checkPermission(authz.OpCertRevoke, "audit360", "") {
+		writeAudit360JSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "missing permission for report revocation"})
+		return
+	}
 	mgr := s.ensureAudit360Manager()
 	jobID := mgr.FindJobIDByCertificateID(req.CertificateID)
 	if jobID == "" {
@@ -694,6 +729,14 @@ func (s *Server) handleAudit360Revoke(w http.ResponseWriter, r *http.Request) {
 	kp, _, err := attest.LoadOrCreateKeypairPEM(audit360SigningKeyPath())
 	if err != nil {
 		writeAudit360JSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "unable to load the signing key"})
+		return
+	}
+	// A revocation statement only counts when signed by the key that
+	// sealed the report. Signing with a different (e.g. freshly created
+	// persistent) key would store a proof every verifier rejects while
+	// the endpoint claims success — refuse honestly instead.
+	if signer := audit360.SignerPublicKey(st.Report); !strings.EqualFold(hex.EncodeToString(kp.Public), signer) {
+		writeAudit360JSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "report was sealed with a different key; a signed revocation is unavailable"})
 		return
 	}
 	payload, err := audit360.SealPayload(st.Report)
@@ -748,4 +791,84 @@ func verifyAudit360Revocation(report *audit360.Audit360Report, signerKeyHex stri
 		reason = "report has been revoked"
 	}
 	return true, reason
+}
+
+// audit360RevocationStatus is the dashboard's live revocation view of a
+// sealed report (the report JSON itself is frozen at seal time).
+type audit360RevocationStatus struct {
+	Revoked       bool
+	Status        string // "active" | "revoked"
+	Reason        string
+	RevokedAt     string
+	Logged        bool
+	ProofVerified bool
+	ProofError    string
+	Source        string
+}
+
+// dashboardAudit360RevocationStatus resolves live status: the local mark
+// is authoritative inside this dashboard; a signed proof (embedded or
+// stored) counts only after it verifies against the report's own signer.
+func dashboardAudit360RevocationStatus(report *audit360.Audit360Report) audit360RevocationStatus {
+	st := audit360RevocationStatus{Status: "active"}
+	if report == nil {
+		return st
+	}
+	snap := certStoreRevocationSnapshot(report.CertificateID)
+	st.Reason = snap.Reason
+	st.RevokedAt = snap.RevokedAt
+	if snap.LocalRevoked {
+		st.Revoked = true
+		st.Status = "revoked"
+		st.Source = "local_store"
+	}
+	signer := audit360.SignerPublicKey(report)
+	candidates := []*revocation.Proof{report.Revocation, snap.Proof}
+	for i, p := range candidates {
+		if p == nil {
+			continue
+		}
+		if i == 1 && candidates[0] == p {
+			continue
+		}
+		if ok, reason := verifyAudit360Revocation(report, signer, p); ok {
+			st.Revoked = true
+			st.Status = "revoked"
+			st.ProofVerified = true
+			st.Source = "signed_proof"
+			st.Logged = p.Logged()
+			st.ProofError = ""
+			if p.Statement.Reason != "" {
+				st.Reason = p.Statement.Reason
+			} else if reason != "" {
+				st.Reason = reason
+			}
+			if p.Statement.RevokedAt != "" {
+				st.RevokedAt = p.Statement.RevokedAt
+			}
+			break
+		} else if st.ProofError == "" {
+			st.ProofError = reason
+		}
+	}
+	if st.Revoked && st.Reason == "" {
+		st.Reason = "report has been revoked"
+	}
+	return st
+}
+
+// audit360ReportWithLiveRevocation returns a copy of report carrying the
+// stored signed revocation proof when one exists and verifies. It never
+// mutates the manager's immutable report.
+func audit360ReportWithLiveRevocation(report *audit360.Audit360Report) *audit360.Audit360Report {
+	if report == nil {
+		return nil
+	}
+	out := *report
+	if stored := certStoreRevocationProof(report.CertificateID); stored != nil && stored != report.Revocation {
+		if ok, _ := verifyAudit360Revocation(report, audit360.SignerPublicKey(report), stored); ok {
+			out.Revocation = stored
+		}
+	}
+	return &out
 }

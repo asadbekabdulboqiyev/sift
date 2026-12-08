@@ -65,6 +65,35 @@ func loadDashboardSealingKey() (*attest.Keypair, bool, error) {
 	return kp, created, nil
 }
 
+// loadDashboardSigningKeyForPublicHex returns the keypair whose public key
+// is wantHex: the current sealing key, or the archived key rotation saved
+// under "<key>.<first-16-hex>.pem" when the artifact was issued before a
+// rotation. Rotation archives the old key precisely "so old certificates
+// can still be revoked", but the revoke path only ever loaded the current
+// key — after a rotation every pre-rotation certificate revoked locally
+// with no signed proof, so downloads kept verifying as active everywhere
+// except this dashboard. The full public key must match the candidate,
+// not just the filename prefix.
+func loadDashboardSigningKeyForPublicHex(wantHex string) (*attest.Keypair, bool) {
+	wantHex = strings.ToLower(strings.TrimSpace(wantHex))
+	if len(wantHex) < 16 {
+		return nil, false
+	}
+	certificateIssueMu.Lock()
+	defer certificateIssueMu.Unlock()
+	base := dashboardCertificateKeyPath()
+	for _, path := range []string{base, base + "." + wantHex[:16] + ".pem"} {
+		kp, err := attest.LoadKeypairPEM(path)
+		if err != nil {
+			continue
+		}
+		if strings.EqualFold(hex.EncodeToString(kp.Public), wantHex) {
+			return kp, true
+		}
+	}
+	return nil, false
+}
+
 // handleCertificateIssue turns a pentest report into a signed certificate and
 // stores it in the local certificate store.
 //
@@ -115,6 +144,15 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 			"error": err.Error(),
 			"hint":  "this endpoint needs the JSON report `Sift pentest --format json` writes",
 		})
+		return
+	}
+
+	// Permission first: a denied request must leave no trace — no stored
+	// certificate, no transparency anchor, no org registration. This check
+	// used to run after all of those side effects (and, with the old
+	// fail-open checkPermission, could never deny at all).
+	if !s.checkPermission(authz.OpCertIssue, "certificate", strings.TrimSpace(req.Organization)) {
+		writeCertificateJSONError(w, http.StatusForbidden, "missing permission for certificate issuance")
 		return
 	}
 
@@ -183,12 +221,6 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	// Permission check: certificate issuance requires PermRun
-	if !s.checkPermission(authz.OpCertIssue, "certificate", orgName) {
-		writeCertificateJSONError(w, http.StatusForbidden, "missing PermRun permission for certificate issuance")
-		return
-	}
-
 	// Audit log: record certificate issuance (hash-chained, tamper-evident).
 	org := cert.Organization
 	if org == "" {
@@ -240,22 +272,46 @@ func writeCertificateJSONError(w http.ResponseWriter, status int, msg string) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": msg})
 }
 
-// certificateWithTransparency returns a copy of cert carrying an embedded
-// transparency bundle when it is anchored on this machine. It never mutates
-// the store and never creates a log, so downloading a certificate is a read.
+// certificateWithTransparency returns a copy of cert carrying the live
+// post-issuance proofs: a transparency bundle when anchored on this
+// machine, and the stored signed revocation proof when one exists and
+// verifies. It never mutates the store and never creates a log, so
+// downloading a certificate is a read.
+//
+// The revocation attach used to happen only on the transparency-success
+// path (and overwrote any embedded proof with the store's, possibly nil):
+// with transparency off, /api/certificate/get and HTML downloads served a
+// revoked certificate with no proof at all — i.e. still "active". Now the
+// proof attaches regardless of transparency, a stored proof replaces the
+// embedded one only when it verifies, and the rendered HTML is regenerated
+// whenever either proof changed.
 func (s *Server) certificateWithTransparency(cert certificate.Certificate) certificate.Certificate {
+	changed := false
+	if stored := certStoreRevocationProof(cert.CertificateID); stored != nil && stored != cert.Revocation {
+		if ok, _ := verifyCertificateRevocation(&cert, stored); ok {
+			cert.Revocation = stored
+			changed = true
+		}
+	}
 	tr := s.transparencyConfig()
 	payload, err := certificate.SignedPayload(&cert)
 	if err != nil {
+		if changed {
+			cert.HTML = certificate.HTML(&cert)
+		}
 		return cert
 	}
-	b, ok, err := tr.Embed(payload)
-	if err != nil || !ok {
-		return cert
+	b, ok, berr := tr.Embed(payload)
+	if berr != nil {
+		log.Printf("dashboard: certificate transparency embed: %v", berr)
 	}
-	cert.Transparency = &b
-	cert.Revocation = certStoreRevocationProof(cert.CertificateID)
-	cert.HTML = certificate.HTML(&cert)
+	if ok {
+		cert.Transparency = &b
+		changed = true
+	}
+	if changed {
+		cert.HTML = certificate.HTML(&cert)
+	}
 	return cert
 }
 
@@ -287,11 +343,6 @@ func (s *Server) handleCertificateDownload(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	cert = s.certificateWithTransparency(cert)
-	// A revocation can happen long after issuance, so the stored proof (not
-	// just whatever was attached at signing time) travels with every download.
-	if cert.Revocation == nil {
-		cert.Revocation = certStoreRevocationProof(cert.CertificateID)
-	}
 	if cert.IssuerStatement == nil {
 		if chain, cerr := loadIssuerChain(); cerr == nil && len(chain) > 0 {
 			last := chain[len(chain)-1]
@@ -392,29 +443,22 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 	chainIntact := chainBreak == -1
 
 	// Revocation check: even a validly-signed certificate must fail if revoked.
-	// A signed proof is authoritative; the local store is the fallback.
-	revoked := certStoreIsRevoked(cert.CertificateID)
-	revocationReason := ""
-	if p := cert.Revocation; p != nil {
-		if ok, reason := verifyCertificateRevocation(cert, p); ok {
-			revoked = true
-			revocationReason = reason
-		} else {
-			log.Printf("dashboard: embedded revocation proof ignored: %s", reason)
-		}
-	} else if p := certStoreRevocationProof(cert.CertificateID); p != nil {
-		if ok, reason := verifyCertificateRevocation(cert, p); ok {
-			revoked = true
-			revocationReason = reason
-		}
-	}
-	if revoked && revocationReason == "" {
-		revocationReason = "certificate has been revoked"
+	// The shared status helper tries the embedded and stored proofs
+	// independently (an invalid embedded proof must not mask a valid
+	// stored one) and falls back to the local store mark.
+	revStatus := dashboardCertificateRevocationStatus(*cert)
+	revoked := revStatus.Revoked
+	revocationReason := revStatus.Reason
+	if revStatus.ProofError != "" && !revStatus.ProofVerified {
+		log.Printf("dashboard: revocation proof ignored: %s", revStatus.ProofError)
 	}
 
 	resp := map[string]interface{}{
 		"valid":                     true && !revoked,
 		"revoked":                   revoked,
+		"status":                    revStatus.Status,
+		"revocation_logged":         revStatus.Logged,
+		"revocation_proof_verified": revStatus.ProofVerified,
 		"certificate_id":            cert.CertificateID,
 		"target":                    cert.Assessment.Target,
 		"grade":                     cert.Assessment.Grade,
@@ -428,6 +472,12 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 		"chain_intact":              chainIntact,
 		"findings_count":            len(cert.Assessment.Findings),
 		"covered":                   cert.Assessment.Covered,
+	}
+	if revStatus.ProofError != "" && !revStatus.ProofVerified {
+		resp["revocation_error"] = revStatus.ProofError
+	}
+	if revStatus.RevokedAt != "" {
+		resp["revoked_at"] = revStatus.RevokedAt
 	}
 	// Transparency: a valid signature is not enough when a log exists or the
 	// operator requires one. Check never creates a log as a side effect.
@@ -516,57 +566,78 @@ func (s *Server) handleCertificateRevoke(w http.ResponseWriter, r *http.Request)
 		writeCertificateJSONError(w, http.StatusBadRequest, "certificate_id is required")
 		return
 	}
+	if !s.checkPermission(authz.OpCertRevoke, "certificate", "") {
+		writeCertificateJSONError(w, http.StatusForbidden, "missing permission for certificate revocation")
+		return
+	}
+	if err := certStoreEnsure(); err != nil {
+		log.Printf("dashboard: certificate store unavailable: %v", err)
+		writeCertificateJSONError(w, http.StatusInternalServerError, "certificate store unavailable")
+		return
+	}
+	cert, ok := certStoreGet(req.CertificateID)
+	if !ok {
+		writeCertificateJSONError(w, http.StatusNotFound, "certificate not found")
+		return
+	}
 	revoked, err := certStoreRevoke(req.CertificateID, req.Reason)
 	if err != nil {
-		writeCertificateJSONError(w, http.StatusInternalServerError, "revocation store error: "+err.Error())
+		log.Printf("dashboard: revocation store error: %v", err)
+		writeCertificateJSONError(w, http.StatusInternalServerError, "revocation store error")
 		return
 	}
 	if !revoked {
-		writeCertificateJSONError(w, http.StatusConflict, "certificate already revoked or unknown")
+		writeCertificateJSONError(w, http.StatusConflict, "certificate already revoked")
 		return
 	}
 	// Sign a portable revocation statement with the issuer key and anchor it,
-	// so the revocation travels inside downloaded certificates.
+	// so the revocation travels inside downloaded certificates. The key is
+	// resolved by the certificate's own signer — current key or the key
+	// archived at rotation — otherwise pre-rotation certificates could
+	// never carry a signed proof (see loadDashboardSigningKeyForPublicHex).
 	logged := false
-	if cert, ok := certStoreGet(req.CertificateID); ok {
-		if kp, _, kerr := loadDashboardSealingKey(); kerr != nil {
-			log.Printf("dashboard: revocation key: %v", kerr)
-		} else if hex.EncodeToString(kp.Public) != cert.PublicKey {
-			log.Printf("dashboard: revocation not signed: stored certificate was issued by another key")
-		} else if payload, perr := certificate.SignedPayload(&cert); perr != nil {
-			log.Printf("dashboard: revocation payload: %v", perr)
-		} else if stmt, serr := revocation.Sign(kp, "certificate", req.CertificateID, payload, req.Reason, time.Now()); serr != nil {
-			log.Printf("dashboard: sign revocation: %v", serr)
-		} else {
-			p := revocation.Proof{Statement: stmt}
-			tr := s.transparencyConfig()
-			if tr.Enabled {
-				if idx, _, did, aerr := tr.Anchor("revocation", req.CertificateID, stmt.Marshal()); aerr != nil {
-					log.Printf("dashboard: anchor revocation: %v", aerr)
-				} else if did {
-					if _, _, cerr := tr.Cosign(); cerr != nil {
-						log.Printf("dashboard: witness cosign: %v", cerr)
-					}
-					if b, berr := tr.Bundle(idx); berr != nil {
-						log.Printf("dashboard: revocation bundle: %v", berr)
-					} else {
-						p.Bundle = &b
-					}
+	signed := false
+	revokedAt := certStoreRevocationSnapshot(req.CertificateID).RevokedAt
+	if kp, found := loadDashboardSigningKeyForPublicHex(cert.PublicKey); !found {
+		log.Printf("dashboard: revocation not signed: no current or archived issuer key for certificate %s", req.CertificateID)
+	} else if payload, perr := certificate.SignedPayload(&cert); perr != nil {
+		log.Printf("dashboard: revocation payload: %v", perr)
+	} else if stmt, serr := revocation.Sign(kp, "certificate", req.CertificateID, payload, req.Reason, time.Now()); serr != nil {
+		log.Printf("dashboard: sign revocation: %v", serr)
+	} else {
+		p := revocation.Proof{Statement: stmt}
+		tr := s.transparencyConfig()
+		if tr.Enabled {
+			if idx, _, did, aerr := tr.Anchor("revocation", req.CertificateID, stmt.Marshal()); aerr != nil {
+				log.Printf("dashboard: anchor revocation: %v", aerr)
+			} else if did {
+				if _, _, cerr := tr.Cosign(); cerr != nil {
+					log.Printf("dashboard: witness cosign: %v", cerr)
+				}
+				if b, berr := tr.Bundle(idx); berr != nil {
+					log.Printf("dashboard: revocation bundle: %v", berr)
+				} else {
+					p.Bundle = &b
 				}
 			}
-			if serr := certStoreStoreRevocation(req.CertificateID, &p); serr != nil {
-				log.Printf("dashboard: store revocation proof: %v", serr)
-			} else {
-				logged = p.Logged()
-			}
+		}
+		if serr := certStoreStoreRevocation(req.CertificateID, &p); serr != nil {
+			log.Printf("dashboard: store revocation proof: %v", serr)
+		} else {
+			signed = true
+			logged = p.Logged()
+			revokedAt = stmt.RevokedAt
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
 		"ok":                true,
 		"revoked":           true,
+		"status":            "revoked",
 		"certificate_id":    req.CertificateID,
 		"reason":            req.Reason,
+		"revoked_at":        revokedAt,
+		"revocation_signed": signed,
 		"revocation_logged": logged,
 	})
 
@@ -633,6 +704,7 @@ func (s *Server) handleCertificateHistory(w http.ResponseWriter, r *http.Request
 	}
 	summaries := certStoreSummaries()
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string]interface{}{
 		"certificates": summaries,
 		"count":        len(summaries),
@@ -677,4 +749,97 @@ func verifyCertificateRevocation(cert *certificate.Certificate, p *revocation.Pr
 		reason = "certificate has been revoked"
 	}
 	return true, reason
+}
+
+// certificateRevocationStatus is the dashboard's live view of one
+// certificate's revocation state. The stored certificate JSON is frozen at
+// issuance, so every surface that shows "is this still valid?" must derive
+// the answer from the revocation store (and verify any signed proof), not
+// from the artifact alone.
+type certificateRevocationStatus struct {
+	Revoked       bool
+	Status        string // "active" | "revoked"
+	Reason        string
+	RevokedAt     string
+	Logged        bool
+	ProofVerified bool
+	ProofError    string
+	Source        string // local_store | signed_proof | ""
+}
+
+// dashboardCertificateRevocationStatus resolves the live status of a stored
+// certificate: the local revocation mark is authoritative inside this
+// dashboard, and a signed proof (embedded or stored) counts only after it
+// verifies against the certificate's own signer — the same rule the verify
+// endpoint applies, centralised so history/latest/timeline cannot drift
+// from it.
+func dashboardCertificateRevocationStatus(cert certificate.Certificate) certificateRevocationStatus {
+	snap := certStoreRevocationSnapshot(cert.CertificateID)
+	st := certificateRevocationStatus{
+		Status:    "active",
+		Reason:    snap.Reason,
+		RevokedAt: snap.RevokedAt,
+	}
+	if snap.LocalRevoked {
+		st.Revoked = true
+		st.Status = "revoked"
+		st.Source = "local_store"
+	}
+	candidates := []*revocation.Proof{cert.Revocation, snap.Proof}
+	for i, p := range candidates {
+		if p == nil {
+			continue
+		}
+		if i == 1 && candidates[0] == p {
+			continue // same proof as the embedded one; already tried
+		}
+		if ok, reason := verifyCertificateRevocation(&cert, p); ok {
+			st.Revoked = true
+			st.Status = "revoked"
+			st.ProofVerified = true
+			st.Source = "signed_proof"
+			st.Logged = p.Logged()
+			st.ProofError = ""
+			if p.Statement.Reason != "" {
+				st.Reason = p.Statement.Reason
+			} else if reason != "" {
+				st.Reason = reason
+			}
+			if p.Statement.RevokedAt != "" {
+				st.RevokedAt = p.Statement.RevokedAt
+			}
+			break
+		} else if st.ProofError == "" {
+			st.ProofError = reason
+		}
+	}
+	if st.Revoked && st.Reason == "" {
+		st.Reason = "certificate has been revoked"
+	}
+	return st
+}
+
+// dashboardRevocationStatusByID is the ID-only fallback used when the
+// artifact itself is not in the certificate store (e.g. the latest-pentest
+// pointer after a store reset): the local mark/proof presence still
+// answers, without a cryptographic check against a payload we do not have.
+func dashboardRevocationStatusByID(id string) certificateRevocationStatus {
+	snap := certStoreRevocationSnapshot(id)
+	st := certificateRevocationStatus{
+		Status:    "active",
+		Reason:    snap.Reason,
+		RevokedAt: snap.RevokedAt,
+	}
+	if snap.LocalRevoked || snap.Proof != nil {
+		st.Revoked = true
+		st.Status = "revoked"
+		st.Source = "local_store"
+		if snap.Proof != nil {
+			st.Logged = snap.Proof.Logged()
+		}
+		if st.Reason == "" {
+			st.Reason = "certificate has been revoked"
+		}
+	}
+	return st
 }

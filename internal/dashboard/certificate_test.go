@@ -11,7 +11,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 )
 
 // resetCertStoreForTest gives the test its own home and an empty certificate
@@ -38,6 +40,24 @@ func resetCertStoreForTest(t *testing.T) string {
 	certStoreHash = nil
 	certStoreErr = nil
 	certStorePath = filepath.Join(home, "certificates.jsonl")
+	return home
+}
+
+// resetRevokedStoreForTest gives the test its own home and an empty
+// revocation store (the sync.Once would otherwise pin the first test's
+// home for the whole package run).
+func resetRevokedStoreForTest(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("SIFT_HOME", home)
+	revokedStoreMu.Lock()
+	defer revokedStoreMu.Unlock()
+	revokedStoreInit = sync.Once{}
+	revokedStore = nil
+	revocationProofs = nil
+	revocationMeta = nil
+	revokedStorePath = ""
+	revokedStoreErr = nil
 	return home
 }
 
@@ -677,5 +697,326 @@ func TestCertificateRevokeEmbedsProof(t *testing.T) {
 	}
 	if reason, _ := resp["reason"].(string); !strings.Contains(reason, "key compromise") {
 		t.Errorf("reason = %q", reason)
+	}
+}
+
+// TestCertificateRevokeStatusSurfaces proves the reported bug is fixed:
+// after revocation, history, pentest-latest, certificate get, HTML
+// download and timeline all report REVOKED (previously every one of them
+// presented the certificate as active — only /api/timeline and the verify
+// endpoint knew).
+func TestCertificateRevokeStatusSurfaces(t *testing.T) {
+	_ = resetCertStoreForTest(t)
+	_ = resetRevokedStoreForTest(t)
+	s := NewServer()
+
+	if w := issueCertificateRequest(t, pentestReportJSON()); w.Code != http.StatusOK {
+		t.Fatalf("issue = %d: %s", w.Code, w.Body.String())
+	}
+	certs := certStoreList()
+	if len(certs) != 1 {
+		t.Fatalf("store has %d certs, want 1", len(certs))
+	}
+	issued := certs[0]
+
+	// Remember this scan as the latest pentest, as rememberPentest would.
+	if err := saveLastPentest(lastPentestRecord{CertificateID: issued.CertificateID}); err != nil {
+		t.Fatalf("saveLastPentest: %v", err)
+	}
+
+	revokeBody, _ := json.Marshal(map[string]any{"certificate_id": issued.CertificateID, "reason": "key compromise"})
+	rw := httptest.NewRecorder()
+	s.handleCertificateRevoke(rw, httptest.NewRequest(http.MethodPost, "/api/certificate/revoke", bytes.NewReader(revokeBody)))
+	if rw.Code != http.StatusOK {
+		t.Fatalf("revoke = %d: %s", rw.Code, rw.Body.String())
+	}
+	var revokeResp map[string]any
+	if err := json.Unmarshal(rw.Body.Bytes(), &revokeResp); err != nil {
+		t.Fatal(err)
+	}
+	if revokeResp["revoked"] != true || revokeResp["revocation_signed"] != true || revokeResp["status"] != "revoked" {
+		t.Fatalf("revoke response = %v", revokeResp)
+	}
+
+	// History summary carries the live status.
+	hw := httptest.NewRecorder()
+	s.handleCertificateHistory(hw, httptest.NewRequest(http.MethodGet, "/api/certificate/history", nil))
+	if hw.Code != http.StatusOK {
+		t.Fatalf("history = %d: %s", hw.Code, hw.Body.String())
+	}
+	if hw.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("history Cache-Control = %q, want no-store", hw.Header().Get("Cache-Control"))
+	}
+	var hist struct {
+		Certificates []CertificateSummary `json:"certificates"`
+	}
+	if err := json.Unmarshal(hw.Body.Bytes(), &hist); err != nil {
+		t.Fatal(err)
+	}
+	if len(hist.Certificates) != 1 {
+		t.Fatalf("history has %d certs, want 1", len(hist.Certificates))
+	}
+	sum := hist.Certificates[0]
+	if !sum.Revoked || sum.Status != "revoked" || sum.RevocationReason != "key compromise" || sum.RevokedAt == "" || !sum.RevocationProofVerified {
+		t.Errorf("history summary = %+v, want revoked with reason/time/verified proof", sum)
+	}
+
+	// Pentest-latest response carries it too, with no-store.
+	lw := httptest.NewRecorder()
+	s.handlePentestLatest(lw, httptest.NewRequest(http.MethodGet, "/api/pentest/latest", nil))
+	if lw.Code != http.StatusOK {
+		t.Fatalf("latest = %d: %s", lw.Code, lw.Body.String())
+	}
+	if lw.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("latest Cache-Control = %q, want no-store", lw.Header().Get("Cache-Control"))
+	}
+	var latest lastPentestResponse
+	if err := json.Unmarshal(lw.Body.Bytes(), &latest); err != nil {
+		t.Fatal(err)
+	}
+	if !latest.Revoked || latest.Status != "revoked" || latest.RevocationReason != "key compromise" {
+		t.Errorf("latest revocation = revoked:%v status:%q reason:%q, want revoked", latest.Revoked, latest.Status, latest.RevocationReason)
+	}
+
+	// Certificate get attaches the verified proof even with transparency off.
+	gw := httptest.NewRecorder()
+	s.handleCertificateGet(gw, httptest.NewRequest(http.MethodGet, "/api/certificate/get?id="+issued.CertificateID, nil))
+	if gw.Code != http.StatusOK {
+		t.Fatalf("get = %d: %s", gw.Code, gw.Body.String())
+	}
+	var got certificate.Certificate
+	if err := json.Unmarshal(gw.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Revocation == nil {
+		t.Fatal("certificate get has no revocation proof (transparency-off path dropped it)")
+	}
+
+	// HTML download renders REVOKED, not the frozen-at-issuance "active".
+	dw := httptest.NewRecorder()
+	s.handleCertificateDownload(dw, httptest.NewRequest(http.MethodGet, "/api/certificate/download/"+issued.CertificateID+"?format=html", nil))
+	if dw.Code != http.StatusOK {
+		t.Fatalf("html download = %d: %s", dw.Code, dw.Body.String())
+	}
+	if !strings.Contains(dw.Body.String(), "REVOKED") {
+		t.Error("HTML download does not say REVOKED")
+	}
+	if strings.Contains(dw.Body.String(), ">active<") {
+		t.Error("HTML download still says active")
+	}
+
+	// Timeline top-level + stage agree.
+	tw := httptest.NewRecorder()
+	s.handleTimeline(tw, httptest.NewRequest(http.MethodGet, "/api/timeline?id="+issued.CertificateID, nil))
+	if tw.Code != http.StatusOK {
+		t.Fatalf("timeline = %d: %s", tw.Code, tw.Body.String())
+	}
+	var tl struct {
+		Status  string `json:"status"`
+		Revoked bool   `json:"revoked"`
+		Stages  []struct {
+			Name  string `json:"name"`
+			State string `json:"state"`
+		} `json:"stages"`
+	}
+	if err := json.Unmarshal(tw.Body.Bytes(), &tl); err != nil {
+		t.Fatal(err)
+	}
+	if !tl.Revoked || tl.Status != "revoked" {
+		t.Errorf("timeline top-level = revoked:%v status:%q, want revoked", tl.Revoked, tl.Status)
+	}
+	found := false
+	for _, st := range tl.Stages {
+		if st.Name == "Active / Revoked" && st.State == "revoked" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("timeline stages = %+v, want Active/Revoked stage revoked", tl.Stages)
+	}
+}
+
+// TestCertificateRevokeAfterRotationEmbedsProof proves a certificate
+// issued before a key rotation can still be revoked with a signed proof:
+// rotation archives the old key for exactly this, but the revoke path
+// only loaded the current key, so the proof was silently never created
+// and downloads kept verifying as active.
+func TestCertificateRevokeAfterRotationEmbedsProof(t *testing.T) {
+	_ = resetCertStoreForTest(t)
+	_ = resetRevokedStoreForTest(t)
+	s := NewServer()
+
+	body, err := json.Marshal(map[string]any{"report": pentestReportJSON(), "issuer": "test-issuer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	s.handleCertificateIssue(w, httptest.NewRequest(http.MethodPost, "/api/certificate/issue", bytes.NewReader(body)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("issue = %d: %s", w.Code, w.Body.String())
+	}
+	var issued certificate.Certificate
+	if err := json.Unmarshal(w.Body.Bytes(), &issued); err != nil {
+		t.Fatal(err)
+	}
+
+	rw := httptest.NewRecorder()
+	s.handleIssuerRotate(rw, httptest.NewRequest(http.MethodPost, "/api/issuer/rotate", strings.NewReader(`{"reason":"test"}`)))
+	if rw.Code != http.StatusOK {
+		t.Fatalf("rotate = %d: %s", rw.Code, rw.Body.String())
+	}
+
+	revokeBody, _ := json.Marshal(map[string]any{"certificate_id": issued.CertificateID, "reason": "post-rotation revoke"})
+	rv := httptest.NewRecorder()
+	s.handleCertificateRevoke(rv, httptest.NewRequest(http.MethodPost, "/api/certificate/revoke", bytes.NewReader(revokeBody)))
+	if rv.Code != http.StatusOK {
+		t.Fatalf("revoke = %d: %s", rv.Code, rv.Body.String())
+	}
+	var resp map[string]any
+	if err := json.Unmarshal(rv.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp["revocation_signed"] != true {
+		t.Fatalf("revocation_signed = %v, want true (archived key must sign); resp=%v", resp["revocation_signed"], resp)
+	}
+
+	dw := httptest.NewRecorder()
+	s.handleCertificateDownload(dw, httptest.NewRequest(http.MethodGet, "/api/certificate/download/"+issued.CertificateID+"?format=json", nil))
+	var downloaded certificate.Certificate
+	if err := json.Unmarshal(dw.Body.Bytes(), &downloaded); err != nil {
+		t.Fatal(err)
+	}
+	if downloaded.Revocation == nil {
+		t.Fatal("downloaded certificate has no revocation proof after rotation")
+	}
+	if downloaded.Revocation.Statement.IssuerKey != issued.PublicKey {
+		t.Errorf("revocation issuer = %q, want the pre-rotation key %q", downloaded.Revocation.Statement.IssuerKey, issued.PublicKey)
+	}
+	payload, err := certificate.SignedPayload(&downloaded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := hex.DecodeString(downloaded.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := downloaded.Revocation.Verify("certificate", downloaded.CertificateID, payload, pub, nil, nil); err != nil {
+		t.Fatalf("embedded revocation does not verify: %v", err)
+	}
+}
+
+// TestCertificateIssueDeniedLeavesNoTrace proves the permission check now
+// runs before any side effect: a denied issuance stores nothing.
+func TestCertificateIssueDeniedLeavesNoTrace(t *testing.T) {
+	_ = resetCertStoreForTest(t)
+	_ = resetRevokedStoreForTest(t)
+	s := NewServer()
+	s.permissions = authz.PermissionSet{
+		authz.OpCertIssue: {
+			"certificate": {Operation: authz.OpCertIssue, Resource: "certificate", OrgID: "org-a"},
+		},
+	}
+	body, _ := json.Marshal(map[string]any{"report": pentestReportJSON(), "issuer": "test-issuer"})
+	w := httptest.NewRecorder()
+	s.handleCertificateIssue(w, httptest.NewRequest(http.MethodPost, "/api/certificate/issue", bytes.NewReader(body)))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("denied issue = %d: %s", w.Code, w.Body.String())
+	}
+	if n := len(certStoreList()); n != 0 {
+		t.Fatalf("denied issue stored %d certificates, want 0", n)
+	}
+}
+
+// TestCertificateRevokeDeniedLeavesCertActive proves revocation now
+// checks permission before mutating the store.
+func TestCertificateRevokeDeniedLeavesCertActive(t *testing.T) {
+	_ = resetCertStoreForTest(t)
+	_ = resetRevokedStoreForTest(t)
+	if w := issueCertificateRequest(t, pentestReportJSON()); w.Code != http.StatusOK {
+		t.Fatalf("issue = %d: %s", w.Code, w.Body.String())
+	}
+	certs := certStoreList()
+	if len(certs) != 1 {
+		t.Fatalf("store has %d certs, want 1", len(certs))
+	}
+	restricted := NewServer()
+	restricted.permissions = authz.PermissionSet{
+		authz.OpCertRevoke: {
+			"certificate": {Operation: authz.OpCertRevoke, Resource: "certificate", OrgID: "org-a"},
+		},
+	}
+	revokeBody, _ := json.Marshal(map[string]any{"certificate_id": certs[0].CertificateID, "reason": "nope"})
+	rw := httptest.NewRecorder()
+	restricted.handleCertificateRevoke(rw, httptest.NewRequest(http.MethodPost, "/api/certificate/revoke", bytes.NewReader(revokeBody)))
+	if rw.Code != http.StatusForbidden {
+		t.Fatalf("denied revoke = %d: %s", rw.Code, rw.Body.String())
+	}
+	if st := dashboardCertificateRevocationStatus(certs[0]); st.Revoked {
+		t.Fatal("denied revoke still marked the certificate revoked")
+	}
+}
+
+// TestCertStoreRevokeUnknownIDIs404 proves unknown and already-revoked are
+// no longer conflated into one 409.
+func TestCertStoreRevokeUnknownIDIs404(t *testing.T) {
+	_ = resetCertStoreForTest(t)
+	_ = resetRevokedStoreForTest(t)
+	s := NewServer()
+	body, _ := json.Marshal(map[string]any{"certificate_id": "ss-cert-doesnotexist", "reason": "x"})
+	w := httptest.NewRecorder()
+	s.handleCertificateRevoke(w, httptest.NewRequest(http.MethodPost, "/api/certificate/revoke", bytes.NewReader(body)))
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("unknown revoke = %d: %s", w.Code, w.Body.String())
+	}
+	if certStoreIsRevoked("ss-cert-doesnotexist") {
+		t.Fatal("unknown ID was recorded as revoked")
+	}
+}
+
+// TestCertStoreRevokeWriteFailureDoesNotMarkMemory proves the in-memory
+// mark now happens only after a successful persist (previously a failed
+// write left the process believing the cert revoked until restart).
+func TestCertStoreRevokeWriteFailureDoesNotMarkMemory(t *testing.T) {
+	_ = resetRevokedStoreForTest(t)
+	if err := revokedStoreEnsure(); err != nil {
+		t.Fatal(err)
+	}
+	revokedStoreMu.Lock()
+	revokedStorePath = t.TempDir() // a directory: appends must fail
+	revokedStoreMu.Unlock()
+
+	revoked, err := certStoreRevoke("ss-cert-failwrite", "reason")
+	if err == nil {
+		t.Fatal("certStoreRevoke against a directory path succeeded, want error")
+	}
+	if revoked {
+		t.Fatal("certStoreRevoke reported revoked=true on write failure")
+	}
+	if certStoreIsRevoked("ss-cert-failwrite") {
+		t.Fatal("failed write left in-memory revocation mark")
+	}
+}
+
+// TestCertStoreStoreRevocationMarksLocalRevoked proves the proof-only
+// store path (the 360° revoke endpoint) marks the ID revoked in the
+// running process, not only after a restart reloads revoked.jsonl.
+func TestCertStoreStoreRevocationMarksLocalRevoked(t *testing.T) {
+	_ = resetRevokedStoreForTest(t)
+	p := &revocation.Proof{Statement: revocation.Statement{
+		Version:      revocation.Version,
+		ArtifactKind: "audit360",
+		ArtifactID:   "ss-cert-proofonly",
+		Reason:       "seal key compromised",
+		RevokedAt:    "2026-12-08T00:00:00Z",
+	}}
+	if err := certStoreStoreRevocation("ss-cert-proofonly", p); err != nil {
+		t.Fatal(err)
+	}
+	if !certStoreIsRevoked("ss-cert-proofonly") {
+		t.Fatal("proof-only store did not mark the ID revoked in-process")
+	}
+	snap := certStoreRevocationSnapshot("ss-cert-proofonly")
+	if snap.Reason != "seal key compromised" || snap.RevokedAt == "" {
+		t.Errorf("snapshot meta = %+v, want reason/time from the proof", snap)
 	}
 }

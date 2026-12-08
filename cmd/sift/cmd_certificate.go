@@ -1250,7 +1250,8 @@ func cmdCertificateRevoke() {
 	if err := certificate.Verify(&cert); err != nil {
 		fatal(fmt.Errorf("refusing to revoke an invalid certificate: %w", err))
 	}
-	if keyPath == "" {
+	usedDefaultKey := keyPath == ""
+	if usedDefaultKey {
 		keyPath = defaultCertificateKeyPath()
 	}
 	kp, _, err := attest.LoadOrCreateKeypairPEM(keyPath)
@@ -1258,7 +1259,22 @@ func cmdCertificateRevoke() {
 		fatal(fmt.Errorf("load issuer key: %w", err))
 	}
 	if hex.EncodeToString(kp.Public) != cert.PublicKey {
-		fatal(fmt.Errorf("this key did not issue the certificate (issuer %s…)", firstN(cert.PublicKey, 16)))
+		// Rotation archives the retired key beside the current one
+		// ("<key>.<first-16-hex>.pem") so pre-rotation certificates can
+		// still be revoked. With the default key, fall back to the
+		// archive for this certificate's signer (full key must match);
+		// an explicit --key is never overridden.
+		revoked := false
+		if usedDefaultKey && len(cert.PublicKey) >= 16 {
+			if akp, aerr := attest.LoadKeypairPEM(keyPath + "." + strings.ToLower(cert.PublicKey)[:16] + ".pem"); aerr == nil &&
+				strings.EqualFold(hex.EncodeToString(akp.Public), cert.PublicKey) {
+				kp = akp
+				revoked = true
+			}
+		}
+		if !revoked {
+			fatal(fmt.Errorf("this key did not issue the certificate (issuer %s…)", firstN(cert.PublicKey, 16)))
+		}
 	}
 	payload, err := certificate.SignedPayload(&cert)
 	if err != nil {

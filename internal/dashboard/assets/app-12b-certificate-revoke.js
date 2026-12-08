@@ -19,19 +19,28 @@ function certRenderLatest(d) {
       (d.critical || 0) + ' critical, ' + (d.high || 0) + ' high, ' +
       (d.medium || 0) + ' medium, ' + (d.low || 0) + ' low, ' + (d.info || 0) + ' info'));
     facts.appendChild(certFact('Certificate', d.certificate_id || 'not issued'));
+    if (d.certificate_id) {
+      facts.appendChild(certFact('Status', d.revoked ? 'REVOKED' : 'ACTIVE'));
+      if (d.revoked && d.revoked_at) facts.appendChild(certFact('Revoked at', d.revoked_at));
+      if (d.revoked && d.revocation_reason) facts.appendChild(certFact('Revocation reason', d.revocation_reason));
+    }
   }
   if (note) {
-    note.textContent = d.certificate_note ||
-      (d.dry_run ? 'This was a dry run \u2014 nothing was sent, so there is no evidence to certify.' : '');
+    note.textContent = d.revoked
+      ? ('This certificate was revoked' + (d.revocation_reason ? ' \u2014 ' + d.revocation_reason : '') +
+         (d.revoked_at ? ' at ' + d.revoked_at : '') + '.')
+      : (d.certificate_note ||
+         (d.dry_run ? 'This was a dry run \u2014 nothing was sent, so there is no evidence to certify.' : ''));
   }
 
   var issued = !!d.certificate_id;
+  var revoked = !!d.revoked;
   var issue = document.getElementById('btnCertLatestIssue');
   var view = document.getElementById('btnCertLatestView');
   var pdf = document.getElementById('btnCertLatestPdf');
   var html = document.getElementById('btnCertLatestHtml');
   var revoke = document.getElementById('btnCertLatestRevoke');
-  if (revoke) revoke.classList.toggle('hidden', !issued);
+  if (revoke) revoke.classList.toggle('hidden', !issued || revoked);
   if (issue) issue.classList.toggle('hidden', issued);
   if (view) view.classList.toggle('hidden', !issued);
   if (pdf) pdf.classList.toggle('hidden', !issued);
@@ -58,8 +67,17 @@ function certRevokeLatest() {
     });
   }).then(function(d) {
     if (!d) return;
-    certLatestStatus(d.revocation_logged ? 'Revoked and anchored in the transparency log.' : 'Revoked.', 'ok');
+    if (d.revocation_logged) {
+      certLatestStatus('Revoked and anchored in the transparency log.', 'ok');
+    } else if (d.revocation_signed) {
+      certLatestStatus('Revoked. Signed proof attached to future downloads.', 'ok');
+    } else {
+      certLatestStatus('Revoked locally. No signed proof is available for downloads.', 'bad');
+    }
     certLoadLatest();
+    if (typeof certLoadHistory === 'function') certLoadHistory();
+    var tl = document.getElementById('timelineId');
+    if (tl && String(tl.value || '').trim() === certLatest.certificate_id && typeof timelineLoad === 'function') timelineLoad();
   }).catch(function(e) {
     certLatestStatus('Could not revoke: ' + e.message, 'bad');
   });

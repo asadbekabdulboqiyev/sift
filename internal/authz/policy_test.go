@@ -468,3 +468,15 @@ func TestModeString(t *testing.T) {
 		t.Fatal("unknown mode String must be non-empty")
 	}
 }
+
+func TestPermissionSetCheckRespectsExpiry(t *testing.T) {
+	ps := PermissionSet{}
+	ps.Add(Permission{Operation: OpCertIssue, Resource: "certificate", Until: time.Now().Add(-time.Hour)})
+	if ps.Check(OpCertIssue, "certificate", "") {
+		t.Error("expired permission still grants")
+	}
+	ps.Add(Permission{Operation: OpCertIssue, Resource: "certificate", Until: time.Now().Add(time.Hour)})
+	if !ps.Check(OpCertIssue, "certificate", "") {
+		t.Error("active permission does not grant")
+	}
+}

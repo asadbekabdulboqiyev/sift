@@ -89,19 +89,36 @@ func (s *Server) handleTimeline(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	revoked := certStoreIsRevoked(id) || cert.Revocation != nil
+	// Same live resolver as verify/history/latest: a stored proof counts
+	// only after it verifies, and the local mark is authoritative here.
+	// (Previously any non-nil embedded proof — valid or forged — flipped
+	// the stage to revoked, while a proof-only store entry in a running
+	// process was missed entirely.)
+	revStatus := dashboardCertificateRevocationStatus(cert)
+	revoked := revStatus.Revoked
 	if revoked {
-		detail := map[string]any{"certificate_id": id}
-		if p := certStoreRevocationProof(id); p != nil {
-			detail["revoked_at"] = p.Statement.RevokedAt
-			detail["reason"] = p.Statement.Reason
-		} else if cert.Revocation != nil {
-			detail["revoked_at"] = cert.Revocation.Statement.RevokedAt
-			detail["reason"] = cert.Revocation.Statement.Reason
+		detail := map[string]any{
+			"certificate_id":    id,
+			"source":            revStatus.Source,
+			"proof_verified":    revStatus.ProofVerified,
+			"revocation_logged": revStatus.Logged,
+		}
+		if revStatus.RevokedAt != "" {
+			detail["revoked_at"] = revStatus.RevokedAt
+		}
+		if revStatus.Reason != "" {
+			detail["reason"] = revStatus.Reason
+		}
+		if revStatus.ProofError != "" && !revStatus.ProofVerified {
+			detail["proof_error"] = revStatus.ProofError
 		}
 		add("Active / Revoked", "revoked", detail)
 	} else {
-		add("Active / Revoked", "active", map[string]any{"detail": "no revocation statement"})
+		detail := map[string]any{"detail": "no revocation statement"}
+		if revStatus.ProofError != "" {
+			detail["proof_error"] = revStatus.ProofError
+		}
+		add("Active / Revoked", "active", detail)
 	}
 
 	// The 360° report is a separate artifact that shares the certificate id.
@@ -118,7 +135,16 @@ func (s *Server) handleTimeline(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, map[string]any{"id": id, "stages": stages})
+	writeJSON(w, map[string]any{
+		"id":                        id,
+		"stages":                    stages,
+		"status":                    revStatus.Status,
+		"revoked":                   revoked,
+		"revocation_reason":         revStatus.Reason,
+		"revoked_at":                revStatus.RevokedAt,
+		"revocation_logged":         revStatus.Logged,
+		"revocation_proof_verified": revStatus.ProofVerified,
+	})
 }
 
 // parseCertTime parses a certificate timestamp, falling back to now so a

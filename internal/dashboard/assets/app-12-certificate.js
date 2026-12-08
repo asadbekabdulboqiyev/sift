@@ -114,8 +114,14 @@ function certShowResult(kind, cert, rawText) {
 
   certClear(facts);
   var a = (cert && cert.assessment) || null;
+  var rev = (cert && cert.revocation && cert.revocation.statement) ? cert.revocation : null;
 
-  if (kind === 'verify-valid') {
+  if (rev && kind !== 'verify-invalid') {
+    verdict.className = 'cert-verdict bad';
+    verdict.textContent = 'REVOKED \u2014 revoked at ' + (rev.statement.revoked_at || '\u2014') +
+      (rev.statement.reason ? ' (' + rev.statement.reason + ')' : '') + '.';
+    if (title) title.textContent = 'Revoked certificate';
+  } else if (kind === 'verify-valid') {
     verdict.className = 'cert-verdict ok';
     verdict.textContent = 'VALID — signature and bound document hash match (certificate not edited after signing).';
     if (title) title.textContent = 'Verified certificate';
@@ -142,6 +148,7 @@ function certShowResult(kind, cert, rawText) {
     facts.appendChild(certFact('Findings', [c.critical || 0, c.high || 0, c.medium || 0, c.low || 0, c.info || 0].join(' · ')));
     facts.appendChild(certFact('Signer key', (cert.public_key || '').slice(0, 16) + (cert.public_key ? '…' : '')));
     facts.appendChild(certFact('Signed at', cert.signed_at || a.signed_at));
+    if (rev) facts.appendChild(certFact('Revocation', 'REVOKED at ' + (rev.statement.revoked_at || '\u2014') + (rev.statement.reason ? ' (' + rev.statement.reason + ')' : '')));
     if (a.covered && a.covered.length) facts.appendChild(certFact('Coverage', a.covered.join(', ')));
   }
   if (cert) {
@@ -242,6 +249,11 @@ function certVerify(raw, obj) {
       certStatus('Valid certificate.', 'ok');
       certShowResult('verify-valid', obj);
       toast('Certificate is valid', 'ok');
+    } else if (res.revoked) {
+      certState.reason = res.reason || res.detail || 'certificate has been revoked';
+      certStatus('Revoked: ' + certState.reason, 'bad');
+      certShowResult('verify-invalid', obj);
+      toast('Certificate revoked', 'error');
     } else if (!resWrap.ok && res.valid !== false) {
       var msg = res.error || res.reason || res.detail || ('HTTP ' + resWrap.status);
       certStatus('Verify failed: ' + msg, 'bad');
@@ -348,7 +360,7 @@ function certLatestStatus(msg, cls) {
 function certLoadLatest() {
   var wrap = document.getElementById('certLatest');
   if (!wrap) return;
-  fetch(API + '/api/pentest/latest', { headers: { 'Accept': 'application/json' } })
+  fetch(API + '/api/pentest/latest', { cache: 'no-store', headers: { 'Accept': 'application/json' } })
     .then(function(r) { return r.json(); })
     .then(function(d) {
       if (!d || !d.exists) {
@@ -400,8 +412,14 @@ function certViewLatest() {
       certState.html = cert.html || '';
       certState.fileName = id + '.json';
       certState.inStore = true;
-      certLatestStatus('Certificate ' + id + ' issued from the last pentest.', 'ok');
-      certStatus('Certificate issued from the last pentest.', 'ok');
+      if (cert && cert.revocation && cert.revocation.statement) {
+        var rst = cert.revocation.statement;
+        certLatestStatus('Certificate ' + id + ' was REVOKED at ' + (rst.revoked_at || '\u2014') + (rst.reason ? ' (' + rst.reason + ')' : '') + '.', 'bad');
+        certStatus('Certificate revoked.', 'bad');
+      } else {
+        certLatestStatus('Certificate ' + id + ' issued from the last pentest.', 'ok');
+        certStatus('Certificate issued from the last pentest.', 'ok');
+      }
       certShowResult('issued', cert);
       var actions = document.getElementById('certActions');
       if (actions) actions.classList.remove('hidden');
@@ -725,95 +743,6 @@ function certDownloadApi(id, format) {
     });
 }
 
-/* ---- Verify: POST /api/certificate/verify ---- */
-function certVerifyFile(file) {
-  if (!file) return;
-  var name = String(file.name || '').toLowerCase();
-  var isPDF = name.endsWith('.pdf') || file.type === 'application/pdf';
-  var isHTML = name.endsWith('.html') || name.endsWith('.htm') || file.type === 'text/html';
-  var reader = new FileReader();
-  reader.onload = function() {
-    var raw = reader.result, contentType = 'application/json', body = raw;
-    if (isPDF) { contentType = 'application/pdf'; }
-    else {
-      var text = String(raw || ''), trimmed = text.trim();
-      if (isHTML || trimmed.charAt(0) === '<') { contentType = 'text/html'; body = text; }
-      else { try { JSON.parse(text); } catch (e) { certVerifyStatusMsg('Unsupported file. Upload signed certificate JSON, PDF, or Sift HTML.', 'bad'); return; } body = text; }
-    }
-    fetch(API + '/api/certificate/verify', { method: 'POST', headers: { 'Content-Type': contentType }, body: body }).then(function(r) {
-      if (typeof guardStatus === 'function' && guardStatus(r)) return null;
-      return r.json().catch(function() { return null; }).then(function(j) {
-        return { ok: r.ok, status: r.status, body: j };
-      });
-    }).then(function(resWrap) {
-      if (!resWrap) return;
-      var res = resWrap.body;
-      if (!res) {
-        certVerifyStatusMsg('Verify failed' + (resWrap.status ? ' (HTTP ' + resWrap.status + ')' : '') + ': unexpected server response.', 'bad');
-        return;
-      }
-      var wrap = document.getElementById('certVerifyResult');
-      var verdict = document.getElementById('certVerifyVerdict');
-      var facts = document.getElementById('certVerifyFacts');
-      var chain = document.getElementById('certVerifyChain');
-      if (!wrap || !verdict || !facts) return;
-      while (facts.firstChild) facts.removeChild(facts.firstChild);
-      while (chain && chain.firstChild) chain.removeChild(chain.firstChild);
-      wrap.classList.remove('hidden');
-      var qrWrap = document.getElementById('certVerifyQrWrap');
-      if (qrWrap) qrWrap.classList.add('hidden');
-      if (res.valid) {
-        verdict.className = 'cert-verdict ok';
-        verdict.textContent = 'VALID — signature and bound document hash match (certificate not edited after signing).';
-        certAppendFact(facts, 'Certificate ID', res.certificate_id);
-        certAppendFact(facts, 'Target', res.target);
-        certAppendFact(facts, 'Grade', res.grade);
-        certAppendFact(facts, 'Verdict', res.verdict);
-        certAppendFact(facts, 'Risk score', (res.risk_score === 0 || res.risk_score ? res.risk_score : '—') + '/100');
-        certAppendFact(facts, 'Signed at', res.signed_at);
-        certAppendFact(facts, 'Format', res.version || '—');
-        certAppendFact(facts, 'Document SHA-256', res.document_sha || (obj.assessment && obj.assessment.document_sha) || '—');
-        certAppendFact(facts, 'Experiment', res.experiment_reference || '—');
-        certAppendFact(facts, 'Findings', res.findings_count);
-        certAppendFact(facts, 'Covered', (res.covered || []).join(', ') || '—');
-        certState.certId = res.certificate_id || '';
-        if (chain) {
-          var chainEl = document.createElement('div');
-          chainEl.className = res.chain_intact ? 'chain-ok' : 'chain-bad';
-          chainEl.textContent = 'Local store hash chain: ' + (res.chain_intact ? 'INTACT' : 'BROKEN') + ' (global integrity of stored certificates)';
-          chain.appendChild(chainEl);
-        }
-        var qrCert = { certificate_id: res.certificate_id, version: res.version, assessment: { document_sha: res.document_sha } };
-        certDrawQr('certVerifyQr', 'certVerifyQrHint', qrCert);
-        certVerifyStatusMsg('Certificate is valid.', 'ok');
-        toast('Certificate verified — VALID', 'ok');
-      } else if (!resWrap.ok && res.valid !== false) {
-        var msg = res.error || res.reason || res.message || ('HTTP ' + resWrap.status);
-        verdict.className = 'cert-verdict bad';
-        verdict.textContent = 'VERIFY ERROR — ' + msg;
-        certVerifyStatusMsg('Verify failed: ' + msg, 'bad');
-        toast('Certificate verify failed: ' + msg, 'error');
-      } else {
-        verdict.className = 'cert-verdict bad';
-        verdict.textContent = 'INVALID — ' + (res.reason || 'verification failed.');
-        certVerifyStatusMsg('Certificate is invalid.', 'bad');
-        toast('Certificate verification failed', 'error');
-      }
-    }).catch(function() {
-      certVerifyStatusMsg('Could not reach the dashboard API.', 'bad');
-    });
-  };
-  if (isPDF) reader.readAsArrayBuffer(file);
-  else reader.readAsText(file);
-}
-
-function certVerifyStatusMsg(msg, cls) {
-  var el = document.getElementById('certVerifyStatus');
-  if (!el) return;
-  el.textContent = msg || '';
-  el.className = 'cert-status' + (cls ? ' ' + cls : '');
-}
-
 function certAppendFact(parent, label, value) {
   var row = document.createElement('div');
   row.style.display = 'flex';
@@ -865,6 +794,14 @@ function certLoadHistory() {
         var tdVerdict = document.createElement('td'); tdVerdict.textContent = c.verdict || '';
         var tdRisk = document.createElement('td'); tdRisk.textContent = (c.risk_score != null ? c.risk_score : '—') + '/100';
         var tdSigned = document.createElement('td'); tdSigned.textContent = c.signed_at || '';
+        var tdStatus = document.createElement('td');
+        tdStatus.textContent = c.revoked ? 'REVOKED' : 'ACTIVE';
+        if (c.revoked) {
+          tdStatus.className = 'history-status-bad';
+          tr.classList.add('history-revoked');
+          var why = [c.revocation_reason, c.revoked_at].filter(function(x) { return !!x; }).join(' \u00b7 ');
+          if (why) tdStatus.title = why;
+        }
         var tdDl = document.createElement('td');
         ['json', 'html', 'pdf'].forEach(function(fmt) {
           var btn = document.createElement('button');
@@ -878,7 +815,7 @@ function certLoadHistory() {
         });
         tr.appendChild(tdId); tr.appendChild(tdTarget); tr.appendChild(tdGrade);
         tr.appendChild(tdVerdict); tr.appendChild(tdRisk); tr.appendChild(tdSigned);
-        tr.appendChild(tdDl);
+        tr.appendChild(tdStatus); tr.appendChild(tdDl);
         body.appendChild(tr);
       });
     }).catch(function() {

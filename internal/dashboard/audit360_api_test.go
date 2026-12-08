@@ -386,3 +386,76 @@ func TestWriteAudit360SSECarriesEventID(t *testing.T) {
 		t.Fatalf("status frame carries an id:\n%s", b.String())
 	}
 }
+
+// TestAudit360RevocationExportAndStatus proves a revoked 360° report is
+// presented as revoked everywhere: the shared status resolver, the export
+// helper (even with transparency off — previously the proof only attached
+// on the transparency-success path), and the verify endpoint on a report
+// copy that carries no embedded proof yet.
+func TestAudit360RevocationExportAndStatus(t *testing.T) {
+	_ = resetRevokedStoreForTest(t)
+	t.Setenv("SIFT_TRANSPARENCY", "")
+	s := NewServer()
+	s.SetTranslogDir(filepath.Join(t.TempDir(), "translog"))
+
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := &audit360.Audit360Report{
+		TargetURL:       "https://example.test/app",
+		Timestamp:       "2026-01-02T03:04:05Z",
+		RiskLevel:       "low",
+		ResilienceScore: 82,
+	}
+	if _, _, _, err := audit360.SealWithKey(rep, kp); err != nil {
+		t.Fatalf("SealWithKey: %v", err)
+	}
+	payload, err := audit360.SealPayload(rep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stmt, err := revocation.Sign(kp, "audit360", rep.CertificateID, payload, "seal key compromised", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := &revocation.Proof{Statement: stmt}
+	if err := certStoreStoreRevocation(rep.CertificateID, proof); err != nil {
+		t.Fatal(err)
+	}
+	if !certStoreIsRevoked(rep.CertificateID) {
+		t.Fatal("proof-only revocation did not mark the report revoked in-process")
+	}
+
+	rs := dashboardAudit360RevocationStatus(rep)
+	if !rs.Revoked || !rs.ProofVerified || rs.Reason != "seal key compromised" {
+		t.Fatalf("status = %+v, want revoked+verified with reason", rs)
+	}
+
+	out, idx := s.audit360WithTransparency(rep, false)
+	if idx != -1 {
+		t.Errorf("anchor idx = %d, want -1 with transparency off", idx)
+	}
+	if out.Revocation == nil {
+		t.Fatal("export carries no revocation proof (transparency-off path dropped it)")
+	}
+	if rep.Revocation != nil {
+		t.Fatal("export helper mutated the manager's report")
+	}
+
+	// Verify endpoint on the proof-less report still reports REVOKED from
+	// the store.
+	body, err := json.Marshal(map[string]any{"report": rep})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vw := httptest.NewRecorder()
+	s.handleAudit360Verify(vw, httptest.NewRequest(http.MethodPost, "/api/audit-360/verify", bytes.NewReader(body)))
+	var resp map[string]any
+	if err := json.Unmarshal(vw.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp["valid"] != false || resp["revoked"] != true || resp["revocation_proof_verified"] != true {
+		t.Fatalf("verify resp = %v, want revoked with verified proof", resp)
+	}
+}

@@ -209,17 +209,18 @@ func (s *Server) SetTracingMiddleware(mw func(http.Handler) http.Handler) {
 }
 
 // checkPermission reports whether the server has permission for the given operation on a resource with org scoping.
+//
+// When no PermissionSet is configured the dashboard is a local single-user
+// tool and every operation is allowed (backward compatibility; the auth
+// middleware, when installed, is the real gate). Once a set IS configured
+// the answer is fail-closed: only an explicit matching grant allows. The
+// previous implementation fell through to "allow" even for configured
+// sets that did not match, so the check could never deny anything.
 func (s *Server) checkPermission(op authz.Operation, resource string, orgID string) bool {
-	// Check explicit permissions first
-	if perms, ok := s.permissions[op]; ok {
-		if perm, ok := perms[resource]; ok {
-			if perm.OrgID == "" || perm.OrgID == orgID {
-				return true
-			}
-		}
+	if len(s.permissions) == 0 {
+		return true
 	}
-	// Default: allow if no permissions are set (backward compatibility)
-	return true
+	return s.permissions.Check(op, resource, orgID)
 }
 
 // GetAttestationInfo returns the latest attestation state.

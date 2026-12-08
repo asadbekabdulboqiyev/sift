@@ -2284,6 +2284,13 @@ kbd {
   color: var(--red);
   box-shadow: 0 0 20px var(--red-glow);
 }
+.history-status-bad {
+  color: var(--red);
+  font-weight: 700;
+}
+.history-revoked td {
+  opacity: 0.85;
+}
 .cert-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
