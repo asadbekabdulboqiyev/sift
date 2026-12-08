@@ -456,6 +456,32 @@ func (g *Guard) reserveBudget() bool {
 	}
 }
 
+// AuthorizeDNS applies the same scope, budget and rate policy to a DNS
+// lookup for host that Do applies to an HTTP request. No HTTP request is
+// sent: the caller resolves the name itself, but only after this returns
+// nil, so a DNS probe cannot escape the allowlist or the budget.
+func (g *Guard) AuthorizeDNS(ctx context.Context, host string) error {
+	if g == nil {
+		return core.ErrOutOfScope
+	}
+	u := &url.URL{Scheme: "http", Host: host}
+	if err := g.checkScope(u); err != nil {
+		return g.refuse(err, nil)
+	}
+	if g.cfg.DryRun {
+		g.stats.dryRunChecked.Add(1)
+		return core.ErrDryRun
+	}
+	if !g.reserveBudget() {
+		return g.refuse(core.ErrBudgetExhausted, nil)
+	}
+	if err := g.acquireRate(ctx, rateLimitKey(u)); err != nil {
+		return g.refuse(err, nil)
+	}
+	g.stats.requestsSent.Add(1)
+	return nil
+}
+
 // reserveRawProbe applies the same budget, per-host rate limit and request
 // accounting that Do applies, for probes that cannot use Do because they open
 // a raw socket (the HTTP/3 QUIC probe). Callers must still run Check on the

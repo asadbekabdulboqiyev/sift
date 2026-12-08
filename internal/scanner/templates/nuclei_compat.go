@@ -10,11 +10,12 @@ package templates
 // lowers it onto the same Template/Request model the runner executes.
 //
 // Deliberately unsupported (a template using them fails validation with a
-// clear error instead of silently mis-firing): DSL matchers/extractors,
-// xpath/json/kval extractors, payload fuzzing, raw requests, workflows,
-// and non-HTTP protocols (dns/tcp/file/headless/javascript/code). The
-// lenient decode ignores Nuclei fields outside the subset (author,
-// redirects, threads, ...) rather than rejecting the whole template.
+// clear error instead of silently mis-firing): xpath extractors, workflows,
+// and the non-HTTP protocols beyond DNS (tcp/ssl/file/headless/javascript/
+// code). DNS templates lower onto dns-protocol requests and run through the
+// same guard. The lenient decode ignores Nuclei fields outside the subset
+// (author, redirects, threads, ...) rather than rejecting the whole
+// template.
 
 import (
 	"fmt"
@@ -89,10 +90,21 @@ type nucleiRequestBlock struct {
 	Extractors        []nucleiExtractor    `yaml:"extractors"`
 }
 
+type nucleiDNSBlock struct {
+	Name              string            `yaml:"name"`
+	Type              string            `yaml:"type"`
+	Class             string            `yaml:"class"`
+	MatchersCondition string            `yaml:"matchers-condition"`
+	Condition         string            `yaml:"condition"`
+	Matchers          []Matcher         `yaml:"matchers"`
+	Extractors        []nucleiExtractor `yaml:"extractors"`
+}
+
 type nucleiDoc struct {
 	ID   string               `yaml:"id"`
 	Info nucleiInfo           `yaml:"info"`
 	HTTP []nucleiRequestBlock `yaml:"http"`
+	DNS  []nucleiDNSBlock     `yaml:"dns"`
 }
 
 // parseNucleiCompat decodes the Nuclei subset leniently and lowers it to
@@ -104,7 +116,7 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 	if err := dec.Decode(&doc); err != nil {
 		return Template{}, false, err
 	}
-	if len(doc.HTTP) == 0 {
+	if len(doc.HTTP) == 0 && len(doc.DNS) == 0 {
 		return Template{}, false, nil
 	}
 	// Nuclei corpus IDs mix case (CNVD-2017-03561, CVE-2021-...); the
@@ -133,34 +145,7 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 		if condition == "" {
 			condition = block.Condition
 		}
-		var extractors []Extractor
-		for ei, ne := range block.Extractors {
-			name := ne.Name
-			if name == "" {
-				// Unnamed extractors are legal in Nuclei (display-only);
-				// give them a stable internal name so native validation
-				// (which feeds request chaining) accepts the block.
-				name = "nuclei-extract-" + strconv.Itoa(ei)
-			}
-			switch strings.ToLower(ne.Type) {
-			case "dsl":
-				extractors = append(extractors, Extractor{Type: "dsl", Name: name, DSL: ne.DSL, Group: ne.Group, Part: ne.Part})
-				continue
-			case "json":
-				extractors = append(extractors, Extractor{Type: "json", Name: name, JSON: ne.JSON, Group: ne.Group, Part: ne.Part})
-				continue
-			case "kval":
-				extractors = append(extractors, Extractor{Type: "kval", Name: name, KVal: ne.KVal, Group: ne.Group, Part: ne.Part})
-				continue
-			}
-			if len(ne.Regex) == 0 {
-				extractors = append(extractors, Extractor{Type: ne.Type, Name: name, Group: ne.Group})
-				continue
-			}
-			for _, pat := range ne.Regex {
-				extractors = append(extractors, Extractor{Type: "regex", Name: name, Regex: pat, Group: ne.Group, Part: ne.Part})
-			}
-		}
+		extractors := convertNucleiExtractors(block.Extractors)
 		var bases []Request
 		for _, p := range block.Path {
 			bases = append(bases, Request{
@@ -217,7 +202,54 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 			}
 		}
 	}
+	for _, block := range doc.DNS {
+		condition := block.MatchersCondition
+		if condition == "" {
+			condition = block.Condition
+		}
+		t.Requests = append(t.Requests, Request{
+			Protocol:      "dns",
+			Path:          block.Name,
+			DNSRecordType: block.Type,
+			Condition:     condition,
+			Matchers:      append([]Matcher(nil), block.Matchers...),
+			Extractors:    convertNucleiExtractors(block.Extractors),
+		})
+	}
 	return t, true, nil
+}
+
+// convertNucleiExtractors lowers Nuclei extractor entries onto the native
+// Extractor model: regex patterns become one extractor each, dsl/json/kval
+// pass through, unnamed extractors get a stable internal name (they are
+// legal in Nuclei and only used for display).
+func convertNucleiExtractors(nes []nucleiExtractor) []Extractor {
+	var extractors []Extractor
+	for ei, ne := range nes {
+		name := ne.Name
+		if name == "" {
+			name = "nuclei-extract-" + strconv.Itoa(ei)
+		}
+		switch strings.ToLower(ne.Type) {
+		case "dsl":
+			extractors = append(extractors, Extractor{Type: "dsl", Name: name, DSL: ne.DSL, Group: ne.Group, Part: ne.Part})
+			continue
+		case "json":
+			extractors = append(extractors, Extractor{Type: "json", Name: name, JSON: ne.JSON, Group: ne.Group, Part: ne.Part})
+			continue
+		case "kval":
+			extractors = append(extractors, Extractor{Type: "kval", Name: name, KVal: ne.KVal, Group: ne.Group, Part: ne.Part})
+			continue
+		}
+		if len(ne.Regex) == 0 {
+			extractors = append(extractors, Extractor{Type: ne.Type, Name: name, Group: ne.Group})
+			continue
+		}
+		for _, pat := range ne.Regex {
+			extractors = append(extractors, Extractor{Type: "regex", Name: name, Regex: pat, Group: ne.Group, Part: ne.Part})
+		}
+	}
+	return extractors
 }
 
 // payloadNodeValues extracts scalar payload values tolerantly: corpus

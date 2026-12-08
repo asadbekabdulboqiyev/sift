@@ -129,15 +129,22 @@ type Extractor struct {
 	compiled *regexp.Regexp `yaml:"-"`
 }
 
-// Request is one HTTP probe inside a template.
+// Request is one probe inside a template. HTTP is the default transport;
+// Protocol "dns" resolves Path as a DNS name instead and evaluates matchers
+// and extractors over the textual answer records.
 type Request struct {
-	Method     string            `yaml:"method,omitempty"`
-	Path       string            `yaml:"path"`
-	Headers    map[string]string `yaml:"headers,omitempty"`
-	Body       string            `yaml:"body,omitempty"`
-	Condition  string            `yaml:"condition,omitempty"` // and (default) | or
-	Matchers   []Matcher         `yaml:"matchers"`
-	Extractors []Extractor       `yaml:"extractors,omitempty"`
+	// Protocol selects the probe transport: "" / "http" (default) or "dns".
+	Protocol string `yaml:"protocol,omitempty"`
+	// DNSRecordType is the record type queried by a dns probe (A, AAAA,
+	// CNAME, MX, NS, TXT, SRV, PTR; A when empty).
+	DNSRecordType string            `yaml:"dns-type,omitempty"`
+	Method        string            `yaml:"method,omitempty"`
+	Path          string            `yaml:"path"`
+	Headers       map[string]string `yaml:"headers,omitempty"`
+	Body          string            `yaml:"body,omitempty"`
+	Condition     string            `yaml:"condition,omitempty"` // and (default) | or
+	Matchers      []Matcher         `yaml:"matchers"`
+	Extractors    []Extractor       `yaml:"extractors,omitempty"`
 }
 
 // Template is one parsed detection template.
@@ -206,14 +213,30 @@ func (t *Template) Validate() error {
 	}
 	for i := range t.Requests {
 		req := &t.Requests[i]
-		if req.Method == "" {
-			req.Method = "GET"
-		}
-		switch strings.ToUpper(req.Method) {
-		case "GET", "POST", "PUT", "DELETE", "HEAD", "PATCH", "OPTIONS":
-			req.Method = strings.ToUpper(req.Method)
+		switch strings.ToLower(strings.TrimSpace(req.Protocol)) {
+		case "", "http":
+			req.Protocol = "http"
+			if req.Method == "" {
+				req.Method = "GET"
+			}
+			switch strings.ToUpper(req.Method) {
+			case "GET", "POST", "PUT", "DELETE", "HEAD", "PATCH", "OPTIONS":
+				req.Method = strings.ToUpper(req.Method)
+			default:
+				return fmt.Errorf("templates: %s: request %d: unsupported method %q", t.ID, i, req.Method)
+			}
+		case "dns":
+			req.Protocol = "dns"
+			req.Method = "DNS" // display only: evidence and reports
+			req.DNSRecordType = strings.ToUpper(strings.TrimSpace(req.DNSRecordType))
+			if req.DNSRecordType == "" {
+				req.DNSRecordType = "A"
+			}
+			if req.Headers != nil || req.Body != "" {
+				return fmt.Errorf("templates: %s: request %d: dns probes cannot carry headers or a body", t.ID, i)
+			}
 		default:
-			return fmt.Errorf("templates: %s: request %d: unsupported method %q", t.ID, i, req.Method)
+			return fmt.Errorf("templates: %s: request %d: unsupported protocol %q (http or dns)", t.ID, i, req.Protocol)
 		}
 		if req.Path == "" {
 			return fmt.Errorf("templates: %s: request %d: path is required", t.ID, i)

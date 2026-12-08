@@ -37,6 +37,8 @@ func Run(ctx context.Context, baseURL string, gate *scanner.Guard, tmpls []Templ
 			"BaseURL":  base.Scheme + "://" + base.Host,
 			"Scheme":   base.Scheme,
 			"Hostname": base.Hostname(),
+			"Host":     base.Hostname(),
+			"FQDN":     base.Hostname(),
 			"Port":     base.Port(),
 		}
 		// OAST (local listener, see oast.go): templates that embed
@@ -129,45 +131,65 @@ func substituteVars(s string, vars map[string]string) (string, error) {
 }
 
 func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Template, req Request, ri int, vars map[string]string, priorBodies, priorHeaders []string, oast *oastListener, oastToken string) (*scanner.Vulnerability, string, string, error) {
-	path, err := substituteVars(req.Path, vars)
+	name, err := substituteVars(req.Path, vars)
 	if err != nil {
 		return nil, "", "", err
 	}
-	target, err := resolvePath(base, path)
-	if err != nil {
-		return nil, "", "", err
-	}
-	var body io.Reader
-	if req.Body != "" {
-		substitutedBody, err := substituteVars(req.Body, vars)
+	var (
+		resp        *http.Response
+		bodyBytes   []byte
+		durationSec float64
+		target      *url.URL
+	)
+	if req.Protocol == "dns" {
+		started := time.Now()
+		answer, derr := lookupDNS(ctx, gate, base, name, req.DNSRecordType)
+		if derr != nil {
+			return nil, "", "", derr
+		}
+		durationSec = time.Since(started).Seconds()
+		bodyBytes = []byte(answer)
+		target = base
+		// A synthetic response: DNS answers have no HTTP status or
+		// headers, but the shared matcher/extractor path expects one.
+		resp = &http.Response{Header: http.Header{}, Request: &http.Request{URL: base}}
+	} else {
+		target, err = resolvePath(base, name)
 		if err != nil {
 			return nil, "", "", err
 		}
-		body = strings.NewReader(substitutedBody)
-	}
-	httpReq, err := http.NewRequestWithContext(ctx, req.Method, target.String(), body)
-	if err != nil {
-		return nil, "", "", err
-	}
-	httpReq.Header.Set("User-Agent", "Sift-Templates/1.0")
-	for k, v := range req.Headers {
-		substituted, err := substituteVars(v, vars)
+		var body io.Reader
+		if req.Body != "" {
+			substitutedBody, berr := substituteVars(req.Body, vars)
+			if berr != nil {
+				return nil, "", "", berr
+			}
+			body = strings.NewReader(substitutedBody)
+		}
+		httpReq, herr := http.NewRequestWithContext(ctx, req.Method, target.String(), body)
+		if herr != nil {
+			return nil, "", "", herr
+		}
+		httpReq.Header.Set("User-Agent", "Sift-Templates/1.0")
+		for k, v := range req.Headers {
+			substituted, serr := substituteVars(v, vars)
+			if serr != nil {
+				return nil, "", "", serr
+			}
+			httpReq.Header.Set(k, substituted)
+		}
+		started := time.Now()
+		resp, err = gate.Do(httpReq)
 		if err != nil {
 			return nil, "", "", err
 		}
-		httpReq.Header.Set(k, substituted)
+		defer func() { _ = resp.Body.Close() }()
+		bodyBytes, err = io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
+		if err != nil {
+			return nil, "", "", err
+		}
+		durationSec = time.Since(started).Seconds()
 	}
-	started := time.Now()
-	resp, err := gate.Do(httpReq)
-	if err != nil {
-		return nil, "", "", err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBody))
-	if err != nil {
-		return nil, "", "", err
-	}
-	durationSec := time.Since(started).Seconds()
 	headerHaystack := headerDump(resp.Header)
 	bodyHaystack := string(bodyBytes)
 	haystack := headerHaystack + "\n" + bodyHaystack
@@ -328,9 +350,14 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 	if resp.Request != nil && resp.Request.URL != nil {
 		finalURL = resp.Request.URL.String()
 	}
-	ev := fmt.Sprintf("template %s: %s %s matched (%s)", t.ID, req.Method, req.Path, strings.Join(evidence, "; "))
+	ev := fmt.Sprintf("template %s: %s %s matched (%s)", t.ID, req.Method, name, strings.Join(evidence, "; "))
 	if t.Info.Description != "" {
 		ev += " — " + t.Info.Description
+	}
+	poc := curlExample(req.Method, finalURL, req.Headers, req.Body)
+	if req.Protocol == "dns" {
+		// curl cannot express a DNS query; show the equivalent lookup.
+		poc = fmt.Sprintf("dig +short %s %s", req.DNSRecordType, strings.TrimSuffix(name, "."))
 	}
 	return &scanner.Vulnerability{
 		ID:          t.ID,
@@ -341,7 +368,7 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		URL:         finalURL,
 		Evidence:    ev,
 		Remediation: t.Info.Remediation,
-		PoC:         curlExample(req.Method, finalURL, req.Headers, req.Body),
+		PoC:         poc,
 	}, bodyHaystack, headerHaystack, nil
 }
 
