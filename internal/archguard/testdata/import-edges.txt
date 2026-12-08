@@ -16,6 +16,7 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/s
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/demostore
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/engine
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/evidence
+github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/finding
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/fingerprint
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/gate
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/guardproxy
@@ -132,6 +133,7 @@ github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdu
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/demostore
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/engine
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/evidence
+github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/finding
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/fsutil
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/hostxray
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/issuer
