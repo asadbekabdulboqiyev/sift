@@ -21,13 +21,15 @@
   var ROW = 66;
   var SEV_ORDER = ['critical', 'high', 'medium', 'low', 'info'];
 
+  // One severity palette everywhere (matches .wr-sev-* / .asm-lg-* in CSS):
+  // dark tints on the charcoal canvas, never white boxes.
   var SEV_COLOR = {
-    critical: '#dc2626', high: '#ea580c', medium: '#d97706',
-    low: '#0284c7', info: '#64748b'
+    critical: '#f87171', high: '#fb923c', medium: '#fbbf24',
+    low: '#8ab4f8', info: '#94a3b8'
   };
   var SEV_FILL = {
-    critical: '#fef2f2', high: '#fff7ed', medium: '#fffbeb',
-    low: '#f0f9ff', info: '#f8fafc'
+    critical: 'rgba(248,113,113,.14)', high: 'rgba(251,146,60,.14)', medium: 'rgba(251,191,36,.13)',
+    low: 'rgba(138,180,248,.14)', info: 'rgba(148,163,184,.12)'
   };
 
   var states = {}; // host element id -> per-instance state
@@ -301,17 +303,17 @@
     }));
 
     var maxChars = Math.max(10, Math.floor((w - 40) / 6.3));
-    var t = asmSvg('text', { x: 10, y: 18, 'font-size': 11, 'font-weight': 700, fill: '#0f172a' });
+    var t = asmSvg('text', { x: 10, y: 18, 'font-size': 11, 'font-weight': 700, fill: '#e2e8f0' });
     t.textContent = asmShort(n.label, maxChars);
     g.appendChild(t);
 
-    var k = asmSvg('text', { x: 10, y: 34, 'font-size': 8.5, 'letter-spacing': '.06em', fill: '#64748b' });
+    var k = asmSvg('text', { x: 10, y: 34, 'font-size': 8.5, 'letter-spacing': '.06em', fill: '#94a3b8' });
     k.textContent = String(n.kind).toUpperCase() + (n.severity ? ' · ' + String(n.severity).toUpperCase() : '');
     g.appendChild(k);
 
     var count = state.counts[n.id] || 0;
     if (count > 1) {
-      var badge = asmSvg('text', { x: w - 10, y: 18, 'font-size': 9, 'text-anchor': 'end', fill: '#475569', 'font-weight': 700 });
+      var badge = asmSvg('text', { x: w - 10, y: 18, 'font-size': 9, 'text-anchor': 'end', fill: '#cbd5e1', 'font-weight': 700 });
       badge.textContent = '×' + count;
       g.appendChild(badge);
     }
@@ -334,7 +336,7 @@
     var dx = Math.max(30, (x2 - x1) / 2);
     var p = asmSvg('path', {
       d: 'M' + x1 + ',' + y1 + ' C' + (x1 + dx) + ',' + y1 + ' ' + (x2 - dx) + ',' + y2 + ' ' + x2 + ',' + y2,
-      fill: 'none', stroke: '#cbd5e1', 'stroke-width': 1.4,
+      fill: 'none', stroke: 'rgba(148,163,184,.5)', 'stroke-width': 1.4,
       'class': 'asm-edge', 'data-from': e.from, 'data-to': e.to
     });
     frag.appendChild(p);
@@ -659,6 +661,53 @@
       else if (ev.key === 'ArrowRight' || ev.key === ']') { ev.preventDefault(); asmShowPath(st, st.pathIdx + 1); }
     });
   });
+
+
+  // Expand mode: the whole graph card goes full-screen over a blurred
+  // backdrop. Distinct from node-level chain focus (asmFocus) above; Esc,
+  // the pill again, or a backdrop click exits.
+  function asmToggleExpand(wrap) {
+    if (!wrap || !wrap.classList) return;
+    // Portal to <body> while expanded: an ancestor transform would otherwise
+    // become the containing block for position:fixed and stretch the card to
+    // full page height instead of the viewport.
+    if (!wrap.classList.contains('asm--expanded')) {
+      wrap.__expandHome = { parent: wrap.parentNode, next: wrap.nextSibling };
+      if (document.body) document.body.appendChild(wrap);
+    }
+    var on = wrap.classList.toggle('asm--expanded');
+    var btn = wrap.querySelector ? wrap.querySelector('[data-graph-expand]') : null;
+    if (btn && btn.setAttribute) btn.setAttribute('aria-pressed', String(on));
+    var any = document.querySelector('.asm--expanded');
+    if (document.body && document.body.classList) document.body.classList.toggle('asm-expand-open', !!any);
+    if (!on && wrap.__expandHome && wrap.__expandHome.parent) {
+      var home = wrap.__expandHome;
+      wrap.__expandHome = null;
+      if (home.next && home.next.parentNode === home.parent) home.parent.insertBefore(wrap, home.next);
+      else home.parent.appendChild(wrap);
+    }
+    if (on) wrap.scrollTop = 0;
+  }
+
+  try {
+    document.addEventListener('click', function (ev) {
+      var t = ev && ev.target;
+      if (!t || !t.closest) return;
+      var btn = t.closest('[data-graph-expand]');
+      if (btn) {
+        ev.preventDefault();
+        asmToggleExpand(document.getElementById(btn.getAttribute('data-graph-expand')));
+        return;
+      }
+      if (t.classList && t.classList.contains('asm') && t.classList.contains('asm--expanded')) {
+        asmToggleExpand(t);
+      }
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (!ev || ev.key !== 'Escape') return;
+      Array.prototype.forEach.call(document.querySelectorAll('.asm--expanded') || [], function (w) { asmToggleExpand(w); });
+    });
+  } catch (e) { /* decorative */ }
 
   window.__siftRenderAttackSurface = asmRender;
 })();

@@ -3747,3 +3747,113 @@ html {
 .pt-feed { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
 .pt-feed-item { border-left: 3px solid #64748b; background: rgba(15, 23, 42, .6); border-radius: 6px; padding: 6px 8px; animation: wrPop .25s ease; }
 @media (prefers-reduced-motion: reduce) { .pt-progress > i, .pt-stage, .pt-feed-item { transition: none; animation: none; } }
+
+/* ===== Focus presentation v2 + palette unification =====
+   One disciplined palette across War Room, Pentest War Room and the Attack
+   Surface Graph: charcoal layers, the house lime accent, and semantic
+   severity colors only where severity/status actually means something.
+   No rainbow surfaces, no white boxes on the dark theme. */
+:root {
+  --wr-ok: #a3e635;
+  --wr-warn: #fbbf24;
+  --wr-bad: #f87171;
+}
+.war-room, .pt-live {
+  background: linear-gradient(180deg, #1e1e1e, #131313);
+  border-color: var(--border);
+}
+.wr-title, .pt-live-title, .wr-focus-head > span { color: var(--green); }
+.wr-live-dot, .pt-live-dot { background: var(--green); }
+.wr-status--live, .pt-live-status--live { color: var(--green); border-color: rgba(214, 237, 23, .45); background: var(--green-dim); }
+.wr-status--done, .pt-live-status--done { color: #141414; background: var(--green); border-color: var(--green); }
+.wr-focus-btn {
+  color: var(--green); background: var(--green-dim);
+  border-color: rgba(214, 237, 23, .35);
+}
+.wr-focus-btn:hover { background: rgba(214, 237, 23, .22); box-shadow: 0 0 12px var(--green-glow); }
+.wr-focus-btn[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #141414; }
+.wr-focus-detail { border-color: rgba(214, 237, 23, .3); background: linear-gradient(180deg, rgba(214, 237, 23, .06), rgba(10, 10, 10, .55)); }
+.pt-progress > i { background: linear-gradient(90deg, var(--green), var(--green-strong)); }
+.pt-stage--active { background: var(--green); border-color: var(--green); color: #141414; box-shadow: 0 0 14px var(--green-glow); }
+.pt-stage--done { color: var(--green); border-color: rgba(214, 237, 23, .4); background: var(--green-dim); }
+.wr-sev-critical { border-left-color: #f87171; }
+.wr-sev-high { border-left-color: #fb923c; }
+.wr-sev-medium { border-left-color: #fbbf24; }
+.wr-sev-low { border-left-color: #8ab4f8; }
+.wr-sev-info { border-left-color: #94a3b8; }
+.wr-bp--breached { background: rgba(248, 113, 113, .13); border-color: rgba(248, 113, 113, .45); color: #fecaca; }
+
+/* Plain-words summaries: the room explains itself to a non-expert. */
+.wr-plain-summary {
+  display: flex; gap: 12px; align-items: baseline;
+  background: var(--green-dim); border: 1px solid rgba(214, 237, 23, .25);
+  border-radius: 10px; padding: 10px 14px; margin-bottom: 10px;
+  font-size: 13.5px; line-height: 1.55; color: var(--text-0);
+}
+.wr-plain-summary::before {
+  content: "IN PLAIN WORDS"; flex: none; padding-top: 2px;
+  font-family: var(--font-mono); font-size: 9.5px; letter-spacing: .14em; color: var(--green);
+}
+.wr-plain-sub { margin: 0 0 8px; font-size: 11.5px; line-height: 1.5; color: var(--text-2); }
+.pt-live-sub { margin: 6px 0 0; font-size: 11.5px; line-height: 1.5; color: var(--text-2); }
+
+/* Focus backdrop: the room steps back, the focused panel steps forward. */
+.war-room.wr-focus-mode::before {
+  content: ""; position: fixed; inset: 0; z-index: 40;
+  background: rgba(6, 6, 6, .55);
+  backdrop-filter: blur(7px) saturate(.85);
+  -webkit-backdrop-filter: blur(7px) saturate(.85);
+}
+.war-room.wr-focus-mode .wr-panel { position: relative; z-index: 41; }
+.war-room.wr-focus-mode .wr-panel--focused {
+  z-index: 42; animation: wrFocusIn .35s ease both;
+  box-shadow: 0 0 0 1px var(--border-focus), 0 24px 70px rgba(0, 0, 0, .65);
+}
+.war-room.wr-focus-mode .wr-focus-detail { position: relative; z-index: 42; }
+.wr-panel--focused .wr-feed-item { font-size: 13px; }
+.wr-panel--focused .wr-panel-head h4 { font-size: 12.5px; }
+
+/* Attack Surface Graph: dark theme (no white boxes) + full-screen expand. */
+.asm-canvas { background: #101010; border-color: var(--border); }
+.asm-chip { background: var(--bg-2); border-color: var(--border); color: var(--text-1); }
+.asm-chip--score { border-color: rgba(214, 237, 23, .4); color: var(--green); }
+.asm-note, .asm-legend, .asm-drawer-meta, .asm-poc-label,
+.asm-drawer-chain, .asm-drawer-count, .asm-match-count { color: var(--text-2); }
+.asm-lg-crit::before { background: #f87171; }
+.asm-lg-high::before { background: #fb923c; }
+.asm-lg-med::before { background: #fbbf24; }
+.asm-lg-low::before { background: #8ab4f8; }
+.asm-drawer { background: var(--bg-2); border-color: var(--border); border-left-color: var(--red); color: var(--text-1); }
+.asm-drawer-title { color: var(--text-0); }
+.asm-sev { color: #fca5a5; }
+.asm-close { color: var(--text-2); }
+.asm-close:hover { color: var(--text-0); }
+.asm-filter { background: var(--bg-2); border-color: var(--border); color: var(--text-1); opacity: .7; }
+.asm-filter.active { background: var(--bg-3); border-color: var(--green); opacity: 1; }
+.asm-filter:focus-visible { outline-color: var(--green); }
+.asm-search { background: var(--bg-0); border-color: var(--border); color: var(--text-0); }
+.asm-zoom-btn { background: var(--bg-2); border-color: var(--border); color: var(--text-1); }
+.asm-zoom-btn:hover { background: var(--bg-3); }
+.asm-node--weakness:focus-visible rect { stroke: var(--green); }
+.asm-hot rect { filter: drop-shadow(0 0 5px rgba(214, 237, 23, .5)); }
+.asm-impact { background: var(--bg-2); border-color: var(--border); color: var(--text-1); }
+.asm-detail-chip { background: var(--bg-3); border-color: var(--border); color: var(--text-1); }
+.asm-detail-chip--score { border-color: rgba(214, 237, 23, .4); background: var(--green-dim); color: var(--green); }
+.asm-warn { background: rgba(251, 191, 36, .1); border-color: rgba(251, 191, 36, .35); color: #fde68a; }
+body.asm-expand-open::after {
+  content: ""; position: fixed; inset: 0; z-index: 79;
+  background: rgba(6, 6, 6, .62);
+  backdrop-filter: blur(7px) saturate(.85);
+  -webkit-backdrop-filter: blur(7px) saturate(.85);
+}
+.asm--expanded {
+  position: fixed; inset: 3vh 3vw; z-index: 80; overflow: auto;
+  background: var(--bg-1); border: 1px solid var(--border-focus); border-radius: 16px;
+  padding: 18px; box-shadow: 0 30px 90px rgba(0, 0, 0, .65);
+  animation: wrFocusIn .3s ease both;
+}
+.asm--expanded .asm-canvas { min-height: 52vh; }
+.asm--expanded .asm-svg { min-width: 900px; }
+@media (prefers-reduced-motion: reduce) {
+  .war-room.wr-focus-mode .wr-panel--focused, .asm--expanded { animation: none; }
+}

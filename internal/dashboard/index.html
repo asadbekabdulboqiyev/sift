@@ -197,19 +197,22 @@
         <div class="wr-title"><span class="wr-live-dot" aria-hidden="true"></span> LIVE CYBER-AUDIT WAR ROOM</div>
         <div class="wr-status wr-status--live" id="wrStatus">LIVE</div>
       </div>
-      <div class="wr-focus-hint">Click a panel to focus it and watch its live processes below — Esc or ✕ to exit.</div>
+      <div class="wr-plain-summary" id="wrPlainSummary">Watching live — what we find and how the site copes will appear here in plain words.</div>
+      <div class="wr-focus-hint">Click a panel (or its Focus pill) to expand it full-width — everything else blurs back. Esc or ✕ to exit.</div>
       <div class="wr-grid">
         <section class="wr-panel" data-wr-panel="threat" aria-labelledby="wrThreatTitle">
           <div class="wr-panel-head"><h4 id="wrThreatTitle">Threat Feed &amp; Attack Graph</h4><span class="wr-head-right"><span class="wr-count" id="wrThreatCount">0 paths</span><button type="button" class="wr-focus-btn" data-wr-focus="threat" aria-pressed="false" title="Focus this panel">Focus</button></span></div>
+          <p class="wr-plain-sub">Problems we find that attackers could use. New ones appear live, worst first.</p>
           <div class="wr-chains" id="wrGraph"></div>
           <ol class="wr-feed" id="wrFeed" aria-live="polite"></ol>
         </section>
         <section class="wr-panel" data-wr-panel="load" aria-labelledby="wrLoadTitle">
           <div class="wr-panel-head"><h4 id="wrLoadTitle">Load Pulse &amp; Breaking-Point Meter</h4><span class="wr-head-right"><span class="wr-count" id="wrLoadCount">0 pts</span><button type="button" class="wr-focus-btn" data-wr-focus="load" aria-pressed="false" title="Focus this panel">Focus</button></span></div>
+          <p class="wr-plain-sub">How the site copes as more visitors arrive. It "breaks" at the dashed red line (slow or errors spike).</p>
           <svg class="wr-spark" id="wrSpark" viewBox="0 0 320 90" role="img" aria-label="Live p99 latency and requests-per-second chart">
-            <line id="wrSparkLimit" x1="10" y1="10" x2="310" y2="10" stroke="#7f1d1d" stroke-dasharray="4 4" stroke-width="1"></line>
-            <polyline id="wrSparkRps" fill="none" stroke="#38bdf8" stroke-width="1.6" points=""></polyline>
-            <polyline id="wrSparkP99" fill="none" stroke="#f59e0b" stroke-width="2" points=""></polyline>
+            <line id="wrSparkLimit" x1="10" y1="10" x2="310" y2="10" stroke="#dc2626" stroke-opacity=".65" stroke-dasharray="4 4" stroke-width="1"></line>
+            <polyline id="wrSparkRps" fill="none" stroke="#d6ed17" stroke-width="1.6" points=""></polyline>
+            <polyline id="wrSparkP99" fill="none" stroke="#fbbf24" stroke-width="2" points=""></polyline>
           </svg>
           <div class="wr-meters">
             <div class="wr-meter"><span class="wr-meter-label">p99</span><div class="wr-bar"><i id="wrP99Bar"></i></div><span class="wr-meter-val" id="wrP99">0 ms</span></div>
@@ -221,6 +224,7 @@
         </section>
         <section class="wr-panel" data-wr-panel="seal" aria-labelledby="wrSealTitle">
           <div class="wr-panel-head"><h4 id="wrSealTitle">Cryptographic Seal</h4><span class="wr-head-right"><button type="button" class="wr-focus-btn" data-wr-focus="seal" aria-pressed="false" title="Focus this panel">Focus</button></span></div>
+          <p class="wr-plain-sub">Proof nobody can change this report later: signed, written into a public log, and witnessed.</p>
           <ol class="wr-seal" id="wrSeal">
             <li class="wr-seal-step" data-step="signed"><span class="wr-seal-dot" aria-hidden="true"></span><span><strong>Signed</strong><small>Ed25519 signature</small></span></li>
             <li class="wr-seal-step" data-step="merkle"><span class="wr-seal-dot" aria-hidden="true"></span><span><strong>Merkle Logged</strong><small>STL anchor</small></span></li>
@@ -351,6 +355,7 @@
               <span class="asm-lg asm-lg-med">Medium</span>
               <span class="asm-lg asm-lg-low">Low / Info</span>
             </div>
+            <button type="button" class="wr-focus-btn" data-graph-expand="a360GraphWrap" aria-pressed="false" title="Expand the graph full-screen (Esc to exit)">⛶ Expand</button>
           </div>
           <p class="asm-note">Entry point → weakness → exploit vector → business impact. Click a weakness to inspect its Safe PoC.</p>
           <div class="asm-canvas" id="a360Graph"></div>
@@ -825,6 +830,7 @@
     <div class="pt-live hidden" id="pentestLive">
       <div class="pt-live-head"><span class="pt-live-dot" aria-hidden="true"></span><span class="pt-live-title">Pentest War Room</span><span class="pt-live-count" id="ptLiveCount">0 findings</span><span class="pt-live-status" id="ptLiveStatus">LIVE</span></div>
       <div class="pt-progress"><i id="ptProgressBar"></i></div>
+      <p class="pt-live-sub">Live view of the pentest — what it's checking right now, and what it finds as it happens.</p>
       <div class="pt-live-now" id="ptLiveNow">Starting…</div>
       <div class="pt-stages" id="ptStages"></div>
       <ol class="pt-feed" id="ptFeed" aria-live="polite"></ol>
@@ -854,6 +860,7 @@
             <span class="asm-lg asm-lg-med">Medium</span>
             <span class="asm-lg asm-lg-low">Low / Info</span>
           </div>
+          <button type="button" class="wr-focus-btn" data-graph-expand="pentestGraphWrap" aria-pressed="false" title="Expand the graph full-screen (Esc to exit)">⛶ Expand</button>
         </div>
         <p class="asm-note">Entry point → weakness → exploit vector → business impact. Click a weakness to inspect its Safe PoC.</p>
         <div class="asm-canvas" id="pentestGraph"></div>

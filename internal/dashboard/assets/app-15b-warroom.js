@@ -47,17 +47,18 @@ var wrFocusDetailEl = document.getElementById('wrFocusDetail');
 var wrFocusTitleEl = document.getElementById('wrFocusTitle');
 var wrFocusBodyEl = document.getElementById('wrFocusBody');
 var wrFocusCloseEl = document.getElementById('wrFocusClose');
+var wrPlainEl = document.getElementById('wrPlainSummary');
 var wrPanels = [];
 try { wrPanels = Array.prototype.slice.call(document.querySelectorAll('[data-wr-panel]') || []); } catch (e) { wrPanels = []; }
 
 var WR_SEV = { critical: 5, high: 4, medium: 3, low: 2, info: 1 };
-var wr = { weaknesses: [], points: [], maxRps: 1, breached: false, verifyUrl: '', seq: 0, seenIdx: {}, focus: null, seal: {} };
+var wr = { weaknesses: [], points: [], maxRps: 1, breached: false, verifyUrl: '', seq: 0, seenIdx: {}, focus: null, seal: {}, bpUsers: 0 };
 
 function wrSeverity(v) { v = String(v || 'info').toLowerCase(); return WR_SEV[v] ? v : 'info'; }
 function wrShow(on) { if (warRoomEl) warRoomEl.classList.toggle('hidden', !on); }
 
 function wrReset() {
-  wr = { weaknesses: [], points: [], maxRps: 1, breached: false, verifyUrl: '', seq: 0, seenIdx: {}, focus: null, seal: {} };
+  wr = { weaknesses: [], points: [], maxRps: 1, breached: false, verifyUrl: '', seq: 0, seenIdx: {}, focus: null, seal: {}, bpUsers: 0 };
   if (wrFeedEl) wrFeedEl.textContent = '';
   if (wrGraphEl) wrGraphEl.textContent = '';
   if (wrThreatCountEl) wrThreatCountEl.textContent = '0 paths';
@@ -79,10 +80,12 @@ function wrReset() {
   }
   wrUpdateInspect();
   wrApplyFocus();
+  wrPlainSummary();
   if (wrStatusEl) { wrStatusEl.textContent = 'LIVE'; wrStatusEl.className = 'wr-status wr-status--live'; }
 }
 
 function wrFinish(ok) {
+  wrPlainSummary();
   if (!wrStatusEl) return;
   wrStatusEl.textContent = ok ? 'SEALED' : 'ABORTED';
   wrStatusEl.className = 'wr-status ' + (ok ? 'wr-status--done' : 'wr-status--fail');
@@ -126,6 +129,7 @@ function wrAddWeakness(w) {
   }
   wrInsertChain(w, sev);
   if (wr.focus === 'threat') wrRenderFocus();
+  wrPlainSummary();
 }
 
 function wrInsertChain(w, sev) {
@@ -162,6 +166,7 @@ function wrAddLoad(p) {
   if (Number(p.rps) > wr.maxRps) wr.maxRps = Number(p.rps);
   if (p.breached && !wr.breached) {
     wr.breached = true;
+    wr.bpUsers = p.users || 0;
     if (wrBpEl) { wrBpEl.textContent = 'BREAKING POINT at ' + p.users + ' users'; wrBpEl.className = 'wr-bp wr-bp--breached'; }
   }
   if (wrLoadCountEl) wrLoadCountEl.textContent = wr.points.length + ' pts';
@@ -169,12 +174,12 @@ function wrAddLoad(p) {
   if (wrP99El) wrP99El.textContent = p99.toFixed(0) + ' ms';
   if (wrP99Bar) {
     wrP99Bar.style.width = Math.min(100, p99 / 2000 * 100) + '%';
-    wrP99Bar.style.background = p99 > 2000 ? '#ef4444' : (p99 > 1000 ? '#f59e0b' : '#22c55e');
+    wrP99Bar.style.background = p99 > 2000 ? '#f87171' : (p99 > 1000 ? '#fbbf24' : '#a3e635');
   }
   if (wrErrEl) wrErrEl.textContent = err.toFixed(1) + '%';
   if (wrErrBar) {
     wrErrBar.style.width = Math.min(100, err / 5 * 100) + '%';
-    wrErrBar.style.background = err > 5 ? '#ef4444' : (err > 2.5 ? '#f59e0b' : '#22c55e');
+    wrErrBar.style.background = err > 5 ? '#f87171' : (err > 2.5 ? '#fbbf24' : '#a3e635');
   }
   if (wrRpsEl) wrRpsEl.textContent = rps.toFixed(0);
   if (wrRpsBar) wrRpsBar.style.width = Math.min(100, rps / (wr.maxRps || 1) * 100) + '%';
@@ -182,6 +187,7 @@ function wrAddLoad(p) {
   if (wrUsersBar) wrUsersBar.style.width = Math.min(100, users / 100 * 100) + '%';
   wrDrawSpark();
   if (wr.focus === 'load') wrRenderFocus();
+  wrPlainSummary();
 }
 
 function wrDrawSpark() {
@@ -212,6 +218,7 @@ function wrSealStep(st) {
   wr.seal[st.step] = { status: st.status || 'pending', detail: st.detail || '' };
   if (st.step === 'signed' && st.status === 'completed') wrUpdateInspect();
   if (wr.focus === 'seal') wrRenderFocus();
+  wrPlainSummary();
 }
 
 function wrSetVerifyUrl(u) { wr.verifyUrl = u || ''; wrUpdateInspect(); }
@@ -234,6 +241,45 @@ function wrUpdateInspect() {
   wrInspectEl.disabled = !ready;
 }
 
+
+
+// Plain-words summary: one sentence a non-expert can follow, rebuilt from the
+// same live state the panels show. Numbers only, no jargon without a gloss.
+function wrPlainSummary() {
+  if (!wrPlainEl) return;
+  var parts = [];
+  if (!wr.weaknesses.length && !wr.points.length) {
+    wrPlainEl.textContent = 'Watching live — problems we find and how the site copes under load will appear here in plain words.';
+    return;
+  }
+  if (wr.weaknesses.length) {
+    var serious = 0;
+    wr.weaknesses.forEach(function (w) {
+      var s = wrSeverity(w.severity);
+      if (s === 'critical' || s === 'high') serious++;
+    });
+    parts.push('Found ' + wr.weaknesses.length + ' problem' + (wr.weaknesses.length === 1 ? '' : 's') +
+      (serious ? ' (' + serious + ' serious)' : '') + '.');
+  } else {
+    parts.push('No problems found yet.');
+  }
+  var last = wr.points[wr.points.length - 1];
+  if (last) {
+    var rps = String(Math.round(Number(last.rps) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    parts.push('Handling about ' + rps + ' requests/sec' +
+      (last.users ? ' with ' + last.users + ' visitors' : '') +
+      ', errors at ' + (Number(last.error_pct) || 0).toFixed(1) + '%.');
+    parts.push(wr.breached
+      ? 'It breaks at about ' + (wr.bpUsers || last.users) + ' visitors.'
+      : 'Breaking point not reached yet.');
+  }
+  var proof = [];
+  if (wr.seal.signed && wr.seal.signed.status === 'completed') proof.push('signed');
+  if (wr.seal.merkle && wr.seal.merkle.status === 'completed') proof.push('written into a public log');
+  if (wr.seal.witness && wr.seal.witness.status === 'completed') proof.push('witnessed');
+  if (proof.length) parts.push('Report proof: ' + proof.join(', ') + ' — it cannot be altered later.');
+  wrPlainEl.textContent = parts.join(' ');
+}
 
 // ------------------------------------------------------------- focus mode
 // Click a panel (or its Focus pill) to expand it across the room while the
@@ -400,6 +446,18 @@ try {
     });
   }
 } catch (e) { /* focus mode is decorative; the room works without it */ }
+
+try {
+  if (warRoomEl && warRoomEl.addEventListener) {
+    // Clicking the blurred backdrop (anywhere outside the panels) exits focus.
+    warRoomEl.addEventListener('click', function (ev) {
+      if (!wr.focus || !ev || !ev.target || !ev.target.closest) return;
+      if (!ev.target.closest('.wr-panel') && !ev.target.closest('.wr-focus-detail') && !ev.target.closest('button')) {
+        wrSetFocus(null);
+      }
+    });
+  }
+} catch (e) { /* decorative */ }
 
 if (wrInspectEl) wrInspectEl.addEventListener('click', function () {
   if (wr.verifyUrl) window.open(wr.verifyUrl, '_blank', 'noopener');
