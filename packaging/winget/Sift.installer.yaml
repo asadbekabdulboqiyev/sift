@@ -7,7 +7,7 @@ InstallerType: zip
 MinimumOSVersion: 10.0.17763.0
 # Required by winget-pkgs when InstallerType is an archive. The release ZIP
 # contains Sift.exe (verified from the v0.19.0 GitHub release asset).
-# NOTE: InstallerSha256 values must be refreshed after v0.19.0 release assets are published.
+# InstallerSha256 verified against the published v0.19.0 release assets.
 NestedInstallerType: portable
 NestedInstallerFiles:
   - RelativeFilePath: Sift.exe
@@ -16,7 +16,7 @@ Commands:
 Installers:
   - Architecture: x64
     InstallerUrl: https://github.com/asadbekabdulboqiyev/Sift/releases/download/v0.19.0/Sift_0.19.0_windows_amd64.zip
-    InstallerSha256: 26eb5cab1d203efa6ac1b56a06107374af1d0626fe9854667c0ec018c0cfb66d
+    InstallerSha256: 52034a160270aa991bf153012518ac07fa34cea519bfa16881bc566be0e9f3cb
   - Architecture: arm64
     InstallerUrl: https://github.com/asadbekabdulboqiyev/Sift/releases/download/v0.19.0/Sift_0.19.0_windows_arm64.zip
-    InstallerSha256: c7c6e5dd3f3aef8f1f0fb163980221d276ef1caad8ee86b34a8a1361abbdc0cb
+    InstallerSha256: ed385afe4ee64d320028f57ef2525ffecd55e7d679777eb28a52f701a2298e06
