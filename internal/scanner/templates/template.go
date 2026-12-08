@@ -75,6 +75,9 @@ type Matcher struct {
 	// Binary holds hex- or base64-encoded byte patterns (Nuclei parity);
 	// decoded once at validation into compiledBytes.
 	Binary []string `yaml:"binary,omitempty"`
+	// DSL holds Nuclei-style DSL expressions (subset evaluator in
+	// dsl.go); parsed once at validation into compiledDSL.
+	DSL []string `yaml:"dsl,omitempty"`
 	// Part selects what word/regex/size matchers test: header (canonical
 	// "Name: value" dump), body, or all (default: dump + body, the
 	// historical combined haystack). Nuclei parity.
@@ -89,6 +92,7 @@ type Matcher struct {
 
 	compiled      []*regexp.Regexp `yaml:"-"`
 	compiledBytes [][]byte         `yaml:"-"`
+	compiledDSL   []*dslNode       `yaml:"-"`
 }
 
 // Extractor captures a value from a response into a named variable for
@@ -104,6 +108,18 @@ type Extractor struct {
 	// CaseInsensitive compiles the extractor regex with (?i), mirroring
 	// Nuclei's extractor option.
 	CaseInsensitive bool `yaml:"case-insensitive,omitempty"`
+	// Part scopes extraction to header/body/all (default: all for regex,
+	// body for json — Nuclei's defaults).
+	Part string `yaml:"part,omitempty"`
+	// JSON lists dot-paths for type:json extractors (gjson-subset
+	// navigation implemented in runner.go).
+	JSON []string `yaml:"json,omitempty"`
+	// DSL lists expressions for type:dsl extractors, evaluated over the
+	// response environment (dsl.go); the first successful result becomes
+	// the variable value.
+	DSL []string `yaml:"dsl,omitempty"`
+
+	compiledDSL []*dslNode `yaml:"-"`
 
 	compiled *regexp.Regexp `yaml:"-"`
 }
@@ -207,12 +223,48 @@ func (t *Template) Validate() error {
 			if strings.TrimSpace(ex.Name) == "" {
 				return fmt.Errorf("templates: %s: request %d extractor %d: name is required", t.ID, i, j)
 			}
-			if strings.ToLower(ex.Type) != "regex" {
-				return fmt.Errorf("templates: %s: request %d extractor %d: unknown type %q (only regex is supported)", t.ID, i, j, ex.Type)
+			switch strings.ToLower(ex.Type) {
+			case "regex", "json", "dsl":
+				ex.Type = strings.ToLower(ex.Type)
+			default:
+				return fmt.Errorf("templates: %s: request %d extractor %d: unknown type %q (regex|json|dsl are supported)", t.ID, i, j, ex.Type)
 			}
-			ex.Type = "regex"
 			if ex.Group < 0 {
 				return fmt.Errorf("templates: %s: request %d extractor %d (%s): group %d out of range (must be >= 0)", t.ID, i, j, ex.Name, ex.Group)
+			}
+			switch strings.ToLower(ex.Part) {
+			case "", "all":
+				if ex.Type == "json" {
+					ex.Part = "body"
+				} else {
+					ex.Part = "all"
+				}
+			case "header", "body":
+				ex.Part = strings.ToLower(ex.Part)
+			case "content_type", "set_cookie":
+				ex.Part = "header"
+			default:
+				return fmt.Errorf("templates: %s: request %d extractor %d (%s): part %q must be header, body or all", t.ID, i, j, ex.Name, ex.Part)
+			}
+			if ex.Type == "json" {
+				if len(ex.JSON) == 0 {
+					return fmt.Errorf("templates: %s: request %d extractor %d (%s): json extractor needs at least one path", t.ID, i, j, ex.Name)
+				}
+				continue
+			}
+			if ex.Type == "dsl" {
+				if len(ex.DSL) == 0 {
+					return fmt.Errorf("templates: %s: request %d extractor %d (%s): dsl extractor needs at least one expression", t.ID, i, j, ex.Name)
+				}
+				ex.compiledDSL = ex.compiledDSL[:0]
+				for _, expr := range ex.DSL {
+					node, perr := parseDSL(expr)
+					if perr != nil {
+						return fmt.Errorf("templates: %s: request %d extractor %d (%s): bad dsl %q: %w", t.ID, i, j, ex.Name, expr, perr)
+					}
+					ex.compiledDSL = append(ex.compiledDSL, node)
+				}
+				continue
 			}
 			if ex.Regex == "" {
 				return fmt.Errorf("templates: %s: request %d extractor %d (%s): regex is required", t.ID, i, j, ex.Name)
@@ -294,8 +346,20 @@ func (t *Template) Validate() error {
 					}
 					m.compiled = append(m.compiled, re)
 				}
+			case "dsl":
+				if len(m.DSL) == 0 {
+					return fmt.Errorf("templates: %s: request %d matcher %d: dsl matcher needs at least one expression", t.ID, i, j)
+				}
+				m.compiledDSL = m.compiledDSL[:0]
+				for _, expr := range m.DSL {
+					node, perr := parseDSL(expr)
+					if perr != nil {
+						return fmt.Errorf("templates: %s: request %d matcher %d: bad dsl %q: %w", t.ID, i, j, expr, perr)
+					}
+					m.compiledDSL = append(m.compiledDSL, node)
+				}
 			default:
-				return fmt.Errorf("templates: %s: request %d matcher %d: unknown type %q (status|word|regex|size|binary)", t.ID, i, j, m.Type)
+				return fmt.Errorf("templates: %s: request %d matcher %d: unknown type %q (status|word|regex|size|binary|dsl)", t.ID, i, j, m.Type)
 			}
 			m.Type = strings.ToLower(m.Type)
 		}

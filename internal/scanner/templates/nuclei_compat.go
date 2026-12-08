@@ -63,7 +63,10 @@ type nucleiExtractor struct {
 	Type  string   `yaml:"type"`
 	Name  string   `yaml:"name"`
 	Regex []string `yaml:"regex"`
+	DSL   []string `yaml:"dsl"`
+	JSON  []string `yaml:"json"`
 	Group int      `yaml:"group"`
+	Part  string   `yaml:"part"`
 }
 
 type nucleiRequestBlock struct {
@@ -124,12 +127,20 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 				// (which feeds request chaining) accepts the block.
 				name = "nuclei-extract-" + strconv.Itoa(ei)
 			}
+			switch strings.ToLower(ne.Type) {
+			case "dsl":
+				extractors = append(extractors, Extractor{Type: "dsl", Name: name, DSL: ne.DSL, Group: ne.Group, Part: ne.Part})
+				continue
+			case "json":
+				extractors = append(extractors, Extractor{Type: "json", Name: name, JSON: ne.JSON, Group: ne.Group, Part: ne.Part})
+				continue
+			}
 			if len(ne.Regex) == 0 {
 				extractors = append(extractors, Extractor{Type: ne.Type, Name: name, Group: ne.Group})
 				continue
 			}
 			for _, pat := range ne.Regex {
-				extractors = append(extractors, Extractor{Type: "regex", Name: name, Regex: pat, Group: ne.Group})
+				extractors = append(extractors, Extractor{Type: "regex", Name: name, Regex: pat, Group: ne.Group, Part: ne.Part})
 			}
 		}
 		for _, p := range block.Path {

@@ -3,12 +3,15 @@ package templates
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner"
 )
@@ -97,6 +100,7 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		}
 		httpReq.Header.Set(k, substituted)
 	}
+	started := time.Now()
 	resp, err := gate.Do(httpReq)
 	if err != nil {
 		return nil, err
@@ -106,17 +110,66 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 	if err != nil {
 		return nil, err
 	}
+	durationSec := time.Since(started).Seconds()
 	headerHaystack := headerDump(resp.Header)
 	bodyHaystack := string(bodyBytes)
 	haystack := headerHaystack + "\n" + bodyHaystack
+	pickPart := func(part string) string {
+		switch part {
+		case "header":
+			return headerHaystack
+		case "body":
+			return bodyHaystack
+		default:
+			return haystack
+		}
+	}
+
+	env := dslEnv{
+		StatusCode:    resp.StatusCode,
+		Body:          bodyHaystack,
+		Header:        headerHaystack,
+		ContentType:   resp.Header.Get("Content-Type"),
+		ContentLength: len(bodyBytes),
+		DurationSec:   durationSec,
+		Scheme:        base.Scheme,
+		Host:          base.Hostname(),
+		Port:          base.Port(),
+		Path:          target.Path,
+		Vars:          vars,
+	}
 
 	// Extractors run on every response (matched or not — chaining is
 	// about data flow, matcher outcome gates only the finding).
 	for _, ex := range req.Extractors {
+		part := pickPart(ex.Part)
+		if ex.Type == "json" {
+			if val, found := extractJSONPath(part, ex.JSON); found {
+				vars[ex.Name] = val
+			}
+			continue
+		}
+		if ex.Type == "dsl" {
+			nodes := ex.compiledDSL
+			if len(nodes) == 0 {
+				for _, e := range ex.DSL {
+					if node, perr := parseDSL(e); perr == nil {
+						nodes = append(nodes, node)
+					}
+				}
+			}
+			for _, node := range nodes {
+				if v, err := evalDSL(node, env); err == nil {
+					vars[ex.Name] = v.toString()
+					break
+				}
+			}
+			continue
+		}
 		if ex.compiled == nil {
 			continue // hand-built template bypassing Parse; nothing to extract with
 		}
-		m := ex.compiled.FindStringSubmatch(haystack)
+		m := ex.compiled.FindStringSubmatch(part)
 		if m == nil {
 			continue
 		}
@@ -134,7 +187,7 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 	matchedAll := true
 	var evidence []string
 	for _, m := range req.Matchers {
-		ok, why := evalMatcher(m, resp.StatusCode, headerHaystack, bodyHaystack)
+		ok, why := evalMatcher(m, resp.StatusCode, headerHaystack, bodyHaystack, env)
 		if m.Negative {
 			ok = !ok
 			why += " (negated)"
@@ -174,7 +227,7 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 	}, nil
 }
 
-func evalMatcher(m Matcher, status int, headerHaystack, bodyHaystack string) (bool, string) {
+func evalMatcher(m Matcher, status int, headerHaystack, bodyHaystack string, env dslEnv) (bool, string) {
 	// Part selection (Nuclei parity): header/body test only that slice of
 	// the response; all (the default) tests the historical combined dump.
 	haystack := headerHaystack + "\n" + bodyHaystack
@@ -218,6 +271,28 @@ func evalMatcher(m Matcher, status int, headerHaystack, bodyHaystack string) (bo
 			}
 		}
 		return false, fmt.Sprintf("no binary pattern present (%s)", partOrAll(m.Part))
+	case "dsl":
+		exprs := m.compiledDSL
+		if len(exprs) == 0 {
+			// Hand-built template bypassing Parse: parse defensively.
+			for _, e := range m.DSL {
+				node, perr := parseDSL(e)
+				if perr != nil {
+					return false, fmt.Sprintf("dsl parse error: %v", perr)
+				}
+				exprs = append(exprs, node)
+			}
+		}
+		for i, node := range exprs {
+			v, err := evalDSL(node, env)
+			if err != nil {
+				return false, fmt.Sprintf("dsl %q error: %v", m.DSL[i], err)
+			}
+			if !v.truthy() {
+				return false, fmt.Sprintf("dsl %q evaluated false", m.DSL[i])
+			}
+		}
+		return true, fmt.Sprintf("dsl %q true", truncateStr(m.DSL[0], 120))
 	case "word":
 		hay := haystack
 		if m.CaseInsensitive {
@@ -248,6 +323,136 @@ func evalMatcher(m Matcher, status int, headerHaystack, bodyHaystack string) (bo
 		return false, "no regex matched"
 	}
 	return false, "unknown matcher"
+}
+
+func truncateStr(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return s[:max] + "..."
+}
+
+// extractJSONPath resolves the first matching dot-path against a JSON
+// document (gjson-subset navigation: keys, [index], [] wildcard-first).
+// Returns the formatted scalar, or ("", false) when the document is not
+// JSON, a path misses, or the value is null.
+func extractJSONPath(document string, paths []string) (string, bool) {
+	var root any
+	if err := json.Unmarshal([]byte(document), &root); err != nil {
+		return "", false
+	}
+	for _, p := range paths {
+		if val, found := resolveJSONPath(root, p); found && val != nil {
+			return formatJSONValue(val), true
+		}
+	}
+	return "", false
+}
+
+func formatJSONValue(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case float64:
+		return strconv.FormatFloat(t, 'f', -1, 64)
+	case bool:
+		return strconv.FormatBool(t)
+	default:
+		data, err := json.Marshal(t)
+		if err != nil {
+			return fmt.Sprintf("%v", t)
+		}
+		return string(data)
+	}
+}
+
+func resolveJSONPath(root any, path string) (any, bool) {
+	path = strings.TrimSpace(path)
+	path = strings.TrimPrefix(path, "$")
+	var steps []string
+	var cur strings.Builder
+	depth := 0
+	flush := func() {
+		if cur.Len() > 0 {
+			steps = append(steps, cur.String())
+			cur.Reset()
+		}
+	}
+	for _, r := range path {
+		switch {
+		case r == '[':
+			flush()
+			depth++
+			cur.WriteRune(r)
+		case r == ']':
+			depth--
+			cur.WriteRune(r)
+		case r == '.' && depth == 0:
+			flush()
+		default:
+			cur.WriteRune(r)
+		}
+	}
+	flush()
+
+	current := root
+	for _, step := range steps {
+		step = strings.TrimSpace(step)
+		if step == "" {
+			continue
+		}
+		if strings.HasPrefix(step, "[") && strings.HasSuffix(step, "]") {
+			inner := strings.TrimSpace(step[1 : len(step)-1])
+			switch currentT := current.(type) {
+			case []any:
+				if inner == "" {
+					if len(currentT) == 0 {
+						return nil, false
+					}
+					current = currentT[0]
+					continue
+				}
+				idx, err := strconv.Atoi(inner)
+				if err != nil || idx < 0 || idx >= len(currentT) {
+					return nil, false
+				}
+				current = currentT[idx]
+			case map[string]any:
+				if inner == "" {
+					// Wildcard over an object: first value in sorted key
+					// order (deterministic, documented approximation).
+					keys := make([]string, 0, len(currentT))
+					for k := range currentT {
+						keys = append(keys, k)
+					}
+					sort.Strings(keys)
+					if len(keys) == 0 {
+						return nil, false
+					}
+					current = currentT[keys[0]]
+					continue
+				}
+				v, ok := currentT[strings.Trim(inner, "\"'")]
+				if !ok {
+					return nil, false
+				}
+				current = v
+			default:
+				return nil, false
+			}
+			continue
+		}
+		obj, ok := current.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		v, ok := obj[step]
+		if !ok {
+			return nil, false
+		}
+		current = v
+	}
+	return current, true
 }
 
 func partOrAll(part string) string {

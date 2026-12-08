@@ -90,19 +90,91 @@ requests:
 	}
 }
 
-// A DSL matcher (unsupported) must fail validation loudly, not silently
-// degrade into a pass-through.
-func TestParseRejectsDSLMatcher(t *testing.T) {
-	_, err := Parse([]byte(`
+// DSL expressions evaluate over the response environment: status,
+// body/header content, extractor variables, and numeric logic.
+func TestRunTemplatesDSL(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Server", "Apache/2.4.1")
+		fmt.Fprint(w, `{"token":"abc123","version":"1.2.3"}`)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	tmpl, err := Parse([]byte(`
 id: dsl-test
-info: {name: DSL, severity: low}
+info: {name: DSL probe, severity: medium}
+requests:
+  - path: /health
+    extractors:
+      - type: json
+        name: tok
+        json: [".token"]
+      - type: json
+        name: ver
+        json: [".version"]
+      - type: dsl
+        name: tok2
+        dsl: ["tok"]
+    matchers:
+      - type: dsl
+        dsl:
+          - "status_code == 200 && contains(body, 'abc123')"
+          - "tok == 'abc123'"
+          - "tok2 == 'abc123'"
+          - "regex('^\\\\{', body)"
+          - "len(body) > 10"
+          - "compare_versions(ver, '>=', '1.0')"
+          - "contains(to_lower(header), 'apache')"
+`))
+	if err != nil {
+		t.Fatalf("Parse dsl template: %v", err)
+	}
+	findings, errs := Run(context.Background(), srv.URL, testGuard(t, false), []Template{tmpl})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if len(findings) != 1 {
+		t.Fatalf("findings = %d, want 1: %+v", len(findings), findings)
+	}
+}
+
+// DSL syntax errors fail at load, not silently at scan time; unknown
+// functions parse but never fire (evaluation error -> no match).
+func TestDSLValidationAndUnknownFunction(t *testing.T) {
+	if _, err := Parse([]byte(`
+id: dsl-bad
+info: {name: Bad, severity: low}
 requests:
   - path: /
     matchers:
       - type: dsl
-        dsl: ["status_code == 200"]
+        dsl: ["status_code ==="]
+`)); err == nil {
+		t.Fatal("syntactically broken DSL was accepted")
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "ok")
+	}))
+	defer srv.Close()
+	tmpl, err := Parse([]byte(`
+id: dsl-unknown-fn
+info: {name: Unknown fn, severity: low}
+requests:
+  - path: /
+    matchers:
+      - type: dsl
+        dsl: ["evil_function(body)"]
 `))
-	if err == nil {
-		t.Fatal("dsl matcher was accepted; want a clear unsupported-type error")
+	if err != nil {
+		t.Fatalf("Parse unknown-fn template: %v", err)
+	}
+	findings, errs := Run(context.Background(), srv.URL, testGuard(t, false), []Template{tmpl})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if len(findings) != 0 {
+		t.Fatalf("unknown DSL function fired a finding: %+v", findings)
 	}
 }

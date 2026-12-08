@@ -49,8 +49,8 @@ func TestNucleiCorpusCompatRate(t *testing.T) {
 				bucket = "missing-id"
 			}
 			buckets[bucket]++
-			if bucket == "other" && len(examples) < 8 {
-				examples = append(examples, p+": "+msg)
+			if (bucket == "other" || bucket == "dsl") && len(examples) < 10 {
+				examples = append(examples, bucket+": "+p+": "+msg)
 			}
 			return nil
 		}
