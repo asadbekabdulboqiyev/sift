@@ -198,6 +198,91 @@ requests:
 	}
 }
 
+// Nuclei-parity part/size matchers: size measures the selected part
+// (body by default), and part scopes word matching to headers or body
+// instead of the combined haystack.
+func TestRunTemplatesSizeAndPart(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Probe", "hello")
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, "ok-body") // 7 bytes
+	}))
+	defer srv.Close()
+
+	parse := func(body string) Template {
+		t.Helper()
+		tmpl, err := Parse([]byte(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tmpl
+	}
+	sizeBody := parse(`
+id: test-size-body
+info: {name: Size body, severity: low}
+requests:
+  - path: /
+    matchers:
+      - type: size
+        size: [7]
+      - type: word
+        words: ["ok-body"]
+        part: body
+`)
+	headerWord := parse(`
+id: test-part-header
+info: {name: Part header, severity: low}
+requests:
+  - path: /
+    matchers:
+      - type: word
+        words: ["x-probe"]
+        part: header
+        case-insensitive: true
+`)
+	bodyWordMissesHeader := parse(`
+id: test-part-body-miss
+info: {name: Part body miss, severity: low}
+requests:
+  - path: /
+    matchers:
+      - type: word
+        words: ["x-probe"]
+        part: body
+        case-insensitive: true
+`)
+	wrongSize := parse(`
+id: test-size-miss
+info: {name: Size miss, severity: low}
+requests:
+  - path: /
+    matchers:
+      - type: size
+        size: [8]
+`)
+
+	findings, errs := Run(context.Background(), srv.URL, testGuard(t, false), []Template{sizeBody, headerWord, bodyWordMissesHeader, wrongSize})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	byID := map[string]bool{}
+	for _, f := range findings {
+		byID[f.ID] = true
+	}
+	if !byID["test-size-body"] {
+		t.Error("size+part:body template did not fire on 7-byte body")
+	}
+	if !byID["test-part-header"] {
+		t.Error("part:header word matcher did not fire on X-Probe header")
+	}
+	if byID["test-part-body-miss"] {
+		t.Error("part:body word matcher fired on a header-only word (part ignored?)")
+	}
+	if byID["test-size-miss"] {
+		t.Error("size matcher fired on wrong size")
+	}
+}
+
 func TestRunTemplatesExtractorChaining(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/start", func(w http.ResponseWriter, r *http.Request) {

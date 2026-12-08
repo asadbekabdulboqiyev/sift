@@ -98,7 +98,9 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 	if err != nil {
 		return nil, err
 	}
-	haystack := headerDump(resp.Header) + "\n" + string(bodyBytes)
+	headerHaystack := headerDump(resp.Header)
+	bodyHaystack := string(bodyBytes)
+	haystack := headerHaystack + "\n" + bodyHaystack
 
 	// Extractors run on every response (matched or not — chaining is
 	// about data flow, matcher outcome gates only the finding).
@@ -121,7 +123,7 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 	matchedAll := true
 	var evidence []string
 	for _, m := range req.Matchers {
-		ok, why := evalMatcher(m, resp.StatusCode, haystack)
+		ok, why := evalMatcher(m, resp.StatusCode, headerHaystack, bodyHaystack)
 		if m.Negative {
 			ok = !ok
 			why += " (negated)"
@@ -161,7 +163,16 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 	}, nil
 }
 
-func evalMatcher(m Matcher, status int, haystack string) (bool, string) {
+func evalMatcher(m Matcher, status int, headerHaystack, bodyHaystack string) (bool, string) {
+	// Part selection (Nuclei parity): header/body test only that slice of
+	// the response; all (the default) tests the historical combined dump.
+	haystack := headerHaystack + "\n" + bodyHaystack
+	switch m.Part {
+	case "header":
+		haystack = headerHaystack
+	case "body":
+		haystack = bodyHaystack
+	}
 	switch m.Type {
 	case "status":
 		for _, code := range m.Status {
@@ -170,6 +181,16 @@ func evalMatcher(m Matcher, status int, haystack string) (bool, string) {
 			}
 		}
 		return false, fmt.Sprintf("status %d not in %v", status, m.Status)
+	case "size":
+		// Length of the selected part (body bytes as read, capped at
+		// maxResponseBody upstream).
+		n := len(haystack)
+		for _, want := range m.Size {
+			if n == want {
+				return true, fmt.Sprintf("size %d in %v (%s)", n, m.Size, partOrAll(m.Part))
+			}
+		}
+		return false, fmt.Sprintf("size %d not in %v (%s)", n, m.Size, partOrAll(m.Part))
 	case "word":
 		hay := haystack
 		if m.CaseInsensitive {
@@ -200,6 +221,13 @@ func evalMatcher(m Matcher, status int, haystack string) (bool, string) {
 		return false, "no regex matched"
 	}
 	return false, "unknown matcher"
+}
+
+func partOrAll(part string) string {
+	if part == "" {
+		return "all"
+	}
+	return part
 }
 
 func resolvePath(base *url.URL, p string) (*url.URL, error) {

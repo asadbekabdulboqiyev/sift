@@ -131,10 +131,11 @@ func printTemplatesHelp(fs *flag.FlagSet) {
           words: ["strict-transport-security"]
           negative: true                  # fires when the header is absent
 
-  Matcher types: status | word | regex. Multiple matchers combine with
-  condition: and (default) or or; negative inverts one matcher;
+  Matcher types: status | word | regex | size. Multiple matchers combine
+  with condition: and (default) or or; negative inverts one matcher;
   case-insensitive: true folds case for word/regex (needed for header-name
-  probes against canonical header casing).
+  probes against canonical header casing); part: header|body|all scopes
+  word/regex/size to one slice of the response.
 `)
 	_, _ = fmt.Fprintf(w, "═══════════════════════════════════════════════════════════════════\n")
 	_, _ = fmt.Fprintf(w, " EXAMPLES\n")

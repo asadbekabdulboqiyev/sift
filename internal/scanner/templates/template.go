@@ -29,6 +29,10 @@
 //	        negative: true       # invert this matcher
 //	      - type: regex
 //	        regex: ["(?i)server:.*apache"]
+//	      - type: size
+//	        size: [512]              # exact byte length of the selected part
+//	// Matchers accept part: header|body|all (default all; size defaults
+//	// to body) and case-insensitive: true for word/regex matching.
 //
 // Word/regex matchers test the response body plus a "Name: value" header
 // dump, mirroring Nuclei's part-less default. Extractors (regex) capture
@@ -61,11 +65,16 @@ type Info struct {
 // Type are consulted; others are ignored with a validation warning-free
 // pass (unknown types are rejected at load).
 type Matcher struct {
-	Type     string   `yaml:"type"` // status | word | regex
-	Status   []int    `yaml:"status,omitempty"`
-	Words    []string `yaml:"words,omitempty"`
-	Regex    []string `yaml:"regex,omitempty"`
-	Negative bool     `yaml:"negative,omitempty"`
+	Type   string   `yaml:"type"` // status | word | regex | size
+	Status []int    `yaml:"status,omitempty"`
+	Words  []string `yaml:"words,omitempty"`
+	Regex  []string `yaml:"regex,omitempty"`
+	Size   []int    `yaml:"size,omitempty"`
+	// Part selects what word/regex/size matchers test: header (canonical
+	// "Name: value" dump), body, or all (default: dump + body, the
+	// historical combined haystack). Nuclei parity.
+	Part     string `yaml:"part,omitempty"`
+	Negative bool   `yaml:"negative,omitempty"`
 	// CaseInsensitive folds case for word matching and compiles regex
 	// matchers with (?i). Header-name probes need it: the header dump uses
 	// canonical casing ("Content-Security-Policy"), so a case-sensitive
@@ -191,6 +200,14 @@ func (t *Template) Validate() error {
 		}
 		for j := range req.Matchers {
 			m := &req.Matchers[j]
+			switch strings.ToLower(m.Part) {
+			case "", "all":
+				m.Part = "all"
+			case "header", "body":
+				m.Part = strings.ToLower(m.Part)
+			default:
+				return fmt.Errorf("templates: %s: request %d matcher %d: part %q must be header, body or all", t.ID, i, j, m.Part)
+			}
 			switch strings.ToLower(m.Type) {
 			case "status":
 				if len(m.Status) == 0 {
@@ -200,6 +217,21 @@ func (t *Template) Validate() error {
 					if code < 100 || code > 599 {
 						return fmt.Errorf("templates: %s: request %d matcher %d: status %d out of range 100-599", t.ID, i, j, code)
 					}
+				}
+			case "size":
+				if len(m.Size) == 0 {
+					return fmt.Errorf("templates: %s: request %d matcher %d: size matcher needs at least one size", t.ID, i, j)
+				}
+				for _, n := range m.Size {
+					if n < 0 {
+						return fmt.Errorf("templates: %s: request %d matcher %d: size %d out of range (must be >= 0)", t.ID, i, j, n)
+					}
+				}
+				// Nuclei measures the body by default; the combined
+				// haystack default would silently include the header
+				// dump. Explicit part: all remains available.
+				if m.Part == "all" {
+					m.Part = "body"
 				}
 			case "word":
 				if len(m.Words) == 0 {
@@ -218,7 +250,7 @@ func (t *Template) Validate() error {
 					m.compiled = append(m.compiled, re)
 				}
 			default:
-				return fmt.Errorf("templates: %s: request %d matcher %d: unknown type %q (status|word|regex)", t.ID, i, j, m.Type)
+				return fmt.Errorf("templates: %s: request %d matcher %d: unknown type %q (status|word|regex|size)", t.ID, i, j, m.Type)
 			}
 			m.Type = strings.ToLower(m.Type)
 		}
