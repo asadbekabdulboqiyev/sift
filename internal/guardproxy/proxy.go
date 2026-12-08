@@ -317,7 +317,7 @@ func (p *Proxy) handleConn(conn net.Conn) {
 		if req.Method == http.MethodConnect {
 			if upstream != nil {
 				p.closeUpstream(upstream)
-				upstream, upBR, upstreamAuthority = nil, nil, ""
+				upstream = nil
 			}
 			p.handleConnect(conn, br, req)
 			return
