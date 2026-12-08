@@ -1,0 +1,94 @@
+# SIFT — Digital Twin Validation
+
+> **Status:** Verified audit (Agent 4, read-only) · 2026-12-08
+> **Commands:** `go test ./internal/twin/...` PASS (0.33s, 52 tests, 79.2% cover) · `go vet ./internal/twin/...` PASS
+> **Warning:** Coverage ≠ accuracy. 12/52 tests are manifest gates; most others are synthetic invariants. **No empirical accuracy number exists in this repo.**
+
+## 1. What the twin actually is
+
+Not ML/regression (zero hits in `internal/twin`). One-parameter M/M/1 queueing extrapolation:
+
+- **Fit** (`model.go:435-610`): aggregate p50/p95/p99 only; `queueScale=p50/ln2`, `ρref=1−queueScale/p99` clamped `[0.10,0.98]`, `capacity=rps/ρref`. Uncertainty = hand heuristic (±2–60%, code: *"not a confidence interval"* `model.go:1145-1149`). Sustainable = capacity × penalty ladder (`:958-980`). ConfidenceV2 = weighted heuristic (`:718-913`), gate ≥100 req & ≥10s.
+- **Simulate** (`simulate.go:411-563`): seeded PCG Monte Carlo; fixed jitters (latency σ=5%, error σ=15%, unrelated to n); latency amp `(1−ρref)/(1−ρ)` capped 20×, **all percentiles scaled equally** (shape invariant); error overload penalty is an admitted assumption (`:27-31`); open-loop assumes achieved=target even at ρ≫1.
+- **No** traffic mix, think time, endpoint mix, or CPU/mem/conn term. `resource-degradation` preset sets `ResourceHint` that nothing reads — numerically just 0.8× capacity.
+- Separate shipped forecast: `internal/report/breaking.go` (`Forecast`).
+
+## 2. Critical findings
+
+### 🔴 C1 — Two forecasts disagree >10× on identical input
+`twin` (p50/ln2 as mean sojourn) vs `breaking.go` (p50 as service time, `u0=1−4.605·p50/p99`). Repo synthetic point (1000 rps, p50=15ms, p99=60ms): twin **1,564 rps** vs breaking **20,000 rps**. At least one anchoring is wrong; no test decides. `breaking_battery_test.go` checks only invariants.
+
+### 🔴 C2 — `INSUFFICIENT_DATA` does not stop simulation
+`SustainableRPS` correctly withheld (`model.go:945-949`) but legacy `Curve.CapacityRPS` still populated and `Simulate` never checks `Capacity.Status`/`ConfidenceV2.Sufficient`. Browserload (`twin_integration.go:96-120`) bypasses `Fit`: assumed ρ=0.70, capacity low=point=high, yet simulates normally.
+
+### 🟠 C3 — Thin extrapolation guards
+No OOD/distance flag (10⁶ rps targets accepted), no CI widening with distance, `iterations=1` allowed, heuristic interval mislabeled `Level:0.95` (`model.go:1000`) while method disclaims CI status. Wilson CIs = MC binomial noise only.
+
+### 🟠 C4 — Multi-point validation data unused
+Staircase stages ignored by `Fit` (only RPS-CV penalty); `breaking.go:341-471` extracts per-stage points and lets measured crash override — twin doesn't use it.
+
+## 3. Validation machinery vs reality
+
+Implemented: `ComparePredictionToActual`, `BacktestErrors` (MAPE/RMSE/MAE, drift MAPE>30%), manifest/leakage checks, CLI `simulate validate|backtest --strict-*`, honest initial `BacktestStatus: NOT_RUN`.
+
+Gaps: **no empirical dataset** (`testdata/` has only `quick-test.json`, unread by twin tests); in-sample tautology (at fitted load amp=1 by construction); gates weak (OK unless ≥2/3 errors >40%; all-zero comparison returns OK — pinned by test); backtest pairs caller-supplied; validation opt-in, dashboard doesn't gate on `BacktestStatus` and overclaims *"quantified uncertainty and confidence intervals"* (`insights_twin.go:196`).
+
+## 4. Claim status
+
+| Claim | Status |
+|---|---|
+| Deterministic seeded MC; reproduces fitted point (in-sample) | **Verified** |
+| Measured staircase crash (breaking) | **Verified** (narrow) |
+| Wilson arithmetic; Compare/Backtest arithmetic | **Partial** |
+| Capacity point estimate; sustainable capacity; extrapolated latency; overload error rate | **Experimental** (single-point heuristic, uncalibrated) |
+| Confidence calibration; "95%" interval coverage; causal bottleneck (resources) | **Missing** |
+
+## 5. Hardening plan (acceptance-tested)
+
+**P0:** (1) Unify twin vs breaking anchoring — grid property test, ratio <1.2× or explicit disagreement flag. (2) Gate `Simulate` on sufficiency (`INSUFFICIENT_DATA` → structured refusal, no risk level). (3) Extrapolation tiers/OOD in `Summary`, jitter widens with distance, opt-in beyond 2× observed. (4) Remove `Level:0.95` heuristic label. (5) Held-out staircase harness in `testdata/twin/` (≥3 shapes, ≥30 points, fit-low/predict-high, pre-registered MAPE/coverage/Brier thresholds). (6) Multi-point fit from stages vs single-point comparison.
+
+**P1:** bootstrap percentile uncertainty (replace fixed 5%/15%); backtest OK requires n≥5; zero-value → `INSUFFICIENT_DATA`; CLI rejects same-hash/load-mismatch; fit error-vs-ρ from stages; make resource degradation real or remove claim.
+
+**P2:** dashboard/CLI show OOD ratio + `BacktestStatus` (incl. NOT_RUN) next to every prediction; fix "confidence intervals" copy.
+
+## 6. Verdict
+
+Machinery honest in places (`NOT_RUN`, `MODEL_ESTIMATE` labels) but **accuracy is unmeasured**. No capacity number from either forecast should be quoted externally until C1 is resolved and harness (5) passes.
+
+## Resolution update — Phase B (2026-12-08, verified)
+
+- **C1 unified:** `report/breaking.go` now anchors exactly like the twin (`queueScale=p50/ln2`, `u0=1-queueScale/p99`; curve `queueScale/(1-rho)`). Synthetic point: twin 1,564 rps vs breaking crash ≈1,548 rps (was ~19,300). Gate: `TestForecastAnchorsLikeTwin`; battery floor updated to the unified model. `report`+`twin`+`baseline`+`dashboard` PASS.
+- **C2 gated:** `Simulate` refuses models with `Capacity.Status=INSUFFICIENT_DATA` or `ConfidenceV2.Sufficient=false` with an explicit insufficient-data error. Tests: `simulate_gate_test.go` (refuse-capacity, refuse-confidence, sufficient-control). Known remaining gap: browserload-constructed models (no Capacity/ConfidenceV2) still simulate — flagged in roadmap.
+- **C3 label fixed:** heuristic sustainable interval no longer claims `Level: 0.95`; method states it is not a calibrated confidence interval until harness (5) measures coverage.
+
+## Held-out harness v1 (2026-12-08, synthetic ground truth)
+
+`internal/twin/heldout_harness_test.go` fits on the lowest stage of an
+analytically generated M/M/1 system (mu=1000 req/s, exponential sojourn
+percentiles computed independently of twin formulas) and predicts held-out
+higher stages. Measured characterization (pinned by test):
+
+| Fit point | Fitted capacity | True mu | Ratio | Held-out p99 error |
+|---|---:|---:|---:|---:|
+| lambda=400 | 503.8 rps | 1000 | **0.504** | @700: **814%**, @850: 357%, @950: 52% |
+| lambda=850 | 1052.4 rps | 1000 | **1.052** | @950: 35% |
+
+Root cause quantified: under exact exponential percentiles rawRef is
+1−1/ln100 ≈ 0.783 at ANY load, so single-point capacity ≈ 1.28×observed
+rps regardless of true mu. The estimator is only accurate when fitted
+near saturation. **No external accuracy claim is supported** — real
+staged reports (multiple systems/shapes) plus the multi-point fit (using
+staircase stages the way `breaking.go` already parses them) remain the
+required next step before any capacity number is quoted.
+
+## Multi-point fit (2026-12-08, verified on harness)
+
+`twin.FitStaged` (wired into CLI `simulate fit` and dashboard twin fit)
+uses staircase stages via `report.StagePoints`: per-stage service-rate
+estimates `mu_i = lambda_i + ln2/p50_i` (M/M/1), capacity = median(mu_i),
+baseline from the highest usable stage, crash/unknown stages excluded,
+single-point `Fit` fallback when <2 usable stages. Harness result on the
+same analytic ground truth: **capacity ratio 1.000** (vs 0.504
+single-point@400) and **p99@950 error 2%** (vs 814% headline single-point
+error @700). Caveat stands: synthetic ground truth — real multi-system
+staged reports are still required before quoting accuracy externally.
