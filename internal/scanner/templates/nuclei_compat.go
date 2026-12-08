@@ -346,6 +346,11 @@ func substitutePayloads(req Request, combo map[string]string) Request {
 func parseRawRequest(raw string) (method, path string, headers map[string]string, body string, ok bool) {
 	normalized := strings.ReplaceAll(raw, "\r\n", "\n")
 	lines := strings.Split(normalized, "\n")
+	// Nuclei raw requests may open with directives (@timeout 20s,
+	// @once, ...) before the request line; skip them.
+	for len(lines) > 0 && strings.HasPrefix(strings.TrimSpace(lines[0]), "@") {
+		lines = lines[1:]
+	}
 	if len(lines) == 0 {
 		return "", "", nil, "", false
 	}

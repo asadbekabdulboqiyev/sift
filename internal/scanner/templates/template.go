@@ -216,8 +216,12 @@ func (t *Template) Validate() error {
 		default:
 			return fmt.Errorf("templates: %s: request %d: condition %q must be and or or", t.ID, i, req.Condition)
 		}
-		if len(req.Matchers) == 0 {
-			return fmt.Errorf("templates: %s: request %d: at least one matcher is required", t.ID, i)
+		// Zero matchers is legal (extractor-only probing blocks, common
+		// in the Nuclei corpus): the runner then fires only when an
+		// extractor actually captured a value. A request with neither
+		// matchers nor extractors can never produce a finding.
+		if len(req.Matchers) == 0 && len(req.Extractors) == 0 {
+			return fmt.Errorf("templates: %s: request %d: at least one matcher or extractor is required", t.ID, i)
 		}
 		for j := range req.Extractors {
 			ex := &req.Extractors[j]
@@ -246,6 +250,8 @@ func (t *Template) Validate() error {
 				ex.Part = lowered
 			case lowered == "interactsh_protocol" || lowered == "interactsh_request":
 				ex.Part = lowered
+			case lowered == "response":
+				ex.Part = "all"
 			case lowered == "content_type" || lowered == "set_cookie":
 				ex.Part = "header"
 			default:
@@ -294,6 +300,10 @@ func (t *Template) Validate() error {
 				m.Part = loweredPart
 			case loweredPart == "interactsh_protocol" || loweredPart == "interactsh_request":
 				m.Part = loweredPart
+			case loweredPart == "response":
+				// Nuclei's response part is the whole response:
+				// the combined dump+body haystack.
+				m.Part = "all"
 			case loweredPart == "content_type" || loweredPart == "set_cookie":
 				// Nuclei corpus parts that name a specific response
 				// header; both live in the header dump, so header

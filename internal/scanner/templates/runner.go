@@ -232,11 +232,13 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 
 	// Extractors run on every response (matched or not — chaining is
 	// about data flow, matcher outcome gates only the finding).
+	captured := 0
 	for _, ex := range req.Extractors {
 		part := pickPart(ex.Part)
 		if ex.Type == "json" {
 			if val, found := extractJSONPath(part, ex.JSON); found {
 				vars[ex.Name] = val
+				captured++
 			}
 			continue
 		}
@@ -252,6 +254,7 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 			for _, node := range nodes {
 				if v, err := evalDSL(node, env); err == nil {
 					vars[ex.Name] = v.toString()
+					captured++
 					break
 				}
 			}
@@ -272,6 +275,7 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 			continue // requested group does not exist in this match
 		}
 		vars[ex.Name] = m[group]
+		captured++
 	}
 
 	matchedAny := false
@@ -290,9 +294,19 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 			matchedAll = false
 		}
 	}
-	matched := matchedAll
-	if req.Condition == "or" {
+	var matched bool
+	switch {
+	case len(req.Matchers) == 0:
+		// Extractor-only block: a finding iff an extractor captured a
+		// value (validation guarantees at least one of the two exists).
+		matched = captured > 0
+		if matched {
+			evidence = append(evidence, fmt.Sprintf("%d extractor value(s) captured", captured))
+		}
+	case req.Condition == "or":
 		matched = matchedAny
+	default:
+		matched = matchedAll
 	}
 	if !matched {
 		return nil, bodyHaystack, headerHaystack, nil
@@ -388,16 +402,27 @@ func evalMatcher(m Matcher, status int, headerHaystack, bodyHaystack string, env
 				exprs = append(exprs, node)
 			}
 		}
+		label := func(i int) string {
+			// Hand-built matchers can have parsed nodes without the
+			// source strings; never index past the slice.
+			if i < len(m.DSL) {
+				return m.DSL[i]
+			}
+			return fmt.Sprintf("#%d", i)
+		}
 		for i, node := range exprs {
 			v, err := evalDSL(node, env)
 			if err != nil {
-				return false, fmt.Sprintf("dsl %q error: %v", m.DSL[i], err)
+				return false, fmt.Sprintf("dsl %q error: %v", label(i), err)
 			}
 			if !v.truthy() {
-				return false, fmt.Sprintf("dsl %q evaluated false", m.DSL[i])
+				return false, fmt.Sprintf("dsl %q evaluated false", label(i))
 			}
 		}
-		return true, fmt.Sprintf("dsl %q true", truncateStr(m.DSL[0], 120))
+		if len(exprs) == 0 {
+			return false, "dsl matcher has no expressions"
+		}
+		return true, fmt.Sprintf("dsl %q true", truncateStr(label(0), 120))
 	case "word":
 		hay := haystack
 		if m.CaseInsensitive {

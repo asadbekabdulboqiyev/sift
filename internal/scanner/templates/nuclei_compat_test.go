@@ -221,6 +221,86 @@ http:
 	}
 }
 
+// Extractor-only blocks (no matchers, common in the corpus) fire exactly
+// when an extractor captured a value; a miss produces no finding. Raw
+// requests carrying @-directives parse, and part: response is accepted.
+func TestExtractorOnlyRawDirectiveAndResponsePart(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/hit", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "version=1.2.3")
+	})
+	mux.HandleFunc("/miss", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "nothing here")
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	extractorOnly := `
+id: extractor-only-test
+info: {name: Extractor only, severity: info}
+http:
+  - raw:
+      - |
+        @timeout 20s
+        GET /hit HTTP/1.1
+        Host: {{Hostname}}
+
+    extractors:
+      - type: regex
+        name: ver
+        regex: ["version=([0-9.]+)"]
+`
+	tmpl, err := Parse([]byte(extractorOnly))
+	if err != nil {
+		t.Fatalf("Parse extractor-only template: %v", err)
+	}
+	if len(tmpl.Requests) != 1 || tmpl.Requests[0].Method != "GET" || tmpl.Requests[0].Path != "/hit" {
+		t.Fatalf("raw directive parse = %+v, want GET /hit", tmpl.Requests)
+	}
+	findings, errs := Run(context.Background(), srv.URL, testGuard(t, false), []Template{tmpl})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if len(findings) != 1 {
+		t.Fatalf("extractor-only findings = %d, want 1 (captured): %+v", len(findings), findings)
+	}
+
+	extractorMiss := strings.ReplaceAll(extractorOnly, "/hit", "/miss")
+	extractorMiss = strings.ReplaceAll(extractorMiss, "extractor-only-test", "extractor-miss-test")
+	tmplMiss, err := Parse([]byte(extractorMiss))
+	if err != nil {
+		t.Fatalf("Parse miss template: %v", err)
+	}
+	findings, errs = Run(context.Background(), srv.URL, testGuard(t, false), []Template{tmplMiss})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if len(findings) != 0 {
+		t.Fatalf("extractor miss produced a finding: %+v", findings)
+	}
+
+	responsePart, err := Parse([]byte(`
+id: response-part-test
+info: {name: Response part, severity: low}
+requests:
+  - path: /hit
+    matchers:
+      - type: word
+        part: response
+        words: ["version=1.2.3"]
+`))
+	if err != nil {
+		t.Fatalf("Parse part:response template: %v", err)
+	}
+	findings, errs = Run(context.Background(), srv.URL, testGuard(t, false), []Template{responsePart})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if len(findings) != 1 {
+		t.Fatalf("part:response findings = %d, want 1", len(findings))
+	}
+}
+
 // Local OAST: the target fetches the {{interactsh-url}} callback during
 // request handling; the interactsh_protocol matcher fires on the
 // captured HTTP interaction. Skips on hosts whose resolver does not map
