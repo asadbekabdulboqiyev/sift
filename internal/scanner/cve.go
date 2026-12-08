@@ -467,7 +467,11 @@ func (d *CVEDetector) Render() string {
 	_, _ = fmt.Fprintf(&b, "  Target:  %s\n", r.Target)
 	_, _ = fmt.Fprintf(&b, "  Scanned: %s\n", r.ScanTime.Format("2006-01-02 15:04:05"))
 	_, _ = fmt.Fprintf(&b, "  CVEs:    %d found\n", len(r.CVEs))
-	_, _ = fmt.Fprintf(&b, "  Risk:    %d/100 (Grade: %s)\n", r.RiskScore, r.Grade)
+	// Labeled "CVE burden", never "Risk": this scale runs higher-is-WORSE,
+	// the opposite of the pentest score (higher-is-better) also printed as
+	// "/100 (Grade: …)" elsewhere — same label, opposite meaning was the
+	// audit P3 confusion. JSON keys were already distinct (cve_risk_score).
+	_, _ = fmt.Fprintf(&b, "  CVE burden: %d/100 (Grade: %s; higher is worse)\n", r.RiskScore, r.Grade)
 	b.WriteString(strings.Repeat("=", 72) + "\n\n")
 	if len(r.CVEs) == 0 {
 		b.WriteString("  No known CVEs detected.\n\n")

@@ -73,8 +73,11 @@ func TestForecastBattery(t *testing.T) {
 				if c.P99MS < prevP99 {
 					t.Fatalf("curve p99 decreased: %v -> %v", prevP99, c.P99MS)
 				}
-				if c.P99MS < p50*tailFactor-0.01 && c.P99MS < 10000 {
-					t.Fatalf("curve p99 %v below the queueing floor %v", c.P99MS, p50*tailFactor)
+				// Queueing floor under the unified twin anchoring: the curve
+				// is queueScale/(1-rho) with queueScale = p50/ln2, so p99
+				// can never drop below queueScale (audit C1 unification).
+				if floor := queueScaleFor(p50); c.P99MS < floor-0.01 && c.P99MS < 10000 {
+					t.Fatalf("curve p99 %v below the queueing floor %v", c.P99MS, floor)
 				}
 				if c.P99MS > 10000 || c.ErrorRatePct < 0 || c.ErrorRatePct > 100 || c.RPS < 0 {
 					t.Fatalf("curve point out of bounds: %+v", c)

@@ -2,6 +2,7 @@ package browserload
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,6 +72,14 @@ func TestFitTwinFromLoadTest_ProducesValidModel(t *testing.T) {
 		t.Fatalf("capacity high bound %v fabricates headroom above point %v",
 			model.Curve.CapacityHighRPS, model.Curve.CapacityRPS)
 	}
+	// Evidence status must be explicit: assumed utilisation cannot ground
+	// a forecast, so the model is marked insufficient (audit C2 follow-up).
+	if model.Capacity == nil || model.Capacity.Status != twin.CapacityInsufficient {
+		t.Fatalf("capacity = %+v, want explicit INSUFFICIENT_DATA", model.Capacity)
+	}
+	if model.ConfidenceV2 == nil || model.ConfidenceV2.Sufficient {
+		t.Fatalf("confidenceV2 = %+v, want explicit insufficient", model.ConfidenceV2)
+	}
 }
 
 func TestPredictTwinPerformance_NilModel(t *testing.T) {
@@ -87,16 +96,19 @@ func TestPredictTwinPerformance_FillsDefaults(t *testing.T) {
 		t.Fatalf("fit: %v", err)
 	}
 
-	// An empty scenario must still simulate: defaults fill name/mode/duration.
-	res, err := PredictTwinPerformance(model, 20, twin.Scenario{})
-	if err != nil {
-		t.Fatalf("predict with empty scenario: %v", err)
+	// Scenario defaults (name/mode/duration/iterations) are filled before
+	// simulation, so the empty scenario reaches the twin's evidence gate —
+	// and the gate refuses: a browser batch with assumed utilisation is
+	// INSUFFICIENT_DATA and must not produce predictions (audit C2).
+	if _, err := PredictTwinPerformance(model, 20, twin.Scenario{}); err == nil {
+		t.Fatal("predict on insufficient browser model succeeded; want insufficient-data refusal")
+	} else if !strings.Contains(err.Error(), "insufficient data") {
+		t.Fatalf("predict error = %v, want insufficient-data refusal (defaults must fill first)", err)
 	}
-	_ = res
 
-	// Closed-loop: the load is interpreted as a user count.
-	if _, err := PredictTwinPerformance(model, 50, twin.Scenario{Mode: twin.LoopClosed}); err != nil {
-		t.Fatalf("predict closed-loop: %v", err)
+	// Closed-loop: same gate, load interpreted as a user count first.
+	if _, err := PredictTwinPerformance(model, 50, twin.Scenario{Mode: twin.LoopClosed}); err == nil {
+		t.Fatal("closed-loop predict on insufficient model succeeded; want refusal")
 	}
 }
 

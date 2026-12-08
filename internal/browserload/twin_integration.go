@@ -39,6 +39,14 @@ type TwinPrediction struct {
 // concurrent throughput is recorded as a lower bound only (the capacity point
 // equals the low bound) and the model is graded low confidence. The
 // assumptions are written into the model metadata instead of being hidden.
+//
+// Evidence status is explicit (audit C2 follow-up): utilisation is assumed,
+// never measured, and a browser batch is far below the twin's sufficiency
+// bar (>=100 requests over >=10s). The fitted model therefore carries
+// Capacity=INSUFFICIENT_DATA and ConfidenceV2.Sufficient=false, so
+// twin.Simulate refuses it with an insufficient-data error instead of
+// emitting predictions from an assumed utilisation. Collect ramp evidence
+// and fit via twin.Fit for forecastable models.
 func FitTwinFromLoadTest(results []*RunResult, options *TwinFitOptions) (*twin.Model, error) {
 	if len(results) == 0 {
 		return nil, fmt.Errorf("cannot fit twin: no results provided")
@@ -117,6 +125,27 @@ func FitTwinFromLoadTest(results []*RunResult, options *TwinFitOptions) (*twin.M
 			},
 		},
 		Confidence: twin.ConfidenceLow,
+		// Explicit insufficient-evidence markers (twin.Simulate refuses
+		// these): utilisation above is assumed (default 0.70), capacity is
+		// a lower bound, and a browser batch cannot meet the >=100 req /
+		// >=10s sufficiency bar. Without these fields the model used to
+		// simulate normally on assumed numbers.
+		Capacity: &twin.CapacityAssessment{
+			Status:      twin.CapacityInsufficient,
+			ObservedRPS: rps,
+			Notes: []string{
+				"INSUFFICIENT_DATA: browser fit does not ramp-test capacity; observed throughput is a lower bound, not a maximum",
+				fmt.Sprintf("utilisation assumed at %.2f for the observed load (not measured)", util),
+			},
+		},
+		ConfidenceV2: &twin.ConfidenceAssessment{
+			Score:       20,
+			Level:       twin.ConfidenceLowLabel,
+			Sufficient:  false,
+			DataQuality: twin.DataQualityInsuff,
+			Summary:     "insufficient evidence: browser batch with assumed utilisation; ramp-test evidence required before forecasting",
+			MissingData: []string{"measured utilisation", "ramp/staircase capacity evidence", ">=100 requests over >=10s"},
+		},
 	}
 	model.EnsureModelInfo()
 	if model.ModelInfo != nil {

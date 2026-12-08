@@ -315,6 +315,14 @@ func (vs *VulnScanner) compileReport(report *VulnReport) {
 	if score > 100 {
 		score = 100
 	}
+	// Floor (audit P1): saturation must not read as "0 = no risk" next to
+	// an F grade; a tested run with findings scores at least 1. NOTE: this
+	// scanner's weights (20/12/5/2/1) still differ from
+	// report.FindingPenalty (25/15/8/3/0) — unification is a separate
+	// product decision, not folded into the floor fix.
+	if score == 0 && totalFindings > 0 {
+		score = 1
+	}
 
 	report.RiskScore = score
 

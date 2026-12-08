@@ -24,6 +24,29 @@ const (
 	PenaltyLow      = 3
 )
 
+// ScoreForFindings is the findings-only security score (higher is better,
+// 100 = clean). It is the single definition both entry points compose
+// from: the CLI uses it directly, the dashboard multiplies it by coverage.
+//
+// Floor semantics (audit P1, 2026-12-08): a run that tested something and
+// found defects never scores literal 0. Penalty saturation (e.g. 7 HIGH
+// findings = 105 points, capped at 100) used to collapse to "0/100" —
+// which reads as "no risk" next to a Grade F and a HIGH RISK verdict.
+// The floor of 1 preserves the information that evidence was gathered
+// and defects exist, while staying in the F band the grade ladder
+// already assigns. A genuine 0 is reserved for "nothing was tested"
+// (dashboard coverage path), where 0 means no evidence either way.
+func ScoreForFindings(critical, high, medium, low int) int {
+	score := 100 - FindingPenalty(critical, high, medium, low)
+	if score <= 0 {
+		if critical+high+medium+low > 0 {
+			return 1
+		}
+		return 0
+	}
+	return score
+}
+
 // FindingPenalty is the total score cost of the findings, capped at 100 so a
 // long list of low findings cannot drag the arithmetic below zero.
 func FindingPenalty(critical, high, medium, low int) int {

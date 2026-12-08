@@ -86,7 +86,10 @@ func simulateFit(args []string) {
 	if err != nil {
 		fatal(fmt.Errorf("simulate fit: load report: %w", err))
 	}
-	model, err := twin.Fit(*rep, twin.FitOptions{TargetP99MS: *targetP99})
+	// FitStaged prefers a multi-point fit on staircase reports (several
+	// observed loads identify the service rate far better than one point);
+	// it falls back to the single-point Fit otherwise.
+	model, _, err := twin.FitStaged(*rep, twin.FitOptions{TargetP99MS: *targetP99})
 	if err != nil {
 		fatal(fmt.Errorf("simulate fit: %w", err))
 	}

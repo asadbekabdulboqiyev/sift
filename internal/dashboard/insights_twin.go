@@ -128,7 +128,8 @@ func (s *Server) handleInsightsTwinFit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	model, err := twin.Fit(req.Report, twin.FitOptions{TargetP99MS: req.TargetP99MS})
+	// FitStaged: multi-point fit when the report is a staircase run.
+	model, _, err := twin.FitStaged(req.Report, twin.FitOptions{TargetP99MS: req.TargetP99MS})
 	if err != nil {
 		insightsJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
 		return
@@ -136,7 +137,7 @@ func (s *Server) handleInsightsTwinFit(w http.ResponseWriter, r *http.Request) {
 	insightsJSON(w, http.StatusOK, map[string]any{
 		"ok":    true,
 		"model": model,
-		"note":  "Capacity model fitted from observed evidence with quantified confidence and uncertainty bounds.",
+		"note":  "Capacity model fitted from observed evidence; intervals are model-based heuristics, not calibrated confidence intervals (see model assumptions).",
 	})
 }
 

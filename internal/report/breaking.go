@@ -9,10 +9,13 @@ package report
 // hundred users are fine or fatal.
 //
 // This file turns the measured point into an explicit, bounded forecast using
-// the same tail approximation the digital twin uses (an M/M/1-style queue:
-// p99 = tailFactor * service / (1 - utilisation)). The service time is the
-// measured p50 and the utilisation is derived from the measured p99, so the
-// curve passes through the point that was actually observed. The forecast is
+// the same tail approximation the digital twin uses (an M/M/1-style queue),
+// with the SAME anchoring as internal/twin (unified 2026-12-08, audit C1):
+// the mean-sojourn scale is estimated from the median, queueScale =
+// p50/ln(2), and utilisation follows as u0 = 1 - queueScale/p99, so the
+// curve passes through the point that was actually observed. Previously this
+// file treated p50 itself as the service time (u0 = 1 - ln(100)*p50/p99),
+// which disagreed with the twin by >10x on identical input. The forecast is
 // an estimate, never a guarantee, and it is labelled as one.
 //
 // Thresholds (the ones the dashboard and the product promise):
@@ -29,8 +32,11 @@ import (
 	"time"
 )
 
-// tailFactor is p99/mean for an exponential service time: ln(100) ≈ 4.605.
-const tailFactor = 4.605
+// queueScaleFor converts a measured median into the mean-sojourn scale of
+// the same exponential approximation the twin fits (internal/twin
+// model.go: queueScale = p50/ln2). Keeping one anchoring in one place is
+// what makes the twin capacity and this forecast agree by construction.
+func queueScaleFor(p50MS float64) float64 { return p50MS / math.Ln2 }
 
 // Breaking thresholds, in milliseconds / percent.
 const (
@@ -117,6 +123,13 @@ type StagePoint struct {
 	Verdict string `json:"verdict"`
 }
 
+// StagePoints returns the held stages of a staircase run (one consistent
+// stage per completed step: achieved RPS, worst latencies, verdict).
+// Exported for the digital twin's multi-point fit, which estimates the
+// service rate from several operating points instead of extrapolating a
+// single one (audit C4). Non-staircase reports return nil.
+func StagePoints(r Report) []StagePoint { return analyzeStages(r) }
+
 // Forecast computes the breaking-point block for a completed report: the
 // queueing-model extrapolation plus, for staircase runs, the stage results
 // that were actually observed.
@@ -180,7 +193,8 @@ func forecastModel(r Report) *BreakingPoint {
 	}
 
 	errPct := r.ErrorRatePct
-	u0 := 1 - tailFactor*p50/p99
+	queueScale := queueScaleFor(p50)
+	u0 := 1 - queueScale/p99
 	if u0 < 0.05 {
 		u0 = 0.05
 	}
@@ -192,7 +206,7 @@ func forecastModel(r Report) *BreakingPoint {
 
 	// Utilisation at which the latency crosses a threshold.
 	rhoForP99 := func(ms float64) float64 {
-		rho := 1 - tailFactor*p50/ms
+		rho := 1 - queueScale/ms
 		if rho < 0 {
 			return 0
 		}
@@ -275,7 +289,7 @@ func forecastModel(r Report) *BreakingPoint {
 		BottleneckSignal:    bottleneck,
 		Model:               "M/M/1 tail approximation",
 	}
-	bp.Curve = projectCurve(capUsers, capRPS, p50, u0, errPct, crashUsers)
+	bp.Curve = projectCurve(capUsers, capRPS, queueScale, u0, errPct, crashUsers)
 	if crashUsers <= users {
 		bp.Verdict = fmt.Sprintf("Already at or past the breaking point at %d users.", users)
 	} else {
@@ -295,8 +309,8 @@ func notMeasurable(r Report, p99, p50 float64, reason string) *BreakingPoint {
 
 // projectCurve samples the fitted model from a light load to past the crash
 // point so the dashboard can draw the safe, warning and crash zones.
-func projectCurve(capUsers, capRPS, p50, u0, errPct float64, crashUsers int64) []CurvePoint {
-	if capUsers <= 0 || p50 <= 0 {
+func projectCurve(capUsers, capRPS, queueScaleMS, u0, errPct float64, crashUsers int64) []CurvePoint {
+	if capUsers <= 0 || queueScaleMS <= 0 {
 		return nil
 	}
 	maxUsers := float64(crashUsers) * 1.25
@@ -311,7 +325,7 @@ func projectCurve(capUsers, capRPS, p50, u0, errPct float64, crashUsers int64) [
 		if rho > 0.995 {
 			rho = 0.995
 		}
-		p99 := tailFactor * p50 / (1 - rho)
+		p99 := queueScaleMS / (1 - rho)
 		if p99 > 10000 {
 			p99 = 10000
 		}

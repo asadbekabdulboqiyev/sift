@@ -997,7 +997,11 @@ func buildCapacityAssessment(rep report.Report, observedRPS, capacity, uncertain
 		assess.Status = CapacityDegraded
 	}
 	assess.SustainableRPS = &sustainable
-	assess.SustainableInterval = &Interval{Low: round2(low), High: round2(high), Level: 0.95, Method: "heuristic evidence-based interval from model uncertainty and degradation signals"}
+	// No Level: this is a heuristic band, not a calibrated confidence
+	// interval (coverage is unmeasured until the held-out harness lands).
+	// Reporting "95%" here claimed a statistical guarantee the method
+	// never earned — audit C3, 2026-12-08.
+	assess.SustainableInterval = &Interval{Low: round2(low), High: round2(high), Method: "heuristic evidence-based interval (not a calibrated confidence interval) from model uncertainty and degradation signals"}
 	assess.Uncertainty = fmt.Sprintf("Model-based estimate with %.1f%% relative uncertainty; adjusted for observed degradation/error/saturation signals when present.", clamp(uncertainty*100, 0, 100))
 	assess.Notes = append(assess.Notes,
 		"Observed RPS is measured evidence and is never treated as maximum capacity.",

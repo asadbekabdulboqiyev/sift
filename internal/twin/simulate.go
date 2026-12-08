@@ -415,6 +415,16 @@ func Simulate(m Model, sc Scenario, seed int64) (Result, error) {
 	if err := sc.validate(); err != nil {
 		return Result{}, err
 	}
+	// Evidence gate (2026-12-08 audit C2): a model the fitter itself marked
+	// insufficient must not produce ordinary-looking predictions. The
+	// legacy Curve.CapacityRPS is still populated for such models, which is
+	// exactly how insufficient evidence used to simulate silently.
+	if m.Capacity != nil && m.Capacity.Status == CapacityInsufficient {
+		return Result{}, fmt.Errorf("twin: insufficient data: sustainable capacity withheld (capacity status=%s); simulation refused — collect more evidence (sufficiency needs >=100 requests over >=10s of clean data) before forecasting", m.Capacity.Status)
+	}
+	if m.ConfidenceV2 != nil && !m.ConfidenceV2.Sufficient {
+		return Result{}, fmt.Errorf("twin: insufficient data: confidence level=%s sufficient=false; simulation refused — collect more evidence (sufficiency needs >=100 requests over >=10s of clean data) before forecasting", m.ConfidenceV2.Level)
+	}
 	sc.Seed = seed
 
 	base := m.Curve.Baseline
