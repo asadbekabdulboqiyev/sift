@@ -907,9 +907,9 @@ func TestOWASPA05DirectoryTraversal(t *testing.T) {
 	}
 }
 
-// TestCheckAllParallelReportsEveryCategoryOnce pins the concurrent
+// TestCheckAllReportsEveryCategoryOnce pins the concurrent
 // CheckAll: every category completes exactly once and is reported.
-func TestCheckAllParallelReportsEveryCategoryOnce(t *testing.T) {
+func TestCheckAllReportsEveryCategoryOnce(t *testing.T) {
 	server := mockVulnerableServer()
 	defer server.Close()
 

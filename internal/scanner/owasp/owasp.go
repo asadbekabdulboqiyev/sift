@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -63,9 +62,9 @@ type OWASPChecker struct {
 
 	// OnCategory, when non-nil, is called with each category ID as its
 	// checks complete during CheckAll. Live UIs use it for progress (the
-	// full CheckAll otherwise runs silent for its entire duration). It may
-	// be called concurrently from multiple goroutines and must be cheap
-	// and must not block.
+	// full CheckAll otherwise runs silent for its entire duration). It
+	// must be cheap and must not block: categories run sequentially on
+	// the caller's goroutine.
 	OnCategory func(id string)
 
 	// Requester, when set, is the safety gate every probe goes through. This
@@ -213,15 +212,18 @@ func (c *OWASPChecker) CheckAll() *OWASPReport {
 		InsecureTLS: c.InsecureTLS,
 	}
 
-	// Categories run concurrently on per-category checker clones: each clone
-	// owns its probe attribution (probeCat/probesOK) and intrusive mark, so
-	// no shared mutable state crosses goroutines. The gate's rate limiter
-	// still bounds total request rate; parallelism removes the per-probe
-	// latency sum that made sequential scans drag on slow targets.
-	// A03/A05/A07/A10 send payloads that can trigger server-side effects
-	// (injection probes, traversal, lockout testing, SSRF): their clones
-	// run with intrusiveNow set, exactly as runIntrusive did before. With
-	// the gate closed they come back with no evidence instead of probing.
+	// Categories run sequentially on the shared checker. Concurrency was
+	// tried and reverted: with several categories probing at once through
+	// one rate limiter, burst demand starved individual probes (refused or
+	// dropped connections), silently costing findings — A02's cookie check
+	// and A04's rate-limit probe depend on every one of their requests
+	// actually reaching the server. Deterministic evidence beats latency
+	// here; the rate limiter (pentest default 50/s) bounds the phase to a
+	// few seconds against responsive targets, and OnCategory keeps the
+	// phase visibly progressing. A03/A05/A07/A10 send payloads that can
+	// trigger server-side effects: their runs set intrusiveNow, exactly
+	// as runIntrusive did before. With the gate closed they come back
+	// with no evidence instead of probing.
 	type categoryRun struct {
 		id        string
 		intrusive bool
@@ -239,38 +241,15 @@ func (c *OWASPChecker) CheckAll() *OWASPReport {
 		{"A09", false, (*OWASPChecker).checkA09},
 		{"A10", true, (*OWASPChecker).checkA10},
 	}
-	// Pre-initialize the coverage map before any goroutine copies the
-	// checker: a lazy init inside the merge would race the struct copies.
 	if c.probesOK == nil {
 		c.probesOK = make(map[string]int, len(runs))
 	}
-	const categoryParallelism = 5
-	sem := make(chan struct{}, categoryParallelism)
-	var wg sync.WaitGroup
-	var mu sync.Mutex
 	for _, run := range runs {
-		wg.Add(1)
-		go func(run categoryRun) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-
-			clone := *c
-			clone.probesOK = make(map[string]int, 1)
-			clone.intrusiveNow = run.intrusive
-			clone.Results = nil
-			cat := run.check(&clone)
-
-			mu.Lock()
-			report.Categories[run.id] = cat
-			for id, n := range clone.probesOK {
-				c.probesOK[id] += n
-			}
-			mu.Unlock()
-			c.onCategoryDone(run.id)
-		}(run)
+		c.intrusiveNow = run.intrusive
+		report.Categories[run.id] = run.check(c)
+		c.intrusiveNow = false
+		c.onCategoryDone(run.id)
 	}
-	wg.Wait()
 
 	// A category with zero probe coverage produced no evidence: the gate
 	// refused every probe, the scan was a dry run, or the server was never
