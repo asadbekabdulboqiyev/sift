@@ -21,6 +21,7 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"github.com/asadbekabdulboqiyev/sift/internal/fingerprint"
+	sifthttp3 "github.com/asadbekabdulboqiyev/sift/internal/http3"
 	"github.com/asadbekabdulboqiyev/sift/internal/metrics"
 	"github.com/asadbekabdulboqiyev/sift/internal/otel"
 )
@@ -169,8 +170,11 @@ type Engine struct {
 	stageObserver func(StageMeasurement) bool
 	client        *http.Client
 	transport     *http.Transport
-	timeout       time.Duration
-	keepAlive     bool
+	// http3Transport pools QUIC connections for http3 steps. Built with the
+	// same dial control as every other socket this engine opens.
+	http3Transport http.RoundTripper
+	timeout        time.Duration
+	keepAlive      bool
 	// dialControl is the socket-level authorization hook. It is threaded into
 	// every dial the engine opens (HTTP, uTLS, raw TCP/UDP, WebSocket, gRPC and
 	// pre-warm) so the decision made before a run is re-applied to the address
@@ -255,7 +259,8 @@ func NewWithControl(scenario *config.Scenario, control func(network, address str
 		keepAlive = *scenario.Profile.KeepAlive
 	}
 	maxConns := profile.MaxConcurrency() * 2
-	transport := newTransportWithControl(keepAlive, maxConns, fingerprint.Profile(scenario.Profile.TLSFingerprint), control)
+	transport := newTransportWithControl(keepAlive, maxConns, fingerprint.Profile(scenario.Profile.TLSFingerprint), control, scenario.Profile.InsecureSkipVerify)
+	h3Transport := sifthttp3.LoadTransport(control, scenario.Profile.InsecureSkipVerify)
 	// Explicit http2: false (or --no-http2) pins the transport to HTTP/1.1.
 	applyHTTP2Preference(transport, scenario.Profile.HTTP2Enabled())
 
@@ -278,15 +283,16 @@ func NewWithControl(scenario *config.Scenario, control func(network, address str
 			Timeout:       time.Duration(scenario.Profile.Timeout) * time.Second,
 			CheckRedirect: checkRedirect,
 		},
-		transport:   transport,
-		timeout:     time.Duration(scenario.Profile.Timeout) * time.Second,
-		keepAlive:   keepAlive,
-		dialControl: control,
-		limiter:     limiter,
-		co:          scenario.Profile.CoordinatedOmission,
-		signal:      newBroadcast(),
-		startGate:   make(chan struct{}),
-		gate:        scenario.Profile.Gate,
+		transport:      transport,
+		http3Transport: h3Transport,
+		timeout:        time.Duration(scenario.Profile.Timeout) * time.Second,
+		keepAlive:      keepAlive,
+		dialControl:    control,
+		limiter:        limiter,
+		co:             scenario.Profile.CoordinatedOmission,
+		signal:         newBroadcast(),
+		startGate:      make(chan struct{}),
+		gate:           scenario.Profile.Gate,
 	}
 	e.stepStats = make([]*metrics.StepStats, len(scenario.Steps))
 	for i, step := range scenario.Steps {
@@ -318,6 +324,19 @@ func (e *Engine) preWarmTargetURL() string {
 // user sends. Each connection gets its own http.Transport and http.Client stored
 // in a lock-free ring buffer for round-robin distribution.
 func (e *Engine) preWarmConnections(count int) {
+	// HTTP/3-only scenarios have no TCP connections to pre-warm: QUIC dials
+	// are pooled by the H3 transport instead, and a TCP probe of a UDP-only
+	// target would only print a misleading "cannot reach".
+	hasHTTP := false
+	for _, step := range e.scenario.Steps {
+		if step.Type == "" || step.Type == "http" {
+			hasHTTP = true
+			break
+		}
+	}
+	if !hasHTTP {
+		return
+	}
 	target := e.preWarmTargetURL()
 	if target == "" || count <= 0 {
 		return
@@ -349,7 +368,7 @@ func (e *Engine) preWarmConnections(count int) {
 		go func(idx int) {
 			defer func() { <-sem; done <- struct{}{} }()
 
-			transport := baseTransportWithControl(true, fingerprint.Profile(e.scenario.Profile.TLSFingerprint), e.dialControl)
+			transport := baseTransportWithControl(true, fingerprint.Profile(e.scenario.Profile.TLSFingerprint), e.dialControl, e.scenario.Profile.InsecureSkipVerify)
 			transport.MaxIdleConns = 1
 			transport.MaxIdleConnsPerHost = 1
 			transport.MaxConnsPerHost = 1
@@ -648,7 +667,7 @@ func (e *Engine) runIteration(reqBase context.Context, userIndex int, coExtra ti
 
 func (e *Engine) runStepForUser(ctx context.Context, step config.Step, vars map[string]string, userIndex int) stepResult {
 	fullURL := step.URL
-	if step.Type == "http" && e.scenario.BaseURL != "" {
+	if (step.Type == "http" || step.Type == "http3") && e.scenario.BaseURL != "" {
 		fullURL = strings.TrimRight(e.scenario.BaseURL, "/") + "/" + strings.TrimLeft(step.URL, "/")
 	}
 	fullURL = render(fullURL, vars)
@@ -676,6 +695,8 @@ func (e *Engine) runStepForUser(ctx context.Context, step config.Step, vars map[
 		} else {
 			res, body = e.grpcClient(ctx, fullURL, timeout)
 		}
+	case "http3":
+		res, body = e.http3ClientForUser(userIndex, ctx, fullURL, step, vars, timeout)
 	case "tcp", "udp":
 		res, body = e.rawClientForUser(userIndex, ctx, step.Type, fullURL, step, vars, timeout)
 	default:
@@ -870,6 +891,14 @@ func readBodyPooled(r io.Reader, hint int) (*ReusableBuffer, error) {
 // performs zero heap allocations for typical small responses; assertion and
 // extract logic is unchanged.
 func (e *Engine) httpClientForUser(userIndex int, ctx context.Context, fullURL string, step config.Step, vars map[string]string, timeout time.Duration) (stepResult, []byte) {
+	return e.httpExchangeForUser(userIndex, ctx, fullURL, step, vars, timeout, false)
+}
+
+func (e *Engine) http3ClientForUser(userIndex int, ctx context.Context, fullURL string, step config.Step, vars map[string]string, timeout time.Duration) (stepResult, []byte) {
+	return e.httpExchangeForUser(userIndex, ctx, fullURL, step, vars, timeout, true)
+}
+
+func (e *Engine) httpExchangeForUser(userIndex int, ctx context.Context, fullURL string, step config.Step, vars map[string]string, timeout time.Duration, h3 bool) (stepResult, []byte) {
 	// http.Client.Timeout already bounds every exchange with e.timeout, so a
 	// per-request context (one allocation) is only created when a step
 	// overrides the timeout. Skipping it on the common path removes a
@@ -900,9 +929,18 @@ func (e *Engine) httpClientForUser(userIndex int, ctx context.Context, fullURL s
 
 	start := time.Now()
 	client := e.clientForJar(userIndex)
-	// Prefer a pre-warmed client (established TCP+TLS) when no per-user
-	// cookie jar is required; the round-robin ring distributes them evenly.
-	if client == e.client {
+	if h3 {
+		// HTTP/3 runs over QUIC/UDP: pre-warmed TCP clients cannot serve it.
+		// Clone the per-user client (keeping its cookie jar) onto the shared
+		// H3 transport, whose connection pool is the concurrency unit.
+		if e.http3Transport != nil {
+			clone := *client
+			clone.Transport = e.http3Transport
+			client = &clone
+		}
+	} else if client == e.client {
+		// Prefer a pre-warmed client (established TCP+TLS) when no per-user
+		// cookie jar is required; the round-robin ring distributes them evenly.
 		if pw := e.prewarmed.get(); pw != nil {
 			client = pw
 		}

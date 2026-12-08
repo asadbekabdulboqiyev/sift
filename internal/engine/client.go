@@ -94,7 +94,8 @@ func (e *Engine) Close() error {
 // platform at the TLS layer (measurable via JA3). Every controlled path now
 // reaches the destination through the loopback guard proxy: plain HTTP via
 // Transport.Proxy, uTLS via an explicit CONNECT performed in the dial seam.
-func baseTransportWithControl(keepAlive bool, tlsFP fingerprint.Profile, control func(network, address string, c syscall.RawConn) error) *http.Transport {
+func baseTransportWithControl(keepAlive bool, tlsFP fingerprint.Profile, control func(network, address string, c syscall.RawConn) error, insecure ...bool) *http.Transport {
+	skipVerify := len(insecure) > 0 && insecure[0]
 	tr := &http.Transport{
 		DialContext: (&net.Dialer{
 			Timeout:   10 * time.Second,
@@ -109,7 +110,8 @@ func baseTransportWithControl(keepAlive bool, tlsFP fingerprint.Profile, control
 		ReadBufferSize:        16 << 10, // fewer syscalls on large responses
 		DisableKeepAlives:     !keepAlive,
 		TLSClientConfig: &tls.Config{
-			MinVersion: tls.VersionTLS12,
+			InsecureSkipVerify: skipVerify, // #nosec G402 -- explicit operator opt-in (--insecure-skip-verify / profile)
+			MinVersion:         tls.VersionTLS12,
 			// Reuse TLS sessions across connections: resumed handshakes skip
 			// most of the round trips, cutting per-connection CPU and latency
 			// under heavy churn. Security posture is unchanged (TLS >= 1.2).
@@ -142,7 +144,8 @@ func baseTransportWithControl(keepAlive bool, tlsFP fingerprint.Profile, control
 		tr.TLSClientConfig.NextProtos = []string{"http/1.1"}
 
 		opts := fingerprint.Options{
-			Fingerprint: tlsFP,
+			InsecureSkipVerify: skipVerify,
+			Fingerprint:        tlsFP,
 			// Keep session resumption working when masquerading: uTLS keeps
 			// its own cache, so repeated connections skip most of the
 			// handshake just like the standard stack.
@@ -325,14 +328,14 @@ func newTransport(keepAlive bool, maxConnsPerHost int, tlsFP fingerprint.Profile
 // http2=false in the profile is applied by the caller via
 // applyHTTP2Preference after fingerprint dialing is configured (fingerprinting
 // re-pins NextProtos).
-func newTransportWithControl(keepAlive bool, maxConnsPerHost int, tlsFP fingerprint.Profile, control func(network, address string, c syscall.RawConn) error) *http.Transport {
+func newTransportWithControl(keepAlive bool, maxConnsPerHost int, tlsFP fingerprint.Profile, control func(network, address string, c syscall.RawConn) error, insecure ...bool) *http.Transport {
 	if maxConnsPerHost < 256 {
 		maxConnsPerHost = 256
 	}
 	if maxConnsPerHost > maxConnsPerHostCap {
 		maxConnsPerHost = maxConnsPerHostCap
 	}
-	tr := baseTransportWithControl(keepAlive, tlsFP, control)
+	tr := baseTransportWithControl(keepAlive, tlsFP, control, insecure...)
 	// Idle pool is sized generously (4x): MaxConnsPerHost caps live
 	// connections, and idle sockets need headroom so a burst of HTTP/1.1
 	// keep-alive requests never sits behind a fresh dial.

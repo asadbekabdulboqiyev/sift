@@ -59,6 +59,8 @@ type runOptions struct {
 	dashListen           string
 	tlsFP                string
 	noHTTP2              bool
+	http3                bool
+	insecureSkipVerify   bool
 	coordOmission        bool
 	emitBundle           string
 	bundleKey            string
@@ -116,6 +118,8 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.BoolVar(&o.keepAlive, "keep-alive", true, "reuse TCP connections")
 	fs.StringVar(&o.tlsFP, "tls-fingerprint", "", "TLS ClientHello fingerprint (chrome, firefox, safari, edge, ios, android_okhttp, randomized, golang, ...)")
 	fs.BoolVar(&o.noHTTP2, "no-http2", false, "disable HTTP/2 negotiation (force HTTP/1.1)")
+	fs.BoolVar(&o.http3, "http3", false, "load-test over HTTP/3 (QUIC/UDP) instead of TCP HTTP; requires an https target")
+	fs.BoolVar(&o.insecureSkipVerify, "insecure-skip-verify", false, "skip TLS certificate verification (self-signed lab targets only)")
 	fs.BoolVar(&o.coordOmission, "coordinated-omission", false, "apply coordinated-omission correction to paced runs (constant-rps / --rps)")
 	fs.StringVar(&o.emitBundle, "emit-bundle", "", "write a verifiable vpmp/v1 evidence bundle (plus its .samples.jsonl sidecar) to this path")
 	fs.StringVar(&o.bundleKey, "bundle-key", "", "Ed25519 keypair PEM that seals the bundle (generated ephemerally when omitted)")
@@ -281,9 +285,13 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 		if o.targetRPS > 0 && o.profile == "steady" {
 			o.profile = "constant-rps"
 		}
-		sc, err := quickScenario(o.name, o.url, o.method, o.data, o.headers, o.profile,
+		stepType := ""
+		if o.http3 {
+			stepType = "http3"
+		}
+		sc, err := quickScenarioTyped(o.name, o.url, o.method, o.data, o.headers, o.profile,
 			o.users, o.duration, o.rampUp, o.spikeUsers, o.spikeWarmup, o.spikeHold,
-			o.wavePeriod, o.rps, o.targetRPS, o.timeout, o.keepAlive)
+			o.wavePeriod, o.rps, o.targetRPS, o.timeout, o.keepAlive, stepType)
 		if err != nil {
 			fatal(err)
 		}
@@ -309,6 +317,9 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 			fatal(fmt.Errorf("unknown -tls-fingerprint %q (valid values: %s)", o.tlsFP, strings.Join(fingerprint.Names(), ", ")))
 		}
 		scenario.Profile.TLSFingerprint = o.tlsFP
+	}
+	if o.insecureSkipVerify {
+		scenario.Profile.InsecureSkipVerify = true
 	}
 
 	// Coordinated-omission correction is only meaningful for paced runs: with

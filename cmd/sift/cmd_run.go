@@ -102,6 +102,12 @@ func buildRunGate(scenario *config.Scenario, authDecision authzOutcome) *engine.
 }
 
 func quickScenario(name, url, method, data string, headers headerFlags, profile string, users, duration, rampUp, spikeUsers, spikeWarmup, spikeHold, wavePeriod, rps, targetRPS, timeout int, keepAlive bool) (*config.Scenario, error) {
+	return quickScenarioTyped(name, url, method, data, headers, profile, users, duration, rampUp, spikeUsers, spikeWarmup, spikeHold, wavePeriod, rps, targetRPS, timeout, keepAlive, "")
+}
+
+// quickScenarioTyped is quickScenario with an explicit step type ("" keeps
+// the Normalize default of http; "http3" selects HTTP/3 load generation).
+func quickScenarioTyped(name, url, method, data string, headers headerFlags, profile string, users, duration, rampUp, spikeUsers, spikeWarmup, spikeHold, wavePeriod, rps, targetRPS, timeout int, keepAlive bool, stepType string) (*config.Scenario, error) {
 	sc := &config.Scenario{
 		Name: name,
 		Profile: config.Profile{
@@ -121,6 +127,7 @@ func quickScenario(name, url, method, data string, headers headerFlags, profile 
 		Steps: []config.Step{
 			{
 				Name:    "request",
+				Type:    stepType,
 				Method:  method,
 				URL:     url,
 				Headers: headers,

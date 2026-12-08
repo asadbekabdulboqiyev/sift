@@ -42,10 +42,9 @@ This roadmap is based on current project review findings. Items are grouped by c
 - **Estimate:** ~2 weeks (1 senior + 1 part-time).
 
 ### 2.3 HTTP/3 (QUIC) support
-- **Current state:** HTTP/1.1/HTTP/2 paths exist. HTTP/3 **detection** is now wired into the passive scanner: when `PassiveOptions.HTTP3` is set, the target is HTTPS, and the requester is a `Guard` with a dial-time authorization hook, `internal/http3` probes Alt-Svc and performs a real QUIC handshake through `ProbeWithGate` (the hook is applied to the TCP dial and to every resolved UDP answer, the URL passes `Guard.Check`, and the probe reserves one request of the budget). It reports an informational finding when h3 is reachable and a low-severity mismatch when Alt-Svc advertises h3 that the handshake does not answer. Full QUIC **load generation** is still not implemented.
-- **Planned improvements:** QUIC transport for the load engine (many concurrent streams with the same metrics), and validation across environments (UDP-blocked networks, middleboxes).
-- **Estimate:** ~4 weeks (2 senior engineers) for load generation; detection is done.
-
+- **Current state:** HTTP/1.1/HTTP/2 paths exist. HTTP/3 **detection** is wired into the passive scanner (opt-in `PassiveOptions.HTTP3`: Alt-Svc + real QUIC handshake through `ProbeWithGate`, Guard-authorized, budget/rate accounted). HTTP/3 **load generation** is now also implemented: engine steps of `type: http3` (or `sift run --http3`) drive load over QUIC/UDP through `internal/http3.LoadTransport`, where every dial passes the same checked-DNS + socket-hook authorization as the probe, with connection pooling via quic-go's http3.Transport. Requires an https target; TLS verification can be relaxed per-profile (`insecure_skip_verify` / `--insecure-skip-verify`) for self-signed lab targets.
+- **Planned improvements:** validation across environments (UDP-blocked networks, middleboxes, IPv6), HTTP/3 datagram (RFC 9297) scenarios, and fingerprint-parity for QUIC ClientHellos.
+- **Estimate:** load generation is done; environment validation is ongoing ops work.
 ### 2.4 Browser-based load testing
 - **Current state:** protocol-level load testing is strong; full browser-driven load testing is not the primary mode.
 - **Planned improvements:** CDP/Chromium-based browser execution path for JS-heavy app scenarios (targeted use cases).

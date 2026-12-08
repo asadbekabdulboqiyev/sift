@@ -78,11 +78,15 @@ type Profile struct {
 	// (every virtual user blocked on a slow response), the accumulated skew is
 	// added back to the measured latency. Off by default; the reported numbers
 	// change only when explicitly enabled.
-	CoordinatedOmission bool   `yaml:"coordinated_omission" json:"coordinated_omission"`
-	Http2               *bool  `yaml:"http2" json:"http2"`
-	WAFEnabled          bool   `yaml:"waf_enabled" json:"waf_enabled"`
-	TLSFingerprint      string `yaml:"tls_fingerprint" json:"tls_fingerprint"`
-	RateLimitConfig     `yaml:"rate_limit" json:"rate_limit"`
+	CoordinatedOmission bool  `yaml:"coordinated_omission" json:"coordinated_omission"`
+	Http2               *bool `yaml:"http2" json:"http2"`
+	// InsecureSkipVerify disables TLS certificate verification on engine
+	// transports. It exists for self-signed lab/staging targets (the common
+	// HTTP/3 case); production load tests must leave it off.
+	InsecureSkipVerify bool   `yaml:"insecure_skip_verify" json:"insecure_skip_verify"`
+	WAFEnabled         bool   `yaml:"waf_enabled" json:"waf_enabled"`
+	TLSFingerprint     string `yaml:"tls_fingerprint" json:"tls_fingerprint"`
+	RateLimitConfig    `yaml:"rate_limit" json:"rate_limit"`
 }
 
 // HTTP2Enabled reports whether HTTP/2 should be negotiated. The zero value
@@ -120,7 +124,7 @@ type Assertion struct {
 // Step is one request (or one conditional branch) in a scenario.
 type Step struct {
 	Name       string            `yaml:"name" json:"name"`
-	Type       string            `yaml:"type" json:"type"` // http (default) | ws | grpc | grpc-stream | tcp | udp | if
+	Type       string            `yaml:"type" json:"type"` // http (default) | http3 | ws | grpc | grpc-stream | tcp | udp | if
 	Method     string            `yaml:"method" json:"method"`
 	URL        string            `yaml:"url" json:"url"`
 	Headers    map[string]string `yaml:"headers" json:"headers"`
@@ -545,9 +549,9 @@ func normalizeStep(st *Step, depth int) error {
 		st.GrpcStream = true
 	}
 	switch st.Type {
-	case "http", "ws", "grpc", "tcp", "udp", "if":
+	case "http", "http3", "ws", "grpc", "tcp", "udp", "if":
 	default:
-		return fmt.Errorf("step %q: unsupported type %q (use http, ws, grpc, grpc-stream, tcp, udp, if)", st.Name, st.Type)
+		return fmt.Errorf("step %q: unsupported type %q (use http, http3, ws, grpc, grpc-stream, tcp, udp, if)", st.Name, st.Type)
 	}
 	if st.GrpcStream && st.Type != "grpc" {
 		return fmt.Errorf("step %q: grpc_stream is only valid on grpc steps", st.Name)
@@ -579,6 +583,14 @@ func normalizeStep(st *Step, depth int) error {
 	}
 	if st.Type == "http" && !strings.Contains(st.URL, "://") && !strings.HasPrefix(st.URL, "/") {
 		st.URL = "http://" + st.URL
+	}
+	if st.Type == "http3" {
+		if !strings.Contains(st.URL, "://") && !strings.HasPrefix(st.URL, "/") {
+			st.URL = "https://" + st.URL
+		}
+		if !strings.HasPrefix(st.URL, "https://") && !strings.HasPrefix(st.URL, "/") {
+			return fmt.Errorf("step %q: http3 steps require an https URL (HTTP/3 is TLS-only), got %q", st.Name, st.URL)
+		}
 	}
 	if st.Timeout < 0 {
 		return fmt.Errorf("step %q: timeout (%d) must be non-negative", st.Name, st.Timeout)

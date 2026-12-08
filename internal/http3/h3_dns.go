@@ -130,6 +130,26 @@ func literalUDPAddr(host string, port int) (*net.UDPAddr, bool) {
 // peer MUST already have passed checkedUDPAddrs. The wildcard bind follows the
 // peer's family: binding only 0.0.0.0 would make IPv6 answers unreachable.
 func dialQUICWithControlSocket(ctx context.Context, peer *net.UDPAddr, tlsCfg *tls.Config, cfg *quic.Config, control dialControlFunc) (string, error) {
+	sess, tr, udpConn, err := dialCheckedConn(ctx, peer, tlsCfg, cfg, control)
+	if err != nil {
+		return "", err
+	}
+	// quic-go does not own a PacketConn created outside the library, so the
+	// socket and the transport must both be released here.
+	defer func() {
+		_ = tr.Close()
+		_ = udpConn.Close()
+	}()
+	negotiated := sess.ConnectionState().TLS.NegotiatedProtocol
+	_ = sess.CloseWithError(0, "probe complete")
+	return negotiated, nil
+}
+
+// dialCheckedConn opens a controlled UDP socket and dials one already-checked
+// peer literal over it. Ownership of the returned transport and socket moves
+// to the caller (the probe closes both immediately; the load transport hands
+// the connection to http3.Transport's pool, which keeps them for the run).
+func dialCheckedConn(ctx context.Context, peer *net.UDPAddr, tlsCfg *tls.Config, cfg *quic.Config, control dialControlFunc) (*quic.Conn, *quic.Transport, *net.UDPConn, error) {
 	// ListenConfig passes the LOCAL address to Control. The gate contract
 	// expects the peer, so hand it the checked literal while still using the
 	// real socket's RawConn.
@@ -142,25 +162,19 @@ func dialQUICWithControlSocket(ctx context.Context, peer *net.UDPAddr, tlsCfg *t
 	}
 	pc, err := lc.ListenPacket(ctx, "udp", local)
 	if err != nil {
-		return "", err
+		return nil, nil, nil, err
 	}
 	udpConn, ok := pc.(*net.UDPConn)
 	if !ok {
 		_ = pc.Close()
-		return "", errors.New("http3: UDP listen did not return a *net.UDPConn")
+		return nil, nil, nil, errors.New("http3: UDP listen did not return a *net.UDPConn")
 	}
 	tr := &quic.Transport{Conn: udpConn}
-	// quic-go does not own a PacketConn created outside the library, so the
-	// socket and the transport must both be released here (on dial errors too).
-	defer func() {
+	conn, err := tr.Dial(ctx, peer, tlsCfg, cfg)
+	if err != nil {
 		_ = tr.Close()
 		_ = udpConn.Close()
-	}()
-	sess, err := tr.Dial(ctx, peer, tlsCfg, cfg)
-	if err != nil {
-		return "", err
+		return nil, nil, nil, err
 	}
-	negotiated := sess.ConnectionState().TLS.NegotiatedProtocol
-	_ = sess.CloseWithError(0, "probe complete")
-	return negotiated, nil
+	return conn, tr, udpConn, nil
 }
