@@ -30,20 +30,23 @@ import (
 )
 
 var (
-	listenAddr = flag.String("listen", ":0", "Worker listen address")
-	advertise  = flag.String("advertise", "", "Address advertised to the master (defaults to listen address)")
-	masterAddr = flag.String("master", "", "Master address to self-register with (optional)")
-	workerID   = flag.String("id", "", "Worker ID (auto-generated)")
-	maxUsers   = flag.Int("max-users", 100000, "Max virtual users this worker will accept")
-	maxRuns    = flag.Int("max-runs", 4, "Max concurrent runs this worker will accept")
-	token      = flag.String("token", tokenDefault(), "Shared control-plane token (must match master; default: SIFT_WORKER_TOKEN env)")
-	tlsCert    = flag.String("tls-cert", "", "TLS server certificate (serve over TLS; pair with -tls-key)")
-	tlsKey     = flag.String("tls-key", "", "TLS server private key (pair with -tls-cert)")
-	tlsCA      = flag.String("tls-ca", "", "CA bundle used to verify the master this worker registers with")
-	tlsSkip    = flag.Bool("tls-skip-verify", false, "Disable master verification when self-registering (self-signed demo fleets only)")
-	tlsRequire = flag.Bool("tls-require", false, "require TLS for outgoing fleet dials (fails if no CA or skip-verify)")
-	httpAddr   = flag.String("http-addr", "0.0.0.0:9091", "HTTP health/metrics listen address (/healthz /readyz /metrics); empty disables")
-	attestKey  = flag.String("attest-key", "", "Ed25519 keypair PEM (from `Sift keygen`); signs telemetry so an attested master accepts it")
+	listenAddr   = flag.String("listen", ":0", "Worker listen address")
+	advertise    = flag.String("advertise", "", "Address advertised to the master (defaults to listen address)")
+	masterAddr   = flag.String("master", "", "Master address to self-register with (optional)")
+	workerID     = flag.String("id", "", "Worker ID (auto-generated)")
+	maxUsers     = flag.Int("max-users", 100000, "Max virtual users this worker will accept")
+	maxRuns      = flag.Int("max-runs", 4, "Max concurrent runs this worker will accept")
+	token        = flag.String("token", tokenDefault(), "Shared control-plane token (must match master; default: SIFT_WORKER_TOKEN env)")
+	tlsCert      = flag.String("tls-cert", "", "TLS server certificate (serve over TLS; pair with -tls-key)")
+	tlsKey       = flag.String("tls-key", "", "TLS server private key (pair with -tls-cert)")
+	tlsCA        = flag.String("tls-ca", "", "CA bundle used to verify the master this worker registers with")
+	tlsSkip      = flag.Bool("tls-skip-verify", false, "Disable master verification when self-registering (self-signed demo fleets only)")
+	tlsRequire   = flag.Bool("tls-require", false, "require TLS for outgoing fleet dials (fails if no CA or skip-verify)")
+	httpAddr     = flag.String("http-addr", "0.0.0.0:9091", "HTTP health/metrics listen address (/healthz /readyz /metrics); empty disables")
+	attestKey    = flag.String("attest-key", "", "Ed25519 keypair PEM (from `Sift keygen`); signs telemetry so an attested master accepts it")
+	authzTicketW = flag.String("authorized", "", "authorization ticket id granted by an approver (required for non-public targets)")
+	allowPrivW   = flag.Bool("allow-private", false, "allow RFC1918/private (and loopback) targets without an explicit authorization entry")
+	policyPathW  = flag.String("policy", "", "authorization policy file (default: Sift home policy)")
 )
 
 // tokenDefault resolves the -token default from the environment. systemd loads
@@ -134,6 +137,9 @@ func main() {
 		MaxConcurrentRuns: *maxRuns,
 		Token:             *token,
 		Keypair:           keypair,
+		PolicyPath:        *policyPathW,
+		AllowPrivate:      *allowPrivW,
+		Authorized:        *authzTicketW,
 	})
 
 	// Optional TLS: serve over TLS when a cert/key pair is supplied, and dial

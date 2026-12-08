@@ -19,11 +19,13 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
+	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/cliux"
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"github.com/asadbekabdulboqiyev/sift/internal/dist/coordinator"
 	distproto "github.com/asadbekabdulboqiyev/sift/internal/dist/proto"
 	"github.com/asadbekabdulboqiyev/sift/internal/fingerprint"
+	"github.com/asadbekabdulboqiyev/sift/internal/gate"
 	"github.com/asadbekabdulboqiyev/sift/internal/health"
 	prom "github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter"
 	"github.com/asadbekabdulboqiyev/sift/internal/opsserver"
@@ -63,6 +65,9 @@ var (
 	httpAddr     = flag.String("http-addr", "0.0.0.0:9090", "HTTP health/metrics listen address (/healthz /readyz /metrics); empty disables")
 	requireAtt   = flag.Bool("require-attestation", false, "Discard worker telemetry that is not signed by the pinned key of its worker id (fail closed)")
 	allowPartial = flag.Bool("allow-partial", false, "Exit 0 even when some workers failed or no final report was produced (partial results are expected and reviewed by hand)")
+	authzTicket  = flag.String("authorized", "", "authorization ticket id granted by an approver (required for non-public targets)")
+	allowPrivM   = flag.Bool("allow-private", false, "allow RFC1918/private (and loopback) targets without an explicit authorization entry")
+	policyPathM  = flag.String("policy", "", "authorization policy file (default: Sift home policy)")
 	authorizedK  = flag.String("authorized-keys", "", "Comma-separated worker_id=hex Ed25519 public keys to pin (implies -require-attestation)")
 	// Default-off behavior change: self-registration from loopback/RFC1918 is
 	// refused unless an operator opts in. Static --workers dials are unaffected.
@@ -163,6 +168,17 @@ func main() {
 		}
 		scenario.Profile.TLSFingerprint = *tlsFP
 	}
+
+	// Authorization preflight, exactly like the CLI run path: classify
+	// every scenario target, apply the local policy (metadata always
+	// closed), and write the audit record before anything is dispatched.
+	// Workers re-check independently — this gate fails fast and leaves
+	// the trail; theirs is the authoritative backstop.
+	gate.Enforce(authz.OpLoadTest, coordinator.ScenarioTargets(scenario), os.Args, gate.Config{
+		PolicyPath:   *policyPathM,
+		AllowPrivate: *allowPrivM,
+		Authorized:   *authzTicket,
+	}, gate.Hooks{Exit: exitProcess, Fatal: func(err error) { fatal(err) }, Version: version.Version})
 
 	sla := scenario.SLA
 	if sla == nil {

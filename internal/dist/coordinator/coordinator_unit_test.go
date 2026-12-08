@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"io"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -1033,5 +1034,68 @@ func TestStartRunDispatchFailureRollsBack(t *testing.T) {
 	badStream.failSend.Store(false)
 	if err := m.StartRun(context.Background(), "run-2"); err != nil {
 		t.Fatalf("retry after rollback failed: %v", err)
+	}
+}
+
+// TestUnitWorkerAuthorizationGate pins the worker-side backstop: a master
+// (buggy or hostile) cannot make this worker dial metadata, private, or
+// unauthorized loopback targets. The gate runs the same policy as the CLI
+// (temp policy file, admin bypass pinned off), and the engine is only
+// built — under a dial-time control for the approved class — after ALLOW.
+func TestUnitWorkerAuthorizationGate(t *testing.T) {
+	scenarioProto := func(baseURL string, steps int) *distproto.Scenario {
+		sc := &config.Scenario{
+			Name:    "gate",
+			BaseURL: baseURL,
+			Profile: config.Profile{Type: config.ProfileSteady, Users: 1, Duration: 1, Timeout: 1},
+		}
+		for i := 0; i < steps; i++ {
+			sc.Steps = append(sc.Steps, config.Step{Name: "s", URL: baseURL})
+		}
+		return ScenarioToProto(sc)
+	}
+	noBypass := func() bool { return false }
+	cases := []struct {
+		name        string
+		baseURL     string
+		steps       int
+		allowPriv   bool
+		wantErrPart string
+	}{
+		{"metadata always refused", "http://169.254.169.254/latest/meta-data/", 1, true, "cloud instance metadata"},
+		{"private refused without allow-private", "http://10.0.0.5/", 1, false, "private address"},
+		{"loopback load refused by default", "http://127.0.0.1:9/", 1, false, "loopback"},
+		// Gate passes (allow-private), so the failure moves on to engine
+		// validation — proving the ALLOW path reaches engine construction.
+		{"loopback allowed with allow-private", "http://127.0.0.1:9/", 0, true, "at least one step"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := NewWorker(WorkerConfig{
+				ID:           "w",
+				Logf:         unitNoopLogf,
+				PolicyPath:   filepath.Join(t.TempDir(), "policy.json"),
+				AllowPrivate: tc.allowPriv,
+				AdminBypass:  noBypass,
+			})
+			stream := &unitCommandStream{cmds: []*distproto.WorkerCommand{{
+				Payload: &distproto.WorkerCommand_StartRun{StartRun: &distproto.StartRun{
+					RunId: "r", Scenario: scenarioProto(tc.baseURL, tc.steps),
+				}},
+			}}}
+			if err := w.Coordinate(stream); !errors.Is(err, io.EOF) {
+				t.Fatalf("Coordinate error = %v, want io.EOF", err)
+			}
+			if len(stream.responses) != 1 {
+				t.Fatalf("responses = %d, want 1", len(stream.responses))
+			}
+			failed := stream.responses[0].GetRunFailed()
+			if failed == nil || !strings.Contains(failed.Error, tc.wantErrPart) {
+				t.Fatalf("RunFailed = %+v, want error containing %q", failed, tc.wantErrPart)
+			}
+			if w.ActiveRuns() != 0 {
+				t.Fatalf("refused run left %d active runs", w.ActiveRuns())
+			}
+		})
 	}
 }

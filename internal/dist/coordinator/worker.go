@@ -5,13 +5,16 @@ import (
 	"fmt"
 	"log"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
+	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	distproto "github.com/asadbekabdulboqiyev/sift/internal/dist/proto"
 	"github.com/asadbekabdulboqiyev/sift/internal/engine"
+	"github.com/asadbekabdulboqiyev/sift/internal/gate"
 	"github.com/asadbekabdulboqiyev/sift/internal/metrics"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
 )
@@ -34,6 +37,19 @@ type WorkerConfig struct {
 	// worker streams unsigned telemetry: acceptable only to a coordinator that
 	// does not require attestation.
 	Keypair *attest.Keypair
+
+	// Authorization gate (worker-side, authoritative): every StartRun's
+	// scenario targets are classified and policy-checked here before an
+	// engine is built, and the engine dials under authz.DialControl for
+	// the approved class. The master gates too, but a master must never
+	// be able to make a worker dial metadata/private space on its own
+	// say-so — the worker is the last line, like every other entry point.
+	// Zero values mean: default policy path, no allow-private, real
+	// admin-unlock state.
+	PolicyPath   string
+	AllowPrivate bool
+	Authorized   string
+	AdminBypass  func() bool
 }
 
 type runContext struct {
@@ -172,7 +188,27 @@ func (w *Worker) handleStartRun(start *distproto.StartRun, stream distproto.Mast
 	}
 	w.mu.Unlock()
 
-	eng, err := engine.New(scenario)
+	// Worker-side authorization gate: classify every scenario target and
+	// apply the local policy exactly like the CLI/dashboard entry points,
+	// then pin the approved class at dial time so a DNS rebind between
+	// the check and the connect cannot escape it either.
+	targets := ScenarioTargets(scenario)
+	outcome, gerr := gate.Evaluate(authz.OpLoadTest, targets, gate.Config{
+		PolicyPath:   w.cfg.PolicyPath,
+		AllowPrivate: w.cfg.AllowPrivate,
+		Authorized:   w.cfg.Authorized,
+		AdminBypass:  w.cfg.AdminBypass,
+	})
+	if gerr != nil {
+		w.sendFailure(stream, start.RunId, "authorization check failed: "+gerr.Error())
+		return
+	}
+	if !outcome.Allowed {
+		w.sendFailure(stream, start.RunId, "run refused by authorization policy: "+outcome.Reason)
+		return
+	}
+
+	eng, err := engine.NewWithControl(scenario, authz.DialControl(outcome.ClassValue))
 	if err != nil {
 		w.sendFailure(stream, start.RunId, err.Error())
 		return
@@ -195,6 +231,37 @@ func (w *Worker) handleStartRun(start *distproto.StartRun, stream distproto.Mast
 	}
 
 	go w.runStream(runCtx, start, stream, eng, scenario)
+}
+
+// ScenarioTargets extracts every absolute network target a scenario can
+// dial: the base URL plus every step URL, walking nested if-branches (a
+// branch can hold the only real targets while its own URL is empty).
+// Relative step URLs resolve against BaseURL at engine time, so base URL
+// coverage is what makes the gate sound for them.
+func ScenarioTargets(sc *config.Scenario) []string {
+	if sc == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	add := func(u string) {
+		u = strings.TrimSpace(u)
+		if u == "" || !strings.Contains(u, "://") || seen[u] {
+			return
+		}
+		seen[u] = true
+		out = append(out, u)
+	}
+	add(sc.BaseURL)
+	var walk func([]config.Step)
+	walk = func(steps []config.Step) {
+		for _, s := range steps {
+			add(s.URL)
+			walk(s.Steps)
+		}
+	}
+	walk(sc.Steps)
+	return out
 }
 
 func (w *Worker) removeRun(runID string) {
