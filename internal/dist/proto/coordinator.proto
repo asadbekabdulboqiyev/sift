@@ -102,6 +102,12 @@ message StatusReport {
   // mode) leaves it empty and the coordinator accepts the heartbeat only when
   // it is not requiring attestation.
   bytes signature = 5;
+  // Unix-milli heartbeat send time. Covered by the v2 status signature
+  // (see attest.go): the coordinator rejects heartbeats outside a
+  // freshness window or not strictly newer than the last accepted one
+  // from this worker, so a captured heartbeat cannot be replayed to
+  // fake liveness after the worker dies.
+  int64 timestamp = 6;
 }
 
 message SessionMigrated {

@@ -320,6 +320,7 @@ func (w *Worker) sendStatus(stream distproto.MasterWorker_CoordinateServer) erro
 		WorkerId:   w.cfg.ID,
 		Healthy:    true,
 		ActiveRuns: int64(w.ActiveRuns()),
+		Timestamp:  time.Now().UnixMilli(),
 		System: &distproto.SystemMetrics{
 			CpuPercent:  w.cpuPercent(),
 			MemoryBytes: int64(m.Alloc), // #nosec G115 -- counters are expected to remain within int64 range
@@ -327,7 +328,7 @@ func (w *Worker) sendStatus(stream distproto.MasterWorker_CoordinateServer) erro
 		},
 	}
 	if w.cfg.Keypair != nil {
-		sig, err := SignStatus(w.cfg.Keypair, w.cfg.ID, sr.GetHealthy(), sr.GetActiveRuns())
+		sig, err := SignStatus(w.cfg.Keypair, w.cfg.ID, sr.GetHealthy(), sr.GetActiveRuns(), sr.GetTimestamp(), sr.GetSystem())
 		if err != nil {
 			return fmt.Errorf("status attestation: %w", err)
 		}

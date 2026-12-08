@@ -122,6 +122,9 @@ type Master struct {
 	// statusReports keeps the latest StatusReport per connected worker so the
 	// fleet health (active runs, memory, cpu) is queryable.
 	statusReports map[string]*distproto.StatusReport
+	// statusLastTS is the newest accepted heartbeat timestamp per worker,
+	// the monotonic half of heartbeat anti-replay (see attest.go).
+	statusLastTS map[string]int64
 	// workerPubs holds the Ed25519 public key pinned for each authorized
 	// worker, keyed by worker_id. Populated from MasterConfig.AuthorizedWorkers
 	// (fail-closed registration) and by SetWorkerKey (operator rotation).

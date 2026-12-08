@@ -549,7 +549,9 @@ func TestSignedFinalReportAccepted(t *testing.T) {
 // signedStatus builds the heartbeat a worker with kp emits for workerID.
 func signedStatus(t *testing.T, kp *attest.Keypair, workerID string, healthy bool, activeRuns int64) *distproto.StatusReport {
 	t.Helper()
-	sig, err := SignStatus(kp, workerID, healthy, activeRuns)
+	system := &distproto.SystemMetrics{CpuPercent: 12.5, MemoryBytes: 4096, Goroutines: 42}
+	ts := time.Now().UnixMilli()
+	sig, err := SignStatus(kp, workerID, healthy, activeRuns, ts, system)
 	if err != nil {
 		t.Fatalf("sign status: %v", err)
 	}
@@ -557,7 +559,9 @@ func signedStatus(t *testing.T, kp *attest.Keypair, workerID string, healthy boo
 		WorkerId:   workerID,
 		Healthy:    healthy,
 		ActiveRuns: activeRuns,
+		System:     system,
 		Signature:  sig,
+		Timestamp:  ts,
 	}
 }
 
@@ -641,19 +645,81 @@ func TestForgedStatusRejected(t *testing.T) {
 
 // TestStatusAttestationMessageIsDeterministic checks the canonical statement
 // the status signature is over: two calls with equal inputs must produce equal
-// bytes, and changing the signed payload must change them.
+// bytes, and changing any signed field (health, runs, timestamp, metrics)
+// must change them.
 func TestStatusAttestationMessageIsDeterministic(t *testing.T) {
-	first := StatusAttestationMessage("w1", true, 3)
-	second := StatusAttestationMessage("w1", true, 3)
+	digest, err := SystemMetricsDigest(&distproto.SystemMetrics{CpuPercent: 1})
+	if err != nil {
+		t.Fatalf("system digest: %v", err)
+	}
+	otherDigest, err := SystemMetricsDigest(&distproto.SystemMetrics{CpuPercent: 2})
+	if err != nil {
+		t.Fatalf("system digest: %v", err)
+	}
+	first := StatusAttestationMessage("w1", true, 3, 1000, digest)
+	second := StatusAttestationMessage("w1", true, 3, 1000, digest)
 	if string(first) != string(second) {
 		t.Fatal("status attestation message must be deterministic")
 	}
-	if string(StatusAttestationMessage("w1", true, 3)) == string(StatusAttestationMessage("w1", false, 3)) {
+	if string(StatusAttestationMessage("w1", false, 3, 1000, digest)) == string(first) {
 		t.Fatal("status attestation message must reflect the health flag")
 	}
-	if string(StatusAttestationMessage("w1", true, 3)) == string(StatusAttestationMessage("w1", true, 4)) {
+	if string(StatusAttestationMessage("w1", true, 4, 1000, digest)) == string(first) {
 		t.Fatal("status attestation message must reflect active runs")
 	}
+	if string(StatusAttestationMessage("w1", true, 3, 2000, digest)) == string(first) {
+		t.Fatal("status attestation message must reflect the timestamp")
+	}
+	if string(StatusAttestationMessage("w1", true, 3, 1000, otherDigest)) == string(first) {
+		t.Fatal("status attestation message must reflect system metrics")
+	}
+}
+
+// TestStatusHeartbeatTamperStaleReplay covers the v2 bindings the v1
+// statement lacked: tampered System metrics, stale timestamps, and exact
+// replays of a captured heartbeat are all rejected.
+func TestStatusHeartbeatTamperStaleReplay(t *testing.T) {
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatalf("keypair: %v", err)
+	}
+
+	t.Run("system metrics tampered after signing", func(t *testing.T) {
+		master := attestationTestMaster(t, "w1", kp)
+		const addr = "10.0.0.12:50061"
+		sr := signedStatus(t, kp, "w1", true, 1)
+		sr.System.CpuPercent = 9999 // tamper after signing
+		if master.handleStatusReport(addr, sr, nil) {
+			t.Fatal("heartbeat with tampered system metrics must not verify")
+		}
+	})
+
+	t.Run("stale timestamp", func(t *testing.T) {
+		master := attestationTestMaster(t, "w1", kp)
+		const addr = "10.0.0.13:50061"
+		system := &distproto.SystemMetrics{CpuPercent: 1}
+		ts := time.Now().Add(-10 * time.Minute).UnixMilli()
+		sig, err := SignStatus(kp, "w1", true, 1, ts, system)
+		if err != nil {
+			t.Fatalf("sign stale: %v", err)
+		}
+		sr := &distproto.StatusReport{WorkerId: "w1", Healthy: true, ActiveRuns: 1, System: system, Timestamp: ts, Signature: sig}
+		if master.handleStatusReport(addr, sr, nil) {
+			t.Fatal("stale heartbeat must be rejected even with a valid signature")
+		}
+	})
+
+	t.Run("exact replay", func(t *testing.T) {
+		master := attestationTestMaster(t, "w1", kp)
+		const addr = "10.0.0.14:50061"
+		sr := signedStatus(t, kp, "w1", true, 1)
+		if !master.handleStatusReport(addr, sr, nil) {
+			t.Fatal("first heartbeat must be accepted")
+		}
+		if master.handleStatusReport(addr, sr, nil) {
+			t.Fatal("replayed heartbeat must be rejected")
+		}
+	})
 }
 
 // TestAggregatorStrictGate is the defence-in-depth check: even a caller that

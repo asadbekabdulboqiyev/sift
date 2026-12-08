@@ -52,6 +52,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strconv"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -60,6 +61,10 @@ import (
 )
 
 const (
+	// statusAttestMaxSkewMs bounds accepted heartbeat clock skew. Heartbeats
+	// stream every few seconds, so two minutes absorbs NTP skew on fleet
+	// hosts without letting a captured frame live long.
+	statusAttestMaxSkewMs = 120_000
 	// progressAttestDomain versions the progress statement. Changing the fields
 	// below requires a new domain string so an old signature can never be
 	// reinterpreted under the new rules.
@@ -67,7 +72,12 @@ const (
 	// reportAttestDomain versions the final-report statement.
 	reportAttestDomain = "sift/worker-report-attest/v1"
 	// statusAttestDomain versions the status-heartbeat statement.
-	statusAttestDomain = "sift/worker-status-attest/v1"
+	// v2 binds the heartbeat timestamp and a digest of the SystemMetrics
+	// submessage: v1 signed only (worker_id, healthy, active_runs), so the
+	// resource metrics were tamperable in transit and a captured heartbeat
+	// could be replayed forever to fake liveness. Fleets upgrade together;
+	// a v1 heartbeat simply fails verification under attestation.
+	statusAttestDomain = "sift/worker-status-attest/v2"
 	// registrationAttestDomain versions the worker-registration challenge
 	// response. A signature over the master's one-time nonce proves possession
 	// of the pinned key before the master hands the worker a scenario.
@@ -163,24 +173,47 @@ func SignReport(kp *attest.Keypair, workerID, runID string, timestamp int64, rep
 	return attest.Sign(kp, ReportAttestationMessage(workerID, runID, timestamp, digest))
 }
 
+// SystemMetricsDigest returns the SHA-256 of the deterministic protobuf
+// encoding of a heartbeat's SystemMetrics submessage (nil digests as the
+// empty message, matching what a worker with no metrics signed).
+func SystemMetricsDigest(m *distproto.SystemMetrics) ([sha256.Size]byte, error) {
+	var zero [sha256.Size]byte
+	if m == nil {
+		m = &distproto.SystemMetrics{}
+	}
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
+	if err != nil {
+		return zero, fmt.Errorf("coordinator: system metrics digest: %w", err)
+	}
+	return sha256.Sum256(raw), nil
+}
+
 // StatusAttestationMessage returns the exact bytes a worker signs for one
 // status heartbeat and a master verifies. The statement carries the worker
-// identity, the health flag and the number of active runs, all emitted as
-// length-prefixed canonical strings. Heartbeats carry no run id, so the
-// statement is scoped to the worker rather than to a run.
-func StatusAttestationMessage(workerID string, healthy bool, activeRuns int64) []byte {
+// identity, the health flag, the number of active runs, the heartbeat
+// timestamp (unix ms) and a digest of the SystemMetrics submessage, all
+// emitted as length-prefixed canonical strings. Heartbeats carry no run
+// id, so the statement is scoped to the worker rather than to a run; the
+// timestamp + digest are what close the replay/tamper holes v1 left open.
+func StatusAttestationMessage(workerID string, healthy bool, activeRuns, timestamp int64, systemDigest [sha256.Size]byte) []byte {
 	return attestationMessage(statusAttestDomain,
 		workerID,
 		strconv.FormatBool(healthy),
 		strconv.FormatInt(activeRuns, 10),
+		strconv.FormatInt(timestamp, 10),
+		hex.EncodeToString(systemDigest[:]),
 	)
 }
 
 // SignStatus produces the signature a worker attaches to a StatusReport
 // heartbeat. It returns an error (never a partial/fake signature) when the
-// keypair is unusable.
-func SignStatus(kp *attest.Keypair, workerID string, healthy bool, activeRuns int64) ([]byte, error) {
-	return attest.Sign(kp, StatusAttestationMessage(workerID, healthy, activeRuns))
+// keypair or the metrics are unusable.
+func SignStatus(kp *attest.Keypair, workerID string, healthy bool, activeRuns, timestamp int64, system *distproto.SystemMetrics) ([]byte, error) {
+	digest, err := SystemMetricsDigest(system)
+	if err != nil {
+		return nil, err
+	}
+	return attest.Sign(kp, StatusAttestationMessage(workerID, healthy, activeRuns, timestamp, digest))
 }
 
 // RegistrationAttestationMessage is the statement a worker signs to prove it
@@ -289,11 +322,16 @@ func (m *Master) VerifyReportSignature(workerID, runID string, timestamp int64, 
 	return m.VerifyWorkerSignature(workerID, ReportAttestationMessage(workerID, runID, timestamp, digest), sig)
 }
 
-// VerifyStatusSignature checks a StatusReport heartbeat signature against the
-// public key pinned for workerID. It fails closed: an unpinned worker, a
-// missing signature, or a malformed/forged signature all return false.
-func (m *Master) VerifyStatusSignature(workerID string, healthy bool, activeRuns int64, sig []byte) bool {
-	return m.VerifyWorkerSignature(workerID, StatusAttestationMessage(workerID, healthy, activeRuns), sig)
+// VerifyStatusSignature checks a StatusReport heartbeat signature against
+// the public key pinned for workerID. It fails closed: an unpinned worker,
+// a missing signature, an unencodable metrics submessage, or a
+// malformed/forged signature all return false.
+func (m *Master) VerifyStatusSignature(workerID string, healthy bool, activeRuns, timestamp int64, system *distproto.SystemMetrics, sig []byte) bool {
+	digest, err := SystemMetricsDigest(system)
+	if err != nil {
+		return false
+	}
+	return m.VerifyWorkerSignature(workerID, StatusAttestationMessage(workerID, healthy, activeRuns, timestamp, digest), sig)
 }
 
 // VerifyFailureSignature checks a RunFailed signature against the key pinned
@@ -577,10 +615,31 @@ func (m *Master) handleStatusReport(addr string, sr *distproto.StatusReport, str
 		m.rejectWorker(addr, workerID, fmt.Sprintf("worker_id %q does not match the identity %q already attested on this connection", workerID, bound), stream)
 		return false
 	}
-	if !m.VerifyStatusSignature(workerID, sr.GetHealthy(), sr.GetActiveRuns(), sr.GetSignature()) {
+	if !m.VerifyStatusSignature(workerID, sr.GetHealthy(), sr.GetActiveRuns(), sr.GetTimestamp(), sr.GetSystem(), sr.GetSignature()) {
 		m.rejectWorker(addr, workerID, "invalid or missing Ed25519 signature on status heartbeat", stream)
 		return false
 	}
+	// Freshness + monotonicity, both under the signed timestamp: a captured
+	// heartbeat replayed later (the classic dead-worker-looks-alive trick)
+	// is outside the window or not newer than the last accepted one, and
+	// poisons the connection like any other unverifiable frame.
+	ts := sr.GetTimestamp()
+	nowMs := time.Now().UnixMilli()
+	if ts <= 0 || ts < nowMs-statusAttestMaxSkewMs || ts > nowMs+statusAttestMaxSkewMs {
+		m.rejectWorker(addr, workerID, "stale status heartbeat (outside freshness window)", stream)
+		return false
+	}
+	m.mu.Lock()
+	if m.statusLastTS == nil {
+		m.statusLastTS = make(map[string]int64)
+	}
+	if last, ok := m.statusLastTS[workerID]; ok && ts <= last {
+		m.mu.Unlock()
+		m.rejectWorker(addr, workerID, "replayed status heartbeat (not newer than last accepted)", stream)
+		return false
+	}
+	m.statusLastTS[workerID] = ts
+	m.mu.Unlock()
 	if !m.bindWorker(addr, workerID) {
 		m.rejectWorker(addr, workerID, "connection is already bound to another worker identity", stream)
 		return false

@@ -813,7 +813,13 @@ type StatusReport struct {
 	// internal/dist/coordinator/attest.go. Additive: an unattested worker (dev
 	// mode) leaves it empty and the coordinator accepts the heartbeat only when
 	// it is not requiring attestation.
-	Signature     []byte `protobuf:"bytes,5,opt,name=signature,proto3" json:"signature,omitempty"`
+	Signature []byte `protobuf:"bytes,5,opt,name=signature,proto3" json:"signature,omitempty"`
+	// Unix-milli heartbeat send time. Covered by the v2 status signature
+	// (see attest.go): the coordinator rejects heartbeats outside a
+	// freshness window or not strictly newer than the last accepted one
+	// from this worker, so a captured heartbeat cannot be replayed to
+	// fake liveness after the worker dies.
+	Timestamp     int64 `protobuf:"varint,6,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -881,6 +887,13 @@ func (x *StatusReport) GetSignature() []byte {
 		return x.Signature
 	}
 	return nil
+}
+
+func (x *StatusReport) GetTimestamp() int64 {
+	if x != nil {
+		return x.Timestamp
+	}
+	return 0
 }
 
 type SessionMigrated struct {
@@ -2677,14 +2690,15 @@ const file_internal_dist_proto_coordinator_proto_rawDesc = "" +
 	"\ttimestamp\x18\x02 \x01(\x03R\ttimestamp\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1b\n" +
 	"\tworker_id\x18\x04 \x01(\tR\bworkerId\x12\x1c\n" +
-	"\tsignature\x18\x05 \x01(\fR\tsignature\"\xb6\x01\n" +
+	"\tsignature\x18\x05 \x01(\fR\tsignature\"\xd4\x01\n" +
 	"\fStatusReport\x12\x1b\n" +
 	"\tworker_id\x18\x01 \x01(\tR\bworkerId\x12\x18\n" +
 	"\ahealthy\x18\x02 \x01(\bR\ahealthy\x12\x1f\n" +
 	"\vactive_runs\x18\x03 \x01(\x03R\n" +
 	"activeRuns\x120\n" +
 	"\x06system\x18\x04 \x01(\v2\x18.sift.dist.SystemMetricsR\x06system\x12\x1c\n" +
-	"\tsignature\x18\x05 \x01(\fR\tsignature\"J\n" +
+	"\tsignature\x18\x05 \x01(\fR\tsignature\x12\x1c\n" +
+	"\ttimestamp\x18\x06 \x01(\x03R\ttimestamp\"J\n" +
 	"\x0fSessionMigrated\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x18\n" +
