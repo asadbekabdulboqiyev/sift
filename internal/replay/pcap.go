@@ -508,14 +508,18 @@ func ParseHARBytes(data []byte, source string) (*Capture, error) {
 }
 
 func joinStrings(ss []string, sep string) string {
-	result := ""
+	// Builder, not += in a loop: string concatenation copies the whole
+	// accumulator per element (quadratic), which a hostile HAR with tens
+	// of thousands of query parameters turns into seconds of CPU — the
+	// fuzz job caught this class as a deadline-exceeding slow input.
+	var b strings.Builder
 	for i, s := range ss {
 		if i > 0 {
-			result += sep
+			b.WriteString(sep)
 		}
-		result += s
+		b.WriteString(s)
 	}
-	return result
+	return b.String()
 }
 
 // --- HAR Format Types -------------------------------------------------------
