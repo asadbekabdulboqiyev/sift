@@ -286,7 +286,14 @@ func writeJSONStringContent(b *strings.Builder, s string) {
 				b.WriteString(s[start:i])
 			}
 			b.WriteString(`\u202`)
-			b.WriteByte('8' + byte(r-'\u2028')) //nolint:gosec // G115: r is U+2028 or U+2029, result is 0 or 1
+			// r is U+2028 or U+2029 (checked above): emit '8' or '9'
+			// directly instead of converting the rune difference to a
+			// byte (gosec G115 — the conversion was safe but flagged).
+			if r == '\u2029' {
+				b.WriteByte('9')
+			} else {
+				b.WriteByte('8')
+			}
 			i += size
 			start = i
 			continue

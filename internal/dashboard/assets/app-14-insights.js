@@ -800,8 +800,23 @@
   function loadUrlCheckHistory() {
     try { return JSON.parse(localStorage.getItem('sift_urlcheck_history') || '[]') || []; } catch (_) { return []; }
   }
+  // Mirror of the server-side history redaction (audit P6): credentials
+  // must not land in localStorage either. Userinfo and fragment are
+  // dropped; sensitive query values become REDACTED.
+  function redactHistoryURL(raw) {
+    try {
+      var u = new URL(raw);
+      u.username = ''; u.password = ''; u.hash = '';
+      var sensitive = /token|secret|password|passwd|api[_-]?key|auth|session|signature|credential|private/i;
+      var keys = [];
+      u.searchParams.forEach(function (_, k) { keys.push(k); });
+      keys.forEach(function (k) { if (sensitive.test(k)) u.searchParams.set(k, 'REDACTED'); });
+      return u.toString();
+    } catch (_) { return '<redacted-unparseable-url>'; }
+  }
   function saveUrlCheckHistory(item) {
     try {
+      if (item && item.url) item = Object.assign({}, item, {url: redactHistoryURL(item.url)});
       var list = loadUrlCheckHistory();
       list.unshift(item);
       var out = [];
