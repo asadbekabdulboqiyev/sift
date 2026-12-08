@@ -145,6 +145,12 @@ type Template struct {
 	ID       string    `yaml:"id"`
 	Info     Info      `yaml:"info"`
 	Requests []Request `yaml:"requests"`
+
+	// compat marks a document lowered from the Nuclei format. The
+	// compatibility layer may use constructs the strict native format
+	// rejects (named response parts, uppercase ids already normalized,
+	// ...); everything else is validated by the same rules.
+	compat bool
 }
 
 // Parse decodes and validates one template document. The native format
@@ -220,13 +226,9 @@ func (t *Template) Validate() error {
 		default:
 			return fmt.Errorf("templates: %s: request %d: condition %q must be and or or", t.ID, i, req.Condition)
 		}
-		// Zero matchers is legal (extractor-only probing blocks, common
-		// in the Nuclei corpus): the runner then fires only when an
-		// extractor actually captured a value. A request with neither
-		// matchers nor extractors can never produce a finding.
-		if len(req.Matchers) == 0 && len(req.Extractors) == 0 {
-			return fmt.Errorf("templates: %s: request %d: at least one matcher or extractor is required", t.ID, i)
-		}
+		// A request with neither matchers nor extractors is legal: it is a
+		// setup/chaining step (Nuclei runs it and never reports it). It can
+		// never produce a finding, so it cannot manufacture a false positive.
 		for j := range req.Extractors {
 			ex := &req.Extractors[j]
 			if strings.TrimSpace(ex.Name) == "" {
@@ -256,6 +258,11 @@ func (t *Template) Validate() error {
 				ex.Part = lowered
 			case lowered == "response":
 				ex.Part = "all"
+			case t.compat && isNamedPart(lowered):
+				// Nuclei named part: a specific response header
+				// (location, server, content_type_2, ...) or an
+				// extractor variable; resolved at run time.
+				ex.Part = lowered
 			case lowered == "content_type" || lowered == "set_cookie":
 				ex.Part = "header"
 			default:
@@ -314,6 +321,10 @@ func (t *Template) Validate() error {
 				// Nuclei's response part is the whole response:
 				// the combined dump+body haystack.
 				m.Part = "all"
+			case t.compat && isNamedPart(loweredPart):
+				// Nuclei named part (specific header or extractor
+				// variable); resolved at run time.
+				m.Part = loweredPart
 			case loweredPart == "content_type" || loweredPart == "set_cookie":
 				// Nuclei corpus parts that name a specific response
 				// header; both live in the header dump, so header
@@ -397,6 +408,32 @@ func (t *Template) Validate() error {
 		}
 	}
 	return nil
+}
+
+// isNamedPart reports whether part looks like a Nuclei named part: an
+// identifier of lowercase letters, digits and underscores, optionally with a
+// trailing _<n> response index (content_type_2, server, os_info).
+func isNamedPart(part string) bool {
+	if part == "" {
+		return false
+	}
+	base := part
+	if i := strings.LastIndexByte(base, '_'); i > 0 {
+		if n, err := strconv.Atoi(base[i+1:]); err == nil && n >= 1 {
+			base = base[:i]
+		}
+	}
+	if base == "" {
+		return false
+	}
+	for _, r := range base {
+		ok := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_'
+		if !ok {
+			return false
+		}
+	}
+	// Require a letter so pure numbers ("1") stay invalid.
+	return strings.IndexFunc(base, func(r rune) bool { return r >= 'a' && r <= 'z' }) >= 0
 }
 
 // isIndexedPart reports whether part is body_<n> or header_<n> with

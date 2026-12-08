@@ -117,7 +117,8 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 		severity = "info"
 	}
 	t := Template{
-		ID: strings.ToLower(doc.ID),
+		compat: true,
+		ID:     strings.ToLower(doc.ID),
 		Info: Info{
 			Name:        doc.Info.Name,
 			Severity:    severity,

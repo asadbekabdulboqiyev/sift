@@ -339,6 +339,67 @@ requests:
 	}
 }
 
+// Nuclei named parts resolve to a response header by name (underscores for
+// dashes, optional _N response index) or to an earlier extractor variable;
+// requests with no matchers/extractors are legal setup steps that never
+// produce a finding.
+func TestNamedPartsAndSetupRequest(t *testing.T) {
+	var hits int
+	mux := http.NewServeMux()
+	mux.HandleFunc("/redirect", func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Location", "/next")
+		w.WriteHeader(http.StatusFound)
+	})
+	mux.HandleFunc("/next", func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Header().Set("Content-Type", "text/plain")
+		fmt.Fprint(w, "plain")
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	tmpl, err := Parse([]byte(`
+id: named-parts-test
+info: {name: Named parts, severity: low}
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}/redirect"
+
+  - method: GET
+    path:
+      - "{{BaseURL}}/next"
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: content_type_2
+        words: ["text/plain"]
+      - type: word
+        part: content_type_1
+        words: ["application/json"]
+    extractors:
+      - type: regex
+        name: loc
+        part: location_1
+        regex: ["/next"]
+`))
+	if err != nil {
+		t.Fatalf("Parse named-part template: %v", err)
+	}
+	findings, errs := Run(context.Background(), srv.URL, testGuard(t, false), []Template{tmpl})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if hits != 2 {
+		t.Fatalf("server hits = %d, want 2 (setup request must still run)", hits)
+	}
+	if len(findings) != 1 {
+		t.Fatalf("findings = %d, want 1: %+v", len(findings), findings)
+	}
+}
+
 // Local OAST: the target fetches the {{interactsh-url}} callback during
 // request handling; the interactsh_protocol matcher fires on the
 // captured HTTP interaction. Skips on hosts whose resolver does not map

@@ -207,8 +207,14 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 				return allHeaders[idx-1]
 			}
 			return ""
-		default:
+		case part == "all":
 			return haystack
+		default:
+			// Nuclei named part: an extractor variable first (version,
+			// os_info, ...), otherwise a response header by name
+			// (content_type_2 = 2nd response's Content-Type, server,
+			// location, ...), underscores standing for dashes.
+			return resolveNamedPart(part, headerHaystack, allHeaders, vars)
 		}
 	}
 
@@ -362,6 +368,9 @@ func evalMatcher(m Matcher, status int, headerHaystack, bodyHaystack string, env
 		} else if idx >= 1 && idx <= len(env.Headers) {
 			haystack = env.Headers[idx-1]
 		}
+	case m.Part != "" && m.Part != "all":
+		// Named part (compat layer): extractor variable or header name.
+		haystack = resolveNamedPart(m.Part, headerHaystack, env.Headers, env.Vars)
 	}
 	switch m.Type {
 	case "status":
@@ -646,6 +655,46 @@ func resolvePath(base *url.URL, p string) (*url.URL, error) {
 		return ref, nil
 	}
 	return base.ResolveReference(ref), nil
+}
+
+// resolveNamedPart resolves a Nuclei named part: an extractor variable with
+// that exact name wins, otherwise the part names a response header
+// (underscores for dashes) optionally suffixed with _<n> for the Nth response.
+func resolveNamedPart(part, currentHeaders string, allHeaders []string, vars map[string]string) string {
+	if v, ok := vars[part]; ok {
+		return v
+	}
+	base := part
+	idx := 0
+	if i := strings.LastIndexByte(base, '_'); i > 0 {
+		if n, err := strconv.Atoi(base[i+1:]); err == nil && n >= 1 {
+			idx = n
+			base = base[:i]
+		}
+	}
+	headers := currentHeaders
+	if idx >= 1 {
+		if idx > len(allHeaders) {
+			return ""
+		}
+		headers = allHeaders[idx-1]
+	}
+	return headerValue(headers, strings.ReplaceAll(base, "_", "-"))
+}
+
+// headerValue returns the value(s) of the named header from a header dump
+// ("Key: value\n" lines, see headerDump), case-insensitively. Multiple values
+// are newline-joined. Missing headers return "".
+func headerValue(dump, name string) string {
+	var vals []string
+	for _, line := range strings.Split(dump, "\n") {
+		key, val, ok := strings.Cut(line, ": ")
+		if !ok || !strings.EqualFold(strings.TrimSpace(key), name) {
+			continue
+		}
+		vals = append(vals, val)
+	}
+	return strings.Join(vals, "\n")
 }
 
 func headerDump(h http.Header) string {
