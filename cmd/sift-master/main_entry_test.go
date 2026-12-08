@@ -105,8 +105,11 @@ func TestMasterMainUsageErrors(t *testing.T) {
 		"no workers":          {"-url", "http://127.0.0.1:1"},
 		"missing config":      {"-config", "/nonexistent/scenario.yaml", "-workers", "127.0.0.1:1"},
 		"bad fingerprint":     {"-url", "http://127.0.0.1:1", "-workers", "127.0.0.1:1", "-tls-fingerprint", "netscape"},
-		"bad authorized key":  {"-url", "http://127.0.0.1:1", "-workers", "127.0.0.1:1", "-authorized-keys", "worker1=zzzz"},
-		"listen unavailable":  {"-url", "http://127.0.0.1:1", "-workers", "127.0.0.1:1", "-listen", occupied.Addr().String(), "-http-addr", ""},
+		// -allow-private: these cases exercise failures *after* the
+		// authorization preflight; loopback load targets are denied by
+		// default policy, so opt in explicitly (lab loopback).
+		"bad authorized key": {"-url", "http://127.0.0.1:1", "-workers", "127.0.0.1:1", "-allow-private", "-authorized-keys", "worker1=zzzz"},
+		"listen unavailable": {"-url", "http://127.0.0.1:1", "-workers", "127.0.0.1:1", "-allow-private", "-listen", occupied.Addr().String(), "-http-addr", ""},
 	}
 	for name, args := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -161,6 +164,7 @@ func TestMasterMainReachesWorkerConnect(t *testing.T) {
 	go func() {
 		done <- runMasterMain(t,
 			"-url", "http://127.0.0.1:1",
+			"-allow-private",
 			"-workers", deadAddr,
 			"-listen", listenAddr,
 			"-http-addr", "",
