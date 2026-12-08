@@ -89,7 +89,12 @@ type Consistency struct {
 }
 
 // entry is one line of the on-disk log.
+//
+// V is the chain format version (audit P2-D): absent/0 is the legacy v1
+// chain (prev||index||leaf — Time was NOT authenticated), 2 is the current
+// format whose chain hash also covers Time. Mixed logs verify per entry.
 type entry struct {
+	V         int    `json:"v,omitempty"`
 	Index     int64  `json:"index"`
 	Data      string `json:"data"` // base64
 	LeafHash  string `json:"leaf_hash"`
@@ -218,7 +223,7 @@ func (l *Log) parseNew(buf []byte) (int, error) {
 		if hex.EncodeToString(leaf[:]) != e.LeafHash {
 			return consumed, fmt.Errorf("translog: entry %d leaf hash mismatch", idx)
 		}
-		if got := chainHash(l.tip, idx, leaf); got != e.EntryHash {
+		if got := expectedEntryHash(e.V, l.tip, idx, leaf, e.Time); got == "" || got != e.EntryHash {
 			return consumed, fmt.Errorf("translog: entry %d entry hash mismatch (tampered)", idx)
 		}
 		l.tip = e.EntryHash
@@ -311,6 +316,8 @@ func (l *Log) Refresh() error {
 	return l.syncFromDisk(f)
 }
 
+// chainHash is the legacy v1 entry hash: SHA256(prev || 0 || index || 0 || leaf).
+// Time was not covered (audit P2-D) — kept solely to verify pre-v2 entries.
 func chainHash(prev string, index int64, leaf Hash) string {
 	h := sha256.New()
 	h.Write([]byte(prev))
@@ -320,6 +327,35 @@ func chainHash(prev string, index int64, leaf Hash) string {
 	h.Write(leaf[:])
 	return hex.EncodeToString(h.Sum(nil))
 }
+
+// chainHashV2 is the current entry hash: same framing plus the entry
+// timestamp, so rewriting an entry's Time is detectable at load.
+func chainHashV2(prev string, index int64, leaf Hash, entryTime string) string {
+	h := sha256.New()
+	h.Write([]byte(prev))
+	h.Write([]byte{0})
+	h.Write([]byte(strconv.FormatInt(index, 10)))
+	h.Write([]byte{0})
+	h.Write(leaf[:])
+	h.Write([]byte{0})
+	h.Write([]byte(entryTime))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// expectedEntryHash returns the chain hash for a stored entry version, or
+// "" for an unsupported version (load fails closed on mismatch).
+func expectedEntryHash(version int, prev string, index int64, leaf Hash, entryTime string) string {
+	switch version {
+	case 0:
+		return chainHash(prev, index, leaf)
+	case 2:
+		return chainHashV2(prev, index, leaf, entryTime)
+	default:
+		return ""
+	}
+}
+
+const entryVersionCurrent = 2
 
 // Size returns the number of entries in the log.
 func (l *Log) Size() int64 {
@@ -353,13 +389,14 @@ func (l *Log) Append(data []byte) (int64, error) {
 	idx := int64(len(l.leaves))
 	leaf := LeafHash(data)
 	e := entry{
-		Index:     idx,
-		Data:      base64.StdEncoding.EncodeToString(data),
-		LeafHash:  hex.EncodeToString(leaf[:]),
-		PrevHash:  l.tip,
-		EntryHash: chainHash(l.tip, idx, leaf),
-		Time:      time.Now().UTC().Format(time.RFC3339Nano),
+		V:        entryVersionCurrent,
+		Index:    idx,
+		Data:     base64.StdEncoding.EncodeToString(data),
+		LeafHash: hex.EncodeToString(leaf[:]),
+		PrevHash: l.tip,
+		Time:     time.Now().UTC().Format(time.RFC3339Nano),
 	}
+	e.EntryHash = chainHashV2(l.tip, idx, leaf, e.Time)
 	b, err := json.Marshal(e)
 	if err != nil {
 		return 0, err
