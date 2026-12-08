@@ -472,6 +472,12 @@ jobs:
         # -count=8 gives benchstat enough samples for a real confidence
         # interval; -benchtime=200ms keeps the 21 benchmarks inside the budget.
         # A single 1s sample per benchmark could not support any comparison.
+        # GOMAXPROCS is pinned so every run's benchmark names carry the same
+        # -N suffix: benchstat groups by that suffix, and heterogeneous
+        # GitHub runners otherwise produce a baseline that looks comparable
+        # by CPU model yet yields zero comparable rows.
+        env:
+          GOMAXPROCS: "4"
         run: |
           set -euo pipefail
           go test -run '^$' -bench=. -benchmem -benchtime=200ms -count=8 ./... 2>&1 | tee bench.txt
@@ -527,6 +533,15 @@ jobs:
                 candidate_cpu="$(cpu_of "$candidate")"
                 if [ -z "$current_cpu" ] || [ -z "$candidate_cpu" ] || [ "$candidate_cpu" != "$current_cpu" ]; then
                   echo "::warning::baseline from run $id used CPU '${candidate_cpu:-unknown}', this run uses '${current_cpu:-unknown}'; benchstat cannot compare different CPU configurations, trying an earlier run"
+                  continue
+                fi
+                # benchstat also groups by the -N GOMAXPROCS suffix on every
+                # benchmark name; a same-CPU-model baseline measured with a
+                # different suffix still yields zero comparable rows.
+                current_suffix="$(grep -oE 'Benchmark[^ ]*-[0-9]+' bench.txt | head -1 | grep -oE -- '-[0-9]+$' || true)"
+                candidate_suffix="$(grep -oE 'Benchmark[^ ]*-[0-9]+' "$candidate" | head -1 | grep -oE -- '-[0-9]+$' || true)"
+                if [ -z "$current_suffix" ] || [ -z "$candidate_suffix" ] || [ "$candidate_suffix" != "$current_suffix" ]; then
+                  echo "::warning::baseline from run $id used GOMAXPROCS suffix '${candidate_suffix:-none}', this run uses '${current_suffix:-none}'; benchstat cannot compare different suffixes, trying an earlier run"
                   continue
                 fi
                 baseline_file="$candidate"
