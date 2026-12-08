@@ -736,23 +736,12 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 	})
 
 	// --- Honest assembly ----------------------------------------------------
+	// Verdicts/counts come from the shared app helper (same rule as the
+	// pentest War Room); this handler keeps its tested-only score below.
 	cats := make([]OWASPCategoryResult, 0, len(owaspCategoryIDs))
-	tested, passed := 0, 0
-	var notTested []string
-	for _, id := range owaspCategoryIDs {
-		status := owaspStatus(statuses[id], coverage[id])
-		if status == "NOT TESTED" {
-			notTested = append(notTested, id)
-		} else {
-			tested++
-			if status == "PASS" {
-				passed++
-			}
-		}
-		name := names[id]
-		if name == "" {
-			name = id
-		}
+	verdicts, tested, passed, notTested := app.CategoryVerdicts(owaspCategoryIDs, statuses, names, coverage)
+	for _, v := range verdicts {
+		id := v.ID
 		fs := findings[id]
 		seen := make(map[string]bool, len(fs))
 		var titles []string
@@ -767,8 +756,8 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 		}
 		cats = append(cats, OWASPCategoryResult{
 			ID:             id,
-			Name:           name,
-			Status:         status,
+			Name:           v.Name,
+			Status:         v.Status,
 			Findings:       titles,
 			Remediation:    dedupe(remediation[id]),
 			FindingsDetail: detail,
