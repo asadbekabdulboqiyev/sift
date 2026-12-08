@@ -239,7 +239,7 @@ func (s *Server) handleCrawlScan(w http.ResponseWriter, r *http.Request) {
 		Class:   decision.Class,
 		Allowed: decision.Allowed,
 		Rule:    decision.Rule,
-		Reason:  decision.Reason,
+		Reason:  decision.Reason + scopeAuditSuffix(req.Allow, req.AllowAll, req.Offsite),
 		Argv:    []string{"Sift dashboard", "POST /api/crawl/scan"},
 	})
 	if !decision.Allowed {

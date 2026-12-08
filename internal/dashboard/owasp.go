@@ -473,6 +473,25 @@ func owaspGate(op authz.Operation, target, ticket string) (owaspGateOutcome, err
 	return out, nil
 }
 
+// scopeAuditSuffix records operator-widened scope in the audit trail. The
+// ticket gate authorizes the *target*; the Allow/AllowAll/Offsite flags
+// then widen where probes may land beyond it. Without this suffix the
+// trail showed a single host while the scan could touch many — the
+// widening was invisible to anyone reviewing `Sift audit show`.
+func scopeAuditSuffix(allow []string, allowAll, offsite bool) string {
+	suffix := "; scope=target-host"
+	switch {
+	case allowAll:
+		suffix = "; scope=allow-all"
+	case len(allow) > 0:
+		suffix = "; scope=" + strings.Join(allow, ",")
+	}
+	if offsite {
+		suffix += "; offsite=true"
+	}
+	return suffix
+}
+
 // owaspAudit appends the decision to the dashboard's audit log — the same
 // hash-chained file the CLI writes, kept next to the dashboard's own state.
 func owaspAudit(e authz.Entry) error {
@@ -569,7 +588,7 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 		Class:   decision.Class,
 		Allowed: decision.Allowed,
 		Rule:    decision.Rule,
-		Reason:  decision.Reason,
+		Reason:  decision.Reason + scopeAuditSuffix(req.Allow, req.AllowAll, false),
 		Argv:    []string{"Sift dashboard", "POST /api/owasp/scan"},
 	})
 	if !decision.Allowed {
