@@ -1,0 +1,14 @@
+id: missing-hsts
+info:
+  name: Missing Strict-Transport-Security header
+  severity: low
+  description: HTTPS responses should send Strict-Transport-Security so browsers refuse plaintext downgrade. Applies to HTTPS targets; on plain HTTP the header is meaningless — check only https targets or read the finding as informational there.
+  cwe: CWE-693
+  remediation: "Send Strict-Transport-Security: max-age=31536000; includeSubDomains on HTTPS responses."
+  tags: [headers, https]
+requests:
+  - path: /
+    matchers:
+      - type: word
+        words: ["strict-transport-security"]
+        negative: true

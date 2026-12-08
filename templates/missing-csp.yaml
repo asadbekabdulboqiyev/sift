@@ -1,0 +1,14 @@
+id: missing-content-security-policy
+info:
+  name: Missing Content-Security-Policy header
+  severity: low
+  description: Without CSP, XSS impact is unconstrained (script injection, data exfiltration endpoints). A report-only or narrow policy still counts as present for this presence check — review its directives separately.
+  cwe: CWE-693
+  remediation: Send a Content-Security-Policy header tailored to the application (start with default-src 'self').
+  tags: [headers, xss]
+requests:
+  - path: /
+    matchers:
+      - type: word
+        words: ["content-security-policy"]
+        negative: true

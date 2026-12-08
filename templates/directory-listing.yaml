@@ -1,0 +1,15 @@
+id: directory-listing
+info:
+  name: Directory listing enabled
+  severity: medium
+  description: The web server renders an index of directory contents, disclosing file names (and often backups/config) that were never meant to be linked.
+  cwe: CWE-200
+  remediation: Disable directory indexes (Options -Indexes / equivalent) and serve an explicit index file instead.
+  tags: [exposure, config]
+requests:
+  - path: /
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        words: ["Index of /", "Directory listing", "[To Parent Directory]"]

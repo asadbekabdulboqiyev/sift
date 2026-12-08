@@ -1,0 +1,21 @@
+id: swagger-ui-exposed
+info:
+  name: Swagger/OpenAPI UI exposed
+  severity: medium
+  description: Interactive API documentation UIs disclose the full API surface (operations, parameters, schemas) to unauthenticated visitors.
+  cwe: CWE-200
+  remediation: Disable Swagger UI in production or gate it behind authentication.
+  tags: [api, exposure]
+requests:
+  - path: /swagger-ui.html
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        words: ["swagger"]
+  - path: /swagger
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        words: ["swagger"]

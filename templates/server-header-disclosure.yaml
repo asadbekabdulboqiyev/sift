@@ -1,0 +1,13 @@
+id: server-header-disclosure
+info:
+  name: Server version disclosure via Server header
+  severity: info
+  description: The Server response header reveals product/version detail that helps fingerprinting and vulnerability targeting.
+  cwe: CWE-200
+  remediation: Suppress or genericize the Server header at the edge/proxy layer.
+  tags: [headers, disclosure]
+requests:
+  - path: /
+    matchers:
+      - type: regex
+        regex: ["(?im)^server:\\s+\\S+.*\\d"]

@@ -1,0 +1,15 @@
+id: git-head-exposed
+info:
+  name: .git/HEAD exposed
+  severity: high
+  description: The repository's HEAD file is served over HTTP. Full source/history recovery (including secrets committed in history) usually follows from .git exposure.
+  cwe: CWE-200
+  remediation: Block serving dotfiles (especially .git/) at the web server and purge any credentials ever committed.
+  tags: [exposure, secrets]
+requests:
+  - path: /.git/HEAD
+    matchers:
+      - type: status
+        status: [200]
+      - type: regex
+        regex: ["^(ref: refs/heads/|ref:[[:space:]])", "[0-9a-f]{40}"]
