@@ -74,8 +74,11 @@ takes bare integer seconds.
 
 **wrk leg verified 2026-12-08** (wrk 4.2.0 via Homebrew, same harness):
 median 125,902 req/s, 0 errors (reps 167,913 / 83,891 — high variance on
-this loaded host). Gatling and Locust legs remain **unverified** (tools
-not installed on the audit machine).
+this loaded host). **Locust leg verified 2026-12-08** (locust 2.48.0,
+CSV Aggregated-row parser confirmed against raw CSV: 9,376 reqs, 0
+failures in a 3s/20-user smoke; Python client ceiling dominates).
+Gatling leg remains **unverified** (no installable binary obtained on
+this host: no Homebrew formula; Maven/GitHub bundle URLs 404).
 
 **Environmental caveat (2026-12-08 evening):** later harness runs the
 same day showed the Go clients (Sift, k6) collapsing to ~250–4,200 req/s
