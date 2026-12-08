@@ -2,7 +2,7 @@
 #
 # Replaces scripts/release.sh + .github/workflows/release.yml with one
 # deterministic source of truth. Every binary, every platform, checksums,
-# SPDX + CycloneDX SBOMs and cosign signatures are produced here.
+# SPDX SBOMs and cosign signatures are produced here.
 #
 # Requires GoReleaser >= 2.5 for `sboms` and `signs`.
 
@@ -189,14 +189,16 @@ checksum:
   name_template: "checksums.txt"
   algorithm: sha256
 
-# ── SBOM: SPDX + CycloneDX for every archive ────────────────────────────────
+# ── SBOM: SPDX for every archive ─────────────────────────────────────────────
+# One format only: shipping both SPDX and CycloneDX (plus a signature pair
+# per SBOM) pushed the release past GitHub's secondary content-creation
+# rate limit (~260 uploads per publish), which repeatedly failed the
+# publish step near the end. SPDX is the format the attest-sbom job binds;
+# CycloneDX can be regenerated from it by consumers who need it.
 sboms:
   - id: spdx
     artifacts: archive
     documents: ["{{ .ArtifactName }}.sbom.spdx.json"]
-  - id: cyclonedx
-    artifacts: archive
-    documents: ["{{ .ArtifactName }}.sbom.cdx.json"]
 
 # ── cosign keyless signatures over checksums + SBOMs ───────────────────────
 # Uses GitHub OIDC, so there is no long-lived signing key to leak.
@@ -275,6 +277,6 @@ release:
     ```
 
     Download every file listed in `checksums.txt` before the last command:
-    it fails on any missing file, by design. SPDX and CycloneDX SBOMs ship next
+    it fails on any missing file, by design. SPDX SBOMs ship next
     to every archive and are covered by the same checksum file; those SBOMs
     also carry their own `<sbom>.pem`/`.sig` signatures.
