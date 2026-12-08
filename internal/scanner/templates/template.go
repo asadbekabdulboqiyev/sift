@@ -31,9 +31,12 @@
 //	        regex: ["(?i)server:.*apache"]
 //
 // Word/regex matchers test the response body plus a "Name: value" header
-// dump, mirroring Nuclei's part-less default. Every request goes through
-// the caller's Guard (scope, rate, budget, dial control, dry-run), so a
-// template can never widen what the operator authorized.
+// dump, mirroring Nuclei's part-less default. Extractors (regex) capture
+// values into {{name}} variables for later requests in the same template
+// (request chaining); unresolved variables are errors, never literal
+// braces on the wire. Every request goes through the caller's Guard
+// (scope, rate, budget, dial control, dry-run), so a template can never
+// widen what the operator authorized.
 package templates
 
 import (
@@ -67,14 +70,26 @@ type Matcher struct {
 	compiled []*regexp.Regexp `yaml:"-"`
 }
 
+// Extractor captures a value from a response into a named variable for
+// use by later requests in the same template ({{name}} substitution in
+// path/headers/body), Nuclei-style request chaining.
+type Extractor struct {
+	Type  string `yaml:"type"` // regex (only supported kind for now)
+	Name  string `yaml:"name"`
+	Regex string `yaml:"regex"`
+
+	compiled *regexp.Regexp `yaml:"-"`
+}
+
 // Request is one HTTP probe inside a template.
 type Request struct {
-	Method    string            `yaml:"method,omitempty"`
-	Path      string            `yaml:"path"`
-	Headers   map[string]string `yaml:"headers,omitempty"`
-	Body      string            `yaml:"body,omitempty"`
-	Condition string            `yaml:"condition,omitempty"` // and (default) | or
-	Matchers  []Matcher         `yaml:"matchers"`
+	Method     string            `yaml:"method,omitempty"`
+	Path       string            `yaml:"path"`
+	Headers    map[string]string `yaml:"headers,omitempty"`
+	Body       string            `yaml:"body,omitempty"`
+	Condition  string            `yaml:"condition,omitempty"` // and (default) | or
+	Matchers   []Matcher         `yaml:"matchers"`
+	Extractors []Extractor       `yaml:"extractors,omitempty"`
 }
 
 // Template is one parsed detection template.
@@ -146,6 +161,24 @@ func (t *Template) Validate() error {
 		}
 		if len(req.Matchers) == 0 {
 			return fmt.Errorf("templates: %s: request %d: at least one matcher is required", t.ID, i)
+		}
+		for j := range req.Extractors {
+			ex := &req.Extractors[j]
+			if strings.TrimSpace(ex.Name) == "" {
+				return fmt.Errorf("templates: %s: request %d extractor %d: name is required", t.ID, i, j)
+			}
+			if strings.ToLower(ex.Type) != "regex" {
+				return fmt.Errorf("templates: %s: request %d extractor %d: unknown type %q (only regex is supported)", t.ID, i, j, ex.Type)
+			}
+			ex.Type = "regex"
+			if ex.Regex == "" {
+				return fmt.Errorf("templates: %s: request %d extractor %d (%s): regex is required", t.ID, i, j, ex.Name)
+			}
+			re, err := regexp.Compile(ex.Regex)
+			if err != nil {
+				return fmt.Errorf("templates: %s: request %d extractor %d (%s): bad regex: %w", t.ID, i, j, ex.Name, err)
+			}
+			ex.compiled = re
 		}
 		for j := range req.Matchers {
 			m := &req.Matchers[j]

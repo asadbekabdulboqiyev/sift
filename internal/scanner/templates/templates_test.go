@@ -124,6 +124,78 @@ requests:
 	}
 }
 
+func TestRunTemplatesExtractorChaining(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/start", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "go to next=/secret-area now")
+	})
+	mux.HandleFunc("/secret-area", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "secret-ok")
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	tmpl, err := Parse([]byte(`
+id: test-chain
+info:
+  name: Chained probe
+  severity: high
+requests:
+  - path: /start
+    matchers:
+      - type: status
+        status: [200]
+    extractors:
+      - type: regex
+        name: next
+        regex: "next=(/\\S+)"
+  - path: "{{next}}"
+    matchers:
+      - type: word
+        words: ["secret-ok"]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	findings, errs := Run(context.Background(), srv.URL, testGuard(t, false), []Template{tmpl})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	// Both requests match (status on /start, word on the chained path).
+	if len(findings) != 2 {
+		t.Fatalf("findings = %d, want 2: %+v", len(findings), findings)
+	}
+	last := findings[len(findings)-1]
+	if !strings.HasSuffix(last.URL, "/secret-area") {
+		t.Fatalf("chained finding URL = %q, want suffix /secret-area (extractor substitution failed)", last.URL)
+	}
+}
+
+func TestRunTemplatesUnresolvedVariable(t *testing.T) {
+	srv := testServer(t)
+	tmpl, err := Parse([]byte(`
+id: test-unresolved
+info:
+  name: Unresolved probe
+  severity: low
+requests:
+  - path: "{{missing}}"
+    matchers:
+      - type: status
+        status: [200]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	findings, errs := Run(context.Background(), srv.URL, testGuard(t, false), []Template{tmpl})
+	if len(findings) != 0 {
+		t.Fatalf("findings = %v, want none", findings)
+	}
+	if len(errs) == 0 || !strings.Contains(errs[0].Error(), "unresolved") {
+		t.Fatalf("errs = %v, want unresolved-variable error", errs)
+	}
+}
+
 func TestRunTemplatesNoMatchNoFinding(t *testing.T) {
 	srv := testServer(t)
 	tmpl, err := Parse([]byte(`

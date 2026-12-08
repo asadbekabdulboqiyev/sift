@@ -25,12 +25,15 @@ func Run(ctx context.Context, baseURL string, gate *scanner.Guard, tmpls []Templ
 		return nil, []error{fmt.Errorf("templates: invalid target %q", baseURL)}
 	}
 	for _, t := range tmpls {
+		// Extractor variables are scoped to one template run (request
+		// chaining): values captured by earlier requests feed later ones.
+		vars := map[string]string{}
 		for ri, req := range t.Requests {
 			if ctx.Err() != nil {
 				errs = append(errs, fmt.Errorf("templates: %s: %w", t.ID, ctx.Err()))
 				return findings, errs
 			}
-			f, err := runRequest(ctx, base, gate, t, req, ri)
+			f, err := runRequest(ctx, base, gate, t, req, ri, vars)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("templates: %s request %d: %w", t.ID, ri, err))
 				continue
@@ -43,14 +46,36 @@ func Run(ctx context.Context, baseURL string, gate *scanner.Guard, tmpls []Templ
 	return findings, errs
 }
 
-func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Template, req Request, ri int) (*scanner.Vulnerability, error) {
-	target, err := resolvePath(base, req.Path)
+// substituteVars replaces {{name}} placeholders from extractor vars.
+// An unresolved placeholder is an error (the request would otherwise go
+// out with literal braces and silently miss its target).
+func substituteVars(s string, vars map[string]string) (string, error) {
+	out := s
+	for name, val := range vars {
+		out = strings.ReplaceAll(out, "{{"+name+"}}", val)
+	}
+	if strings.Contains(out, "{{") {
+		return "", fmt.Errorf("unresolved template variable in %q", s)
+	}
+	return out, nil
+}
+
+func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Template, req Request, ri int, vars map[string]string) (*scanner.Vulnerability, error) {
+	path, err := substituteVars(req.Path, vars)
+	if err != nil {
+		return nil, err
+	}
+	target, err := resolvePath(base, path)
 	if err != nil {
 		return nil, err
 	}
 	var body io.Reader
 	if req.Body != "" {
-		body = strings.NewReader(req.Body)
+		substitutedBody, err := substituteVars(req.Body, vars)
+		if err != nil {
+			return nil, err
+		}
+		body = strings.NewReader(substitutedBody)
 	}
 	httpReq, err := http.NewRequestWithContext(ctx, req.Method, target.String(), body)
 	if err != nil {
@@ -58,7 +83,11 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 	}
 	httpReq.Header.Set("User-Agent", "Sift-Templates/1.0")
 	for k, v := range req.Headers {
-		httpReq.Header.Set(k, v)
+		substituted, err := substituteVars(v, vars)
+		if err != nil {
+			return nil, err
+		}
+		httpReq.Header.Set(k, substituted)
 	}
 	resp, err := gate.Do(httpReq)
 	if err != nil {
@@ -70,6 +99,23 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		return nil, err
 	}
 	haystack := headerDump(resp.Header) + "\n" + string(bodyBytes)
+
+	// Extractors run on every response (matched or not — chaining is
+	// about data flow, matcher outcome gates only the finding).
+	for _, ex := range req.Extractors {
+		if ex.compiled == nil {
+			continue // hand-built template bypassing Parse; nothing to extract with
+		}
+		m := ex.compiled.FindStringSubmatch(haystack)
+		if m == nil {
+			continue
+		}
+		val := m[0]
+		if len(m) > 1 {
+			val = m[1]
+		}
+		vars[ex.Name] = val
+	}
 
 	matchedAny := false
 	matchedAll := true
