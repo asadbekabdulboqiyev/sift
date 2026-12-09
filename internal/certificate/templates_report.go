@@ -130,7 +130,7 @@ func BuildTemplatesAssessment(r TemplatesReport, issuer, toolVersion string, ris
 			Category:    f.Category,
 			Parameter:   f.Parameter,
 			CWE:         f.CWE,
-			Confidence:  f.Confidence,
+			Confidence:  findingConfidence(f.Confidence, f.Evidence),
 			Impact:      f.Impact,
 			Remediation: f.Remediation,
 			PoC:         f.PoC,
@@ -139,4 +139,22 @@ func BuildTemplatesAssessment(r TemplatesReport, issuer, toolVersion string, ris
 	}
 	a.Covered = []string{"templates"}
 	return a
+}
+
+// findingConfidence prefers the report's structured confidence, falling back
+// to the "confidence=<label>;" prefix the intrusive probes put in Evidence, so
+// the signed certificate exposes the grade as a field rather than prose.
+func findingConfidence(given, evidence string) string {
+	if c := strings.TrimSpace(given); c != "" {
+		return c
+	}
+	const prefix = "confidence="
+	if !strings.HasPrefix(strings.ToLower(evidence), prefix) {
+		return ""
+	}
+	rest := evidence[len(prefix):]
+	if end := strings.IndexAny(rest, "; "); end > 0 {
+		return rest[:end]
+	}
+	return rest
 }
