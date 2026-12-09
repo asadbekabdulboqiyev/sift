@@ -146,12 +146,50 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 		signedAt = a.SignedAt
 	}
 
+	// v3 renders the full evidence tuple; v1/v2 keep their exact rows so
+	// already-issued documents re-render to the same bytes.
+	v3 := version == VersionV3
 	var rows strings.Builder
 	for _, f := range a.Findings {
+		badge := fmt.Sprintf("<span class=\"badge b-%s\">%s</span>",
+			severityClass(f.Severity), html.EscapeString(strings.ToUpper(strings.TrimSpace(f.Severity))))
+		if !v3 {
+			_, _ = fmt.Fprintf(&rows,
+				"      <tr><td class=\"sev\">%s</td><td>%s</td><td class=\"mono dim\">%s</td><td class=\"mono dim id\">%s</td></tr>\n",
+				badge, html.EscapeString(f.Title), html.EscapeString(f.Evidence), html.EscapeString(f.ID),
+			)
+			continue
+		}
+		title := html.EscapeString(f.Title)
+		if f.URL != "" {
+			title += `<br><span class="mono dim">` + html.EscapeString(f.URL) + `</span>`
+		}
+		var meta []string
+		if f.CWE != "" {
+			meta = append(meta, f.CWE)
+		}
+		if f.Parameter != "" {
+			meta = append(meta, "param: "+f.Parameter)
+		}
+		if f.Confidence != "" {
+			meta = append(meta, "confidence: "+f.Confidence)
+		}
+		if len(meta) > 0 {
+			title += `<br><span class="mono dim">` + html.EscapeString(strings.Join(meta, " · ")) + `</span>`
+		}
+		evidence := html.EscapeString(f.Evidence)
+		if f.PoC != "" {
+			evidence += `<br><span class="mono dim">poc: ` + html.EscapeString(f.PoC) + `</span>`
+		}
+		if f.Remediation != "" {
+			evidence += `<br><span class="mono dim">fix: ` + html.EscapeString(f.Remediation) + `</span>`
+		}
+		for _, ref := range f.References {
+			evidence += `<br><span class="mono dim">` + html.EscapeString(ref) + `</span>`
+		}
 		_, _ = fmt.Fprintf(&rows,
-			"      <tr><td class=\"sev\"><span class=\"badge b-%s\">%s</span></td><td>%s</td><td class=\"mono dim\">%s</td><td class=\"mono dim id\">%s</td></tr>\n",
-			severityClass(f.Severity), html.EscapeString(strings.ToUpper(strings.TrimSpace(f.Severity))),
-			html.EscapeString(f.Title), html.EscapeString(f.Evidence), html.EscapeString(f.ID),
+			"      <tr><td class=\"sev\">%s</td><td>%s</td><td class=\"mono dim\">%s</td><td class=\"mono dim id\">%s</td></tr>\n",
+			badge, title, evidence, html.EscapeString(f.ID),
 		)
 	}
 	if rows.Len() == 0 {
@@ -180,6 +218,12 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 	}
 
 	total := a.Counts.Critical + a.Counts.High + a.Counts.Medium + a.Counts.Low + a.Counts.Info
+	owaspText := fmt.Sprintf("%d/10", a.OWASPPass)
+	if version == VersionV3 && a.Profile == "templates" {
+		// A template run does not exercise the OWASP Top 10; 0 would read
+		// as "all ten failed".
+		owaspText = "not assessed"
+	}
 
 	grade := strings.TrimSpace(a.Grade)
 	if grade == "" {
@@ -446,7 +490,7 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
       <div class="stats">
         <div class="stat">Risk score<b>` + fmt.Sprintf("%d/100", a.RiskScore) + `</b></div>
         <div class="stat">Findings<b>` + fmt.Sprintf("%d", total) + `</b></div>
-        <div class="stat">OWASP Top 10<b>` + fmt.Sprintf("%d/10", a.OWASPPass) + `</b></div>
+        <div class="stat">OWASP Top 10<b>` + owaspText + `</b></div>
         <div class="stat">Tested families<b>` + fmt.Sprintf("%d", len(a.Covered)) + `</b></div>
       </div>
     </div>

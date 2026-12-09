@@ -8,7 +8,7 @@ import (
 )
 
 // validityPeriod is the human-readable validity shown in the seal and the PDF.
-// It is a signed envelope field in ss-cert/v2.
+// It is a signed envelope field in ss-cert/v2 and v3.
 const validityPeriod = "90 days"
 
 // Issue renders, binds and signs one assessment. The document's SHA-256 is
@@ -23,9 +23,9 @@ const validityPeriod = "90 days"
 // the first one). experimentReference identifies the source experiment/run this
 // certificate attests to.
 //
-// The certificate is ss-cert/v2: the validity, the chain link, the source
-// reference and the envelope signing time are part of the signed payload, so
-// they cannot be edited after issuance.
+// The certificate is ss-cert/v3: the validity, the chain link, the source
+// reference and the envelope signing time are part of the signed payload, the
+// findings carry the full evidence tuple, and they are canonically ordered.
 func Issue(kp *attest.Keypair, a Assessment, prevHash string, experimentReference string) (*Certificate, error) {
 	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
 		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
@@ -33,8 +33,8 @@ func Issue(kp *attest.Keypair, a Assessment, prevHash string, experimentReferenc
 	if err := ValidateAssessmentInput(a); err != nil {
 		return nil, err
 	}
-	bound := RenderHTML(a, "SIGNATURE_PLACEHOLDER", "KEY_PLACEHOLDER", a.SignedAt, VersionV2)
-	cert, err := SignV2(kp, a, bound, Envelope{
+	bound := RenderHTML(a, "SIGNATURE_PLACEHOLDER", "KEY_PLACEHOLDER", a.SignedAt, VersionV3)
+	cert, err := SignV3(kp, a, bound, Envelope{
 		SignedAt:                a.SignedAt,
 		ValidityPeriod:          validityPeriod,
 		PreviousCertificateHash: prevHash,

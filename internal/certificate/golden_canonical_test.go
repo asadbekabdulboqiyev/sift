@@ -71,3 +71,26 @@ func TestGoldenCanonicalV2(t *testing.T) {
 		t.Fatal("SignedPayload(v2) != canonicalV2")
 	}
 }
+
+func TestGoldenCanonicalV3(t *testing.T) {
+	c := &Certificate{
+		Assessment:              v3Assessment(),
+		Version:                 VersionV3,
+		SignedAt:                "2026-01-02T03:05:06Z",
+		CertificateID:           "cert-1",
+		PreviousCertificateHash: "00",
+		ExperimentReference:     "run-1",
+		ValidityPeriod:          "90 days",
+	}
+	got, err := canonicalV3(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"version":"ss-cert/v3","signed_at":"2026-01-02T03:05:06Z","validity_period":"90 days","previous_certificate_hash":"00","experiment_reference":"run-1","public_key":"","assessment":{"tool":"Sift","tool_version":"0.19.0","target":"https://example.test","scope":"authorized","started":"2026-01-02T03:04:05Z","ended":"2026-01-02T03:05:05Z","duration":"60s","risk_score":42,"grade":"D","verdict":"HIGH RISK -- Urgent remediation recommended","counts":{"critical":0,"high":1,"medium":1,"low":0,"info":0},"owasp_pass":7,"findings":[{"id":"TMPL-1","severity":"high","title":"Missing HSTS","evidence":"no header","url":"https://example.test/","category":"template"},{"id":"TMPL-2","severity":"medium","title":"Exposed panel","evidence":"HTTP 200","url":"https://example.test/admin","category":"template","cwe":"CWE-200","confidence":"confirmed","poc":"curl -s https://example.test/admin"}],"compliance":[{"framework":"OWASP","id":"A05","title":"Security Misconfiguration","status":"FAIL"}],"covered":["headers","tls"],"document_sha":"abc123","issuer":"tester","signed_at":"2026-01-02T03:05:06Z"}}`
+	if string(got) != want {
+		t.Fatalf("canonicalV3 encoding changed.\n got: %s\nwant: %s", got, want)
+	}
+	if payload, err := SignedPayload(c); err != nil || string(payload) != string(got) {
+		t.Fatalf("SignedPayload(v3) != canonicalV3 (err %v)", err)
+	}
+}

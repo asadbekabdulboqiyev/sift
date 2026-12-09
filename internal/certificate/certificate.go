@@ -34,8 +34,9 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
-// Version is the original ss-cert envelope format. This build issues VersionV2;
-// v1 certificates are still accepted so documents already issued keep verifying.
+// Version is the original ss-cert envelope format. This build issues VersionV3;
+// v1 and v2 certificates are still accepted so documents already issued keep
+// verifying.
 const Version = "ss-cert/v1"
 
 // VersionV2 signs the envelope as well as the assessment: validity, chain link,
@@ -43,38 +44,71 @@ const Version = "ss-cert/v1"
 // signature, and the rendered seal must match the signed values exactly.
 const VersionV2 = "ss-cert/v2"
 
-// Finding is one assessed defect.
+// VersionV3 keeps v2's envelope signing and extends the assessment schema:
+// findings may carry the full evidence tuple (URL, category, parameter, CWE,
+// confidence, impact, remediation, PoC, references) that the scanner and
+// template engines produce, and findings are canonicalized with a total
+// ordering so two equivalent finding sets always sign the same bytes. The
+// extra fields are omitempty, but v3 exists because an older verifier would
+// drop them while re-canonicalizing and report "signature invalid" instead of
+// "unsupported version".
+const VersionV3 = "ss-cert/v3"
+
+// Finding is one assessed defect. The fields after Evidence are ss-cert/v3
+// additions: they carry what the scanner and template engines actually
+// produced, and are omitted when empty so v1/v2 canonical payloads are
+// byte-identical.
 type Finding struct {
 	ID       string `json:"id"`
 	Severity string `json:"severity"` // critical, high, medium, low, info
 	Title    string `json:"title"`
 	Evidence string `json:"evidence,omitempty"`
+
+	URL         string   `json:"url,omitempty"`
+	Category    string   `json:"category,omitempty"`
+	Parameter   string   `json:"parameter,omitempty"`
+	CWE         string   `json:"cwe,omitempty"`
+	Confidence  string   `json:"confidence,omitempty"`
+	Impact      string   `json:"impact,omitempty"`
+	Remediation string   `json:"remediation,omitempty"`
+	PoC         string   `json:"poc,omitempty"`
+	References  []string `json:"references,omitempty"`
 }
 
 // Canonical converts a certificate finding into the shared model. Only the
 // fields this legacy shape carries are set; canonical-only fields stay at
 // their zero values. The signed assessment payload keeps its exact JSON form.
 func (f Finding) Canonical() finding.Finding {
+	// Category, Parameter, PoC and References have no shared-model field;
+	// they stay in the signed certificate JSON only.
 	return finding.Finding{
-		ID:       f.ID,
-		Severity: f.Severity,
-		Title:    f.Title,
-		Evidence: f.Evidence,
+		ID:          f.ID,
+		Severity:    f.Severity,
+		Title:       f.Title,
+		Evidence:    f.Evidence,
+		Location:    f.URL,
+		CWE:         f.CWE,
+		Confidence:  finding.Confidence(f.Confidence),
+		Impact:      f.Impact,
+		Remediation: f.Remediation,
 	}
 }
 
 // ToCanonical is the function form of Finding.Canonical.
 func ToCanonical(f Finding) finding.Finding { return f.Canonical() }
 
-// FromCanonical converts a shared finding back into the legacy certificate
-// shape. Canonical-only fields have no certificate representation and are
-// intentionally dropped.
+// FromCanonical converts a shared finding back into the certificate shape.
 func FromCanonical(f finding.Finding) Finding {
 	return Finding{
-		ID:       f.ID,
-		Severity: f.Severity,
-		Title:    f.Title,
-		Evidence: f.Evidence,
+		ID:          f.ID,
+		Severity:    f.Severity,
+		Title:       f.Title,
+		Evidence:    f.Evidence,
+		URL:         f.Location,
+		CWE:         f.CWE,
+		Confidence:  string(f.Confidence),
+		Impact:      f.Impact,
+		Remediation: f.Remediation,
 	}
 }
 
@@ -108,11 +142,15 @@ type Assessment struct {
 	Ended    string `json:"ended"`
 	Duration string `json:"duration"`
 	// Outcome.
-	RiskScore   int                `json:"risk_score"`
-	Grade       string             `json:"grade"`
-	Verdict     string             `json:"verdict"`
-	Counts      Counts             `json:"counts"`
-	OWASPPass   int                `json:"owasp_pass"`
+	RiskScore int    `json:"risk_score"`
+	Grade     string `json:"grade"`
+	Verdict   string `json:"verdict"`
+	Counts    Counts `json:"counts"`
+	OWASPPass int    `json:"owasp_pass"`
+	// Profile names what was assessed ("templates" for a template-engine
+	// run). Empty means a pentest report, the pre-v3 default, so existing
+	// certificates keep their exact bytes.
+	Profile     string             `json:"profile,omitempty"`
 	Findings    []Finding          `json:"findings,omitempty"`
 	Compliance  []ComplianceResult `json:"compliance,omitempty"`
 	Covered     []string           `json:"covered,omitempty"` // scanner families that ran
@@ -237,32 +275,77 @@ func ValidateAssessmentInput(a Assessment) error {
 // Slices are copied before sorting so the caller's assessment is not mutated
 // (slice headers are passed by value, but the backing arrays are shared).
 func canonical(a Assessment) ([]byte, error) {
-	findings := make([]Finding, len(a.Findings))
-	copy(findings, a.Findings)
+	a.Findings = sortedFindingsLegacy(a.Findings)
+	a.Compliance = sortedCompliance(a.Compliance)
+	a.Covered = sortedCovered(a.Covered)
+	return json.Marshal(a)
+}
+
+// canonicalV3Assessment is the ss-cert/v3 canonical assessment. It keeps the
+// v1/v2 field encoding but orders findings totally (severity, id, title, URL,
+// evidence, parameter), so two certificates describing the same finding set in
+// a different order sign identical bytes.
+func canonicalV3Assessment(a Assessment) ([]byte, error) {
+	a.Findings = sortedFindingsTotal(a.Findings)
+	a.Compliance = sortedCompliance(a.Compliance)
+	a.Covered = sortedCovered(a.Covered)
+	return json.Marshal(a)
+}
+
+// sortedFindingsLegacy is the v1/v2 ordering: severity, then id, stable. Do not
+// change it: existing certificates signed these exact bytes.
+func sortedFindingsLegacy(in []Finding) []Finding {
+	findings := make([]Finding, len(in))
+	copy(findings, in)
 	sort.SliceStable(findings, func(i, j int) bool {
 		if findings[i].Severity != findings[j].Severity {
 			return severityRank(findings[i].Severity) < severityRank(findings[j].Severity)
 		}
 		return findings[i].ID < findings[j].ID
 	})
-	a.Findings = findings
+	return findings
+}
 
-	compliance := make([]ComplianceResult, len(a.Compliance))
-	copy(compliance, a.Compliance)
+// sortedFindingsTotal is the v3 ordering: a deterministic total order over the
+// signed fields.
+func sortedFindingsTotal(in []Finding) []Finding {
+	findings := make([]Finding, len(in))
+	copy(findings, in)
+	sort.SliceStable(findings, func(i, j int) bool {
+		x, y := findings[i], findings[j]
+		if rx, ry := severityRank(x.Severity), severityRank(y.Severity); rx != ry {
+			return rx < ry
+		}
+		for _, pair := range [][2]string{
+			{x.ID, y.ID}, {x.Title, y.Title}, {x.URL, y.URL},
+			{x.Evidence, y.Evidence}, {x.Parameter, y.Parameter},
+		} {
+			if pair[0] != pair[1] {
+				return pair[0] < pair[1]
+			}
+		}
+		return false
+	})
+	return findings
+}
+
+func sortedCompliance(in []ComplianceResult) []ComplianceResult {
+	compliance := make([]ComplianceResult, len(in))
+	copy(compliance, in)
 	sort.SliceStable(compliance, func(i, j int) bool {
 		if compliance[i].Framework != compliance[j].Framework {
 			return compliance[i].Framework < compliance[j].Framework
 		}
 		return compliance[i].ID < compliance[j].ID
 	})
-	a.Compliance = compliance
+	return compliance
+}
 
-	covered := make([]string, len(a.Covered))
-	copy(covered, a.Covered)
+func sortedCovered(in []string) []string {
+	covered := make([]string, len(in))
+	copy(covered, in)
 	sort.Strings(covered)
-	a.Covered = covered
-
-	return json.Marshal(a)
+	return covered
 }
 
 // severityRank orders severities most-to-least for stable sorting.
@@ -327,6 +410,9 @@ func Sign(kp *attest.Keypair, a Assessment, boundHTML string) (*Certificate, err
 	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
 		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
 	}
+	if err := rejectV3FindingFields(a.Findings, Version); err != nil {
+		return nil, err
+	}
 	a.DocumentSHA = documentSHA(boundHTML)
 	msg, err := canonical(a)
 	if err != nil {
@@ -372,6 +458,36 @@ type Envelope struct {
 // bound into the assessment (DocumentSHA); the seal block stays outside that
 // hash so the real signature can be rendered into it afterward.
 func SignV2(kp *attest.Keypair, a Assessment, boundHTML string, env Envelope) (*Certificate, error) {
+	// v2 is the frozen schema: findings carrying v3-only fields would sign
+	// bytes that older verifiers cannot reconstruct. Refuse instead of
+	// emitting a certificate that only this build accepts.
+	if err := rejectV3FindingFields(a.Findings, VersionV2); err != nil {
+		return nil, err
+	}
+	return signEnvelope(kp, a, boundHTML, env, VersionV2, canonicalV2)
+}
+
+// rejectV3FindingFields refuses to sign v3-only finding data into an older
+// format: an older verifier would drop the fields and report a signature
+// mismatch instead of an unsupported version.
+func rejectV3FindingFields(findings []Finding, version string) error {
+	for _, f := range findings {
+		if f.URL != "" || f.Category != "" || f.Parameter != "" || f.CWE != "" ||
+			f.Confidence != "" || f.Impact != "" || f.Remediation != "" || f.PoC != "" || len(f.References) > 0 {
+			return fmt.Errorf("certificate: finding %s carries fields newer than %s; re-issue as %s", f.ID, version, VersionV3)
+		}
+	}
+	return nil
+}
+
+// SignV3 seals an assessment together with its envelope as ss-cert/v3: the
+// same envelope signing as v2 over the v3 canonical assessment (full finding
+// evidence tuple, total finding ordering).
+func SignV3(kp *attest.Keypair, a Assessment, boundHTML string, env Envelope) (*Certificate, error) {
+	return signEnvelope(kp, a, boundHTML, env, VersionV3, canonicalV3)
+}
+
+func signEnvelope(kp *attest.Keypair, a Assessment, boundHTML string, env Envelope, version string, canonicalize func(*Certificate) ([]byte, error)) (*Certificate, error) {
 	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
 		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
 	}
@@ -384,13 +500,13 @@ func SignV2(kp *attest.Keypair, a Assessment, boundHTML string, env Envelope) (*
 		Assessment:              a,
 		PublicKey:               hex.EncodeToString(kp.Public),
 		SignedAt:                signedAt,
-		Version:                 VersionV2,
+		Version:                 version,
 		HTML:                    boundHTML,
 		PreviousCertificateHash: env.PreviousCertificateHash,
 		ExperimentReference:     env.ExperimentReference,
 		ValidityPeriod:          env.ValidityPeriod,
 	}
-	msg, err := canonicalV2(c)
+	msg, err := canonicalize(c)
 	if err != nil {
 		return nil, fmt.Errorf("certificate: canonicalize envelope: %w", err)
 	}
@@ -414,6 +530,25 @@ func canonicalV2(c *Certificate) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return canonicalEnvelope(c, assessment)
+}
+
+// canonicalV3 is the ss-cert/v3 signed payload: the same envelope fields as v2
+// over the v3 canonical assessment.
+func canonicalV3(c *Certificate) ([]byte, error) {
+	if c == nil {
+		return nil, fmt.Errorf("certificate: nil certificate")
+	}
+	assessment, err := canonicalV3Assessment(c.Assessment)
+	if err != nil {
+		return nil, err
+	}
+	return canonicalEnvelope(c, assessment)
+}
+
+// canonicalEnvelope marshals the signed envelope around an already-canonical
+// assessment. json.RawMessage keeps the assessment's exact byte form.
+func canonicalEnvelope(c *Certificate, assessment []byte) ([]byte, error) {
 	return json.Marshal(struct {
 		Version                 string          `json:"version"`
 		SignedAt                string          `json:"signed_at"`
@@ -446,6 +581,8 @@ func SignedPayload(c *Certificate) ([]byte, error) {
 		return canonical(c.Assessment)
 	case VersionV2:
 		return canonicalV2(c)
+	case VersionV3:
+		return canonicalV3(c)
 	default:
 		return nil, fmt.Errorf("certificate: unsupported version %q", c.Version)
 	}
@@ -473,6 +610,8 @@ func Verify(c *Certificate) error {
 		return verifyV1(c, pub, sig)
 	case VersionV2:
 		return verifyV2(c, pub, sig)
+	case VersionV3:
+		return verifyV3(c, pub, sig)
 	default:
 		return fmt.Errorf("certificate: unsupported version %q", c.Version)
 	}
@@ -540,7 +679,17 @@ func validateV1Envelope(c *Certificate) error {
 // envelope, then requires the embedded page to be exactly what this certificate
 // renders.
 func verifyV2(c *Certificate, pub ed25519.PublicKey, sig []byte) error {
-	msg, err := canonicalV2(c)
+	return verifyEnvelopeSigned(c, pub, sig, canonicalV2)
+}
+
+// verifyV3 checks the ss-cert/v3 signed payload: v2's envelope signing over the
+// v3 canonical assessment, then the same document and envelope integrity rules.
+func verifyV3(c *Certificate, pub ed25519.PublicKey, sig []byte) error {
+	return verifyEnvelopeSigned(c, pub, sig, canonicalV3)
+}
+
+func verifyEnvelopeSigned(c *Certificate, pub ed25519.PublicKey, sig []byte, canonicalize func(*Certificate) ([]byte, error)) error {
+	msg, err := canonicalize(c)
 	if err != nil {
 		return fmt.Errorf("certificate: canonicalize envelope: %w", err)
 	}
@@ -751,10 +900,10 @@ func validateEnvelope(c *Certificate) error {
 			return fmt.Errorf("certificate: previous_certificate_hash is not hex: %w", err)
 		}
 	}
-	if c.Version == VersionV2 {
-		// Both values are signed in v2, so this is a consistency rule rather
-		// than a security boundary: the seal and the assessment must not claim
-		// two different signing times.
+	if c.Version == VersionV2 || c.Version == VersionV3 {
+		// Both values are signed in v2/v3, so this is a consistency rule
+		// rather than a security boundary: the seal and the assessment must
+		// not claim two different signing times.
 		if c.SignedAt != c.Assessment.SignedAt {
 			return fmt.Errorf("certificate: signed_at does not match the assessment")
 		}
@@ -786,7 +935,7 @@ func signedCertificateID(c *Certificate) string {
 		return ""
 	}
 	input := c.Signature + "\x00" + c.PublicKey + "\x00" + c.Assessment.SignedAt + "\x00" + c.Assessment.Target
-	if c.Version == VersionV2 {
+	if c.Version == VersionV2 || c.Version == VersionV3 {
 		input += "\x00" + c.PreviousCertificateHash + "\x00" + c.ExperimentReference + "\x00" + c.ValidityPeriod
 	} else {
 		// The historical v1 formula always appended three NUL-delimited

@@ -22,7 +22,7 @@ func TestCertificateFindingCanonicalCarriesLegacyFields(t *testing.T) {
 
 func TestCertificateFindingCanonicalRoundTrip(t *testing.T) {
 	legacy := Finding{ID: "F-2", Severity: "low", Title: "Verbose banner", Evidence: "version disclosed"}
-	if got := FromCanonical(legacy.Canonical()); got != legacy {
+	if got := FromCanonical(legacy.Canonical()); !reflect.DeepEqual(got, legacy) {
 		t.Fatalf("round trip = %+v, want %+v", got, legacy)
 	}
 }
@@ -42,8 +42,15 @@ func TestCertificateFindingFromCanonicalDropsNonCertificateFields(t *testing.T) 
 		CWE:         "CWE-79",
 		Digests:     []string{"abcdef"},
 	}
-	want := Finding{ID: "F-3", Severity: "medium", Title: "Missing CSP", Evidence: "no CSP header"}
-	if got := FromCanonical(canonical); got != want {
+	// v3 carries the evidence tuple; Description, Source, Digests and
+	// RemediationURL still have no certificate representation.
+	want := Finding{
+		ID: "F-3", Severity: "medium", Title: "Missing CSP", Evidence: "no CSP header",
+		URL: "https://example.test/", CWE: "CWE-79",
+		Confidence: string(finding.ConfidenceVerified),
+		Impact:     "XSS is easier to exploit", Remediation: "Add a policy",
+	}
+	if got := FromCanonical(canonical); !reflect.DeepEqual(got, want) {
 		t.Fatalf("FromCanonical() = %+v, want %+v", got, want)
 	}
 }

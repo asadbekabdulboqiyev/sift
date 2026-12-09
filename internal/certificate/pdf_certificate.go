@@ -92,6 +92,35 @@ func PDFLines(a Assessment, cert *Certificate) []string {
 			lines = append(lines, fmt.Sprintf("[%s] %s - %s (%s)",
 				strings.ToUpper(pdfTextOrDash(f.Severity)), pdfTextOrDash(f.Title),
 				pdfTextOrDash(f.Evidence), pdfTextOrDash(f.ID)))
+			if format == VersionV3 {
+				// v3 findings carry the evidence tuple; print it under
+				// the headline so the paper copy matches the signed JSON.
+				if f.URL != "" {
+					lines = append(lines, "    URL: "+f.URL)
+				}
+				var meta []string
+				if f.CWE != "" {
+					meta = append(meta, f.CWE)
+				}
+				if f.Parameter != "" {
+					meta = append(meta, "param: "+f.Parameter)
+				}
+				if f.Confidence != "" {
+					meta = append(meta, "confidence: "+f.Confidence)
+				}
+				if len(meta) > 0 {
+					lines = append(lines, "    "+strings.Join(meta, " · "))
+				}
+				if f.PoC != "" {
+					lines = append(lines, "    PoC: "+f.PoC)
+				}
+				if f.Remediation != "" {
+					lines = append(lines, "    Fix: "+f.Remediation)
+				}
+				for _, ref := range f.References {
+					lines = append(lines, "    Ref: "+ref)
+				}
+			}
 		}
 	}
 	if len(a.Compliance) > 0 {
@@ -525,7 +554,30 @@ func buildStyledCertPDFWithOptions(c *Certificate, seal []byte, fixSealPageBreak
 			p.TextAt("F1", 9, M+55, y, truncatePDF(pdfTextOrDash(f.Title), 75))
 			p.SetFillRGB(muted[0], muted[1], muted[2])
 			p.TextAt("F1", 7.5, M+55, y-11, truncatePDF(pdfTextOrDash(f.Evidence), 90))
-			y -= 28
+			rowH := 28.0
+			if c.Version == VersionV3 {
+				var extra []string
+				if f.URL != "" {
+					extra = append(extra, f.URL)
+				}
+				if f.CWE != "" {
+					extra = append(extra, f.CWE)
+				}
+				if f.Confidence != "" {
+					extra = append(extra, "confidence "+f.Confidence)
+				}
+				if f.PoC != "" {
+					extra = append(extra, "poc: "+f.PoC)
+				}
+				if f.Remediation != "" {
+					extra = append(extra, "fix: "+f.Remediation)
+				}
+				if len(extra) > 0 {
+					p.TextAt("F1", 7, M+55, y-20, truncatePDF(strings.Join(extra, " · "), 110))
+					rowH = 36
+				}
+			}
+			y -= rowH
 		}
 		y -= 6
 	}

@@ -21,13 +21,13 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 )
 
-// TestIssueProducesV2 pins that the shared issuance path — the one both the CLI
-// and the dashboard call — emits v2, so the stronger rules apply to everything
+// TestIssueProducesV3 pins that the shared issuance path — the one both the CLI
+// and the dashboard call — emits v3, so the strongest rules apply to everything
 // this build issues.
-func TestIssueProducesV2(t *testing.T) {
+func TestIssueProducesV3(t *testing.T) {
 	c := issueValid(t)
-	if c.Version != VersionV2 {
-		t.Fatalf("version = %q, want %q", c.Version, VersionV2)
+	if c.Version != VersionV3 {
+		t.Fatalf("version = %q, want %q", c.Version, VersionV3)
 	}
 	if err := Verify(c); err != nil {
 		t.Fatalf("Verify: %v", err)
@@ -295,9 +295,17 @@ func TestPDFLinesNameTheSealFormat(t *testing.T) {
 	}
 	a := validAssessment()
 
-	v2, err := Issue(kp, a, "", "exp-pdf")
+	v3, err := Issue(kp, a, "", "exp-pdf")
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
+	}
+	if got, want := PDFLines(v3.Assessment, v3)[0], "Sift - Security Assessment Certificate (ss-cert/v3)"; got != want {
+		t.Errorf("v3 title = %q, want %q", got, want)
+	}
+
+	v2, err := SignV2(kp, a, RenderHTML(a, "SIGNATURE_PLACEHOLDER", "KEY_PLACEHOLDER", a.SignedAt, VersionV2), Envelope{SignedAt: a.SignedAt})
+	if err != nil {
+		t.Fatalf("SignV2: %v", err)
 	}
 	if got, want := PDFLines(v2.Assessment, v2)[0], "Sift - Security Assessment Certificate (ss-cert/v2)"; got != want {
 		t.Errorf("v2 title = %q, want %q", got, want)
