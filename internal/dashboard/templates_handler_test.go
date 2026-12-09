@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 )
 
 func templatesPost(t *testing.T, s *Server, target, ticket, tmplYAML string) *httptest.ResponseRecorder {
@@ -85,5 +87,51 @@ func TestTemplatesRunBadTemplateRejected(t *testing.T) {
 	rec := templatesPost(t, s, "http://127.0.0.1:9", "PT-1", "id: [broken")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("bad template = %d, want 400\nbody: %s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestTemplatesRunResultIsACertificateReport pins the round trip the UI relies
+// on: the run response is itself a templates report the certificate endpoint
+// accepts, with every evidence field preserved.
+func TestTemplatesRunResultIsACertificateReport(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "<title>Login</title>")
+	}))
+	defer srv.Close()
+
+	s := owaspTestServer(t)
+	writeDashboardPolicy(t, "127.0.0.1", "PT-1")
+
+	rec := templatesPost(t, s, srv.URL, "PT-1", testLoginTemplate)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("templates run = %d, want 200\nbody: %s", rec.Code, rec.Body.String())
+	}
+	var res TemplatesRunResult
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Templates != 1 {
+		t.Errorf("Templates = %d, want 1", res.Templates)
+	}
+	if res.StartedAt.IsZero() {
+		t.Error("StartedAt is zero; the certificate parser rejects it")
+	}
+	if res.Duration <= 0 {
+		t.Errorf("Duration = %v, want > 0", res.Duration)
+	}
+
+	raw, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !certificate.IsTemplatesReport(raw) {
+		t.Fatal("the run response is not recognised as a templates report")
+	}
+	tr, err := certificate.ParseTemplatesReport(raw)
+	if err != nil {
+		t.Fatalf("ParseTemplatesReport: %v", err)
+	}
+	if len(tr.Findings) != 1 || tr.Findings[0].ID == "" || tr.Findings[0].PoC == "" {
+		t.Fatalf("findings lost evidence fields in the round trip: %+v", tr.Findings)
 	}
 }

@@ -636,7 +636,7 @@ function certIssueApi(raw, issuer, experimentRef) {
     return;
   }
   var body = JSON.stringify({ report: reportObj, issuer: issuer, experiment_reference: experimentRef });
-  fetch(API + '/api/certificate/generate', {
+  return fetch(API + '/api/certificate/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: body
@@ -644,10 +644,10 @@ function certIssueApi(raw, issuer, experimentRef) {
     if (typeof guardStatus === 'function' && guardStatus(r)) return null;
     return r.json().catch(function() { return {}; }).then(function(j) { return { ok: r.ok, body: j }; });
   }).then(function(res) {
-    if (!res) return;
+    if (!res) return null;
     if (!res.ok) {
       certStatus((res.body && res.body.error) || 'Could not issue certificate.', 'bad');
-      return;
+      return null;
     }
     if (!res.body || !res.body.certificate_id) {
       certStatus('Server returned no certificate.', 'bad');
@@ -668,8 +668,10 @@ function certIssueApi(raw, issuer, experimentRef) {
     // Do not auto-trigger multiple downloads: browsers block them and users
     // report "download error". The issued certificate is shown with explicit
     // download buttons.
+    return res.body;
   }).catch(function() {
     certStatus('Could not reach the dashboard API.', 'bad');
+    return null;
   });
 }
 

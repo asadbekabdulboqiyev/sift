@@ -729,6 +729,7 @@
       <a class="sec-chip" href="#jwtSection">JWT</a>
       <a class="sec-chip" href="#graphqlSection">GraphQL</a>
       <a class="sec-chip" href="#websocketSection">WebSocket</a>
+      <a class="sec-chip" href="#templatesSection">Templates</a>
     </nav>
 
   <!-- OWASP Top 10 Security Scan -->
@@ -1211,6 +1212,48 @@
     <div class="websocket-results hidden" id="websocketResults">
       <div class="websocket-meta" id="websocketMeta"></div>
       <ul class="websocket-notes" id="websocketNotes"></ul>
+    </div>
+  </section>
+
+  <section class="panel fuzz-panel" id="templatesSection" aria-labelledby="templatesTitle">
+    <div class="panel-title"><span class="dot dot-pink"></span> <span id="templatesTitle">Nuclei Templates</span></div>
+    <p class="fuzz-note">
+      Run one Nuclei-compatible YAML detection template through the same
+      authorization gate as pentest. After it finishes, issue a certificate
+      that covers these findings only.
+    </p>
+
+    <form class="fuzz-form" id="templatesForm" autocomplete="off" novalidate>
+      <div class="field fuzz-field">
+        <label class="field-label" for="tmplTarget">Target URL</label>
+        <input id="tmplTarget" type="text" placeholder="https://example.com" spellcheck="false" required>
+      </div>
+      <div class="field fuzz-field">
+        <label class="field-label" for="tmplAuthorized">Authorization ticket</label>
+        <input id="tmplAuthorized" type="text" placeholder="TICKET-1" spellcheck="false">
+      </div>
+      <div class="field fuzz-field fuzz-field--paths">
+        <label class="field-label" for="tmplYAML">Template YAML</label>
+        <textarea id="tmplYAML" rows="9" spellcheck="false" placeholder="id: health-check&#10;info: {name: Health endpoint, severity: info}&#10;requests:&#10;  - path: /health&#10;    matchers:&#10;      - type: status&#10;        status: [200]"></textarea>
+      </div>
+      <button class="btn btn-primary fuzz-run" id="btnTmplRun" type="submit">
+        <span class="btn-label">Run template</span>
+      </button>
+    </form>
+
+    <div class="fuzz-status" id="tmplStatus" role="status" aria-live="polite"></div>
+    <div class="fuzz-results hidden" id="tmplResults">
+      <div class="fuzz-meta" id="tmplMeta"></div>
+      <ul class="fuzz-notes" id="tmplFindings"></ul>
+      <div class="tmpl-cert">
+        <button class="btn btn-ghost" id="btnTmplCertIssue" type="button">Issue certificate for these findings</button>
+        <span class="tmpl-cert-status" id="tmplCertStatus" role="status" aria-live="polite"></span>
+        <span class="tmpl-cert-actions hidden" id="tmplCertActions">
+          <button class="btn btn-ghost btn-sm" id="btnTmplCertJson" type="button">JSON</button>
+          <button class="btn btn-ghost btn-sm" id="btnTmplCertHtml" type="button">HTML</button>
+          <button class="btn btn-ghost btn-sm" id="btnTmplCertPdf" type="button">PDF</button>
+        </span>
+      </div>
     </div>
   </section>
 

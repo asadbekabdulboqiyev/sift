@@ -330,3 +330,130 @@ function initScanToggles(ids) {
 }
 initScanToggles(['owaspPassive', 'owaspIntrusive', 'owaspDryRun']);
 if (_owaspForm) _owaspForm.addEventListener('submit', owaspRun);
+
+/* ---- Nuclei templates (POST /api/templates/run) ----
+   One operator-supplied YAML template runs through the authorization gate.
+   The run response is itself a templates report, so the certificate flow can
+   post it straight to /api/certificate/generate: the certificate then covers
+   these findings only (the server marks the assessment profile "templates"). */
+var _tmplForm       = document.getElementById('templatesForm');
+var _tmplBtn        = document.getElementById('btnTmplRun');
+var _tmplStatus     = document.getElementById('tmplStatus');
+var _tmplResults    = document.getElementById('tmplResults');
+var _tmplMeta       = document.getElementById('tmplMeta');
+var _tmplFindingsEl = document.getElementById('tmplFindings');
+var _tmplCertBtn    = document.getElementById('btnTmplCertIssue');
+var _tmplCertStatus = document.getElementById('tmplCertStatus');
+var _tmplCertActions= document.getElementById('tmplCertActions');
+var _tmplLast       = null;
+var _tmplCertId     = '';
+
+function tmplClear(node) { while (node && node.firstChild) node.removeChild(node.firstChild); }
+
+function tmplStatusSet(msg, cls) {
+  if (!_tmplStatus) return;
+  _tmplStatus.textContent = msg || '';
+  _tmplStatus.className = 'fuzz-status' + (cls ? ' ' + cls : '');
+}
+
+function tmplChip(text) {
+  var s = document.createElement('span');
+  s.className = 'fuzz-chip';
+  s.textContent = text;
+  _tmplMeta.appendChild(s);
+}
+
+function tmplNote(text) {
+  var li = document.createElement('li');
+  li.textContent = text;
+  _tmplFindingsEl.appendChild(li);
+}
+
+function tmplRender(d) {
+  tmplStatusSet('Template complete.', 'ok');
+  _tmplResults.classList.remove('hidden');
+  tmplClear(_tmplFindingsEl);
+  (d.findings || []).forEach(function(f) {
+    tmplNote('[' + String(f.severity || 'info').toUpperCase() + '] ' + (f.title || f.id) +
+      (f.url ? ' · ' + f.url : '') + (f.evidence ? ' — ' + f.evidence : ''));
+  });
+  if (!(d.findings || []).length) tmplNote('No findings for this template.');
+  tmplClear(_tmplMeta);
+  tmplChip('Target: ' + d.target);
+  tmplChip('Template: ' + d.template);
+  tmplChip('Found: ' + d.found);
+  tmplChip('Duration: ' + (d.duration ? (d.duration < 1e9 ? Math.round(d.duration / 1e6) + 'ms' : (d.duration / 1e9).toFixed(2) + 's') : 'n/a'));
+  (d.errors || []).forEach(function(e) { tmplChip('Error: ' + e); });
+
+  _tmplLast = d;
+  _tmplCertId = '';
+  if (_tmplCertStatus) _tmplCertStatus.textContent = '';
+  if (_tmplCertActions) _tmplCertActions.classList.add('hidden');
+  toast('Template finished — ' + d.found + ' finding(s)', 'ok');
+}
+
+function tmplRun(ev) {
+  if (ev) ev.preventDefault();
+  if (!_tmplForm || _tmplBtn.classList.contains('loading')) return;
+  var target = document.getElementById('tmplTarget').value.trim();
+  var yaml = document.getElementById('tmplYAML').value;
+  if (!target) { tmplStatusSet('Enter a target URL first.', 'err'); return; }
+  if (!yaml.trim()) { tmplStatusSet('Paste a template YAML first.', 'err'); return; }
+  _tmplBtn.classList.add('loading');
+  _tmplResults.classList.add('hidden');
+  tmplStatusSet('Running the template against ' + target + '…', '');
+  fetch(API + '/api/templates/run', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      target: target,
+      authorized: document.getElementById('tmplAuthorized').value.trim(),
+      template: yaml
+    })
+  }).then(function(r) {
+    if (r.status === 401) { setLocked(); throw new Error('locked'); }
+    return r.json().then(function(d) { return { r: r, d: d }; });
+  }).then(function(x) {
+    if (!x) return;
+    if (!x.r.ok) {
+      var msg = (x.d && (x.d.reason || x.d.error)) || ('HTTP ' + x.r.status);
+      tmplStatusSet(msg, x.d && x.d.denied ? 'warn' : 'err');
+      toast('Template refused: ' + msg, 'error');
+      return;
+    }
+    tmplRender(x.d);
+  }).catch(function(e) {
+    if (String(e) === 'Error: locked') return;
+    tmplStatusSet('Template failed: ' + e, 'err');
+    toast('Template failed', 'error');
+  }).then(function() { _tmplBtn.classList.remove('loading'); });
+}
+
+function tmplCertIssue() {
+  if (!_tmplLast) return;
+  if (typeof certIssueApi !== 'function') {
+    if (_tmplCertStatus) _tmplCertStatus.textContent = 'Certificate UI is not loaded.';
+    return;
+  }
+  if (_tmplCertStatus) _tmplCertStatus.textContent = 'Issuing…';
+  certIssueApi(_tmplLast, '', 'templates-findings-only').then(function(cert) {
+    if (!cert || !cert.certificate_id) {
+      if (_tmplCertStatus) _tmplCertStatus.textContent = 'Not issued (see Certificate status).';
+      return;
+    }
+    _tmplCertId = cert.certificate_id;
+    if (_tmplCertStatus) _tmplCertStatus.textContent = 'Issued ' + cert.certificate_id;
+    if (_tmplCertActions) _tmplCertActions.classList.remove('hidden');
+    if (typeof showView === 'function') showView('viewCertificate');
+  });
+}
+
+if (_tmplForm) _tmplForm.addEventListener('submit', tmplRun);
+if (_tmplCertBtn) _tmplCertBtn.addEventListener('click', tmplCertIssue);
+if (_tmplCertActions) {
+  [['btnTmplCertJson', 'json'], ['btnTmplCertHtml', 'html'], ['btnTmplCertPdf', 'pdf']].forEach(function(pair) {
+    var el = document.getElementById(pair[0]);
+    if (el) el.addEventListener('click', function() {
+      if (_tmplCertId && typeof certDownloadOrFallback === 'function') certDownloadOrFallback(_tmplCertId, pair[1]);
+    });
+  });
+}

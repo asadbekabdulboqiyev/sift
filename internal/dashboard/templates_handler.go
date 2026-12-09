@@ -28,15 +28,20 @@ type TemplatesRunRequest struct {
 	Template   string `json:"template"`
 }
 
-// TemplatesRunResult is the /api/templates/run response.
+// TemplatesRunResult is the /api/templates/run response. It doubles as the
+// templates report the certificate endpoint accepts: the field names and types
+// match `sift templates --json` (target, templates, found, findings,
+// started_at, duration), so the browser can pass it straight through.
 type TemplatesRunResult struct {
-	OK       bool          `json:"ok"`
-	Target   string        `json:"target"`
-	Template string        `json:"template"`
-	Found    int           `json:"found"`
-	Findings []PentestVuln `json:"findings,omitempty"`
-	Errors   []string      `json:"errors,omitempty"`
-	Duration float64       `json:"duration_seconds"`
+	OK        bool                    `json:"ok"`
+	Target    string                  `json:"target"`
+	Template  string                  `json:"template"`
+	Templates int                     `json:"templates"`
+	Found     int                     `json:"found"`
+	Findings  []scanner.Vulnerability `json:"findings"`
+	Errors    []string                `json:"errors,omitempty"`
+	StartedAt time.Time               `json:"started_at"`
+	Duration  time.Duration           `json:"duration"`
 }
 
 func (s *Server) handleTemplatesRun(w http.ResponseWriter, r *http.Request) {
@@ -107,18 +112,21 @@ func (s *Server) handleTemplatesRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	started := time.Now()
+	started := time.Now().UTC()
 	rawFindings, reqErrs := templates.Run(context.Background(), target, gate, []templates.Template{tmpl})
+	if rawFindings == nil {
+		rawFindings = []scanner.Vulnerability{}
+	}
 
 	result := TemplatesRunResult{
-		OK:       true,
-		Target:   target,
-		Template: tmpl.ID,
-		Found:    len(rawFindings),
-		Duration: time.Since(started).Seconds(),
-	}
-	for _, f := range rawFindings {
-		result.Findings = append(result.Findings, pentestToVuln(f))
+		OK:        true,
+		Target:    target,
+		Template:  tmpl.ID,
+		Templates: 1,
+		Found:     len(rawFindings),
+		Findings:  rawFindings,
+		StartedAt: started,
+		Duration:  time.Since(started),
 	}
 	for _, e := range reqErrs {
 		result.Errors = append(result.Errors, e.Error())

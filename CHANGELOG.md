@@ -20,6 +20,8 @@ a promise of future work.
 
 ### Added
 
+- **Templates panel in the dashboard**: the Nuclei-template runner (already an API at `/api/templates/run`) now has a UI in the Security view: target, ticket, YAML editor, findings. Its run response is itself a templates report, so one button issues an `ss-cert/v3` certificate that covers **these findings only** (the assessment profile is `templates`), with JSON/HTML/PDF downloads from the same panel. Verified end-to-end in a browser: template matched, certificate `ss-cert-f8b89c6d9fc6baa5` issued with exactly the one finding and profile `templates`.
+
 - **Error-based findings are replayed too**: LDAP/XPath/NoSQL findings (CWE-90/643/943) are re-verified by replaying the recorded payload URL and requiring the family's error text to reappear while a benign value in the same query pair does not (the needle lists are shared with the probes, so verifier and detector cannot drift).
 
 - **Host-header injection probe**: a new opt-in intrusive family (`--enable host-header-injection`, reported as `INJ-HOST`) sends two requests with independent forged, non-resolving `Host` values and reports only when both are reflected into a URL - a `Location` header (`high`) or an absolute link in the body (`medium`). A bare echo of the host is ignored, and reflection is labelled `heuristic`. The fetch helper gained per-request overrides (content type, Host) instead of a bare content-type argument.
