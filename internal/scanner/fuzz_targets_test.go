@@ -209,3 +209,27 @@ func FuzzIntrusiveBodyHasNumber(f *testing.F) {
 		}
 	})
 }
+
+// FuzzArithmeticInQuery feeds hostile raw query strings to the verifier's
+// expression locator. When it reports a hit, the pair index and the location
+// must really be inside the query and the decoded value.
+func FuzzArithmeticInQuery(f *testing.F) {
+	f.Add("q=hello%7B%7B18%2A19%7D%7D")
+	f.Add("id=1&x=%zz")
+	f.Add("")
+	f.Fuzz(func(t *testing.T, raw string) {
+		idx, value, loc, ok := arithmeticInQuery(raw)
+		if !ok {
+			return
+		}
+		if pairs := strings.Split(raw, "&"); idx < 0 || idx >= len(pairs) {
+			t.Fatalf("pair index %d out of range for %q", idx, raw)
+		}
+		if loc[0] < 0 || loc[0] >= loc[1] || loc[1] > len(value) {
+			t.Fatalf("location %v outside value %q", loc, value)
+		}
+		if !arithmeticExprRe.MatchString(value[loc[0]:loc[1]]) {
+			t.Fatalf("location %v does not hold an expression: %q", loc, value[loc[0]:loc[1]])
+		}
+	})
+}

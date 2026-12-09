@@ -12,7 +12,9 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -342,6 +344,74 @@ func TestVerifCommandInjectionSignatureProbable(t *testing.T) {
 	plain := Vulnerability{CWE: "CWE-918", URL: "http://127.0.0.1:1/fetch?url=x"}
 	if got := v.Check("", plain); got.Confidence != ConfPossible {
 		t.Fatalf("plain SSRF heuristic graded %q, want possible (evidence: %s)", got.Confidence, got.Evidence)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Arithmetic families (SSTI, command injection)
+// ---------------------------------------------------------------------------
+
+func TestVerifSSTIArithmeticConfirmed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if m := arithmeticExprRe.FindStringSubmatch(r.URL.Query().Get("q")); m != nil {
+			a, _ := strconv.Atoi(m[1])
+			b, _ := strconv.Atoi(m[2])
+			fmt.Fprintf(w, "<html>result: %d</html>", a*b)
+			return
+		}
+		fmt.Fprint(w, "<html>no expression</html>")
+	}))
+	defer srv.Close()
+
+	v := NewVerifier(2 * time.Second)
+	vuln := Vulnerability{
+		CWE:       "CWE-1336",
+		URL:       srv.URL + "/?q=" + url.QueryEscape("hello{{18*19}}"),
+		Parameter: "q",
+	}
+	got := v.Check(srv.URL, vuln)
+	if got.Confidence != ConfConfirmed {
+		t.Fatalf("re-evaluated arithmetic graded %q, want confirmed (evidence: %s)", got.Confidence, got.Evidence)
+	}
+	if got.Evidence == "" {
+		t.Fatal("confirmed verdict must explain why")
+	}
+}
+
+func TestVerifArithmeticCachedProductProbable(t *testing.T) {
+	var mu sync.Mutex
+	cached := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if cached == "" {
+			if m := arithmeticExprRe.FindStringSubmatch(r.URL.Query().Get("q")); m != nil {
+				a, _ := strconv.Atoi(m[1])
+				b, _ := strconv.Atoi(m[2])
+				cached = fmt.Sprintf("<html>result: %d</html>", a*b)
+			}
+		}
+		fmt.Fprint(w, cached)
+	}))
+	defer srv.Close()
+
+	v := NewVerifier(2 * time.Second)
+	vuln := Vulnerability{
+		CWE: "CWE-78",
+		URL: srv.URL + "/?q=" + url.QueryEscape("x; echo $((18*19)) ;"),
+	}
+	got := v.Check(srv.URL, vuln)
+	if got.Confidence != ConfProbable {
+		t.Fatalf("cached product graded %q, want probable (evidence: %s)", got.Confidence, got.Evidence)
+	}
+}
+
+func TestVerifArithmeticWithoutExpressionFallsBack(t *testing.T) {
+	v := NewVerifier(2 * time.Second)
+	vuln := Vulnerability{CWE: "CWE-1336", URL: "http://127.0.0.1:1/?q=x", Evidence: "template syntax error"}
+	got := v.Check("", vuln)
+	if got.Confidence != ConfPossible {
+		t.Fatalf("no-expression finding graded %q, want possible (evidence: %s)", got.Confidence, got.Evidence)
 	}
 }
 

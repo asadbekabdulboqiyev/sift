@@ -18,6 +18,8 @@ a promise of future work.
 
 ### Added
 
+- **Arithmetic findings are actively re-verified**: the false-positive verifier replays SSTI/command-injection URLs and re-computes an independent random pair in the same carrier (every other query byte preserved), so an evaluated product is `confirmed`, a cached or echoed one is downgraded to `probable`, and findings without an expression keep the recorded-signature heuristic.
+
 - **NoSQL-injection probe**: a new opt-in intrusive family (`--enable nosql-injection`, reported as `INJ-NOSQL`) appends operator and string-breaking payloads to at most two parameters and reports only NoSQL driver error text that neither the untouched baseline nor a benign same-shape control produces. `heuristic`, sharing the LDAP/XPath error engine (CWE-943).
 
 - **XPath-injection probe**: a new opt-in intrusive family (`--enable xpath-injection`, reported as `INJ-XPATH`) appends expression-breaking payloads to at most two parameters and reports only XPath error text that neither the untouched baseline nor a benign same-shape control produces. `heuristic`, like the LDAP probe; the two share one control-vetoed error-based engine.

@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -143,6 +144,8 @@ func (v *Verifier) Check(targetURL string, vuln Vulnerability) Verdict {
 		return v.verifyRedirect(requestURL)
 	case clsDeterministic:
 		return v.verifyDeterministic(requestURL, vuln)
+	case clsArithmetic:
+		return v.verifyArithmetic(requestURL, vuln)
 	default:
 		return verifyOther(vuln)
 	}
@@ -208,6 +211,7 @@ const (
 	clsTraversal     = "traversal"
 	clsRedirect      = "redirect"
 	clsDeterministic = "deterministic"
+	clsArithmetic    = "arithmetic"
 	clsOther         = "other"
 )
 
@@ -235,6 +239,10 @@ func classifyFinding(vuln Vulnerability) string {
 		return clsTraversal
 	case "CWE-601":
 		return clsRedirect
+	case "CWE-1336", "CWE-78":
+		// Template and shell arithmetic: the payload URL itself can be
+		// replayed and re-computed with an independent pair.
+		return clsArithmetic
 	}
 	if deterministicCWETags[cwe] {
 		return clsDeterministic
@@ -766,7 +774,97 @@ func readCookies(page *verifyPage) []*http.Cookie {
 }
 
 // ---------------------------------------------------------------------------
-// Everything else (SSRF CWE-918, command injection CWE-78, CORS, auth, ...)
+// Arithmetic families (SSTI CWE-1336, command injection CWE-78)
+// ---------------------------------------------------------------------------
+
+var arithmeticExprRe = regexp.MustCompile(`(\d{1,4})\*(\d{1,4})`)
+
+// arithmeticInQuery finds the first raw query pair that carries an arithmetic
+// expression. It returns the pair's index, its decoded value and the
+// expression's location inside that value.
+func arithmeticInQuery(rawQuery string) (int, string, []int, bool) {
+	for idx, pair := range strings.Split(rawQuery, "&") {
+		_, rawVal, found := strings.Cut(pair, "=")
+		if !found {
+			continue
+		}
+		decoded, err := url.QueryUnescape(rawVal)
+		if err != nil {
+			continue
+		}
+		if loc := arithmeticExprRe.FindStringIndex(decoded); loc != nil {
+			return idx, decoded, loc, true
+		}
+	}
+	return 0, "", nil, false
+}
+
+// arithmeticProduct computes "a*b" when expr is exactly that shape.
+func arithmeticProduct(expr string) (string, bool) {
+	m := arithmeticExprRe.FindStringSubmatch(expr)
+	if m == nil {
+		return "", false
+	}
+	a, errA := strconv.Atoi(m[1])
+	b, errB := strconv.Atoi(m[2])
+	if errA != nil || errB != nil {
+		return "", false
+	}
+	return strconv.Itoa(a * b), true
+}
+
+// verifyArithmetic replays the recorded payload URL and then a fresh
+// independent pair in the same carrier, preserving every other query byte. A
+// target that evaluates both is confirmed; a product that only reproduces from
+// a cache or an echo is probable; anything else stays possible. A finding with
+// no arithmetic expression in its URL falls back to the recorded-signature
+// heuristic.
+func (v *Verifier) verifyArithmetic(requestURL string, vuln Vulnerability) Verdict {
+	u, err := url.Parse(requestURL)
+	if err != nil {
+		return verifyOther(vuln)
+	}
+	idx, value, loc, ok := arithmeticInQuery(u.RawQuery)
+	if !ok {
+		return verifyOther(vuln)
+	}
+	product, ok := arithmeticProduct(value[loc[0]:loc[1]])
+	if !ok {
+		return verifyOther(vuln)
+	}
+	page, err := v.fetch(requestURL)
+	if err != nil {
+		return unreachableVerdict(err)
+	}
+	if !intrusiveBodyHasNumber([]byte(page.body), product) {
+		return Verdict{Confidence: ConfPossible,
+			Evidence: fmt.Sprintf("the recorded arithmetic product %s did not reappear on replay", product)}
+	}
+
+	// Independent pair in the same pair, every other byte preserved: a cached
+	// or static page cannot contain the new product.
+	pairs := strings.Split(u.RawQuery, "&")
+	a, b := intrusiveRandOperand(), intrusiveRandOperand()
+	newExpr := strconv.Itoa(a) + "*" + strconv.Itoa(b)
+	newValue := value[:loc[0]] + newExpr + value[loc[1]:]
+	key, _, _ := strings.Cut(pairs[idx], "=")
+	pairs[idx] = key + "=" + url.QueryEscape(newValue)
+	u.RawQuery = strings.Join(pairs, "&")
+	ctrl, err := v.fetch(u.String())
+	if err != nil {
+		return unreachableVerdict(err)
+	}
+	newProduct := strconv.Itoa(a * b)
+	if !intrusiveBodyHasNumber([]byte(ctrl.body), newProduct) {
+		return Verdict{Confidence: ConfProbable,
+			Evidence: fmt.Sprintf("the recorded product %s reproduced, but the independent pair %s did not (possible cache or echo)", product, newProduct)}
+	}
+	return Verdict{Confidence: ConfConfirmed,
+		Evidence: fmt.Sprintf("two independent arithmetic pairs were evaluated (%s and %s)", product, newProduct)}
+}
+
+// ---------------------------------------------------------------------------
+// Everything else (SSRF CWE-918, CORS, auth, ...)
 // ---------------------------------------------------------------------------
 
 // verifyOther keeps heuristic classes conservative: possible by default,
