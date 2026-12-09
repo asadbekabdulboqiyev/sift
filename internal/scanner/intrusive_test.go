@@ -142,6 +142,7 @@ func intrusiveAllFamilies() IntrusiveOptions {
 		XXE:               true,
 		LDAPInjection:     true,
 		XPathInjection:    true,
+		NoSQLInjection:    true,
 		WriteMethodProbes: true,
 	}
 }
@@ -224,6 +225,12 @@ func intrusiveSink() http.HandlerFunc {
 		if strings.Contains(id, "]|//*[") {
 			w.WriteHeader(http.StatusInternalServerError)
 			io.WriteString(w, "javax.xml.xpath.XPathExpressionException: invalid XPath expression")
+			return
+		}
+		// The NoSQL sink: only the operator payload reaches this.
+		if strings.Contains(id, `"$gt"`) {
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, "MongoError: unknown operator $gt")
 			return
 		}
 		if id != "" {
@@ -472,6 +479,7 @@ func TestIntrusiveEnabledList(t *testing.T) {
 		intrusiveProbeXXE,
 		intrusiveProbeLDAP,
 		intrusiveProbeXPath,
+		intrusiveProbeNoSQL,
 		intrusiveProbeWriteMethod,
 	}
 
@@ -491,6 +499,7 @@ func TestIntrusiveEnabledList(t *testing.T) {
 		{"xxe only", IntrusiveOptions{XXE: true}, []string{intrusiveProbeXXE}},
 		{"ldap only", IntrusiveOptions{LDAPInjection: true}, []string{intrusiveProbeLDAP}},
 		{"xpath only", IntrusiveOptions{XPathInjection: true}, []string{intrusiveProbeXPath}},
+		{"nosql only", IntrusiveOptions{NoSQLInjection: true}, []string{intrusiveProbeNoSQL}},
 		{"write only", IntrusiveOptions{WriteMethodProbes: true}, []string{intrusiveProbeWriteMethod}},
 		{"all", all, wantAll},
 	}
@@ -1683,7 +1692,82 @@ func TestIntrusiveXPathInjection(t *testing.T) {
 	})
 }
 
-// ── probe 11: write methods ─────────────────────────────────────────────────
+// ── probe 11: NoSQL injection ───────────────────────────────────────────────
+
+func TestIntrusiveNoSQLInjection(t *testing.T) {
+	t.Run("a payload-only driver error is reported", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.Contains(r.URL.Query().Get("q"), "$gt") {
+				w.WriteHeader(http.StatusBadRequest)
+				io.WriteString(w, "MongoError: unknown operator $gt")
+				return
+			}
+			io.WriteString(w, "ok")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{NoSQLInjection: true})
+		findings := s.ScanAll(context.Background())
+		if len(findings) != 1 {
+			t.Fatalf("got %d findings, want 1 (one per parameter)", len(findings))
+		}
+		v := findings[0]
+		if v.Title != "NoSQL injection indicator: driver error disclosed" {
+			t.Errorf("Title = %q", v.Title)
+		}
+		if v.Severity != "high" || v.CWE != "CWE-943" || v.Parameter != "q" {
+			t.Errorf("finding metadata = severity %q cwe %q param %q", v.Severity, v.CWE, v.Parameter)
+		}
+		if !strings.HasPrefix(v.Evidence, "confidence="+intrusiveConfidenceHeuristic) {
+			t.Errorf("Evidence = %q, want a confidence=heuristic prefix", v.Evidence)
+		}
+		if len(v.References) == 0 || v.PoC == "" || v.Impact == "" || v.Remediation == "" {
+			t.Errorf("finding is missing a required field: %+v", v)
+		}
+	})
+
+	t.Run("an endpoint that always leaks the error is not reported", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, "MongoError: unknown operator $gt")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{NoSQLInjection: true})
+		if findings := s.ScanAll(context.Background()); len(findings) != 0 {
+			t.Errorf("an always-leaking target reported %d findings, want 0 (control veto)", len(findings))
+		}
+	})
+
+	t.Run("a reflected payload without an error is not reported", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, r.URL.Query().Get("q"))
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{NoSQLInjection: true})
+		if findings := s.ScanAll(context.Background()); len(findings) != 0 {
+			t.Errorf("a reflecting target reported %d findings, want 0", len(findings))
+		}
+	})
+
+	t.Run("a disabled family sends nothing", func(t *testing.T) {
+		rec := &intrusiveRecorder{}
+		srv := httptest.NewServer(rec.wrap(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, "ok")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=1", IntrusiveOptions{SSTI: true})
+		_ = s.ScanAll(context.Background())
+		for _, r := range rec.list() {
+			if strings.Contains(r.url, "%24gt") || strings.Contains(r.url, intrusiveNoSQLControlTag) {
+				t.Errorf("a NoSQL payload was sent with the family off: %s", r.url)
+			}
+		}
+	})
+}
+
+// ── probe 12: write methods ─────────────────────────────────────────────────
 
 func TestIntrusiveWriteMethodProbes(t *testing.T) {
 	scan := func(t *testing.T, target *intrusiveWriteTarget) (*intrusiveRecorder, []Vulnerability) {
@@ -1902,6 +1986,7 @@ func TestIntrusiveSinkFamilyIsolation(t *testing.T) {
 		{intrusiveProbeXXE, IntrusiveOptions{XXE: true}, "XXE: external entity resolved"},
 		{intrusiveProbeLDAP, IntrusiveOptions{LDAPInjection: true}, "LDAP injection indicator:"},
 		{intrusiveProbeXPath, IntrusiveOptions{XPathInjection: true}, "XPath injection indicator:"},
+		{intrusiveProbeNoSQL, IntrusiveOptions{NoSQLInjection: true}, "NoSQL injection indicator:"},
 		{intrusiveProbeWriteMethod, IntrusiveOptions{WriteMethodProbes: true}, "HTTP write method"},
 	}
 
@@ -1963,13 +2048,15 @@ func TestIntrusiveSinkFamilyIsolation(t *testing.T) {
 				seen[intrusiveProbeLDAP] = true
 			case strings.HasPrefix(v.Title, "XPath injection indicator:"):
 				seen[intrusiveProbeXPath] = true
+			case strings.HasPrefix(v.Title, "NoSQL injection indicator:"):
+				seen[intrusiveProbeNoSQL] = true
 			case strings.HasPrefix(v.Title, "HTTP write method"):
 				seen[intrusiveProbeWriteMethod] = true
 			}
 		}
 		for _, name := range []string{
 			intrusiveProbeCRLF, intrusiveProbeBooleanSQLi, intrusiveProbeTraversal,
-			intrusiveProbeSSRF, intrusiveProbeSSTI, intrusiveProbeCmdInj, intrusiveProbeXXE, intrusiveProbeLDAP, intrusiveProbeXPath, intrusiveProbeWriteMethod,
+			intrusiveProbeSSRF, intrusiveProbeSSTI, intrusiveProbeCmdInj, intrusiveProbeXXE, intrusiveProbeLDAP, intrusiveProbeXPath, intrusiveProbeNoSQL, intrusiveProbeWriteMethod,
 		} {
 			if !seen[name] {
 				t.Errorf("the %s family reported nothing against a sink that carries its signal", name)

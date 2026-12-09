@@ -18,6 +18,8 @@ a promise of future work.
 
 ### Added
 
+- **NoSQL-injection probe**: a new opt-in intrusive family (`--enable nosql-injection`, reported as `INJ-NOSQL`) appends operator and string-breaking payloads to at most two parameters and reports only NoSQL driver error text that neither the untouched baseline nor a benign same-shape control produces. `heuristic`, sharing the LDAP/XPath error engine (CWE-943).
+
 - **XPath-injection probe**: a new opt-in intrusive family (`--enable xpath-injection`, reported as `INJ-XPATH`) appends expression-breaking payloads to at most two parameters and reports only XPath error text that neither the untouched baseline nor a benign same-shape control produces. `heuristic`, like the LDAP probe; the two share one control-vetoed error-based engine.
 
 - **LDAP-injection probe**: a new opt-in intrusive family (`--enable ldap-injection`, reported as `INJ-LDAP`) appends filter-breaking payloads (`*)(uid=*`, `*)(objectClass=*`, `|(uid=*`) to at most two parameters and reports only LDAP error text that neither the untouched baseline nor a benign same-shape control produces. Every finding is `heuristic`: an error is a signal, not proof of a query.

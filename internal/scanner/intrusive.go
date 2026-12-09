@@ -126,6 +126,11 @@ type IntrusiveOptions struct {
 	// baseline nor a benign same-shape control produces.
 	XPathInjection bool
 
+	// NoSQLInjection injects query-operator and string-breaking payloads and
+	// reports only when the target discloses a NoSQL driver error that neither
+	// the untouched baseline nor a benign same-shape control produces.
+	NoSQLInjection bool
+
 	// WriteMethodProbes issues PUT and DELETE against a random, provably
 	// nonexistent path. It is the only probe that writes anything.
 	WriteMethodProbes bool
@@ -224,7 +229,7 @@ func (i *IntrusiveScanner) Enabled() []string {
 	if i == nil {
 		return []string{}
 	}
-	names := make([]string, 0, 11)
+	names := make([]string, 0, 12)
 	if i.opts.CRLFInjection {
 		names = append(names, intrusiveProbeCRLF)
 	}
@@ -254,6 +259,9 @@ func (i *IntrusiveScanner) Enabled() []string {
 	}
 	if i.opts.XPathInjection {
 		names = append(names, intrusiveProbeXPath)
+	}
+	if i.opts.NoSQLInjection {
+		names = append(names, intrusiveProbeNoSQL)
 	}
 	if i.opts.WriteMethodProbes {
 		names = append(names, intrusiveProbeWriteMethod)
@@ -292,6 +300,7 @@ func (i *IntrusiveScanner) ScanAll(ctx context.Context) []Vulnerability {
 		findings = append(findings, i.scanXXE(ctx, ep)...)
 		findings = append(findings, i.scanLDAPInjection(ctx, ep)...)
 		findings = append(findings, i.scanXPathInjection(ctx, ep)...)
+		findings = append(findings, i.scanNoSQLInjection(ctx, ep)...)
 	}
 	if !i.gateClosed && ctx.Err() == nil && i.opts.WriteMethodProbes {
 		findings = append(findings, i.scanWriteMethods(ctx)...)
@@ -314,10 +323,11 @@ const (
 // per candidate) + CMDi 25 (1 baseline + 4 payloads x 2 params, plus at most
 // one confirmation and one control per candidate) + XXE 4 (canary + payload
 // per signature) + LDAP 9 (1 baseline + 2 params x (1 control + 3 payloads))
-// + XPath 10 (1 baseline + 2 params x (1 control + 4 payloads)) = 121, times 5
-// endpoints = 605, plus the time-based cap (18, counted separately) and the
-// write-method probe (4).
-const intrusiveMaxTotalRequests = 640
+// + XPath 10 (1 baseline + 2 params x (1 control + 4 payloads)) + NoSQL 9
+// (1 baseline + 2 params x (1 control + 3 payloads)) = 130, times 5 endpoints =
+// 650, plus the time-based cap (18, counted separately) and the write-method
+// probe (4).
+const intrusiveMaxTotalRequests = 672
 
 // intrusiveLengthDeltaPercent is the materiality bar: a body difference only
 // counts when the SHA-256 differs AND the length differs by more than this
@@ -342,6 +352,7 @@ const (
 	intrusiveProbeXXE         = "xxe"
 	intrusiveProbeLDAP        = "ldap-injection"
 	intrusiveProbeXPath       = "xpath-injection"
+	intrusiveProbeNoSQL       = "nosql-injection"
 	intrusiveProbeWriteMethod = "write-method-probes"
 )
 
@@ -624,6 +635,44 @@ var intrusiveXPathProbe = intrusiveErrorProbe{
 	remediation: "Never build XPath from user input. Use parameterised XPath or a fixed expression with variables, and validate values against a strict allowlist.",
 }
 
+// NoSQL injection. The payloads break string/JSON parsing or inject a query
+// operator; the needles are driver error text, control-vetoed like LDAP/XPath.
+var intrusiveNoSQLPayloads = []string{
+	`'"\`,
+	`' || '1'=='1`,
+	`{"$gt": ""}`,
+}
+
+var intrusiveNoSQLErrorNeedles = []string{
+	"bsontypeerror",
+	"mongoerror",
+	"mongodb",
+	"cast to objectid failed",
+	"e11000",
+	"unknown operator",
+}
+
+const (
+	intrusiveNoSQLMaxParams  = 2
+	intrusiveNoSQLControlTag = "ssnctl"
+)
+
+var intrusiveNoSQLProbe = intrusiveErrorProbe{
+	family:      "NoSQL",
+	payloads:    intrusiveNoSQLPayloads,
+	needles:     intrusiveNoSQLErrorNeedles,
+	maxParams:   intrusiveNoSQLMaxParams,
+	controlTag:  intrusiveNoSQLControlTag,
+	title:       "NoSQL injection indicator: driver error disclosed",
+	category:    "A03:2021 - Injection",
+	cvss:        8.2,
+	cwe:         "CWE-943",
+	confidence:  intrusiveConfidenceHeuristic,
+	references:  intrusiveRefNoSQL,
+	impact:      "NoSQL injection can bypass authentication and read or modify documents beyond the intended query.",
+	remediation: "Never pass raw user input into a query document. Cast and validate types, reject operator keys such as $gt/$ne in user input, and use an ODM's typed query builder.",
+}
+
 // Write-method probe caps. The path is random per run, and a GET must prove it
 // is a 404 before anything is written.
 const (
@@ -684,6 +733,10 @@ var (
 		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Injection/09-Testing_for_XPath_Injection",
 		"https://owasp.org/Top10/A03_2021-Injection/",
 		"https://cwe.mitre.org/data/definitions/643.html",
+	}
+	intrusiveRefNoSQL = []string{
+		"https://owasp.org/Top10/A03_2021-Injection/",
+		"https://cwe.mitre.org/data/definitions/943.html",
 	}
 	intrusiveRefWriteMethod = []string{
 		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management/06-HTTP_Methods",
@@ -1968,6 +2021,14 @@ func (i *IntrusiveScanner) scanXPathInjection(ctx context.Context, ep intrusiveE
 		return []Vulnerability{}
 	}
 	return i.scanErrorBased(ctx, ep, intrusiveXPathProbe)
+}
+
+// scanNoSQLInjection probes for NoSQL driver errors (heuristic).
+func (i *IntrusiveScanner) scanNoSQLInjection(ctx context.Context, ep intrusiveEndpoint) []Vulnerability {
+	if !i.opts.NoSQLInjection {
+		return []Vulnerability{}
+	}
+	return i.scanErrorBased(ctx, ep, intrusiveNoSQLProbe)
 }
 
 // ── probe 10: HTTP write methods ─────────────────────────────────────────────
