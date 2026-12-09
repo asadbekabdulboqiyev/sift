@@ -228,7 +228,11 @@ function probeAuth() {
 }
 
 function guardStatus(r) {
-  if (r && (r.status === 401 || r.status === 403)) { setLocked(); return true; }
+  // Only an authentication challenge locks the whole dashboard. A 403 is a
+  // per-action refusal (RBAC, CSRF or a scan-policy denial) and must surface
+  // as a normal error, not as a lock over every panel. The auth middleware
+  // answers a missing/invalid credential with 401 + WWW-Authenticate.
+  if (r && r.status === 401) { setLocked(); return true; }
   return false;
 }
 
