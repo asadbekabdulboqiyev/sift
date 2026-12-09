@@ -154,6 +154,24 @@ cross-tool rows come from different moments on a busy laptop, so only the
 direction is quoted - Sift is now in k6's range (ahead here) and still behind
 wrk2, and ahead of Locust. No over-the-network or lab claim is made.
 
+## 2026-12-09 - full harness run (median of 3, fresh server per rep)
+
+`scripts/bench-compare.sh` with `BENCH_USERS=100 BENCH_SECONDS=5 BENCH_REPS=3`,
+demo-store `/health`, loopback, commit `b1e9070`:
+
+| Tool | Median req/s | Errors |
+|---|---|---|
+| wrk2 | 194,155 | 0 |
+| Sift | 118,487 | 0 |
+| k6 | 100,014 | 0 |
+| Locust | 3,917 | 0 |
+
+Each tool ran against a fresh server with a cooldown between reps, parsed
+natively (Sift JSON, k6 summary export, Locust CSV, wrk text). Read honestly:
+the client and target share this machine, pacing differs by tool culture, and
+this is a consumer laptop - quote direction only. Sift is ~1.6x behind wrk2 (a
+minimal C client), ~18% ahead of k6, and ~30x ahead of Locust.
+
 ## Pending
 
 - Cross-tool runs with wrk2/Gatling/Locust installed; over-the-network
