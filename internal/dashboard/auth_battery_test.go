@@ -189,8 +189,13 @@ func TestTokenHelpersBattery(t *testing.T) {
 			if len(raw) != wantLen {
 				t.Fatalf("token length = %d, want %d", len(raw), wantLen)
 			}
-			if again, _ := GenerateToken(n); again == tok {
-				t.Fatal("two tokens are identical")
+			// Two independent draws must differ only once the token has
+			// enough entropy for a collision to be negligible: a 1-byte
+			// token collides with probability 1/256, which is not a defect.
+			if wantLen >= 8 {
+				if again, _ := GenerateToken(n); again == tok {
+					t.Fatal("two tokens are identical")
+				}
 			}
 		})
 	}
