@@ -50,6 +50,31 @@ type dslEnv struct {
 	InteractionRequests []string
 	Path                string
 	Vars                map[string]string
+	// All is the combined header+body haystack for this response (computed
+	// once by the runner); Lower caches lowercased views for
+	// case-insensitive matchers. Both are optional: zero values fall back
+	// to recomputing.
+	All   string
+	Lower *lowerCache
+}
+
+// lowerCache memoizes lowercased haystacks within one response so several
+// case-insensitive matchers do not each rescan and reallocate the same text.
+type lowerCache struct{ m map[string]string }
+
+func (c *lowerCache) get(key, s string) string {
+	if c == nil {
+		return strings.ToLower(s)
+	}
+	if v, ok := c.m[key]; ok {
+		return v
+	}
+	v := strings.ToLower(s)
+	if c.m == nil {
+		c.m = make(map[string]string, 3)
+	}
+	c.m[key] = v
+	return v
 }
 
 type dslKind int

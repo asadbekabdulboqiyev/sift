@@ -310,6 +310,8 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 		InteractionRequests: interactionRequests,
 		Path:                target.Path,
 		Vars:                envVars,
+		All:                 haystack,
+		Lower:               &lowerCache{},
 	}
 
 	// Extractors run on every response (matched or not — chaining is
@@ -434,7 +436,11 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 func evalMatcher(m Matcher, status int, headerHaystack, bodyHaystack string, env dslEnv) (bool, string) {
 	// Part selection (Nuclei parity): header/body test only that slice of
 	// the response; all (the default) tests the historical combined dump.
-	haystack := headerHaystack + "\n" + bodyHaystack
+	// The runner computes the combined haystack once and passes it in.
+	haystack := env.All
+	if haystack == "" {
+		haystack = headerHaystack + "\n" + bodyHaystack
+	}
 	switch {
 	case m.Part == "interactsh_protocol":
 		haystack = strings.Join(env.Interactions, "\n")
@@ -528,7 +534,7 @@ func evalMatcher(m Matcher, status int, headerHaystack, bodyHaystack string, env
 	case "word":
 		hay := haystack
 		if m.CaseInsensitive {
-			hay = strings.ToLower(haystack)
+			hay = env.Lower.get("word:"+m.Part, haystack)
 		}
 		for _, w := range m.Words {
 			needle := w
