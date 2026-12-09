@@ -140,6 +140,7 @@ func intrusiveAllFamilies() IntrusiveOptions {
 		SSTI:              true,
 		CommandInjection:  true,
 		XXE:               true,
+		LDAPInjection:     true,
 		WriteMethodProbes: true,
 	}
 }
@@ -210,6 +211,13 @@ func intrusiveSink() http.HandlerFunc {
 		// than an echo.
 		id = intrusiveSinkTemplateEval(id)
 		id = intrusiveSinkShellEval(id)
+		// The LDAP sink: a filter-breaking payload leaks an error only for
+		// the payload, never for the benign control.
+		if strings.Contains(id, "*)(uid=*") {
+			w.WriteHeader(http.StatusInternalServerError)
+			io.WriteString(w, "javax.naming.NamingException: invalid DN syntax")
+			return
+		}
 		if id != "" {
 			// The CRLF carrier sink: the decoded value is echoed with CR and LF
 			// intact, so the injected control characters survive into the body.
@@ -454,6 +462,7 @@ func TestIntrusiveEnabledList(t *testing.T) {
 		intrusiveProbeSSTI,
 		intrusiveProbeCmdInj,
 		intrusiveProbeXXE,
+		intrusiveProbeLDAP,
 		intrusiveProbeWriteMethod,
 	}
 
@@ -471,6 +480,7 @@ func TestIntrusiveEnabledList(t *testing.T) {
 		{"ssti only", IntrusiveOptions{SSTI: true}, []string{intrusiveProbeSSTI}},
 		{"command injection only", IntrusiveOptions{CommandInjection: true}, []string{intrusiveProbeCmdInj}},
 		{"xxe only", IntrusiveOptions{XXE: true}, []string{intrusiveProbeXXE}},
+		{"ldap only", IntrusiveOptions{LDAPInjection: true}, []string{intrusiveProbeLDAP}},
 		{"write only", IntrusiveOptions{WriteMethodProbes: true}, []string{intrusiveProbeWriteMethod}},
 		{"all", all, wantAll},
 	}
@@ -1513,7 +1523,82 @@ func TestIntrusiveXXE(t *testing.T) {
 	})
 }
 
-// ── probe 9: write methods ───────────────────────────────────────────────────
+// ── probe 9: LDAP injection ─────────────────────────────────────────────────
+
+func TestIntrusiveLDAPInjection(t *testing.T) {
+	t.Run("a payload-only filter error is reported", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.Contains(r.URL.Query().Get("q"), "uid=*") {
+				w.WriteHeader(http.StatusInternalServerError)
+				io.WriteString(w, "javax.naming.NamingException: invalid DN syntax")
+				return
+			}
+			io.WriteString(w, "ok")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{LDAPInjection: true})
+		findings := s.ScanAll(context.Background())
+		if len(findings) != 1 {
+			t.Fatalf("got %d findings, want 1 (one per parameter)", len(findings))
+		}
+		v := findings[0]
+		if v.Title != "LDAP injection indicator: filter error disclosed" {
+			t.Errorf("Title = %q", v.Title)
+		}
+		if v.Severity != "high" || v.CWE != "CWE-90" || v.Parameter != "q" {
+			t.Errorf("finding metadata = severity %q cwe %q param %q", v.Severity, v.CWE, v.Parameter)
+		}
+		if !strings.HasPrefix(v.Evidence, "confidence="+intrusiveConfidenceHeuristic) {
+			t.Errorf("Evidence = %q, want a confidence=heuristic prefix", v.Evidence)
+		}
+		if len(v.References) == 0 || v.PoC == "" || v.Impact == "" || v.Remediation == "" {
+			t.Errorf("finding is missing a required field: %+v", v)
+		}
+	})
+
+	t.Run("an endpoint that always leaks the error is not reported", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, "javax.naming.NamingException: invalid DN syntax")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{LDAPInjection: true})
+		if findings := s.ScanAll(context.Background()); len(findings) != 0 {
+			t.Errorf("an always-leaking target reported %d findings, want 0 (control veto)", len(findings))
+		}
+	})
+
+	t.Run("a reflected payload without an error is not reported", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, r.URL.Query().Get("q"))
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{LDAPInjection: true})
+		if findings := s.ScanAll(context.Background()); len(findings) != 0 {
+			t.Errorf("a reflecting target reported %d findings, want 0", len(findings))
+		}
+	})
+
+	t.Run("a disabled family sends nothing", func(t *testing.T) {
+		rec := &intrusiveRecorder{}
+		srv := httptest.NewServer(rec.wrap(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, "ok")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=1", IntrusiveOptions{SSTI: true})
+		_ = s.ScanAll(context.Background())
+		for _, r := range rec.list() {
+			if strings.Contains(r.url, "%2A%29%28") || strings.Contains(r.url, intrusiveLDAPControlTag) {
+				t.Errorf("an LDAP payload was sent with the family off: %s", r.url)
+			}
+		}
+	})
+}
+
+// ── probe 10: write methods ─────────────────────────────────────────────────
 
 func TestIntrusiveWriteMethodProbes(t *testing.T) {
 	scan := func(t *testing.T, target *intrusiveWriteTarget) (*intrusiveRecorder, []Vulnerability) {
@@ -1730,6 +1815,7 @@ func TestIntrusiveSinkFamilyIsolation(t *testing.T) {
 		{intrusiveProbeSSTI, IntrusiveOptions{SSTI: true}, "Server-side template injection:"},
 		{intrusiveProbeCmdInj, IntrusiveOptions{CommandInjection: true}, "Command injection indicator:"},
 		{intrusiveProbeXXE, IntrusiveOptions{XXE: true}, "XXE: external entity resolved"},
+		{intrusiveProbeLDAP, IntrusiveOptions{LDAPInjection: true}, "LDAP injection indicator:"},
 		{intrusiveProbeWriteMethod, IntrusiveOptions{WriteMethodProbes: true}, "HTTP write method"},
 	}
 
@@ -1787,13 +1873,15 @@ func TestIntrusiveSinkFamilyIsolation(t *testing.T) {
 				seen[intrusiveProbeCmdInj] = true
 			case strings.HasPrefix(v.Title, "XXE: external entity resolved"):
 				seen[intrusiveProbeXXE] = true
+			case strings.HasPrefix(v.Title, "LDAP injection indicator:"):
+				seen[intrusiveProbeLDAP] = true
 			case strings.HasPrefix(v.Title, "HTTP write method"):
 				seen[intrusiveProbeWriteMethod] = true
 			}
 		}
 		for _, name := range []string{
 			intrusiveProbeCRLF, intrusiveProbeBooleanSQLi, intrusiveProbeTraversal,
-			intrusiveProbeSSRF, intrusiveProbeSSTI, intrusiveProbeCmdInj, intrusiveProbeXXE, intrusiveProbeWriteMethod,
+			intrusiveProbeSSRF, intrusiveProbeSSTI, intrusiveProbeCmdInj, intrusiveProbeXXE, intrusiveProbeLDAP, intrusiveProbeWriteMethod,
 		} {
 			if !seen[name] {
 				t.Errorf("the %s family reported nothing against a sink that carries its signal", name)

@@ -38,7 +38,7 @@ const (
 // order. One table so the help text, the validation and the mapping to
 // IntrusiveOptions cannot drift apart.
 var owaspFamilies = []string{
-	"crlf", "boolean-sqli", "time-sqli", "path-traversal", "ssrf", "ssti", "command-injection", "xxe", "write-methods",
+	"crlf", "boolean-sqli", "time-sqli", "path-traversal", "ssrf", "ssti", "command-injection", "xxe", "ldap-injection", "write-methods",
 }
 
 // owaspCategoryIDs is the fixed OWASP Top 10 order the API reports in. The
@@ -154,6 +154,7 @@ func owaspFamilyOptions(intrusive bool, families []string) (scanner.IntrusiveOpt
 			SSTI:              true,
 			CommandInjection:  true,
 			XXE:               true,
+			LDAPInjection:     true,
 			WriteMethodProbes: true,
 		}, nil
 	}
@@ -187,6 +188,8 @@ func owaspFamilyOptions(intrusive bool, families []string) (scanner.IntrusiveOpt
 			o.CommandInjection = true
 		case "xxe":
 			o.XXE = true
+		case "ldap-injection":
+			o.LDAPInjection = true
 		case "write-methods":
 			o.WriteMethodProbes = true
 		}

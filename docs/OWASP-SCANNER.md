@@ -87,6 +87,7 @@ or `pentest` commands**.
 | `INJ-CRLF` | [WSTG-INPV-15](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/15-Testing_for_HTTP_Splitting_Smuggling) | One request with encoded CR/LF sequences in a parameter that influences a response header. `new`. | An injected header name appears in the response, or the response is split. Header-injection confirmation is reported as `high`; response splitting as `heuristic`. | **OFF** (`--intrusive --enable crlf`) | high | low-bounded |
 | `INJ-SSTI` | [WSTG-INPV-18](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/18-Testing_for_Server-side_Template_Injection) | Arithmetic expressions with random operands in four template syntaxes (`{{...}}`, `${...}`, `<%= ... %>`, `#{...}`), one request per syntax per parameter. `new`. | The response contains the random product as a standalone number (never just the echoed operands), the untouched baseline does not contain it, **and** a second independently randomized pair in the same syntax is also evaluated. | **OFF** (`--intrusive --enable ssti`) | high | low-bounded |
 | `INJ-CMDI` | [WSTG-INPV-02](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/02-Testing_for_Command_Injection) | Shell arithmetic that only computes and prints a random product (`; echo $((a*b)) ;`, a pipe, `&&`, and a subshell form), one request per syntax per parameter (at most two parameters). `new`. | The random product appears as a standalone number and the baseline does not contain it, a second independent pair is also computed, **and** the same operands in a non-shell control (`echo ((a*b))`, which a shell prints literally) are **not** computed. | **OFF** (`--intrusive --enable command-injection`) | high | low-bounded |
+| `INJ-LDAP` | [WSTG-INPV-06](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/06-Testing_for_LDAP_Injection) | Filter-breaking payloads (`*)(uid=*`, `*)(objectClass=*`, `|(uid=*`) appended to at most two parameters, each compared against an untouched baseline and a benign same-shape control. `new`. | LDAP error text (for example `javax.naming`, `NamingException`, `invalid DN`) that only the payload produces - never the baseline or the control. Reported as `heuristic`: an error is a signal, not proof of a query. | **OFF** (`--intrusive --enable ldap-injection`) | heuristic | low-bounded |
 
 ### A04:2021 — Insecure Design
 
@@ -261,7 +262,7 @@ The following probes never run unless **both** `--intrusive` and
 
 ```sh
 Sift scan --target shop.example.com --owasp \
-  --intrusive --enable write-methods,time-sqli,boolean-sqli,path-traversal,ssrf,ssti,command-injection,xxe,crlf
+  --intrusive --enable write-methods,time-sqli,boolean-sqli,path-traversal,ssrf,ssti,command-injection,xxe,ldap-injection,crlf
 ```
 
 | Probe | Enables |
@@ -275,6 +276,7 @@ Sift scan --target shop.example.com --owasp \
 | `ssti` | `INJ-SSTI` — template-expression evaluation probe |
 | `command-injection` | `INJ-CMDI` — shell-arithmetic command-injection probe |
 | `xxe` | `INJ-XXE` — XML external entity file-read probe |
+| `ldap-injection` | `INJ-LDAP` — LDAP filter-error probe |
 
 Without `--intrusive`, or without the matching `--enable`, the probe is skipped
 and the run reports it as not attempted.
@@ -410,7 +412,7 @@ Sift scan --target <host> \
   [--port 443] [--all|--tls|--http|--waf|--security] [--owasp] \
   [--path /,/login] [--rate 10] [--budget 2000] [--timeout 10] \
   [--allow <pattern>] [--allow-all] \
-  [--intrusive --enable write-methods|time-sqli|boolean-sqli|path-traversal|ssrf|ssti|command-injection|xxe|crlf] \
+  [--intrusive --enable write-methods|time-sqli|boolean-sqli|path-traversal|ssrf|ssti|command-injection|xxe|ldap-injection|crlf] \
   [--dry-run] [--authorized <ticket>] [--policy <file>] [--audit-log <file>] \
   [--output-json <file>] [--verbose]
 
