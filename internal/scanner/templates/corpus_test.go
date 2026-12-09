@@ -6,7 +6,10 @@ import "testing"
 // bundled template must parse, validate, and have a unique id — a broken
 // corpus file would otherwise only surface when an operator runs it.
 func TestBundledCorpusLoads(t *testing.T) {
-	tmpls, err := Load("../../../templates")
+	tmpls, skipped, err := Load("../../../templates")
+	if len(skipped) != 0 {
+		t.Fatalf("the shipped corpus must load cleanly, skipped: %v", skipped)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

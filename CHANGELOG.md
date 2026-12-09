@@ -9,6 +9,8 @@ a promise of future work.
 
 ### Fixed
 
+- **Template directories load best-effort**: one unsupported template in the public nuclei corpus aborted the whole run. Unparseable files are now reported as skipped (path and reason) while every supported template still runs; a single named file stays strict, duplicate ids stay fatal, a directory where nothing parses is an error, and the JSON result carries the skipped count. Verified against `nuclei-templates/http/misconfiguration`: 984 templates loaded, 2 skipped, 1728 probes planned, exit 0 (was: abort on the first bad file).
+
 - **Token battery no longer asserts uniqueness on 1-byte tokens**: `TestTokenHelpersBattery` compared two `GenerateToken(1)` draws, which collide with probability 1/256 and failed CI intermittently. Uniqueness is now required only from 8 bytes up; length and encoding are still checked for every size.
 - **URL check can no longer be used as an SSRF proxy**: the safety checker fetched any user-supplied URL server-side, including cloud-metadata (`169.254.169.254`) and private addresses (detected only after the fact, for scoring). Requests now dial through a guard that resolves the host and refuses loopback/private/link-local/CGNAT targets at dial time — DNS-rebinding-safe and covering every redirect hop. (Audit P2; existing loopback test fixtures use a test-only opt-in.)
 - **Standalone verifier fails closed on unpinned issuers**: `sift_verify.py` reported a fresh-key forged bundle as valid when no key was pinned. It now fails `issuer-trust` by default; `--require-anchor` restates the default. Library consumers get the same guarantee via the new `attest.VerifyStrict`.

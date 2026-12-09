@@ -94,7 +94,7 @@ requests:
         regex: ["(?m)^ok$"]
 `)
 
-	tmpls, err := Load(dir)
+	tmpls, _, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +424,7 @@ func TestTemplateValidationErrors(t *testing.T) {
 	body := "id: dup\ninfo:\n  name: N\n  severity: low\nrequests:\n  - path: /\n    matchers:\n      - type: status\n        status: [200]\n"
 	writeTemplate(t, dir, "a.yaml", body)
 	writeTemplate(t, dir, "b.yaml", body)
-	if _, err := Load(dir); err == nil {
+	if _, _, err := Load(dir); err == nil {
 		t.Error("duplicate template id accepted")
 	}
 }

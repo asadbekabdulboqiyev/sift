@@ -50,7 +50,10 @@ func cmdTemplates() {
 	if err != nil {
 		scanUsageExit(sf, err)
 	}
-	tmpls, err := templates.Load(tmplPath)
+	tmpls, skipped, err := templates.Load(tmplPath)
+	for _, sk := range skipped {
+		scanWarning("template skipped: " + sk.Error())
+	}
 	if err != nil {
 		scanUsageExit(sf, err)
 	}
@@ -78,6 +81,7 @@ func cmdTemplates() {
 	result := templatesResult{
 		Target:    parsed.String(),
 		Templates: len(tmpls),
+		Skipped:   len(skipped),
 		Found:     len(findings),
 		Findings:  findings,
 		Errors:    errStrings,
@@ -103,6 +107,7 @@ func cmdTemplates() {
 type templatesResult struct {
 	Target    string                  `json:"target"`
 	Templates int                     `json:"templates"`
+	Skipped   int                     `json:"skipped,omitempty"`
 	Found     int                     `json:"found"`
 	Findings  []scanner.Vulnerability `json:"findings"`
 	Errors    []string                `json:"errors,omitempty"`
