@@ -1,7 +1,7 @@
 package main
 
 // cmdCertificate implements `Sift certificate` — issue and verify
-// Ed25519-signed security assessment certificates (ss-cert/v1 and v2, pure English).
+// Ed25519-signed security assessment certificates (ss-cert/v1, v2 and v3, pure English).
 //
 // The command is zero-flag by design: point it at a file and it works out what
 // the file is.
@@ -1078,8 +1078,9 @@ func firstN(s string, n int) string {
 func printCertificateGuide(explain bool) {
 	fmt.Println(`Sift certificate — signed proof of a security assessment
 
-  ISSUE a certificate from a pentest report:
+  ISSUE a certificate from a pentest or templates report:
     Sift certificate pentest.json
+    Sift certificate templates.json
 
   VERIFY a certificate someone sent you:
     Sift certificate cert.json
