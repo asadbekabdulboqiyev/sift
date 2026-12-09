@@ -510,6 +510,26 @@ func payloadCombos(payloads map[string][]string, attack string) ([]map[string]st
 			combos = append(combos, combo)
 		}
 		return combos, nil
+	case "batteringram":
+		// Every position gets the SAME payload value at once (Nuclei's
+		// mode). The round count is the longest list; a shorter list keeps
+		// its last value.
+		n := 0
+		for _, k := range keys {
+			if len(payloads[k]) > n {
+				n = len(payloads[k])
+			}
+		}
+		var combos []map[string]string
+		for idx := 0; idx < n; idx++ {
+			combo := make(map[string]string, len(keys))
+			for _, k := range keys {
+				vs := payloads[k]
+				combo[k] = vs[min(idx, len(vs)-1)]
+			}
+			combos = append(combos, combo)
+		}
+		return combos, nil
 	case "clusterbomb":
 		combos := []map[string]string{{}}
 		for _, k := range keys {
@@ -531,7 +551,7 @@ func payloadCombos(payloads map[string][]string, attack string) ([]map[string]st
 		}
 		return combos, nil
 	default:
-		return nil, fmt.Errorf("templates: unsupported payload attack mode %q (sniper|pitchfork|clusterbomb)", attack)
+		return nil, fmt.Errorf("templates: unsupported payload attack mode %q (sniper|pitchfork|clusterbomb|batteringram)", attack)
 	}
 }
 

@@ -545,3 +545,37 @@ requests:
 		t.Fatalf("second finding URL = %q, want /second (body_1 matcher fired on wrong request)", findings[1].URL)
 	}
 }
+
+// TestPayloadCombosBatteringram pins the fourth Nuclei attack mode: every
+// position receives the same payload value at once.
+func TestPayloadCombosBatteringram(t *testing.T) {
+	got, err := payloadCombos(map[string][]string{
+		"user": {"admin", "root", "guest"},
+		"pass": {"a", "b", "c"},
+	}, "batteringram")
+	if err != nil {
+		t.Fatalf("payloadCombos: %v", err)
+	}
+	want := []map[string]string{
+		{"pass": "a", "user": "admin"},
+		{"pass": "b", "user": "root"},
+		{"pass": "c", "user": "guest"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d combos, want %d: %v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i]["user"] != want[i]["user"] || got[i]["pass"] != want[i]["pass"] {
+			t.Errorf("combo %d = %v, want %v", i, got[i], want[i])
+		}
+	}
+
+	// A shorter list keeps its last value instead of running out.
+	got, err = payloadCombos(map[string][]string{"a": {"1", "2", "3"}, "b": {"x"}}, "batteringram")
+	if err != nil {
+		t.Fatalf("payloadCombos: %v", err)
+	}
+	if len(got) != 3 || got[2]["a"] != "3" || got[2]["b"] != "x" {
+		t.Fatalf("short-list combos = %v", got)
+	}
+}
