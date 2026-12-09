@@ -139,6 +139,7 @@ func intrusiveAllFamilies() IntrusiveOptions {
 		SSRFIndicators:    true,
 		SSTI:              true,
 		CommandInjection:  true,
+		XXE:               true,
 		WriteMethodProbes: true,
 	}
 }
@@ -152,6 +153,17 @@ func intrusiveSink() http.HandlerFunc {
 	var mu sync.Mutex
 	stored := map[string]bool{}
 	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.Body != nil {
+			raw, _ := io.ReadAll(r.Body)
+			_ = r.Body.Close()
+			r.Body = io.NopCloser(bytes.NewReader(raw))
+			// The XXE sink: only the real entity path yields the signature;
+			// the nonexistent canary file yields nothing.
+			if bytes.Contains(raw, []byte(`<!ENTITY xxe SYSTEM "file:///etc/passwd">`)) {
+				io.WriteString(w, intrusivePasswdSignature+"root:/root:/bin/bash\n")
+				return
+			}
+		}
 		switch r.Method {
 		case http.MethodPut:
 			// A write method answered with a plain 200 OK: the probe must read
@@ -441,6 +453,7 @@ func TestIntrusiveEnabledList(t *testing.T) {
 		intrusiveProbeSSRF,
 		intrusiveProbeSSTI,
 		intrusiveProbeCmdInj,
+		intrusiveProbeXXE,
 		intrusiveProbeWriteMethod,
 	}
 
@@ -457,6 +470,7 @@ func TestIntrusiveEnabledList(t *testing.T) {
 		{"ssrf only", IntrusiveOptions{SSRFIndicators: true}, []string{intrusiveProbeSSRF}},
 		{"ssti only", IntrusiveOptions{SSTI: true}, []string{intrusiveProbeSSTI}},
 		{"command injection only", IntrusiveOptions{CommandInjection: true}, []string{intrusiveProbeCmdInj}},
+		{"xxe only", IntrusiveOptions{XXE: true}, []string{intrusiveProbeXXE}},
 		{"write only", IntrusiveOptions{WriteMethodProbes: true}, []string{intrusiveProbeWriteMethod}},
 		{"all", all, wantAll},
 	}
@@ -1405,7 +1419,101 @@ func intrusiveTestMultiplyAll(s string) string {
 	}
 }
 
-// ── probe 8: write methods ───────────────────────────────────────────────────
+// ── probe 8: XML external entity ────────────────────────────────────────────
+
+func TestIntrusiveXXE(t *testing.T) {
+	t.Run("a resolved entity signature is reported without the body", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			raw, _ := io.ReadAll(r.Body)
+			if bytes.Contains(raw, []byte("file:///etc/passwd")) {
+				io.WriteString(w, intrusivePasswdSignature+"root:/root:/bin/bash\n")
+				return
+			}
+			io.WriteString(w, "no entity content")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?id=1", IntrusiveOptions{XXE: true})
+		findings := s.ScanAll(context.Background())
+		if len(findings) != 1 {
+			t.Fatalf("got %d findings, want 1", len(findings))
+		}
+		v := findings[0]
+		if v.Title != "XXE: external entity resolved a local file signature (/etc/passwd)" {
+			t.Errorf("Title = %q", v.Title)
+		}
+		if v.Severity != "high" || v.CWE != "CWE-611" || v.Parameter != "(request body)" {
+			t.Errorf("finding metadata = severity %q cwe %q param %q", v.Severity, v.CWE, v.Parameter)
+		}
+		if !strings.HasPrefix(v.Evidence, "confidence="+intrusiveConfidenceConfirmed) {
+			t.Errorf("Evidence = %q, want a confidence=confirmed prefix", v.Evidence)
+		}
+		if !strings.Contains(v.Evidence, "withheld") {
+			t.Errorf("Evidence should state that the body is withheld: %q", v.Evidence)
+		}
+		for _, field := range []struct{ name, value string }{
+			{"Evidence", v.Evidence}, {"PoC", v.PoC}, {"Impact", v.Impact}, {"Remediation", v.Remediation},
+		} {
+			if strings.Contains(field.value, intrusivePasswdSignature) {
+				t.Errorf("%s leaks the signature bytes: %q", field.name, field.value)
+			}
+		}
+	})
+
+	t.Run("a target that echoes signatures is suppressed by the canary", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, intrusivePasswdSignature+"root:/root:/bin/bash\n")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?id=1", IntrusiveOptions{XXE: true})
+		if findings := s.ScanAll(context.Background()); len(findings) != 0 {
+			t.Errorf("signature-echoing target reported %d findings, want 0", len(findings))
+		}
+	})
+
+	t.Run("the carrier is a POST with an XML body", func(t *testing.T) {
+		rec := &intrusiveRecorder{}
+		srv := httptest.NewServer(rec.wrap(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, "ok")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?id=1", IntrusiveOptions{XXE: true})
+		_ = s.ScanAll(context.Background())
+		xmlPosts := 0
+		for _, r := range rec.list() {
+			if r.method != http.MethodPost {
+				continue
+			}
+			xmlPosts++
+			if !strings.HasPrefix(r.body, "<?xml") || !strings.Contains(r.body, "<!ENTITY xxe SYSTEM") {
+				t.Errorf("POST body is not the XXE carrier: %q", r.body)
+			}
+		}
+		if xmlPosts == 0 {
+			t.Fatal("no XML POST reached the server")
+		}
+	})
+
+	t.Run("a disabled family sends nothing", func(t *testing.T) {
+		rec := &intrusiveRecorder{}
+		srv := httptest.NewServer(rec.wrap(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, "ok")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?id=1", IntrusiveOptions{SSTI: true})
+		_ = s.ScanAll(context.Background())
+		for _, r := range rec.list() {
+			if strings.Contains(r.body, "ENTITY") {
+				t.Errorf("an XML entity was sent with the family off: %q", r.body)
+			}
+		}
+	})
+}
+
+// ── probe 9: write methods ───────────────────────────────────────────────────
 
 func TestIntrusiveWriteMethodProbes(t *testing.T) {
 	scan := func(t *testing.T, target *intrusiveWriteTarget) (*intrusiveRecorder, []Vulnerability) {
@@ -1621,6 +1729,7 @@ func TestIntrusiveSinkFamilyIsolation(t *testing.T) {
 		{intrusiveProbeSSRF, IntrusiveOptions{SSRFIndicators: true}, "SSRF indicator in a URL-shaped parameter"},
 		{intrusiveProbeSSTI, IntrusiveOptions{SSTI: true}, "Server-side template injection:"},
 		{intrusiveProbeCmdInj, IntrusiveOptions{CommandInjection: true}, "Command injection indicator:"},
+		{intrusiveProbeXXE, IntrusiveOptions{XXE: true}, "XXE: external entity resolved"},
 		{intrusiveProbeWriteMethod, IntrusiveOptions{WriteMethodProbes: true}, "HTTP write method"},
 	}
 
@@ -1676,13 +1785,15 @@ func TestIntrusiveSinkFamilyIsolation(t *testing.T) {
 				seen[intrusiveProbeSSTI] = true
 			case strings.HasPrefix(v.Title, "Command injection indicator:"):
 				seen[intrusiveProbeCmdInj] = true
+			case strings.HasPrefix(v.Title, "XXE: external entity resolved"):
+				seen[intrusiveProbeXXE] = true
 			case strings.HasPrefix(v.Title, "HTTP write method"):
 				seen[intrusiveProbeWriteMethod] = true
 			}
 		}
 		for _, name := range []string{
 			intrusiveProbeCRLF, intrusiveProbeBooleanSQLi, intrusiveProbeTraversal,
-			intrusiveProbeSSRF, intrusiveProbeSSTI, intrusiveProbeCmdInj, intrusiveProbeWriteMethod,
+			intrusiveProbeSSRF, intrusiveProbeSSTI, intrusiveProbeCmdInj, intrusiveProbeXXE, intrusiveProbeWriteMethod,
 		} {
 			if !seen[name] {
 				t.Errorf("the %s family reported nothing against a sink that carries its signal", name)

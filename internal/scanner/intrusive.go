@@ -111,6 +111,11 @@ type IntrusiveOptions struct {
 	// contacted.
 	CommandInjection bool
 
+	// XXE posts XML bodies carrying an external entity for a known local file
+	// signature, with a nonexistent-file canary as the suppression control.
+	// It sends POST requests with an XML body independently of AllowPost.
+	XXE bool
+
 	// WriteMethodProbes issues PUT and DELETE against a random, provably
 	// nonexistent path. It is the only probe that writes anything.
 	WriteMethodProbes bool
@@ -209,7 +214,7 @@ func (i *IntrusiveScanner) Enabled() []string {
 	if i == nil {
 		return []string{}
 	}
-	names := make([]string, 0, 8)
+	names := make([]string, 0, 9)
 	if i.opts.CRLFInjection {
 		names = append(names, intrusiveProbeCRLF)
 	}
@@ -230,6 +235,9 @@ func (i *IntrusiveScanner) Enabled() []string {
 	}
 	if i.opts.CommandInjection {
 		names = append(names, intrusiveProbeCmdInj)
+	}
+	if i.opts.XXE {
+		names = append(names, intrusiveProbeXXE)
 	}
 	if i.opts.WriteMethodProbes {
 		names = append(names, intrusiveProbeWriteMethod)
@@ -265,6 +273,7 @@ func (i *IntrusiveScanner) ScanAll(ctx context.Context) []Vulnerability {
 		findings = append(findings, i.scanSSRFIndicators(ctx, ep)...)
 		findings = append(findings, i.scanSSTI(ctx, ep)...)
 		findings = append(findings, i.scanCommandInjection(ctx, ep)...)
+		findings = append(findings, i.scanXXE(ctx, ep)...)
 	}
 	if !i.gateClosed && ctx.Err() == nil && i.opts.WriteMethodProbes {
 		findings = append(findings, i.scanWriteMethods(ctx)...)
@@ -285,10 +294,10 @@ const (
 // default caps: per endpoint CRLF 3 + Boolean 3x6=18 + traversal 12 + SSRF 16
 // + SSTI 25 (1 baseline + 4 syntaxes x 3 params, plus at most one confirmation
 // per candidate) + CMDi 25 (1 baseline + 4 payloads x 2 params, plus at most
-// one confirmation and one control per candidate) = 99, times 5 endpoints =
-// 495, plus the time-based cap (18, counted separately) and the write-method
-// probe (4).
-const intrusiveMaxTotalRequests = 512
+// one confirmation and one control per candidate) + XXE 4 (canary + payload
+// per signature) = 103, times 5 endpoints = 515, plus the time-based cap (18,
+// counted separately) and the write-method probe (4).
+const intrusiveMaxTotalRequests = 528
 
 // intrusiveLengthDeltaPercent is the materiality bar: a body difference only
 // counts when the SHA-256 differs AND the length differs by more than this
@@ -310,6 +319,7 @@ const (
 	intrusiveProbeSSRF        = "ssrf-indicators"
 	intrusiveProbeSSTI        = "ssti"
 	intrusiveProbeCmdInj      = "command-injection"
+	intrusiveProbeXXE         = "xxe"
 	intrusiveProbeWriteMethod = "write-method-probes"
 )
 
@@ -490,6 +500,24 @@ var intrusiveCmdFamilies = []intrusiveCmdFamily{
 
 const intrusiveCmdMaxParams = 2
 
+// XXE. The entity points at a well-known file whose signature is unambiguous.
+// A nonexistent canary file is requested first with the same shape, and a
+// signature that appears even for the canary suppresses that signature (the
+// target is echoing it, not reading it).
+const (
+	intrusiveXXEContentType = "application/xml"
+	intrusiveXXECanaryBase  = "file:///nonexistent-canary-"
+	intrusiveXXEReadLimit   = 64 << 10
+)
+
+var intrusiveXXETargets = []struct {
+	systemID string
+	sig      intrusiveSignature
+}{
+	{systemID: "file:///etc/passwd", sig: intrusiveSignature{marker: intrusivePasswdSignature, name: "/etc/passwd"}},
+	{systemID: "file:///c:/windows/win.ini", sig: intrusiveSignature{marker: intrusiveWinINISignature, name: "windows/win.ini"}},
+}
+
 // Write-method probe caps. The path is random per run, and a GET must prove it
 // is a 404 before anything is written.
 const (
@@ -535,6 +563,11 @@ var (
 		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Injection/02-Testing_for_Command_Injection",
 		"https://owasp.org/Top10/A03_2021-Injection/",
 		"https://cwe.mitre.org/data/definitions/78.html",
+	}
+	intrusiveRefXXE = []string{
+		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Injection/07-Testing_for_XML_Injection",
+		"https://owasp.org/Top10/A05_2021-Security_Misconfiguration/",
+		"https://cwe.mitre.org/data/definitions/611.html",
 	}
 	intrusiveRefWriteMethod = []string{
 		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management/06-HTTP_Methods",
@@ -767,7 +800,7 @@ func (s intrusiveSnapshot) containsFold(needles []string) string {
 //
 // The second result is false whenever nothing usable came back: the caller
 // skips the probe and reports nothing rather than guessing.
-func (i *IntrusiveScanner) fetch(ctx context.Context, method, rawURL string, body []byte, limit int64) (intrusiveSnapshot, bool) {
+func (i *IntrusiveScanner) fetch(ctx context.Context, method, rawURL string, body []byte, limit int64, contentType ...string) (intrusiveSnapshot, bool) {
 	empty := intrusiveSnapshot{}
 	if i == nil || i.req == nil || i.gateClosed {
 		return empty, false
@@ -802,9 +835,13 @@ func (i *IntrusiveScanner) fetch(ctx context.Context, method, rawURL string, bod
 		return empty, false
 	}
 	if len(body) > 0 {
-		// Probe bodies are empty except for the form carriers, which carry
-		// exactly one parameter and nothing else.
-		httpReq.Header.Set("Content-Type", intrusiveFormContentType)
+		// Probe bodies are empty except for the form and XML carriers, which
+		// carry exactly one parameter or one entity and nothing else.
+		ct := intrusiveFormContentType
+		if len(contentType) > 0 && contentType[0] != "" {
+			ct = contentType[0]
+		}
+		httpReq.Header.Set("Content-Type", ct)
 		httpReq.ContentLength = int64(len(body))
 	}
 	// User-Agent is deliberately not set here: identification policy belongs to
@@ -1644,7 +1681,73 @@ func (i *IntrusiveScanner) scanCommandInjection(ctx context.Context, ep intrusiv
 	return out
 }
 
-// ── probe 8: HTTP write methods ──────────────────────────────────────────────
+// ── probe 8: XML external entity (XXE) ──────────────────────────────────────
+
+// intrusiveXXEBody builds the smallest document that declares one external
+// entity and references it.
+func intrusiveXXEBody(systemID string) []byte {
+	return []byte("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+		"<!DOCTYPE r [<!ENTITY xxe SYSTEM \"" + systemID + "\">]>\n" +
+		"<r>&xxe;</r>")
+}
+
+// scanXXE posts XML documents whose external entity points at a well-known
+// local file, and reports only on an unambiguous signature that the
+// nonexistent-file canary did not also produce. Like the traversal probe, the
+// response body never reaches the finding: only the signature's name is
+// reported.
+func (i *IntrusiveScanner) scanXXE(ctx context.Context, ep intrusiveEndpoint) []Vulnerability {
+	out := []Vulnerability{}
+	if !i.opts.XXE {
+		return out
+	}
+	if i.budget < 2*len(intrusiveXXETargets) {
+		// Canary + payload for every signature: no partial sweep.
+		return out
+	}
+	target := ep.asIs()
+	for _, tgt := range intrusiveXXETargets {
+		if i.gateClosed || ctx.Err() != nil {
+			return out
+		}
+		canary, ok := i.fetch(ctx, http.MethodPost, target,
+			intrusiveXXEBody(intrusiveXXECanaryBase+intrusiveRandToken(8)+".txt"),
+			intrusiveXXEReadLimit, intrusiveXXEContentType)
+		if !ok {
+			continue
+		}
+		if bytes.Contains(canary.body, []byte(tgt.sig.marker)) {
+			// The signature appears even for a file that cannot exist: this
+			// target echoes it, and the entity read is not proven.
+			continue
+		}
+		snap, ok := i.fetch(ctx, http.MethodPost, target,
+			intrusiveXXEBody(tgt.systemID), intrusiveXXEReadLimit, intrusiveXXEContentType)
+		if !ok || !bytes.Contains(snap.body, []byte(tgt.sig.marker)) {
+			continue
+		}
+		out = append(out, intrusiveFindingSpec{
+			title:     "XXE: external entity resolved a local file signature (" + tgt.sig.name + ")",
+			severity:  "high",
+			category:  "A05:2021 - Security Misconfiguration",
+			cvss:      8.2,
+			cwe:       "CWE-611",
+			url:       target,
+			parameter: "(request body)",
+			evidence: intrusiveEvidence(intrusiveConfidenceConfirmed,
+				fmt.Sprintf("the XML entity SYSTEM %q resolved to content matching the %s signature, while the same document with a nonexistent canary file did not; the response body is deliberately withheld, as is any credential-shaped content",
+					tgt.systemID, tgt.sig.name)),
+			impact:      "An attacker who controls XML input can read local files, reach internal services through the server, and in many parsers escalate to denial of service or code execution.",
+			remediation: "Disable external entity and DTD processing in every XML parser (for example disallow-doctype-decl and secure processing), and never parse untrusted XML with a permissive default configuration.",
+			references:  intrusiveRefXXE,
+			poc: fmt.Sprintf("POST %s with Content-Type %s and body %q (the entity points at %s; the canary file did not exist)",
+				target, intrusiveXXEContentType, string(intrusiveXXEBody(tgt.systemID)), tgt.systemID),
+		}.build(i.nextVulnID))
+	}
+	return out
+}
+
+// ── probe 9: HTTP write methods ──────────────────────────────────────────────
 
 // scanWriteMethods is the only probe in this file that writes anything, and it
 // is bounded to a random path that a GET first proves does not exist. The

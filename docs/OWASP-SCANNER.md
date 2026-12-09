@@ -125,6 +125,7 @@ or `pentest` commands**.
 | `CFG-BANNER` | [WSTG-INFO-02](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server) | Reads `Server` and `X-Powered-By`. Exists (`internal/scanner/scanner.go`; `internal/scanner/vuln_scanner.go`, `scanSecurityHeaders`). | Either header discloses a product and version. | ON | high | none |
 | `CFG-COMMENT` | [WSTG-INFO-05](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/01-Information_Gathering/05-Review_Webpage_Content_for_Information_Leakage) | Scans the already-fetched HTML for HTML comments containing words like `password`, `todo`, `internal`, `debug`. `new`. | Such a comment is present in a served page. | ON | informational | none |
 | `CFG-DIRLIST` | [WSTG-CONF-02](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/02-Test_Application_Platform_Configuration) | `GET` for a discovered directory without its index file. Exists (`internal/scanner/vuln_scanner.go`, `scanInfoDisclosure`). | The response is an auto-generated directory listing. | ON | high | none |
+| `INJ-XXE` | [WSTG-INPV-07](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/07-Testing_for_XML_Injection) | One XML `POST` body per endpoint carrying an external entity for a well-known local file (`/etc/passwd`, `c:/windows/win.ini`), each preceded by a nonexistent-file canary of the same shape. `new`. | A file signature appears for the real entity but **not** for the canary. The response body is never reported. | **OFF** (`--intrusive --enable xxe`) | confirmed | low-bounded |
 
 ### A06:2021 — Vulnerable and Outdated Components
 
@@ -260,7 +261,7 @@ The following probes never run unless **both** `--intrusive` and
 
 ```sh
 Sift scan --target shop.example.com --owasp \
-  --intrusive --enable write-methods,time-sqli,boolean-sqli,path-traversal,ssrf,ssti,command-injection,crlf
+  --intrusive --enable write-methods,time-sqli,boolean-sqli,path-traversal,ssrf,ssti,command-injection,xxe,crlf
 ```
 
 | Probe | Enables |
@@ -273,6 +274,7 @@ Sift scan --target shop.example.com --owasp \
 | `crlf` | `INJ-CRLF` — CRLF / response-splitting probe |
 | `ssti` | `INJ-SSTI` — template-expression evaluation probe |
 | `command-injection` | `INJ-CMDI` — shell-arithmetic command-injection probe |
+| `xxe` | `INJ-XXE` — XML external entity file-read probe |
 
 Without `--intrusive`, or without the matching `--enable`, the probe is skipped
 and the run reports it as not attempted.
@@ -408,7 +410,7 @@ Sift scan --target <host> \
   [--port 443] [--all|--tls|--http|--waf|--security] [--owasp] \
   [--path /,/login] [--rate 10] [--budget 2000] [--timeout 10] \
   [--allow <pattern>] [--allow-all] \
-  [--intrusive --enable write-methods|time-sqli|boolean-sqli|path-traversal|ssrf|ssti|command-injection|crlf] \
+  [--intrusive --enable write-methods|time-sqli|boolean-sqli|path-traversal|ssrf|ssti|command-injection|xxe|crlf] \
   [--dry-run] [--authorized <ticket>] [--policy <file>] [--audit-log <file>] \
   [--output-json <file>] [--verbose]
 
