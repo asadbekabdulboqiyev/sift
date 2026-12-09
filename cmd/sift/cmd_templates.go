@@ -8,6 +8,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/cliux"
@@ -64,7 +65,9 @@ func cmdTemplates() {
 		scanUsageExit(sf, err)
 	}
 
+	startedAt := time.Now().UTC()
 	findings, reqErrs := templates.Run(context.Background(), parsed.String(), gate, tmpls)
+	duration := time.Since(startedAt)
 	st := gate.Stats()
 	printScanGateStats(st)
 
@@ -78,6 +81,8 @@ func cmdTemplates() {
 		Found:     len(findings),
 		Findings:  findings,
 		Errors:    errStrings,
+		StartedAt: startedAt,
+		Duration:  duration,
 	}
 	if err := emitScanJSON(result, sf); err != nil {
 		scanRuntimeExit(sf, err)
@@ -92,13 +97,17 @@ func cmdTemplates() {
 // templatesResult is the machine-readable result of a templates run. The field
 // names are the public --json contract (target, templates, found, findings,
 // errors): keep them stable, and make any future addition optional so an
-// existing consumer keeps decoding today's shape.
+// existing consumer keeps decoding today's shape. started_at and duration use
+// the same encodings as a pentest report (RFC3339 time, nanosecond count), so a
+// templates run can be certified like one.
 type templatesResult struct {
 	Target    string                  `json:"target"`
 	Templates int                     `json:"templates"`
 	Found     int                     `json:"found"`
 	Findings  []scanner.Vulnerability `json:"findings"`
 	Errors    []string                `json:"errors,omitempty"`
+	StartedAt time.Time               `json:"started_at"`
+	Duration  time.Duration           `json:"duration"`
 }
 
 // templateSeverityOrder is the human reporting order, most urgent first.

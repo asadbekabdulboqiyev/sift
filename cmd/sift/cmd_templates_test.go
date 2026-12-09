@@ -268,7 +268,7 @@ func TestTemplatesCommandJSONShape(t *testing.T) {
 	if err := json.Unmarshal([]byte(res.stdout), &raw); err != nil {
 		t.Fatalf("stdout is not a JSON object: %v\n%s", err, res.stdout)
 	}
-	wantKeys := map[string]bool{"target": true, "templates": true, "found": true, "findings": true, "errors": true}
+	wantKeys := map[string]bool{"target": true, "templates": true, "found": true, "findings": true, "errors": true, "started_at": true, "duration": true}
 	if len(raw) != len(wantKeys) {
 		t.Errorf("top-level keys = %v, want exactly %v", keysOf(raw), keysOf(wantKeys))
 	}
@@ -285,6 +285,9 @@ func TestTemplatesCommandJSONShape(t *testing.T) {
 	if result.Target != target || result.Templates != 4 || result.Found != 2 {
 		t.Errorf("result = target %q templates %d found %d, want %q/4/2",
 			result.Target, result.Templates, result.Found, target)
+	}
+	if result.StartedAt.IsZero() || result.Duration <= 0 {
+		t.Errorf("started_at/duration not recorded: %v %v", result.StartedAt, result.Duration)
 	}
 	if len(result.Findings) != result.Found {
 		t.Errorf("found = %d but findings has %d entries", result.Found, len(result.Findings))

@@ -34,6 +34,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 	"github.com/asadbekabdulboqiyev/sift/internal/issuer"
+	"github.com/asadbekabdulboqiyev/sift/internal/report"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
@@ -230,6 +231,7 @@ const (
 	inputCertificate
 	inputCertificatePDF
 	inputPentestReport
+	inputTemplatesReport
 )
 
 // detectCertificateInput sniffs a JSON file. A certificate carries "assessment"
@@ -262,6 +264,13 @@ func detectCertificateInput(path string) (certificateInput, error) {
 	if _, ok := probe["assessment"]; ok {
 		if _, ok := probe["signature"]; ok {
 			return inputCertificate, nil
+		}
+	}
+	// A templates result also carries "target", so it is recognized first:
+	// it has "templates" and a "findings" array.
+	if _, ok := probe["templates"]; ok {
+		if _, ok := probe["findings"]; ok {
+			return inputTemplatesReport, nil
 		}
 	}
 	if _, ok := probe["target"]; ok {
@@ -897,9 +906,26 @@ func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr 
 	if err != nil {
 		fatal(fmt.Errorf("read report: %w", err))
 	}
-	report, err := certificate.ParsePentestReport(raw)
-	if err != nil {
-		fatal(err)
+	kind, kerr := detectCertificateInput(from)
+	if kerr != nil {
+		fatal(kerr)
+	}
+	var a certificate.Assessment
+	if kind == inputTemplatesReport {
+		tr, terr := certificate.ParseTemplatesReport(raw)
+		if terr != nil {
+			fatal(terr)
+		}
+		counts := tr.Counts()
+		risk := report.ScoreForFindings(counts.Critical, counts.High, counts.Medium, counts.Low)
+		a = certificate.BuildTemplatesAssessment(tr, issuer, binaryVersion(), risk,
+			report.GradeForScore(risk), report.VerdictFor(counts.Critical, counts.High, counts.Medium, counts.Low))
+	} else {
+		pr, perr := certificate.ParsePentestReport(raw)
+		if perr != nil {
+			fatal(perr)
+		}
+		a = certificate.BuildAssessment(pr, issuer, binaryVersion())
 	}
 
 	if keyPath == "" {
@@ -913,7 +939,6 @@ func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr 
 		fmt.Fprintf(os.Stderr, "sealing key created: %s (mode 0600)\n", keyPath)
 	}
 
-	a := certificate.BuildAssessment(report, issuer, binaryVersion())
 	cert, err := certificate.Issue(kp, a, "", "")
 	if err != nil {
 		fatal(fmt.Errorf("sign certificate: %w", err))
