@@ -11,6 +11,7 @@ package scanner
 // delivered by the target.
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"strings"
@@ -187,4 +188,24 @@ func decodeFuzzJWTHeader(token string) (map[string]any, bool) {
 		return nil, false
 	}
 	return m, true
+}
+
+// FuzzIntrusiveBodyHasNumber feeds hostile response bytes and needles to the
+// standalone-number matcher the product-based intrusive probes rely on. The
+// invariant: a hit is only ever reported for bytes that really occur, and an
+// empty needle never matches.
+func FuzzIntrusiveBodyHasNumber(f *testing.F) {
+	f.Add([]byte("hello 342 world"), "342")
+	f.Add([]byte("13425"), "342")
+	f.Add([]byte(""), "0")
+	f.Add([]byte("a1b2"), "12")
+	f.Fuzz(func(t *testing.T, body []byte, number string) {
+		got := intrusiveBodyHasNumber(body, number)
+		if number == "" && got {
+			t.Fatal("an empty number must never match")
+		}
+		if got && !bytes.Contains(body, []byte(number)) {
+			t.Fatalf("reported a hit for %q in %q, but the bytes do not occur", number, body)
+		}
+	})
 }
