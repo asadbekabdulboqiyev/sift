@@ -11,7 +11,7 @@
 | WebSocket / gRPC / raw TCP / UDP / HTTP/3 | ✅ present | `ws_client.go`, `grpc_client.go`, `http3` tests PASS |
 | PCAP/HAR replay | ✅ | `cmd/sift-replay`, `internal/replay` tests PASS |
 | Browser load (real Chrome) | 🟡 | `browserload` present; heavyweight, unbenchmarked |
-| Throughput vs k6/wrk/Locust | 🟡 measured loopback | 100 users/5s/trivial endpoint, median-of-3: Sift 32.4k, k6 93.8k, wrk2 193.8k, Locust 3.9k req/s, all 0 errors. Behind k6/wrk2 on trivial loopback (guard hop + telemetry); ahead of Locust. Gatling leg unverified ❓ |
+| Throughput vs k6/wrk/Locust | 🟡 measured loopback | 100 users/5s/trivial endpoint, median-of-3: after removing the guard-proxy hop from the stdlib transport (dialer Control checks the destination socket itself) Sift measures **110.0k req/s, 0 errors** (reps 110.1k/110.0k/109.0k) on the demo-store health endpoint; an earlier same-host cross-tool run had k6 93.8k, wrk2 193.8k, Locust 3.9k and Sift 32.4k through the proxy. Ahead of k6 and Locust in these loopback smokes, still behind wrk2; different moments on a shared CPU, so no lab-grade claim. Gatling leg unverified ❓ |
 | Distributed workers (gRPC master/worker) | ✅ | `dist/coordinator` tests PASS sequential |
 
 ## 2. Security testing (vs OWASP ZAP, Nuclei, Burp Suite, Invicti)

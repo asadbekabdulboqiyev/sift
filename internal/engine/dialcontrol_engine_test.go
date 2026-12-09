@@ -62,11 +62,14 @@ func newEngineForDialControl(t *testing.T, sc *config.Scenario, control func(str
 	return e
 }
 
-// TestControlledTransportUsesLoopbackGuard pins the split-horizon fix at the
-// engine boundary: the controlled transport's Proxy selector resolves to the
-// local guard listener, the caller's Control still runs on every direct dial,
-// and only that exact guard socket is exempt.
-func TestControlledTransportUsesLoopbackGuard(t *testing.T) {
+// TestControlledTransportChecksTheDestinationDirectly pins the engine-side
+// contract: a controlled plain/TLS transport has no proxy in the path (an
+// ambient or loopback proxy would resolve the destination independently), the
+// caller's Control runs at dial time on the real destination socket, and the
+// guard's connection bound is preserved as MaxConnsPerHost.
+func TestControlledTransportChecksTheDestinationDirectly(t *testing.T) {
+	t.Setenv("HTTP_PROXY", "http://ambient.invalid:3128")
+	t.Setenv("HTTPS_PROXY", "http://ambient.invalid:3128")
 	var calls atomic.Int32
 	e := newEngineForDialControl(t, dialControlScenario("http://127.0.0.1:1"), func(network, address string, c syscall.RawConn) error {
 		calls.Add(1)
@@ -74,38 +77,24 @@ func TestControlledTransportUsesLoopbackGuard(t *testing.T) {
 	})
 	defer e.Close()
 
-	if e.transport.Proxy == nil {
-		t.Fatal("controlled transport has no proxy selector")
+	if e.transport.Proxy != nil {
+		req, err := http.NewRequest(http.MethodGet, "http://example.com/", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if u, perr := e.transport.Proxy(req); perr != nil || u != nil {
+			t.Fatalf("controlled transport uses proxy %v (err %v); the dial control must see the destination", u, perr)
+		}
 	}
-	req, err := http.NewRequest(http.MethodGet, "http://example.com/", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	u, err := e.transport.Proxy(req)
-	if err != nil {
-		t.Fatalf("proxy selector: %v", err)
-	}
-	if u == nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" {
-		t.Fatalf("proxy = %v, want an ephemeral loopback guard listener", u)
+	if e.transport.MaxConnsPerHost <= 0 {
+		t.Fatalf("MaxConnsPerHost = %d, want the guard's connection bound", e.transport.MaxConnsPerHost)
 	}
 
-	// A non-guard dial still passes through the caller's hook.
+	// A direct dial to the destination passes through the caller's hook.
 	before := calls.Load()
 	_, _ = e.transport.DialContext(context.Background(), "tcp", "127.0.0.1:1")
 	if calls.Load() <= before {
 		t.Fatal("caller Control was not installed on a direct dial")
-	}
-
-	// The socket to the guard itself is exempt; otherwise a public-only class
-	// would refuse the loopback listener and no request could reach it.
-	before = calls.Load()
-	guardConn, err := e.transport.DialContext(context.Background(), "tcp", u.Host)
-	if err != nil {
-		t.Fatalf("dial guard listener %s: %v", u.Host, err)
-	}
-	_ = guardConn.Close()
-	if calls.Load() != before {
-		t.Fatal("guard socket was checked as a destination")
 	}
 }
 

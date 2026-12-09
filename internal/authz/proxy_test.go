@@ -145,12 +145,17 @@ func TestProxyWithControlRefusesDestinationBeforeProxyDial(t *testing.T) {
 // client in the pentest path that pairs a proxy selector with a dial control.
 // The legacy in-process check was split-horizon-vulnerable; these callers must
 // now pin their Proxy to a local guard proxy that dials the checked literal IP.
+//
+// The engine's controlled plain/TLS transport is deliberately NOT here: it has
+// no proxy in the path, so its dialer Control runs on the destination socket
+// itself (the same post-resolution check). That contract is pinned
+// behaviorally in internal/engine (TestControlledTransportChecksTheDestinationDirectly),
+// while uTLS and WebSocket paths still go through the guard proxy.
 func TestControlledTransportsUseGuardProxy(t *testing.T) {
 	for path, want := range map[string]string{
 		"../scanner/auth/auth.go":       "guardproxy.WrapTransportWithMaxConns(tr, control, maxConns)",
 		"../scanner/verify.go":          "guardproxy.WrapTransport(base, control)",
 		"../scanner/vuln_scanner.go":    "guardproxy.WrapTransport(tr, control)",
-		"../engine/client.go":           "guardproxy.WrapTransportWithMaxConns(tr, control, proxyMaxConns)",
 		"../engine/ws_client.go":        "guardproxy.NewLazy(guardproxy.Options{Control: control})",
 		"../../cmd/sift/cmd_pentest.go": "guardproxy.WrapTransportWithMaxConns(tr, control, maxConns)",
 	} {

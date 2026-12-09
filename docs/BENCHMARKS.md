@@ -129,6 +129,31 @@ claim that survives is narrower and important: Sift no longer collapses
 under its own connection churn, and its numbers are now in the same
 order of magnitude as the Go-based giant instead of three orders below.
 
+## 2026-12-09 - direct controlled transport (100-user re-run)
+
+The controlled stdlib transport no longer routes every request through the
+loopback guard proxy: with no proxy in the path, the dialer's `Control`
+hook runs on the destination socket itself (after the OS resolver), which is
+the same post-resolution authorization check. The guard proxy remains for
+uTLS CONNECT and WebSocket/browser dialers, where a proxy is structurally
+required.
+
+Same harness shape as the 100-user re-check above (demo-store `/health`,
+100 users, 5s, 3 reps, shared CPU):
+
+| Tool | Median req/s | Errors |
+|---|---|---|
+| Sift (direct controlled transport) | 110,000 | 0 |
+| Sift (guard-proxy transport, earlier same day) | 32,378 | 0 |
+| k6 (earlier cross-tool run) | 93,764 | 0 |
+| wrk2 (earlier cross-tool run) | 193,806 | 0 |
+| Locust (earlier cross-tool run) | 3,911 | 0 |
+
+Reps: 110.1k / 110.0k / 109.0k req/s, 0 errors each. Reading honestly: these
+cross-tool rows come from different moments on a busy laptop, so only the
+direction is quoted - Sift is now in k6's range (ahead here) and still behind
+wrk2, and ahead of Locust. No over-the-network or lab claim is made.
+
 ## Pending
 
 - Cross-tool runs with wrk2/Gatling/Locust installed; over-the-network

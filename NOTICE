@@ -6,6 +6,8 @@ Copyright (c) 2026 Asadbek Abdulboqiyev and contributors.
 This product includes software developed by the following third-party projects:
 
 * github.com/andybalholm/brotli
+* github.com/antchfx/htmlquery
+* github.com/antchfx/xpath
 * github.com/cenkalti/backoff/v5
 * github.com/cespare/xxhash/v2
 * github.com/chromedp/cdproto
@@ -17,6 +19,7 @@ This product includes software developed by the following third-party projects:
 * github.com/gobwas/httphead
 * github.com/gobwas/pool
 * github.com/gobwas/ws
+* github.com/golang/groupcache
 * github.com/google/gopacket
 * github.com/google/uuid
 * github.com/gorilla/websocket

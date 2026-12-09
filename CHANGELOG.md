@@ -48,6 +48,8 @@ a promise of future work.
 - **Template results are certifiable**: `sift templates --json` records `started_at`/`duration`, and `sift certificate` recognizes a templates result, grades it with the shared scoring ladder, and issues a v3 certificate with `profile: templates` (OWASP shown as not assessed instead of a misleading 0/10).
 - **Deeper TLS diagnostics**: SSL scans now verify the presented chain against the system roots for the scanned host and report self-signed/CA leaves, hostname mismatches, weak certificate signatures and RSA keys, near-expiry, expired intermediates and insecure cipher suites; results carry `chain_length` and `days_left`. The dashboard's SSL analyzer also offers an optional deep probe that enumerates which TLS versions the target accepts (`protocols` in the response), flagging accepted TLS 1.0/1.1, with every extra connection going through the same authorization gate.
 
+- **The guard hop left the hot path**: the controlled stdlib transport dials the destination directly instead of through the loopback guard proxy. With no proxy, the dialer's Control hook runs on the destination socket after resolution, so the authorization check is the same; the proxy remains where it is structurally required (uTLS CONNECT, WebSocket/browser). Measured on demo-store `/health`, 100 users/5s/3 reps: median 110.0k req/s (was 32.4k through the proxy), 0 errors.
+
 ## [0.19.0] - 2026-12-07
 
 ### Changed

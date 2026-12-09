@@ -38,6 +38,9 @@ const (
 	defaultMaxConn = 64
 )
 
+// DefaultMaxConns is the connection bound used when a caller passes none.
+const DefaultMaxConns = defaultMaxConn
+
 // allowedProxyMethods is the method allow-list for absolute-form requests.
 // CONNECT is handled separately; anything else is refused before a socket is
 // opened. Keeping the list explicit prevents odd methods from reaching an
