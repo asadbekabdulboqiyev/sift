@@ -64,6 +64,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -96,6 +97,12 @@ type IntrusiveOptions struct {
 	// SSRFIndicators injects canary and closed-port loopback URLs into
 	// URL-shaped parameters and looks for a differential signal.
 	SSRFIndicators bool
+
+	// SSTI injects arithmetic expressions in several template syntaxes and
+	// reports only when the target EVALUATES them: the response must contain
+	// the random product as a standalone number, the untouched baseline must
+	// not, and a second independently randomized pair must also be evaluated.
+	SSTI bool
 
 	// WriteMethodProbes issues PUT and DELETE against a random, provably
 	// nonexistent path. It is the only probe that writes anything.
@@ -195,7 +202,7 @@ func (i *IntrusiveScanner) Enabled() []string {
 	if i == nil {
 		return []string{}
 	}
-	names := make([]string, 0, 6)
+	names := make([]string, 0, 7)
 	if i.opts.CRLFInjection {
 		names = append(names, intrusiveProbeCRLF)
 	}
@@ -210,6 +217,9 @@ func (i *IntrusiveScanner) Enabled() []string {
 	}
 	if i.opts.SSRFIndicators {
 		names = append(names, intrusiveProbeSSRF)
+	}
+	if i.opts.SSTI {
+		names = append(names, intrusiveProbeSSTI)
 	}
 	if i.opts.WriteMethodProbes {
 		names = append(names, intrusiveProbeWriteMethod)
@@ -243,6 +253,7 @@ func (i *IntrusiveScanner) ScanAll(ctx context.Context) []Vulnerability {
 		findings = append(findings, i.scanTimeBasedSQLi(ctx, ep)...)
 		findings = append(findings, i.scanPathTraversal(ctx, ep)...)
 		findings = append(findings, i.scanSSRFIndicators(ctx, ep)...)
+		findings = append(findings, i.scanSSTI(ctx, ep)...)
 	}
 	if !i.gateClosed && ctx.Err() == nil && i.opts.WriteMethodProbes {
 		findings = append(findings, i.scanWriteMethods(ctx)...)
@@ -261,9 +272,10 @@ const (
 // intrusiveMaxTotalRequests is the whole-scan request allowance this file will
 // ever attempt, on top of the core.Requester's own budget. Worst case with the
 // default caps: per endpoint CRLF 3 + Boolean 3x6=18 + traversal 12 + SSRF 16
-// = 49, times 5 endpoints = 245, plus the time-based cap (18, counted
-// separately) and the write-method probe (4).
-const intrusiveMaxTotalRequests = 256
+// + SSTI 25 (1 baseline + 4 syntaxes x 3 params, plus at most one confirmation
+// per candidate) = 74, times 5 endpoints = 370, plus the time-based cap (18,
+// counted separately) and the write-method probe (4).
+const intrusiveMaxTotalRequests = 384
 
 // intrusiveLengthDeltaPercent is the materiality bar: a body difference only
 // counts when the SHA-256 differs AND the length differs by more than this
@@ -283,6 +295,7 @@ const (
 	intrusiveProbeTimeSQLi    = "time-based-sqli"
 	intrusiveProbeTraversal   = "path-traversal"
 	intrusiveProbeSSRF        = "ssrf-indicators"
+	intrusiveProbeSSTI        = "ssti"
 	intrusiveProbeWriteMethod = "write-method-probes"
 )
 
@@ -412,6 +425,37 @@ var (
 	intrusiveSSRFRequests  = len(intrusiveSSRFPayloads) * 2 // payload + same-length control
 )
 
+// Server-side template injection. Each family is a syntax pair used by a
+// different engine family; the operands are random per request, so a page that
+// already contains the product cannot fake a hit, and the product is only
+// searched for as a standalone number (never inside a longer digit run).
+type intrusiveSSTIFamily struct {
+	name   string
+	prefix string
+	suffix string
+}
+
+var intrusiveSSTIFamilies = []intrusiveSSTIFamily{
+	{name: "{{...}} (Jinja2/Twig/Nunjucks)", prefix: "{{", suffix: "}}"},
+	{name: "${...} (JSP EL/Spring/Thymeleaf)", prefix: "${", suffix: "}"},
+	{name: "<%= ... %> (ERB/EJS)", prefix: "<%= ", suffix: " %>"},
+	{name: "#{...} (Ruby/Slim)", prefix: "#{", suffix: "}"},
+}
+
+const (
+	// Two-digit operands keep the product far from page-id magnitudes and the
+	// expression short enough to survive input filters.
+	intrusiveSSTIMinOperand = 11
+	intrusiveSSTIMaxOperand = 99
+	// intrusiveSSTIResamples is how many fresh operand pairs are drawn when the
+	// untouched baseline already contains the product.
+	intrusiveSSTIResamples = 2
+	// intrusiveSSTIDelimiter is placed around the expression so an evaluated
+	// product can never be glued to digits from the original value (which would
+	// hide it from the standalone-number check).
+	intrusiveSSTIDelimiter = "x"
+)
+
 // Write-method probe caps. The path is random per run, and a GET must prove it
 // is a 404 before anything is written.
 const (
@@ -447,6 +491,11 @@ var (
 		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Injection/19-Server-Side_Request_Forgery",
 		"https://owasp.org/Top10/A10_2021-Server-Side_Request_Forgery_(SSRF)/",
 		"https://cwe.mitre.org/data/definitions/918.html",
+	}
+	intrusiveRefSSTI = []string{
+		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Injection/18-Testing_for_Server-side_Template_Injection",
+		"https://owasp.org/Top10/A03_2021-Injection/",
+		"https://cwe.mitre.org/data/definitions/1336.html",
 	}
 	intrusiveRefWriteMethod = []string{
 		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management/06-HTTP_Methods",
@@ -784,6 +833,49 @@ func intrusiveRandToken(n int) string {
 		return strings.ToLower(fmt.Sprintf("%x", time.Now().UnixNano()) + strings.Repeat("0", n))[:n]
 	}
 	return hex.EncodeToString(buf)[:n]
+}
+
+// intrusiveRandOperand returns a two-digit operand in
+// [intrusiveSSTIMinOperand, intrusiveSSTIMaxOperand] drawn from crypto/rand, so
+// a WAF or a cached page cannot pre-contain the product. Like
+// intrusiveRandToken it never panics: a broken platform RNG falls back to a
+// time-derived value, which is still unpredictable enough for a probe.
+func intrusiveRandOperand() int {
+	span := intrusiveSSTIMaxOperand - intrusiveSSTIMinOperand + 1
+	var b [1]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return intrusiveSSTIMinOperand + int(time.Now().UnixNano()%int64(span))
+	}
+	return intrusiveSSTIMinOperand + int(b[0])%span
+}
+
+// intrusiveIsASCIIDigit reports whether b is an ASCII decimal digit.
+func intrusiveIsASCIIDigit(b byte) bool { return b >= '0' && b <= '9' }
+
+// intrusiveBodyHasNumber reports whether body contains number as a STANDALONE
+// decimal number, i.e. not embedded in a longer digit run. A template that
+// evaluates {{a*b}} emits the exact product, while page ids and timestamps that
+// merely contain those digits are rejected.
+func intrusiveBodyHasNumber(body []byte, number string) bool {
+	if number == "" || len(body) == 0 {
+		return false
+	}
+	needle := []byte(number)
+	for start := 0; start < len(body); {
+		idx := bytes.Index(body[start:], needle)
+		if idx < 0 {
+			return false
+		}
+		pos := start + idx
+		end := pos + len(needle)
+		leftOK := pos == 0 || !intrusiveIsASCIIDigit(body[pos-1])
+		rightOK := end == len(body) || !intrusiveIsASCIIDigit(body[end])
+		if leftOK && rightOK {
+			return true
+		}
+		start = pos + 1
+	}
+	return false
 }
 
 // ── finding construction ─────────────────────────────────────────────────────
@@ -1315,7 +1407,103 @@ func (i *IntrusiveScanner) ssrfDifferentialReason(canary, control intrusiveSnaps
 	return ""
 }
 
-// ── probe 6: HTTP write methods ──────────────────────────────────────────────
+// ── probe 6: server-side template injection ─────────────────────────────────
+
+// scanSSTI injects arithmetic expressions in several template syntaxes and
+// reports only when the target EVALUATES them. Three independent conditions
+// must hold, so none of the common false positives survives:
+//
+//   - the response contains the random product as a standalone number (a page
+//     that merely echoes the payload contains the operands, never the product);
+//   - the untouched baseline response does not contain it (a static page number
+//     cannot be mistaken for evaluation);
+//   - a second, independently randomized pair in the same syntax is evaluated
+//     too (an accidental digit collision cannot happen twice).
+//
+// The expression is wrapped in non-digit delimiters so a product emitted next
+// to the original value is still seen as a standalone number.
+func (i *IntrusiveScanner) scanSSTI(ctx context.Context, ep intrusiveEndpoint) []Vulnerability {
+	out := []Vulnerability{}
+	if !i.opts.SSTI || len(ep.params) == 0 {
+		return out
+	}
+	if i.budget < 1+len(intrusiveSSTIFamilies)*len(ep.params) {
+		// Not enough budget for a complete pass over every parameter: run
+		// nothing rather than a partial pass that could report one hit and miss
+		// the confirmation of another (fail closed).
+		return out
+	}
+	baseline, ok := i.fetch(ctx, http.MethodGet, ep.asIs(), nil, 0)
+	if !ok {
+		return out
+	}
+
+	// draw returns a fresh operand pair and its product, or false when every
+	// attempt collides with a number already present in the baseline (nothing
+	// could then be concluded from that request).
+	draw := func() (string, string, bool) {
+		for tries := 0; tries <= intrusiveSSTIResamples; tries++ {
+			a, b := intrusiveRandOperand(), intrusiveRandOperand()
+			expr := strconv.Itoa(a) + "*" + strconv.Itoa(b)
+			product := strconv.Itoa(a * b)
+			if !intrusiveBodyHasNumber(baseline.body, product) {
+				return expr, product, true
+			}
+		}
+		return "", "", false
+	}
+
+	for idx, p := range ep.params {
+		if i.gateClosed || ctx.Err() != nil {
+			return out
+		}
+		for _, family := range intrusiveSSTIFamilies {
+			expr, product, ok := draw()
+			if !ok {
+				continue
+			}
+			rawURL := ep.withPairRawValue(idx, url.QueryEscape(
+				p.value+intrusiveSSTIDelimiter+family.prefix+expr+family.suffix+intrusiveSSTIDelimiter))
+			snap, ok := i.fetch(ctx, http.MethodGet, rawURL, nil, 0)
+			if !ok || !intrusiveBodyHasNumber(snap.body, product) {
+				continue
+			}
+			// Confirm with an independent pair before claiming evaluation.
+			if i.budget <= 0 {
+				continue
+			}
+			expr2, product2, ok := draw()
+			if !ok || product2 == product {
+				continue
+			}
+			rawURL2 := ep.withPairRawValue(idx, url.QueryEscape(
+				p.value+intrusiveSSTIDelimiter+family.prefix+expr2+family.suffix+intrusiveSSTIDelimiter))
+			snap2, ok := i.fetch(ctx, http.MethodGet, rawURL2, nil, 0)
+			if !ok || !intrusiveBodyHasNumber(snap2.body, product2) {
+				continue
+			}
+			out = append(out, intrusiveFindingSpec{
+				title:     "Server-side template injection: arithmetic expression evaluated (" + family.name + ")",
+				severity:  "high",
+				category:  "A03:2021 - Injection",
+				cvss:      8.1,
+				cwe:       "CWE-1336",
+				url:       rawURL,
+				parameter: p.name,
+				evidence: intrusiveEvidence(intrusiveConfidenceHigh,
+					fmt.Sprintf("%s expression %q evaluated to %s, and the independent pair %q evaluated to %s; the untouched baseline contained neither product",
+						family.name, family.prefix+expr+family.suffix, product, family.prefix+expr2+family.suffix, product2)),
+				impact:      "Template injection lets an attacker run template code on the server, which commonly escalates to remote code execution, arbitrary file read and secret disclosure.",
+				remediation: "Never build a template from user input. Use fixed templates and pass user data as context values, and run the template engine with the least privilege.",
+				references:  intrusiveRefSSTI,
+				poc:         fmt.Sprintf("GET %s with the %s family: %q evaluated to %s", rawURL, family.name, family.prefix+expr+family.suffix, product),
+			}.build(i.nextVulnID))
+		}
+	}
+	return out
+}
+
+// ── probe 7: HTTP write methods ──────────────────────────────────────────────
 
 // scanWriteMethods is the only probe in this file that writes anything, and it
 // is bounded to a random path that a GET first proves does not exist. The

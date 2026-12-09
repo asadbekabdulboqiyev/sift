@@ -334,14 +334,14 @@ func TestIntrusiveFamilyNames(t *testing.T) {
 }
 
 func TestParseEnable(t *testing.T) {
-	opts, enabled, err := parseEnable([]string{" CRLF ", "", "boolean-sqli", "time-sqli", "path-traversal", "ssrf", "write-methods"})
+	opts, enabled, err := parseEnable([]string{" CRLF ", "", "boolean-sqli", "time-sqli", "path-traversal", "ssrf", "ssti", "write-methods"})
 	if err != nil {
 		t.Fatalf("parseEnable: %v", err)
 	}
-	if len(enabled) != 6 {
-		t.Errorf("enabled = %v, want 6 families", enabled)
+	if len(enabled) != 7 {
+		t.Errorf("enabled = %v, want 7 families", enabled)
 	}
-	if !opts.CRLFInjection || !opts.BooleanSQLi || !opts.TimeBasedSQLi || !opts.PathTraversal || !opts.SSRFIndicators || !opts.WriteMethodProbes {
+	if !opts.CRLFInjection || !opts.BooleanSQLi || !opts.TimeBasedSQLi || !opts.PathTraversal || !opts.SSRFIndicators || !opts.SSTI || !opts.WriteMethodProbes {
 		t.Errorf("not all options set: %+v", opts)
 	}
 	if enabled[0] != "crlf" {

@@ -942,6 +942,7 @@ var intrusiveFamilyList = []intrusiveFamily{
 	{"time-sqli", func(o *scanner.IntrusiveOptions) { o.TimeBasedSQLi = true }},
 	{"path-traversal", func(o *scanner.IntrusiveOptions) { o.PathTraversal = true }},
 	{"ssrf", func(o *scanner.IntrusiveOptions) { o.SSRFIndicators = true }},
+	{"ssti", func(o *scanner.IntrusiveOptions) { o.SSTI = true }},
 	{"write-methods", func(o *scanner.IntrusiveOptions) { o.WriteMethodProbes = true }},
 }
 

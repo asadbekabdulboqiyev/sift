@@ -315,7 +315,7 @@ func TestOWASPFamilyOptions(t *testing.T) {
 		t.Fatalf("all families: %v", err)
 	}
 	if !all.CRLFInjection || !all.BooleanSQLi || !all.TimeBasedSQLi ||
-		!all.PathTraversal || !all.SSRFIndicators || !all.WriteMethodProbes {
+		!all.PathTraversal || !all.SSRFIndicators || !all.SSTI || !all.WriteMethodProbes {
 		t.Fatalf("intrusive with no family list must enable every family: %+v", all)
 	}
 
@@ -327,7 +327,7 @@ func TestOWASPFamilyOptions(t *testing.T) {
 		t.Error("crlf not enabled")
 	}
 	if one.BooleanSQLi || one.TimeBasedSQLi || one.PathTraversal ||
-		one.SSRFIndicators || one.WriteMethodProbes {
+		one.SSRFIndicators || one.SSTI || one.WriteMethodProbes {
 		t.Errorf("selecting one family enabled others: %+v", one)
 	}
 
@@ -340,7 +340,7 @@ func TestOWASPFamilyOptions(t *testing.T) {
 	if !partial.SSRFIndicators || !partial.WriteMethodProbes {
 		t.Errorf("selected families missing: %+v", partial)
 	}
-	if partial.CRLFInjection || partial.BooleanSQLi || partial.TimeBasedSQLi || partial.PathTraversal {
+	if partial.CRLFInjection || partial.BooleanSQLi || partial.TimeBasedSQLi || partial.PathTraversal || partial.SSTI {
 		t.Errorf("unselected families enabled: %+v", partial)
 	}
 

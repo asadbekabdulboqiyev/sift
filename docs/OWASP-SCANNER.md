@@ -85,6 +85,7 @@ or `pentest` commands**.
 | `INJ-SQLI-TIME` | [WSTG-INPV-05](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/05-Testing_for_SQL_Injection) | One time-delay condition per parameter, with a measured baseline. `new`. | A delay that reproduces on a second attempt and is far outside baseline jitter. **Reported as `heuristic` only, never as confirmed** (see section 4). | **OFF** (`--intrusive --enable time-sqli`) | heuristic | low-bounded |
 | `INJ-XSS-REFL` | [WSTG-INPV-01](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/01-Testing_for_Reflected_Cross_Site_Scripting) | One request per parameter with a uniquely tokenised marker string. Exists (`internal/scanner/vuln_scanner.go`, `scanXSS`). | The marker appears in the response. The report distinguishes *unencoded reflection* (a candidate) from actual script execution — which this tool never claims (see section 4). | ON | heuristic | none |
 | `INJ-CRLF` | [WSTG-INPV-15](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/15-Testing_for_HTTP_Splitting_Smuggling) | One request with encoded CR/LF sequences in a parameter that influences a response header. `new`. | An injected header name appears in the response, or the response is split. Header-injection confirmation is reported as `high`; response splitting as `heuristic`. | **OFF** (`--intrusive --enable crlf`) | high | low-bounded |
+| `INJ-SSTI` | [WSTG-INPV-18](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/18-Testing_for_Server-side_Template_Injection) | Arithmetic expressions with random operands in four template syntaxes (`{{...}}`, `${...}`, `<%= ... %>`, `#{...}`), one request per syntax per parameter. `new`. | The response contains the random product as a standalone number (never just the echoed operands), the untouched baseline does not contain it, **and** a second independently randomized pair in the same syntax is also evaluated. | **OFF** (`--intrusive --enable ssti`) | high | low-bounded |
 
 ### A04:2021 — Insecure Design
 
@@ -258,7 +259,7 @@ The following probes never run unless **both** `--intrusive` and
 
 ```sh
 Sift scan --target shop.example.com --owasp \
-  --intrusive --enable write-methods,time-sqli,boolean-sqli,path-traversal,ssrf,crlf
+  --intrusive --enable write-methods,time-sqli,boolean-sqli,path-traversal,ssrf,ssti,crlf
 ```
 
 | Probe | Enables |
@@ -269,6 +270,7 @@ Sift scan --target shop.example.com --owasp \
 | `path-traversal` | `AC-TRAVERSAL` — the bounded traversal probe |
 | `ssrf` | `SSRF-IND` — the bounded SSRF probe |
 | `crlf` | `INJ-CRLF` — CRLF / response-splitting probe |
+| `ssti` | `INJ-SSTI` — template-expression evaluation probe |
 
 Without `--intrusive`, or without the matching `--enable`, the probe is skipped
 and the run reports it as not attempted.
@@ -404,7 +406,7 @@ Sift scan --target <host> \
   [--port 443] [--all|--tls|--http|--waf|--security] [--owasp] \
   [--path /,/login] [--rate 10] [--budget 2000] [--timeout 10] \
   [--allow <pattern>] [--allow-all] \
-  [--intrusive --enable write-methods|time-sqli|boolean-sqli|path-traversal|ssrf|crlf] \
+  [--intrusive --enable write-methods|time-sqli|boolean-sqli|path-traversal|ssrf|ssti|crlf] \
   [--dry-run] [--authorized <ticket>] [--policy <file>] [--audit-log <file>] \
   [--output-json <file>] [--verbose]
 

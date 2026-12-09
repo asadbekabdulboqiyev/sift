@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -136,6 +137,7 @@ func intrusiveAllFamilies() IntrusiveOptions {
 		TimeBasedSQLi:     true,
 		PathTraversal:     true,
 		SSRFIndicators:    true,
+		SSTI:              true,
 		WriteMethodProbes: true,
 	}
 }
@@ -190,6 +192,9 @@ func intrusiveSink() http.HandlerFunc {
 			_ = r.ParseForm()
 			id = r.PostFormValue("id")
 		}
+		// The SSTI sink: template expressions in the value are evaluated, so
+		// the probe can observe a real product rather than an echo.
+		id = intrusiveSinkTemplateEval(id)
 		if id != "" {
 			// The CRLF carrier sink: the decoded value is echoed with CR and LF
 			// intact, so the injected control characters survive into the body.
@@ -206,6 +211,34 @@ func intrusiveSink() http.HandlerFunc {
 		}
 		io.WriteString(w, "ok")
 	}
+}
+
+// intrusiveSinkTemplateEval models the template-injection sink: it evaluates a
+// single arithmetic expression in each syntax the SSTI probe sends. Nothing
+// else is evaluated - this is a test double, not a template engine.
+func intrusiveSinkTemplateEval(s string) string {
+	for _, fam := range intrusiveSSTIFamilies {
+		start := strings.Index(s, fam.prefix)
+		if start < 0 {
+			continue
+		}
+		rest := s[start+len(fam.prefix):]
+		end := strings.Index(rest, fam.suffix)
+		if end < 0 {
+			continue
+		}
+		parts := strings.Split(rest[:end], "*")
+		if len(parts) != 2 {
+			continue
+		}
+		a, errA := strconv.Atoi(strings.TrimSpace(parts[0]))
+		b, errB := strconv.Atoi(strings.TrimSpace(parts[1]))
+		if errA != nil || errB != nil {
+			continue
+		}
+		s = s[:start] + strconv.Itoa(a*b) + rest[end+len(fam.suffix):]
+	}
+	return s
 }
 
 // intrusiveWriteTarget is a configurable in-memory resource server used only by
@@ -376,6 +409,7 @@ func TestIntrusiveEnabledList(t *testing.T) {
 		intrusiveProbeTimeSQLi,
 		intrusiveProbeTraversal,
 		intrusiveProbeSSRF,
+		intrusiveProbeSSTI,
 		intrusiveProbeWriteMethod,
 	}
 
@@ -390,6 +424,7 @@ func TestIntrusiveEnabledList(t *testing.T) {
 		{"time only", IntrusiveOptions{TimeBasedSQLi: true}, []string{intrusiveProbeTimeSQLi}},
 		{"traversal only", IntrusiveOptions{PathTraversal: true}, []string{intrusiveProbeTraversal}},
 		{"ssrf only", IntrusiveOptions{SSRFIndicators: true}, []string{intrusiveProbeSSRF}},
+		{"ssti only", IntrusiveOptions{SSTI: true}, []string{intrusiveProbeSSTI}},
 		{"write only", IntrusiveOptions{WriteMethodProbes: true}, []string{intrusiveProbeWriteMethod}},
 		{"all", all, wantAll},
 	}
@@ -1114,7 +1149,109 @@ func TestIntrusiveSSRFIndicators(t *testing.T) {
 	})
 }
 
-// ── probe 6: write methods ───────────────────────────────────────────────────
+// ── probe 6: server-side template injection ─────────────────────────────────
+
+func TestIntrusiveSSTI(t *testing.T) {
+	t.Run("every evaluated syntax is reported", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, "hello "+intrusiveSinkTemplateEval(r.URL.Query().Get("q"))+"\n")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{SSTI: true})
+		findings := s.ScanAll(context.Background())
+		if len(findings) != len(intrusiveSSTIFamilies) {
+			t.Fatalf("got %d findings, want one per evaluated syntax family (%d)",
+				len(findings), len(intrusiveSSTIFamilies))
+		}
+		for _, v := range findings {
+			if !strings.HasPrefix(v.Title, "Server-side template injection: arithmetic expression evaluated") {
+				t.Errorf("Title = %q", v.Title)
+			}
+			if v.Severity != "high" || v.CWE != "CWE-1336" || v.Parameter != "q" {
+				t.Errorf("finding metadata = severity %q cwe %q param %q", v.Severity, v.CWE, v.Parameter)
+			}
+			if !strings.HasPrefix(v.Evidence, "confidence="+intrusiveConfidenceHigh) {
+				t.Errorf("Evidence = %q, want a confidence=high prefix", v.Evidence)
+			}
+			if !strings.Contains(v.Evidence, "independent pair") {
+				t.Errorf("Evidence should say the pair was independently confirmed: %q", v.Evidence)
+			}
+			if len(v.References) == 0 || v.PoC == "" || v.Impact == "" || v.Remediation == "" {
+				t.Errorf("finding is missing a required field: %+v", v)
+			}
+			if !strings.HasPrefix(v.ID, intrusiveIDPrefix+"-") {
+				t.Errorf("ID = %q, want the %s prefix", v.ID, intrusiveIDPrefix)
+			}
+		}
+	})
+
+	t.Run("a reflected expression is not reported", func(t *testing.T) {
+		// The value comes back verbatim: the operands are visible but the
+		// product never is, because nothing was evaluated.
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, r.URL.Query().Get("q"))
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{SSTI: true})
+		if findings := s.ScanAll(context.Background()); len(findings) != 0 {
+			t.Errorf("a reflecting target reported %d findings, want 0", len(findings))
+		}
+	})
+
+	t.Run("an evaluation that does not repeat is not reported", func(t *testing.T) {
+		// Only the first expression request evaluates; the confirmation pair
+		// comes back unevaluated, so the probe must stay silent.
+		var evaluated atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			v := r.URL.Query().Get("q")
+			if strings.Contains(v, "*") && evaluated.Add(1) == 1 {
+				io.WriteString(w, intrusiveSinkTemplateEval(v))
+				return
+			}
+			io.WriteString(w, v)
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{SSTI: true})
+		if findings := s.ScanAll(context.Background()); len(findings) != 0 {
+			t.Errorf("a one-shot evaluation reported %d findings, want 0 (no confirmation)", len(findings))
+		}
+	})
+
+	t.Run("a product glued to digits is not a standalone number", func(t *testing.T) {
+		// The evaluated product is embedded in a longer digit run, which is
+		// exactly what the standalone-number rule exists to reject.
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, strings.ReplaceAll(intrusiveSinkTemplateEval(r.URL.Query().Get("q")), intrusiveSSTIDelimiter, "1"))
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{SSTI: true})
+		if findings := s.ScanAll(context.Background()); len(findings) != 0 {
+			t.Errorf("a glued product reported %d findings, want 0", len(findings))
+		}
+	})
+
+	t.Run("a disabled family sends nothing", func(t *testing.T) {
+		rec := &intrusiveRecorder{}
+		srv := httptest.NewServer(rec.wrap(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, "ok")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=1", IntrusiveOptions{CRLFInjection: true})
+		_ = s.ScanAll(context.Background())
+		for _, r := range rec.list() {
+			if strings.Contains(r.url, "%2A") || strings.Contains(r.url, "*") {
+				t.Errorf("an SSTI expression was sent with the family off: %s", r.url)
+			}
+		}
+	})
+}
+
+// ── probe 7: write methods ───────────────────────────────────────────────────
 
 func TestIntrusiveWriteMethodProbes(t *testing.T) {
 	scan := func(t *testing.T, target *intrusiveWriteTarget) (*intrusiveRecorder, []Vulnerability) {
@@ -1328,6 +1465,7 @@ func TestIntrusiveSinkFamilyIsolation(t *testing.T) {
 		{intrusiveProbeBooleanSQLi, IntrusiveOptions{BooleanSQLi: true}, "Boolean-based SQL injection indicator"},
 		{intrusiveProbeTraversal, IntrusiveOptions{PathTraversal: true}, "Path traversal signature matched:"},
 		{intrusiveProbeSSRF, IntrusiveOptions{SSRFIndicators: true}, "SSRF indicator in a URL-shaped parameter"},
+		{intrusiveProbeSSTI, IntrusiveOptions{SSTI: true}, "Server-side template injection:"},
 		{intrusiveProbeWriteMethod, IntrusiveOptions{WriteMethodProbes: true}, "HTTP write method"},
 	}
 
@@ -1379,13 +1517,15 @@ func TestIntrusiveSinkFamilyIsolation(t *testing.T) {
 				seen[intrusiveProbeTraversal] = true
 			case v.Title == "SSRF indicator in a URL-shaped parameter":
 				seen[intrusiveProbeSSRF] = true
+			case strings.HasPrefix(v.Title, "Server-side template injection:"):
+				seen[intrusiveProbeSSTI] = true
 			case strings.HasPrefix(v.Title, "HTTP write method"):
 				seen[intrusiveProbeWriteMethod] = true
 			}
 		}
 		for _, name := range []string{
 			intrusiveProbeCRLF, intrusiveProbeBooleanSQLi, intrusiveProbeTraversal,
-			intrusiveProbeSSRF, intrusiveProbeWriteMethod,
+			intrusiveProbeSSRF, intrusiveProbeSSTI, intrusiveProbeWriteMethod,
 		} {
 			if !seen[name] {
 				t.Errorf("the %s family reported nothing against a sink that carries its signal", name)
