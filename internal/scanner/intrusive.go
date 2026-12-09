@@ -104,6 +104,13 @@ type IntrusiveOptions struct {
 	// not, and a second independently randomized pair must also be evaluated.
 	SSTI bool
 
+	// CommandInjection injects shell-arithmetic payloads ("; echo $((a*b)) ;"
+	// and friends) and reports only when a shell computes the random product;
+	// the same operands in a non-shell control must stay literal. The injected
+	// command only computes and prints a number: nothing is read, written or
+	// contacted.
+	CommandInjection bool
+
 	// WriteMethodProbes issues PUT and DELETE against a random, provably
 	// nonexistent path. It is the only probe that writes anything.
 	WriteMethodProbes bool
@@ -202,7 +209,7 @@ func (i *IntrusiveScanner) Enabled() []string {
 	if i == nil {
 		return []string{}
 	}
-	names := make([]string, 0, 7)
+	names := make([]string, 0, 8)
 	if i.opts.CRLFInjection {
 		names = append(names, intrusiveProbeCRLF)
 	}
@@ -220,6 +227,9 @@ func (i *IntrusiveScanner) Enabled() []string {
 	}
 	if i.opts.SSTI {
 		names = append(names, intrusiveProbeSSTI)
+	}
+	if i.opts.CommandInjection {
+		names = append(names, intrusiveProbeCmdInj)
 	}
 	if i.opts.WriteMethodProbes {
 		names = append(names, intrusiveProbeWriteMethod)
@@ -254,6 +264,7 @@ func (i *IntrusiveScanner) ScanAll(ctx context.Context) []Vulnerability {
 		findings = append(findings, i.scanPathTraversal(ctx, ep)...)
 		findings = append(findings, i.scanSSRFIndicators(ctx, ep)...)
 		findings = append(findings, i.scanSSTI(ctx, ep)...)
+		findings = append(findings, i.scanCommandInjection(ctx, ep)...)
 	}
 	if !i.gateClosed && ctx.Err() == nil && i.opts.WriteMethodProbes {
 		findings = append(findings, i.scanWriteMethods(ctx)...)
@@ -273,9 +284,11 @@ const (
 // ever attempt, on top of the core.Requester's own budget. Worst case with the
 // default caps: per endpoint CRLF 3 + Boolean 3x6=18 + traversal 12 + SSRF 16
 // + SSTI 25 (1 baseline + 4 syntaxes x 3 params, plus at most one confirmation
-// per candidate) = 74, times 5 endpoints = 370, plus the time-based cap (18,
-// counted separately) and the write-method probe (4).
-const intrusiveMaxTotalRequests = 384
+// per candidate) + CMDi 25 (1 baseline + 4 payloads x 2 params, plus at most
+// one confirmation and one control per candidate) = 99, times 5 endpoints =
+// 495, plus the time-based cap (18, counted separately) and the write-method
+// probe (4).
+const intrusiveMaxTotalRequests = 512
 
 // intrusiveLengthDeltaPercent is the materiality bar: a body difference only
 // counts when the SHA-256 differs AND the length differs by more than this
@@ -296,6 +309,7 @@ const (
 	intrusiveProbeTraversal   = "path-traversal"
 	intrusiveProbeSSRF        = "ssrf-indicators"
 	intrusiveProbeSSTI        = "ssti"
+	intrusiveProbeCmdInj      = "command-injection"
 	intrusiveProbeWriteMethod = "write-method-probes"
 )
 
@@ -447,14 +461,34 @@ const (
 	// expression short enough to survive input filters.
 	intrusiveSSTIMinOperand = 11
 	intrusiveSSTIMaxOperand = 99
-	// intrusiveSSTIResamples is how many fresh operand pairs are drawn when the
-	// untouched baseline already contains the product.
-	intrusiveSSTIResamples = 2
+	// intrusiveProductResamples is how many fresh operand pairs are drawn when
+	// the untouched baseline already contains the product.
+	intrusiveProductResamples = 2
 	// intrusiveSSTIDelimiter is placed around the expression so an evaluated
 	// product can never be glued to digits from the original value (which would
 	// hide it from the standalone-number check).
 	intrusiveSSTIDelimiter = "x"
 )
+
+// Command injection. The injected command only computes and prints a random
+// product. Each family carries both the shell payload and a non-shell control
+// of the same shape: a shell prints the control literally, while an
+// application-side evaluator that merely multiplies numbers would compute it
+// and veto the finding.
+type intrusiveCmdFamily struct {
+	name    string
+	payload string // %s = "a*b"
+	control string // %s = "a*b"
+}
+
+var intrusiveCmdFamilies = []intrusiveCmdFamily{
+	{name: "semicolon", payload: "; echo $((%s)) ;", control: "; echo ((%s)) ;"},
+	{name: "pipe", payload: "| echo $((%s))", control: "| echo ((%s))"},
+	{name: "and", payload: "&& echo $((%s))", control: "&& echo ((%s))"},
+	{name: "subshell", payload: "$(echo $((%s)))", control: "$(echo ((%s)))"},
+}
+
+const intrusiveCmdMaxParams = 2
 
 // Write-method probe caps. The path is random per run, and a GET must prove it
 // is a 404 before anything is written.
@@ -496,6 +530,11 @@ var (
 		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Injection/18-Testing_for_Server-side_Template_Injection",
 		"https://owasp.org/Top10/A03_2021-Injection/",
 		"https://cwe.mitre.org/data/definitions/1336.html",
+	}
+	intrusiveRefCmdInj = []string{
+		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Injection/02-Testing_for_Command_Injection",
+		"https://owasp.org/Top10/A03_2021-Injection/",
+		"https://cwe.mitre.org/data/definitions/78.html",
 	}
 	intrusiveRefWriteMethod = []string{
 		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management/06-HTTP_Methods",
@@ -876,6 +915,22 @@ func intrusiveBodyHasNumber(body []byte, number string) bool {
 		start = pos + 1
 	}
 	return false
+}
+
+// intrusiveDrawProduct returns a random "a*b" expression and its product such
+// that the product does not already appear in baseline. It fails closed when
+// every resample collides with a number the page already shows: nothing could
+// then be concluded from the request.
+func intrusiveDrawProduct(baseline []byte) (string, string, bool) {
+	for tries := 0; tries <= intrusiveProductResamples; tries++ {
+		a, b := intrusiveRandOperand(), intrusiveRandOperand()
+		expr := strconv.Itoa(a) + "*" + strconv.Itoa(b)
+		product := strconv.Itoa(a * b)
+		if !intrusiveBodyHasNumber(baseline, product) {
+			return expr, product, true
+		}
+	}
+	return "", "", false
 }
 
 // ── finding construction ─────────────────────────────────────────────────────
@@ -1438,20 +1493,9 @@ func (i *IntrusiveScanner) scanSSTI(ctx context.Context, ep intrusiveEndpoint) [
 		return out
 	}
 
-	// draw returns a fresh operand pair and its product, or false when every
-	// attempt collides with a number already present in the baseline (nothing
-	// could then be concluded from that request).
-	draw := func() (string, string, bool) {
-		for tries := 0; tries <= intrusiveSSTIResamples; tries++ {
-			a, b := intrusiveRandOperand(), intrusiveRandOperand()
-			expr := strconv.Itoa(a) + "*" + strconv.Itoa(b)
-			product := strconv.Itoa(a * b)
-			if !intrusiveBodyHasNumber(baseline.body, product) {
-				return expr, product, true
-			}
-		}
-		return "", "", false
-	}
+	// draw returns a fresh operand pair and its product that the untouched
+	// baseline does not already contain.
+	draw := func() (string, string, bool) { return intrusiveDrawProduct(baseline.body) }
 
 	for idx, p := range ep.params {
 		if i.gateClosed || ctx.Err() != nil {
@@ -1503,7 +1547,104 @@ func (i *IntrusiveScanner) scanSSTI(ctx context.Context, ep intrusiveEndpoint) [
 	return out
 }
 
-// ── probe 7: HTTP write methods ──────────────────────────────────────────────
+// ── probe 7: command injection ──────────────────────────────────────────────
+
+// scanCommandInjection injects shell arithmetic (`echo $((a*b))`) in several
+// shell syntaxes and reports only when a shell computes the random product.
+// The injected command only computes and prints a number: nothing is read,
+// written or contacted. Three conditions must hold, mirroring the SSTI probe:
+//
+//   - the product appears as a standalone number and the untouched baseline
+//     does not contain it;
+//   - a second independently randomized pair is also computed;
+//   - the same operands in the family's non-shell control ("echo ((a*b))",
+//     which a shell prints literally) are NOT computed: an application that
+//     merely multiplies numbers is not command injection.
+func (i *IntrusiveScanner) scanCommandInjection(ctx context.Context, ep intrusiveEndpoint) []Vulnerability {
+	out := []Vulnerability{}
+	if !i.opts.CommandInjection {
+		return out
+	}
+	params := ep.params
+	if len(params) > intrusiveCmdMaxParams {
+		params = params[:intrusiveCmdMaxParams]
+	}
+	if len(params) == 0 {
+		return out
+	}
+	if i.budget < 1+len(intrusiveCmdFamilies)*len(params) {
+		// Not enough budget for a complete pass: run nothing rather than a
+		// partial pass that could report an unconfirmed hit (fail closed).
+		return out
+	}
+	baseline, ok := i.fetch(ctx, http.MethodGet, ep.asIs(), nil, 0)
+	if !ok {
+		return out
+	}
+	draw := func() (string, string, bool) { return intrusiveDrawProduct(baseline.body) }
+	for idx, p := range params {
+		if i.gateClosed || ctx.Err() != nil {
+			return out
+		}
+		for _, family := range intrusiveCmdFamilies {
+			expr, product, ok := draw()
+			if !ok {
+				continue
+			}
+			rawURL := ep.withPairRawValue(idx, url.QueryEscape(p.value+fmt.Sprintf(family.payload, expr)))
+			snap, ok := i.fetch(ctx, http.MethodGet, rawURL, nil, 0)
+			if !ok || !intrusiveBodyHasNumber(snap.body, product) {
+				continue
+			}
+			if i.budget <= 0 {
+				continue
+			}
+			expr2, product2, ok := draw()
+			if !ok || product2 == product {
+				continue
+			}
+			rawURL2 := ep.withPairRawValue(idx, url.QueryEscape(p.value+fmt.Sprintf(family.payload, expr2)))
+			snap2, ok := i.fetch(ctx, http.MethodGet, rawURL2, nil, 0)
+			if !ok || !intrusiveBodyHasNumber(snap2.body, product2) {
+				continue
+			}
+			// The non-shell control: a shell prints it literally, so a
+			// computed control means an application-side evaluator instead.
+			if i.budget <= 0 {
+				continue
+			}
+			expr3, product3, ok := draw()
+			if !ok || product3 == product || product3 == product2 {
+				continue
+			}
+			control := fmt.Sprintf(family.control, expr3)
+			ctrlURL := ep.withPairRawValue(idx, url.QueryEscape(p.value+control))
+			ctrl, ok := i.fetch(ctx, http.MethodGet, ctrlURL, nil, 0)
+			if !ok || intrusiveBodyHasNumber(ctrl.body, product3) {
+				continue
+			}
+			out = append(out, intrusiveFindingSpec{
+				title:     "Command injection indicator: shell arithmetic was computed",
+				severity:  "critical",
+				category:  "A03:2021 - Injection",
+				cvss:      9.8,
+				cwe:       "CWE-78",
+				url:       rawURL,
+				parameter: p.name,
+				evidence: intrusiveEvidence(intrusiveConfidenceHigh,
+					fmt.Sprintf("the %q family computed %s and the independent pair %s; the non-shell control %q stayed literal, so this is shell evaluation and not an application-side calculator (the injected command only printed a number)",
+						family.name, product, product2, control)),
+				impact:      "Command injection lets an attacker run arbitrary operating-system commands as the web user, which is usually full server compromise: secrets, files and pivot access.",
+				remediation: "Never pass user input to a shell. Use an API that takes an argument vector, allowlist the exact accepted values, and drop shell metacharacters at the boundary.",
+				references:  intrusiveRefCmdInj,
+				poc:         fmt.Sprintf("GET %s with parameter %q set to <original value> + %q; the product %s appeared only for the shell form", rawURL, p.name, fmt.Sprintf(family.payload, expr), product),
+			}.build(i.nextVulnID))
+		}
+	}
+	return out
+}
+
+// ── probe 8: HTTP write methods ──────────────────────────────────────────────
 
 // scanWriteMethods is the only probe in this file that writes anything, and it
 // is bounded to a random path that a GET first proves does not exist. The

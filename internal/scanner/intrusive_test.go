@@ -138,6 +138,7 @@ func intrusiveAllFamilies() IntrusiveOptions {
 		PathTraversal:     true,
 		SSRFIndicators:    true,
 		SSTI:              true,
+		CommandInjection:  true,
 		WriteMethodProbes: true,
 	}
 }
@@ -192,9 +193,11 @@ func intrusiveSink() http.HandlerFunc {
 			_ = r.ParseForm()
 			id = r.PostFormValue("id")
 		}
-		// The SSTI sink: template expressions in the value are evaluated, so
-		// the probe can observe a real product rather than an echo.
+		// The SSTI/CMDi sink: template expressions and shell arithmetic in the
+		// value are evaluated, so the probes can observe a real product rather
+		// than an echo.
 		id = intrusiveSinkTemplateEval(id)
+		id = intrusiveSinkShellEval(id)
 		if id != "" {
 			// The CRLF carrier sink: the decoded value is echoed with CR and LF
 			// intact, so the injected control characters survive into the body.
@@ -239,6 +242,33 @@ func intrusiveSinkTemplateEval(s string) string {
 		s = s[:start] + strconv.Itoa(a*b) + rest[end+len(fam.suffix):]
 	}
 	return s
+}
+
+// intrusiveSinkShellEval models a shell-injectable sink: $((a*b)) is computed
+// and printed, while the control ((a*b)) without the dollar is left literal -
+// exactly what a shell does.
+func intrusiveSinkShellEval(s string) string {
+	for {
+		start := strings.Index(s, "$((")
+		if start < 0 {
+			return s
+		}
+		rest := s[start+3:]
+		end := strings.Index(rest, "))")
+		if end < 0 {
+			return s
+		}
+		parts := strings.Split(rest[:end], "*")
+		if len(parts) != 2 {
+			return s
+		}
+		a, errA := strconv.Atoi(strings.TrimSpace(parts[0]))
+		b, errB := strconv.Atoi(strings.TrimSpace(parts[1]))
+		if errA != nil || errB != nil {
+			return s
+		}
+		s = s[:start] + strconv.Itoa(a*b) + rest[end+2:]
+	}
 }
 
 // intrusiveWriteTarget is a configurable in-memory resource server used only by
@@ -410,6 +440,7 @@ func TestIntrusiveEnabledList(t *testing.T) {
 		intrusiveProbeTraversal,
 		intrusiveProbeSSRF,
 		intrusiveProbeSSTI,
+		intrusiveProbeCmdInj,
 		intrusiveProbeWriteMethod,
 	}
 
@@ -425,6 +456,7 @@ func TestIntrusiveEnabledList(t *testing.T) {
 		{"traversal only", IntrusiveOptions{PathTraversal: true}, []string{intrusiveProbeTraversal}},
 		{"ssrf only", IntrusiveOptions{SSRFIndicators: true}, []string{intrusiveProbeSSRF}},
 		{"ssti only", IntrusiveOptions{SSTI: true}, []string{intrusiveProbeSSTI}},
+		{"command injection only", IntrusiveOptions{CommandInjection: true}, []string{intrusiveProbeCmdInj}},
 		{"write only", IntrusiveOptions{WriteMethodProbes: true}, []string{intrusiveProbeWriteMethod}},
 		{"all", all, wantAll},
 	}
@@ -1251,7 +1283,129 @@ func TestIntrusiveSSTI(t *testing.T) {
 	})
 }
 
-// ── probe 7: write methods ───────────────────────────────────────────────────
+// ── probe 7: command injection ──────────────────────────────────────────────
+
+func TestIntrusiveCommandInjection(t *testing.T) {
+	t.Run("every shell syntax is reported", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, "out: "+intrusiveSinkShellEval(r.URL.Query().Get("q"))+"\n")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{CommandInjection: true})
+		findings := s.ScanAll(context.Background())
+		if len(findings) != len(intrusiveCmdFamilies) {
+			t.Fatalf("got %d findings, want one per shell family (%d)",
+				len(findings), len(intrusiveCmdFamilies))
+		}
+		for _, v := range findings {
+			if v.Title != "Command injection indicator: shell arithmetic was computed" {
+				t.Errorf("Title = %q", v.Title)
+			}
+			if v.Severity != "critical" || v.CWE != "CWE-78" || v.Parameter != "q" {
+				t.Errorf("finding metadata = severity %q cwe %q param %q", v.Severity, v.CWE, v.Parameter)
+			}
+			if !strings.HasPrefix(v.Evidence, "confidence="+intrusiveConfidenceHigh) {
+				t.Errorf("Evidence = %q, want a confidence=high prefix", v.Evidence)
+			}
+			if !strings.Contains(v.Evidence, "non-shell control") {
+				t.Errorf("Evidence should mention the control: %q", v.Evidence)
+			}
+			if len(v.References) == 0 || v.PoC == "" || v.Impact == "" || v.Remediation == "" {
+				t.Errorf("finding is missing a required field: %+v", v)
+			}
+		}
+	})
+
+	t.Run("a reflected command is not reported", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, r.URL.Query().Get("q"))
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{CommandInjection: true})
+		if findings := s.ScanAll(context.Background()); len(findings) != 0 {
+			t.Errorf("a reflecting target reported %d findings, want 0", len(findings))
+		}
+	})
+
+	t.Run("an application-side calculator is vetoed by the control", func(t *testing.T) {
+		// This target multiplies any ((a*b)) it sees, with or without the
+		// shell dollar: the payload is computed, but so is the control, so
+		// nothing here proves a shell ran.
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, intrusiveTestMultiplyAll(r.URL.Query().Get("q")))
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{CommandInjection: true})
+		if findings := s.ScanAll(context.Background()); len(findings) != 0 {
+			t.Errorf("a calculator target reported %d findings, want 0 (control veto)", len(findings))
+		}
+	})
+
+	t.Run("an evaluation that does not repeat is not reported", func(t *testing.T) {
+		var evaluated atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			v := r.URL.Query().Get("q")
+			if strings.Contains(v, "$((") && evaluated.Add(1) == 1 {
+				io.WriteString(w, intrusiveSinkShellEval(v))
+				return
+			}
+			io.WriteString(w, v)
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{CommandInjection: true})
+		if findings := s.ScanAll(context.Background()); len(findings) != 0 {
+			t.Errorf("a one-shot evaluation reported %d findings, want 0 (no confirmation)", len(findings))
+		}
+	})
+
+	t.Run("a disabled family sends nothing", func(t *testing.T) {
+		rec := &intrusiveRecorder{}
+		srv := httptest.NewServer(rec.wrap(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, "ok")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?q=1", IntrusiveOptions{SSTI: true})
+		_ = s.ScanAll(context.Background())
+		for _, r := range rec.list() {
+			if strings.Contains(r.url, "%24%28") {
+				t.Errorf("a shell payload was sent with the family off: %s", r.url)
+			}
+		}
+	})
+}
+
+// intrusiveTestMultiplyAll evaluates any ((a*b)) it finds, shell syntax or
+// not - a stand-in for an application that merely does arithmetic.
+func intrusiveTestMultiplyAll(s string) string {
+	for {
+		start := strings.Index(s, "((")
+		if start < 0 {
+			return s
+		}
+		rest := s[start+2:]
+		end := strings.Index(rest, "))")
+		if end < 0 {
+			return s
+		}
+		parts := strings.Split(rest[:end], "*")
+		if len(parts) != 2 {
+			return s
+		}
+		a, errA := strconv.Atoi(strings.TrimSpace(parts[0]))
+		b, errB := strconv.Atoi(strings.TrimSpace(parts[1]))
+		if errA != nil || errB != nil {
+			return s
+		}
+		s = s[:start] + strconv.Itoa(a*b) + rest[end+2:]
+	}
+}
+
+// ── probe 8: write methods ───────────────────────────────────────────────────
 
 func TestIntrusiveWriteMethodProbes(t *testing.T) {
 	scan := func(t *testing.T, target *intrusiveWriteTarget) (*intrusiveRecorder, []Vulnerability) {
@@ -1466,6 +1620,7 @@ func TestIntrusiveSinkFamilyIsolation(t *testing.T) {
 		{intrusiveProbeTraversal, IntrusiveOptions{PathTraversal: true}, "Path traversal signature matched:"},
 		{intrusiveProbeSSRF, IntrusiveOptions{SSRFIndicators: true}, "SSRF indicator in a URL-shaped parameter"},
 		{intrusiveProbeSSTI, IntrusiveOptions{SSTI: true}, "Server-side template injection:"},
+		{intrusiveProbeCmdInj, IntrusiveOptions{CommandInjection: true}, "Command injection indicator:"},
 		{intrusiveProbeWriteMethod, IntrusiveOptions{WriteMethodProbes: true}, "HTTP write method"},
 	}
 
@@ -1519,13 +1674,15 @@ func TestIntrusiveSinkFamilyIsolation(t *testing.T) {
 				seen[intrusiveProbeSSRF] = true
 			case strings.HasPrefix(v.Title, "Server-side template injection:"):
 				seen[intrusiveProbeSSTI] = true
+			case strings.HasPrefix(v.Title, "Command injection indicator:"):
+				seen[intrusiveProbeCmdInj] = true
 			case strings.HasPrefix(v.Title, "HTTP write method"):
 				seen[intrusiveProbeWriteMethod] = true
 			}
 		}
 		for _, name := range []string{
 			intrusiveProbeCRLF, intrusiveProbeBooleanSQLi, intrusiveProbeTraversal,
-			intrusiveProbeSSRF, intrusiveProbeSSTI, intrusiveProbeWriteMethod,
+			intrusiveProbeSSRF, intrusiveProbeSSTI, intrusiveProbeCmdInj, intrusiveProbeWriteMethod,
 		} {
 			if !seen[name] {
 				t.Errorf("the %s family reported nothing against a sink that carries its signal", name)
