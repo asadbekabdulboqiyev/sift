@@ -112,7 +112,12 @@ func (s *Server) handleTemplatesRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	started := time.Now().UTC()
+	// startedMono keeps the monotonic clock reading: time.Now().UTC() strips
+	// it, and the wall clock on some platforms (Windows) is coarse enough that
+	// a fast local run would measure as a zero duration - which the
+	// certificate parser rightly rejects as an unpopulated report.
+	startedMono := time.Now()
+	started := startedMono.UTC()
 	rawFindings, reqErrs := templates.Run(context.Background(), target, gate, []templates.Template{tmpl})
 	if rawFindings == nil {
 		rawFindings = []scanner.Vulnerability{}
@@ -126,7 +131,7 @@ func (s *Server) handleTemplatesRun(w http.ResponseWriter, r *http.Request) {
 		Found:     len(rawFindings),
 		Findings:  rawFindings,
 		StartedAt: started,
-		Duration:  time.Since(started),
+		Duration:  time.Since(startedMono),
 	}
 	for _, e := range reqErrs {
 		result.Errors = append(result.Errors, e.Error())
