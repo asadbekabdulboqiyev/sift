@@ -22,6 +22,7 @@
   <url><loc>https://siftcybersecurity.netlify.app/#ssti</loc></url>
   <url><loc>https://siftcybersecurity.netlify.app/#nosql-injection</loc></url>
   <url><loc>https://siftcybersecurity.netlify.app/#ldap-injection</loc></url>
+  <url><loc>https://siftcybersecurity.netlify.app/#xpath-injection</loc></url>
   <url><loc>https://siftcybersecurity.netlify.app/#session-management</loc></url>
   <url><loc>https://siftcybersecurity.netlify.app/#cookie-flags</loc></url>
   <url><loc>https://siftcybersecurity.netlify.app/#directory-listing</loc></url>

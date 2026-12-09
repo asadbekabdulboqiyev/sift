@@ -45,6 +45,7 @@ var kbRules = []struct {
 	{"nosql-injection", []string{"nosql", "mongo injection"}, []string{"CWE-943"}},
 	{"sql-injection", []string{"sql injection", "sqli"}, []string{"CWE-89"}},
 	{"ldap-injection", []string{"ldap"}, []string{"CWE-90"}},
+	{"xpath-injection", []string{"xpath"}, []string{"CWE-643"}},
 	{"insecure-deserialization", []string{"deserialization", "deserialize", "unserialize", "pickle", "objectinputstream"}, []string{"CWE-502"}},
 	{"path-traversal", []string{"path traversal", "directory traversal", "zip slip", "../"}, []string{"CWE-22", "CWE-23"}},
 	{"file-upload", []string{"file upload", "unrestricted upload", "upload"}, []string{"CWE-434"}},

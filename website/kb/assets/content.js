@@ -343,6 +343,21 @@ window.KB_ENTRIES = [
     verify: 'sift pentest https://example.com --active'
   },
   {
+    slug: 'xpath-injection',
+    severity: 'high',
+    title: { uz: 'XPath inyeksiyasi', en: 'XPath injection' },
+    attack: {
+      uz: 'Foydalanuvchi qiymati XPath ifodasiga to‘g‘ridan-to‘g‘ri qo‘shilsa, xaker \' or \'1\'=\'1 kabi payload bilan shartni doim rost qilib autentifikatsiyani chetlab o‘tadi yoki XML hujjatning boshqa tugunlarini (masalan, parol hash‘larini) o‘qiydi.',
+      en: 'When input is concatenated into an XPath expression, \' or \'1\'=\'1 makes the condition always true - bypassing authentication or reading other nodes of the XML document (such as password hashes).'
+    },
+    fix: [
+      { tool: 'java', code: 'XPathExpression expr = xpath.compile("//user[name/text()=$n and password/text()=$p]");\nNodeList r = (NodeList) expr.evaluate(doc, XPathConstants.NODESET);' },
+      { tool: 'python', code: "tree.xpath('//user[name/text()=$n]', n=name)  # lxml: variables, not concatenation" },
+      { tool: 'go', code: '// avoid XPath over user input: decode typed XML and compare in Go\nvar u struct {\n\tName string `xml:"name"`\n}\nif u.Name != want { return errDenied }' }
+    ],
+    verify: 'sift pentest https://example.com --active'
+  },
+  {
     slug: 'session-management',
     severity: 'high',
     title: { uz: 'Sessiya boshqaruvidagi xatolar', en: 'Session management flaws' },
