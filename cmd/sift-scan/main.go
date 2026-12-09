@@ -946,6 +946,7 @@ var intrusiveFamilyList = []intrusiveFamily{
 	{"command-injection", func(o *scanner.IntrusiveOptions) { o.CommandInjection = true }},
 	{"xxe", func(o *scanner.IntrusiveOptions) { o.XXE = true }},
 	{"ldap-injection", func(o *scanner.IntrusiveOptions) { o.LDAPInjection = true }},
+	{"xpath-injection", func(o *scanner.IntrusiveOptions) { o.XPathInjection = true }},
 	{"write-methods", func(o *scanner.IntrusiveOptions) { o.WriteMethodProbes = true }},
 }
 

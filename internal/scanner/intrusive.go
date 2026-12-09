@@ -121,6 +121,11 @@ type IntrusiveOptions struct {
 	// benign same-shape control produces.
 	LDAPInjection bool
 
+	// XPathInjection injects expression-breaking payloads and reports only
+	// when the target discloses an XPath error that neither the untouched
+	// baseline nor a benign same-shape control produces.
+	XPathInjection bool
+
 	// WriteMethodProbes issues PUT and DELETE against a random, provably
 	// nonexistent path. It is the only probe that writes anything.
 	WriteMethodProbes bool
@@ -219,7 +224,7 @@ func (i *IntrusiveScanner) Enabled() []string {
 	if i == nil {
 		return []string{}
 	}
-	names := make([]string, 0, 10)
+	names := make([]string, 0, 11)
 	if i.opts.CRLFInjection {
 		names = append(names, intrusiveProbeCRLF)
 	}
@@ -246,6 +251,9 @@ func (i *IntrusiveScanner) Enabled() []string {
 	}
 	if i.opts.LDAPInjection {
 		names = append(names, intrusiveProbeLDAP)
+	}
+	if i.opts.XPathInjection {
+		names = append(names, intrusiveProbeXPath)
 	}
 	if i.opts.WriteMethodProbes {
 		names = append(names, intrusiveProbeWriteMethod)
@@ -283,6 +291,7 @@ func (i *IntrusiveScanner) ScanAll(ctx context.Context) []Vulnerability {
 		findings = append(findings, i.scanCommandInjection(ctx, ep)...)
 		findings = append(findings, i.scanXXE(ctx, ep)...)
 		findings = append(findings, i.scanLDAPInjection(ctx, ep)...)
+		findings = append(findings, i.scanXPathInjection(ctx, ep)...)
 	}
 	if !i.gateClosed && ctx.Err() == nil && i.opts.WriteMethodProbes {
 		findings = append(findings, i.scanWriteMethods(ctx)...)
@@ -305,9 +314,10 @@ const (
 // per candidate) + CMDi 25 (1 baseline + 4 payloads x 2 params, plus at most
 // one confirmation and one control per candidate) + XXE 4 (canary + payload
 // per signature) + LDAP 9 (1 baseline + 2 params x (1 control + 3 payloads))
-// = 112, times 5 endpoints = 560, plus the time-based cap (18, counted
-// separately) and the write-method probe (4).
-const intrusiveMaxTotalRequests = 576
+// + XPath 10 (1 baseline + 2 params x (1 control + 4 payloads)) = 121, times 5
+// endpoints = 605, plus the time-based cap (18, counted separately) and the
+// write-method probe (4).
+const intrusiveMaxTotalRequests = 640
 
 // intrusiveLengthDeltaPercent is the materiality bar: a body difference only
 // counts when the SHA-256 differs AND the length differs by more than this
@@ -331,6 +341,7 @@ const (
 	intrusiveProbeCmdInj      = "command-injection"
 	intrusiveProbeXXE         = "xxe"
 	intrusiveProbeLDAP        = "ldap-injection"
+	intrusiveProbeXPath       = "xpath-injection"
 	intrusiveProbeWriteMethod = "write-method-probes"
 )
 
@@ -556,6 +567,63 @@ const (
 	intrusiveLDAPControlTag = "ssldctl"
 )
 
+var intrusiveLDAPProbe = intrusiveErrorProbe{
+	family:      "LDAP",
+	payloads:    intrusiveLDAPPayloads,
+	needles:     intrusiveLDAPErrorNeedles,
+	maxParams:   intrusiveLDAPMaxParams,
+	controlTag:  intrusiveLDAPControlTag,
+	title:       "LDAP injection indicator: filter error disclosed",
+	category:    "A03:2021 - Injection",
+	cvss:        8.2,
+	cwe:         "CWE-90",
+	confidence:  intrusiveConfidenceHeuristic,
+	references:  intrusiveRefLDAP,
+	impact:      "LDAP injection can bypass authentication, widen a directory search beyond its intended scope, and disclose directory entries.",
+	remediation: "Escape every LDAP filter metacharacter (RFC 4515) or use a filter builder, and bind with a least-privilege service account.",
+}
+
+// XPath injection. Same shape as LDAP: grammar-breaking payloads, error text as
+// the observable, control-vetoed.
+var intrusiveXPathPayloads = []string{
+	"'",
+	"]|//*[",
+	"') or ('1'='1",
+	"1' or '1'='1",
+}
+
+var intrusiveXPathErrorNeedles = []string{
+	"xpathexception",
+	"invalid xpath",
+	"xpath syntax",
+	"javax.xml.xpath",
+	"xmlxpath",
+	"expression must evaluate",
+	"unexpected token",
+	"could not compile xpath",
+}
+
+const (
+	intrusiveXPathMaxParams  = 2
+	intrusiveXPathControlTag = "ssxpctl"
+)
+
+var intrusiveXPathProbe = intrusiveErrorProbe{
+	family:      "XPath",
+	payloads:    intrusiveXPathPayloads,
+	needles:     intrusiveXPathErrorNeedles,
+	maxParams:   intrusiveXPathMaxParams,
+	controlTag:  intrusiveXPathControlTag,
+	title:       "XPath injection indicator: expression error disclosed",
+	category:    "A03:2021 - Injection",
+	cvss:        8.2,
+	cwe:         "CWE-643",
+	confidence:  intrusiveConfidenceHeuristic,
+	references:  intrusiveRefXPath,
+	impact:      "XPath injection can bypass authentication and disclose arbitrary nodes of the XML document behind it, including credentials.",
+	remediation: "Never build XPath from user input. Use parameterised XPath or a fixed expression with variables, and validate values against a strict allowlist.",
+}
+
 // Write-method probe caps. The path is random per run, and a GET must prove it
 // is a 404 before anything is written.
 const (
@@ -611,6 +679,11 @@ var (
 		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Injection/06-Testing_for_LDAP_Injection",
 		"https://owasp.org/Top10/A03_2021-Injection/",
 		"https://cwe.mitre.org/data/definitions/90.html",
+	}
+	intrusiveRefXPath = []string{
+		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Injection/09-Testing_for_XPath_Injection",
+		"https://owasp.org/Top10/A03_2021-Injection/",
+		"https://cwe.mitre.org/data/definitions/643.html",
 	}
 	intrusiveRefWriteMethod = []string{
 		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management/06-HTTP_Methods",
@@ -1790,24 +1863,40 @@ func (i *IntrusiveScanner) scanXXE(ctx context.Context, ep intrusiveEndpoint) []
 	return out
 }
 
-// ── probe 9: LDAP injection ─────────────────────────────────────────────────
+// ── probe 9: error-based injection families (LDAP, XPath) ───────────────────
 
-// scanLDAPInjection appends filter-breaking payloads to parameters and looks
-// for LDAP error text that only the payload produces. An error is a signal,
-// never proof, so every finding is heuristic; at most one per parameter.
-func (i *IntrusiveScanner) scanLDAPInjection(ctx context.Context, ep intrusiveEndpoint) []Vulnerability {
+// intrusiveErrorProbe describes an error-based injection family: payloads that
+// break the surrounding grammar, needles that only appear when the server
+// discloses the resulting error, and the finding metadata.
+type intrusiveErrorProbe struct {
+	family      string // engine name used in the evidence
+	payloads    []string
+	needles     []string
+	maxParams   int
+	controlTag  string
+	title       string
+	category    string
+	cvss        float64
+	cwe         string
+	confidence  string
+	references  []string
+	impact      string
+	remediation string
+}
+
+// scanErrorBased runs one error-based family. It reports at most one finding
+// per parameter, and only when the payload - not the untouched baseline and
+// not a benign same-shape control - produces the error needle.
+func (i *IntrusiveScanner) scanErrorBased(ctx context.Context, ep intrusiveEndpoint, probe intrusiveErrorProbe) []Vulnerability {
 	out := []Vulnerability{}
-	if !i.opts.LDAPInjection {
-		return out
-	}
 	params := ep.params
-	if len(params) > intrusiveLDAPMaxParams {
-		params = params[:intrusiveLDAPMaxParams]
+	if len(params) > probe.maxParams {
+		params = params[:probe.maxParams]
 	}
 	if len(params) == 0 {
 		return out
 	}
-	if i.budget < 1+len(params)*(1+len(intrusiveLDAPPayloads)) {
+	if i.budget < 1+len(params)*(1+len(probe.payloads)) {
 		// Not enough budget for a baseline, a control and every payload:
 		// run nothing rather than an uncomparable partial pass.
 		return out
@@ -1821,23 +1910,23 @@ func (i *IntrusiveScanner) scanLDAPInjection(ctx context.Context, ep intrusiveEn
 			return out
 		}
 		controlURL := ep.withPairRawValue(idx,
-			url.QueryEscape(p.value+intrusiveLDAPControlTag+intrusiveRandToken(6)))
+			url.QueryEscape(p.value+probe.controlTag+intrusiveRandToken(6)))
 		control, ok := i.fetch(ctx, http.MethodGet, controlURL, nil, 0)
 		if !ok {
 			continue
 		}
-		if control.containsFold(intrusiveLDAPErrorNeedles) != "" {
-			// The endpoint leaks LDAP error text for benign input too, so no
+		if control.containsFold(probe.needles) != "" {
+			// The endpoint leaks this error text for benign input too, so no
 			// payload can prove anything here (fail closed).
 			continue
 		}
-		for _, payload := range intrusiveLDAPPayloads {
+		for _, payload := range probe.payloads {
 			rawURL := ep.withPairRawValue(idx, url.QueryEscape(p.value+payload))
 			snap, ok := i.fetch(ctx, http.MethodGet, rawURL, nil, 0)
 			if !ok {
 				continue
 			}
-			needle := snap.containsFold(intrusiveLDAPErrorNeedles)
+			needle := snap.containsFold(probe.needles)
 			if needle == "" {
 				continue
 			}
@@ -1845,24 +1934,40 @@ func (i *IntrusiveScanner) scanLDAPInjection(ctx context.Context, ep intrusiveEn
 				continue
 			}
 			out = append(out, intrusiveFindingSpec{
-				title:     "LDAP injection indicator: filter error disclosed",
+				title:     probe.title,
 				severity:  "high",
-				category:  "A03:2021 - Injection",
-				cvss:      8.2,
-				cwe:       "CWE-90",
+				category:  probe.category,
+				cvss:      probe.cvss,
+				cwe:       probe.cwe,
 				url:       rawURL,
 				parameter: p.name,
-				evidence: intrusiveEvidence(intrusiveConfidenceHeuristic,
-					fmt.Sprintf("payload %q produced LDAP error text (%q) that neither the untouched baseline nor the benign same-shape control produced; an error is a signal, not proof of a query", payload, needle)),
-				impact:      "LDAP injection can bypass authentication, widen a directory search beyond its intended scope, and disclose directory entries.",
-				remediation: "Escape every LDAP filter metacharacter (RFC 4515) or use a filter builder, and bind with a least-privilege service account.",
-				references:  intrusiveRefLDAP,
+				evidence: intrusiveEvidence(probe.confidence,
+					fmt.Sprintf("payload %q produced %s error text (%q) that neither the untouched baseline nor the benign same-shape control produced; an error is a signal, not proof of a query", payload, probe.family, needle)),
+				impact:      probe.impact,
+				remediation: probe.remediation,
+				references:  probe.references,
 				poc:         fmt.Sprintf("GET %s with parameter %q set to <original value> + %q", rawURL, p.name, payload),
 			}.build(i.nextVulnID))
 			break // one finding per parameter is enough
 		}
 	}
 	return out
+}
+
+// scanLDAPInjection probes for LDAP filter errors (heuristic).
+func (i *IntrusiveScanner) scanLDAPInjection(ctx context.Context, ep intrusiveEndpoint) []Vulnerability {
+	if !i.opts.LDAPInjection {
+		return []Vulnerability{}
+	}
+	return i.scanErrorBased(ctx, ep, intrusiveLDAPProbe)
+}
+
+// scanXPathInjection probes for XPath expression errors (heuristic).
+func (i *IntrusiveScanner) scanXPathInjection(ctx context.Context, ep intrusiveEndpoint) []Vulnerability {
+	if !i.opts.XPathInjection {
+		return []Vulnerability{}
+	}
+	return i.scanErrorBased(ctx, ep, intrusiveXPathProbe)
 }
 
 // ── probe 10: HTTP write methods ─────────────────────────────────────────────

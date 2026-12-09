@@ -334,14 +334,14 @@ func TestIntrusiveFamilyNames(t *testing.T) {
 }
 
 func TestParseEnable(t *testing.T) {
-	opts, enabled, err := parseEnable([]string{" CRLF ", "", "boolean-sqli", "time-sqli", "path-traversal", "ssrf", "ssti", "command-injection", "xxe", "ldap-injection", "write-methods"})
+	opts, enabled, err := parseEnable([]string{" CRLF ", "", "boolean-sqli", "time-sqli", "path-traversal", "ssrf", "ssti", "command-injection", "xxe", "ldap-injection", "xpath-injection", "write-methods"})
 	if err != nil {
 		t.Fatalf("parseEnable: %v", err)
 	}
-	if len(enabled) != 10 {
-		t.Errorf("enabled = %v, want 10 families", enabled)
+	if len(enabled) != 11 {
+		t.Errorf("enabled = %v, want 11 families", enabled)
 	}
-	if !opts.CRLFInjection || !opts.BooleanSQLi || !opts.TimeBasedSQLi || !opts.PathTraversal || !opts.SSRFIndicators || !opts.SSTI || !opts.CommandInjection || !opts.XXE || !opts.LDAPInjection || !opts.WriteMethodProbes {
+	if !opts.CRLFInjection || !opts.BooleanSQLi || !opts.TimeBasedSQLi || !opts.PathTraversal || !opts.SSRFIndicators || !opts.SSTI || !opts.CommandInjection || !opts.XXE || !opts.LDAPInjection || !opts.XPathInjection || !opts.WriteMethodProbes {
 		t.Errorf("not all options set: %+v", opts)
 	}
 	if enabled[0] != "crlf" {
