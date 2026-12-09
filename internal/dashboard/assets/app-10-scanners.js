@@ -322,6 +322,8 @@ function subdomainRun(ev) {
   var target = document.getElementById('subdomainTarget').value.trim();
   if (!target) { subdomainStatusSet('Enter a target domain first.', 'err'); return; }
   var payload = { target: target };
+  var deep = document.getElementById('sslscanDeep');
+  if (deep && deep.checked) payload.deep = true;
   _subdomainBtn.classList.add('loading');
   _subdomainResults.classList.add('hidden');
   subdomainStatusSet('Enumerating ' + target + '...', '');
@@ -537,6 +539,14 @@ function sslscanRender(d) {
   sslscanChip('Valid: ' + d.valid + '  Expired: ' + d.expired);
   sslscanChip('Issuer: ' + (d.issuer || '—'));
   sslscanChip('Version: ' + (d.version || '—') + '  Cipher: ' + (d.cipher || '—'));
+  if (d.protocols) {
+    var weak = [];
+    Object.keys(d.protocols).forEach(function(k) {
+      sslscanChip(k + ': ' + (d.protocols[k] ? 'accepted' : 'refused'));
+      if (d.protocols[k] && (k === 'TLS 1.0' || k === 'TLS 1.1')) weak.push(k);
+    });
+    if (weak.length) sslscanStatusSet('Weak protocol(s) accepted: ' + weak.join(', '), 'err');
+  }
   sslscanClear(_sslscanNotes);
   (d.issues || []).forEach(function(n) { var li = document.createElement('li'); li.textContent = n; _sslscanNotes.appendChild(li); });
   toast('TLS inspection complete', 'ok');
@@ -548,6 +558,8 @@ function sslscanRun(ev) {
   var target = document.getElementById('sslscanTarget').value.trim();
   if (!target) { sslscanStatusSet('Enter a target host first.', 'err'); return; }
   var payload = { target: target };
+  var deep = document.getElementById('sslscanDeep');
+  if (deep && deep.checked) payload.deep = true;
   _sslscanBtn.classList.add('loading');
   _sslscanResults.classList.add('hidden');
   sslscanStatusSet('Inspecting TLS ' + target + '...', '');

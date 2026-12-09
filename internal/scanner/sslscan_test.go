@@ -6,9 +6,11 @@ package scanner
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -37,5 +39,33 @@ func TestSSLScanDiagnosesSelfSignedChain(t *testing.T) {
 	}
 	if !strings.Contains(joined, "does not match") && !strings.Contains(joined, "not trusted") && !strings.Contains(joined, "unknown authority") {
 		t.Errorf("issues = %q, want a trust/identity note", joined)
+	}
+}
+
+// TLSVersionSupport enumerates accepted protocol versions and refuses to
+// connect when the dial control rejects the peer.
+func TestTLSVersionSupport(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+	hostPort := strings.TrimPrefix(srv.URL, "https://")
+
+	got := TLSVersionSupport(context.Background(), hostPort, nil)
+	if len(got) != 4 {
+		t.Fatalf("versions = %v, want all four labelled", got)
+	}
+	if !got["TLS 1.2"] {
+		t.Errorf("TLS 1.2 not detected as supported: %v", got)
+	}
+	if got["TLS 1.0"] || got["TLS 1.1"] {
+		t.Errorf("legacy TLS reported as supported by a modern server: %v", got)
+	}
+
+	refused := TLSVersionSupport(context.Background(), hostPort, func(network, address string, c syscall.RawConn) error {
+		return fmt.Errorf("refused by policy")
+	})
+	for name, ok := range refused {
+		if ok {
+			t.Errorf("%s supported despite a refusing dial control", name)
+		}
 	}
 }

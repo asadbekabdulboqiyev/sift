@@ -1116,6 +1116,9 @@
         <label class="field-label" for="sslscanTarget">Target host:port</label>
         <input id="sslscanTarget" type="text" placeholder="example.com:443" spellcheck="false" required>
       </div>
+      <label class="owasp-check" for="sslscanDeep">
+        <input id="sslscanDeep" type="checkbox"> Probe TLS versions
+      </label>
       <button class="btn btn-primary sslscan-run" id="btnSSLScanRun" type="submit">
         <span class="btn-label">Inspect TLS</span>
       </button>

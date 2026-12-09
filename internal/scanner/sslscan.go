@@ -303,3 +303,53 @@ func tlsVersionName(v uint16) string {
 		return fmt.Sprintf("0x%x", v)
 	}
 }
+
+// tlsProbeVersions is the enumeration order and labels used by
+// TLSVersionSupport: newest first, so a report reads like a modern scan.
+var tlsProbeVersions = []struct {
+	name string
+	ver  uint16
+}{
+	{"TLS 1.3", tls.VersionTLS13},
+	{"TLS 1.2", tls.VersionTLS12},
+	{"TLS 1.1", tls.VersionTLS11},
+	{"TLS 1.0", tls.VersionTLS10},
+}
+
+// TLSVersionSupport probes which TLS versions target accepts, one connection
+// per version. Certificate verification is off because only the protocol
+// negotiation is under test (nothing is sent on the connection), and control
+// is installed on every dial like the main scan. A version is "supported" only
+// when the handshake completes with it pinned as both minimum and maximum.
+func TLSVersionSupport(ctx context.Context, target string, control func(network, address string, c syscall.RawConn) error) map[string]bool {
+	host, port, err := net.SplitHostPort(target)
+	if err != nil {
+		host, port = target, "443"
+	}
+	out := make(map[string]bool, len(tlsProbeVersions))
+	for _, v := range tlsProbeVersions {
+		out[v.name] = probeTLSVersion(ctx, net.JoinHostPort(host, port), host, v.ver, control)
+	}
+	return out
+}
+
+func probeTLSVersion(ctx context.Context, address, host string, version uint16, control func(network, address string, c syscall.RawConn) error) bool {
+	dialer := &net.Dialer{Timeout: 5 * time.Second, Control: control}
+	conn, err := dialer.DialContext(ctx, "tcp", address)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = conn.Close() }()
+	cfg := &tls.Config{
+		ServerName:         host,
+		InsecureSkipVerify: true, // #nosec G402 -- protocol support probe, no data exchanged
+		MinVersion:         version,
+		MaxVersion:         version,
+	}
+	tconn := tls.Client(conn, cfg)
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if err := tconn.HandshakeContext(ctx); err != nil {
+		return false
+	}
+	return true
+}

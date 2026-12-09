@@ -80,7 +80,7 @@ func TestHandleSSLScanTLSHost(t *testing.T) {
 	// The self-signed fixture is an authorized lab target: consume a one-shot
 	// opt-out for this exact target. Verification stays ON globally.
 	scanner.AllowInsecureSSLForTarget(target.URL)
-	rec := postTo(t, s.handleSSLScan, "/api/sslscan", `{"target":"`+target.URL+`"}`, nil)
+	rec := postTo(t, s.handleSSLScan, "/api/sslscan", `{"target":"`+target.URL+`","deep":true}`, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (%s)", rec.Code, rec.Body.String())
 	}
@@ -98,6 +98,12 @@ func TestHandleSSLScanTLSHost(t *testing.T) {
 	}
 	if len(out.SANs) == 0 {
 		t.Errorf("result = %+v, want the certificate SANs", out)
+	}
+	if len(out.Protocols) != 4 {
+		t.Fatalf("protocols = %v, want all four TLS versions labelled", out.Protocols)
+	}
+	if !out.Protocols["TLS 1.2"] {
+		t.Errorf("TLS 1.2 not reported as supported by the test server: %v", out.Protocols)
 	}
 }
 

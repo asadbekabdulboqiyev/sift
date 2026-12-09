@@ -19,6 +19,9 @@ const (
 type SSLScanRequest struct {
 	Target     string `json:"target"`
 	Authorized string `json:"authorized,omitempty"`
+	// Deep additionally probes which TLS versions the target accepts
+	// (one extra connection per version, all through the same gate).
+	Deep bool `json:"deep,omitempty"`
 }
 
 // SSLScanResult is the /api/sslscan response.
@@ -37,9 +40,13 @@ type SSLScanResult struct {
 	Issues    []string `json:"issues,omitempty"`
 	Duration  float64  `json:"duration_seconds"`
 
-	ChainLength int      `json:"chain_length,omitempty"`
-	DaysLeft    int      `json:"days_left,omitempty"`
-	Notes       []string `json:"notes,omitempty"`
+	ChainLength int `json:"chain_length,omitempty"`
+	DaysLeft    int `json:"days_left,omitempty"`
+
+	// Protocols is present when the request asked for a deep scan: TLS
+	// version name -> accepted.
+	Protocols map[string]bool `json:"protocols,omitempty"`
+	Notes     []string        `json:"notes,omitempty"`
 }
 
 func sslscanGate(target, ticket string) (owaspGateOutcome, error) {
@@ -113,7 +120,12 @@ func (s *Server) handleSSLScan(w http.ResponseWriter, r *http.Request) {
 		scanTarget = net.JoinHostPort(parsed.Hostname(), "80")
 	}
 
-	result := scanner.ScanSSLWithControl(context.Background(), scanTarget, authz.DialControl(decision.ClassValue))
+	control := authz.DialControl(decision.ClassValue)
+	result := scanner.ScanSSLWithControl(context.Background(), scanTarget, control)
+	out := SSLScanResult{OK: true, Target: target, Valid: result.Valid, Issuer: result.Issuer, Subject: result.Subject, NotBefore: result.NotBefore, NotAfter: result.NotAfter, Expired: result.Expired, SANs: result.SANs, Cipher: result.Cipher, Version: result.Version, Issues: result.Issues, Duration: result.Duration.Seconds(), ChainLength: result.ChainLength, DaysLeft: result.DaysLeft}
+	if req.Deep {
+		out.Protocols = scanner.TLSVersionSupport(context.Background(), scanTarget, control)
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(SSLScanResult{OK: true, Target: target, Valid: result.Valid, Issuer: result.Issuer, Subject: result.Subject, NotBefore: result.NotBefore, NotAfter: result.NotAfter, Expired: result.Expired, SANs: result.SANs, Cipher: result.Cipher, Version: result.Version, Issues: result.Issues, Duration: result.Duration.Seconds(), ChainLength: result.ChainLength, DaysLeft: result.DaysLeft})
+	_ = json.NewEncoder(w).Encode(out)
 }
