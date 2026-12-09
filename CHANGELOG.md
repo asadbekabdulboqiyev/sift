@@ -18,6 +18,8 @@ a promise of future work.
 
 ### Added
 
+- **Host-header injection probe**: a new opt-in intrusive family (`--enable host-header-injection`, reported as `INJ-HOST`) sends two requests with independent forged, non-resolving `Host` values and reports only when both are reflected into a URL - a `Location` header (`high`) or an absolute link in the body (`medium`). A bare echo of the host is ignored, and reflection is labelled `heuristic`. The fetch helper gained per-request overrides (content type, Host) instead of a bare content-type argument.
+
 - **Arithmetic findings are actively re-verified**: the false-positive verifier replays SSTI/command-injection URLs and re-computes an independent random pair in the same carrier (every other query byte preserved), so an evaluated product is `confirmed`, a cached or echoed one is downgraded to `probable`, and findings without an expression keep the recorded-signature heuristic.
 
 - **NoSQL-injection probe**: a new opt-in intrusive family (`--enable nosql-injection`, reported as `INJ-NOSQL`) appends operator and string-breaking payloads to at most two parameters and reports only NoSQL driver error text that neither the untouched baseline nor a benign same-shape control produces. `heuristic`, sharing the LDAP/XPath error engine (CWE-943).

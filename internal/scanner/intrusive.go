@@ -131,6 +131,11 @@ type IntrusiveOptions struct {
 	// the untouched baseline nor a benign same-shape control produces.
 	NoSQLInjection bool
 
+	// HostHeader sends requests with a forged, non-resolving Host header and
+	// reports only when two independent canary hosts are reflected into a URL
+	// (Location header or an absolute URL in the body).
+	HostHeader bool
+
 	// WriteMethodProbes issues PUT and DELETE against a random, provably
 	// nonexistent path. It is the only probe that writes anything.
 	WriteMethodProbes bool
@@ -229,7 +234,7 @@ func (i *IntrusiveScanner) Enabled() []string {
 	if i == nil {
 		return []string{}
 	}
-	names := make([]string, 0, 12)
+	names := make([]string, 0, 13)
 	if i.opts.CRLFInjection {
 		names = append(names, intrusiveProbeCRLF)
 	}
@@ -262,6 +267,9 @@ func (i *IntrusiveScanner) Enabled() []string {
 	}
 	if i.opts.NoSQLInjection {
 		names = append(names, intrusiveProbeNoSQL)
+	}
+	if i.opts.HostHeader {
+		names = append(names, intrusiveProbeHostHeader)
 	}
 	if i.opts.WriteMethodProbes {
 		names = append(names, intrusiveProbeWriteMethod)
@@ -301,6 +309,7 @@ func (i *IntrusiveScanner) ScanAll(ctx context.Context) []Vulnerability {
 		findings = append(findings, i.scanLDAPInjection(ctx, ep)...)
 		findings = append(findings, i.scanXPathInjection(ctx, ep)...)
 		findings = append(findings, i.scanNoSQLInjection(ctx, ep)...)
+		findings = append(findings, i.scanHostHeader(ctx, ep)...)
 	}
 	if !i.gateClosed && ctx.Err() == nil && i.opts.WriteMethodProbes {
 		findings = append(findings, i.scanWriteMethods(ctx)...)
@@ -324,9 +333,9 @@ const (
 // one confirmation and one control per candidate) + XXE 4 (canary + payload
 // per signature) + LDAP 9 (1 baseline + 2 params x (1 control + 3 payloads))
 // + XPath 10 (1 baseline + 2 params x (1 control + 4 payloads)) + NoSQL 9
-// (1 baseline + 2 params x (1 control + 3 payloads)) = 130, times 5 endpoints =
-// 650, plus the time-based cap (18, counted separately) and the write-method
-// probe (4).
+// (1 baseline + 2 params x (1 control + 3 payloads)) + Host header 2 = 132,
+// times 5 endpoints = 660, plus the time-based cap (18, counted separately)
+// and the write-method probe (4).
 const intrusiveMaxTotalRequests = 672
 
 // intrusiveLengthDeltaPercent is the materiality bar: a body difference only
@@ -353,6 +362,7 @@ const (
 	intrusiveProbeLDAP        = "ldap-injection"
 	intrusiveProbeXPath       = "xpath-injection"
 	intrusiveProbeNoSQL       = "nosql-injection"
+	intrusiveProbeHostHeader  = "host-header-injection"
 	intrusiveProbeWriteMethod = "write-method-probes"
 )
 
@@ -673,6 +683,10 @@ var intrusiveNoSQLProbe = intrusiveErrorProbe{
 	remediation: "Never pass raw user input into a query document. Cast and validate types, reject operator keys such as $gt/$ne in user input, and use an ODM's typed query builder.",
 }
 
+// Host header injection. The canary host never resolves; only the target's
+// own use of the Host value can make it appear in a URL it emits.
+const intrusiveHostCanaryPrefix = "sshh-"
+
 // Write-method probe caps. The path is random per run, and a GET must prove it
 // is a 404 before anything is written.
 const (
@@ -737,6 +751,11 @@ var (
 	intrusiveRefNoSQL = []string{
 		"https://owasp.org/Top10/A03_2021-Injection/",
 		"https://cwe.mitre.org/data/definitions/943.html",
+	}
+	intrusiveRefHostHeader = []string{
+		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Injection/17-Host_Header_Injection",
+		"https://owasp.org/Top10/A03_2021-Injection/",
+		"https://cwe.mitre.org/data/definitions/644.html",
 	}
 	intrusiveRefWriteMethod = []string{
 		"https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management/06-HTTP_Methods",
@@ -963,13 +982,20 @@ func (s intrusiveSnapshot) containsFold(needles []string) string {
 	return ""
 }
 
+// intrusiveReqOpt carries per-request overrides for fetch. The zero value
+// keeps the defaults: form content type for a body, the URL's own host.
+type intrusiveReqOpt struct {
+	contentType string
+	host        string
+}
+
 // fetch is the only function in this file that touches the network. It applies,
 // in order: the core.Requester's intrusive opt-in (before the request is built!), the
 // local budget, and a bounded body read that always closes the response.
 //
 // The second result is false whenever nothing usable came back: the caller
 // skips the probe and reports nothing rather than guessing.
-func (i *IntrusiveScanner) fetch(ctx context.Context, method, rawURL string, body []byte, limit int64, contentType ...string) (intrusiveSnapshot, bool) {
+func (i *IntrusiveScanner) fetch(ctx context.Context, method, rawURL string, body []byte, limit int64, opts ...intrusiveReqOpt) (intrusiveSnapshot, bool) {
 	empty := intrusiveSnapshot{}
 	if i == nil || i.req == nil || i.gateClosed {
 		return empty, false
@@ -1003,12 +1029,21 @@ func (i *IntrusiveScanner) fetch(ctx context.Context, method, rawURL string, bod
 	if err != nil {
 		return empty, false
 	}
+	var opt intrusiveReqOpt
+	if len(opts) > 0 {
+		opt = opts[0]
+	}
+	if opt.host != "" {
+		// The connection still goes to the authorized URL host; only the
+		// virtual-host routing (and whatever the app builds from it) changes.
+		httpReq.Host = opt.host
+	}
 	if len(body) > 0 {
 		// Probe bodies are empty except for the form and XML carriers, which
 		// carry exactly one parameter or one entity and nothing else.
 		ct := intrusiveFormContentType
-		if len(contentType) > 0 && contentType[0] != "" {
-			ct = contentType[0]
+		if opt.contentType != "" {
+			ct = opt.contentType
 		}
 		httpReq.Header.Set("Content-Type", ct)
 		httpReq.ContentLength = int64(len(body))
@@ -1881,7 +1916,7 @@ func (i *IntrusiveScanner) scanXXE(ctx context.Context, ep intrusiveEndpoint) []
 		}
 		canary, ok := i.fetch(ctx, http.MethodPost, target,
 			intrusiveXXEBody(intrusiveXXECanaryBase+intrusiveRandToken(8)+".txt"),
-			intrusiveXXEReadLimit, intrusiveXXEContentType)
+			intrusiveXXEReadLimit, intrusiveReqOpt{contentType: intrusiveXXEContentType})
 		if !ok {
 			continue
 		}
@@ -1891,7 +1926,7 @@ func (i *IntrusiveScanner) scanXXE(ctx context.Context, ep intrusiveEndpoint) []
 			continue
 		}
 		snap, ok := i.fetch(ctx, http.MethodPost, target,
-			intrusiveXXEBody(tgt.systemID), intrusiveXXEReadLimit, intrusiveXXEContentType)
+			intrusiveXXEBody(tgt.systemID), intrusiveXXEReadLimit, intrusiveReqOpt{contentType: intrusiveXXEContentType})
 		if !ok || !bytes.Contains(snap.body, []byte(tgt.sig.marker)) {
 			continue
 		}
@@ -2031,7 +2066,81 @@ func (i *IntrusiveScanner) scanNoSQLInjection(ctx context.Context, ep intrusiveE
 	return i.scanErrorBased(ctx, ep, intrusiveNoSQLProbe)
 }
 
-// ── probe 10: HTTP write methods ─────────────────────────────────────────────
+// ── probe 10: host header injection ─────────────────────────────────────────
+
+// intrusiveHostReflection reports the channel (Location header or body) in
+// which canary appears as a URL host, or "" when it does not. A bare echo of
+// the host is deliberately not enough: only a host used to BUILD a URL is.
+func intrusiveHostReflection(snap intrusiveSnapshot, canary string) string {
+	if strings.Contains(snap.header.Get("Location"), canary) {
+		return "Location header"
+	}
+	body := string(snap.body)
+	for _, prefix := range []string{"http://", "https://", "//"} {
+		if strings.Contains(body, prefix+canary) {
+			return "response body"
+		}
+	}
+	return ""
+}
+
+// scanHostHeader sends a forged, non-resolving Host value and reports only
+// when two independent canaries are reflected into a URL. Reflection is a
+// heuristic: it shows the host is trusted to build URLs, not that a specific
+// flow is exploitable.
+func (i *IntrusiveScanner) scanHostHeader(ctx context.Context, ep intrusiveEndpoint) []Vulnerability {
+	out := []Vulnerability{}
+	if !i.opts.HostHeader {
+		return out
+	}
+	if i.budget < 2 {
+		return out
+	}
+	target := ep.asIs()
+	canary := intrusiveHostCanaryPrefix + intrusiveRandToken(8) + ".invalid"
+	snap, ok := i.fetch(ctx, http.MethodGet, target, nil, 0, intrusiveReqOpt{host: canary})
+	if !ok {
+		return out
+	}
+	channel := intrusiveHostReflection(snap, canary)
+	if channel == "" {
+		return out
+	}
+	if i.budget <= 0 {
+		return out
+	}
+	canary2 := intrusiveHostCanaryPrefix + intrusiveRandToken(8) + ".invalid"
+	snap2, ok := i.fetch(ctx, http.MethodGet, target, nil, 0, intrusiveReqOpt{host: canary2})
+	if !ok {
+		return out
+	}
+	channel2 := intrusiveHostReflection(snap2, canary2)
+	if channel2 == "" {
+		return out
+	}
+	severity, cvss := "medium", 5.3
+	if channel == "Location header" && channel2 == "Location header" {
+		severity, cvss = "high", 7.4
+	}
+	out = append(out, intrusiveFindingSpec{
+		title:     "Host header injection indicator: forged Host reflected in a URL",
+		severity:  severity,
+		category:  "A03:2021 - Injection",
+		cvss:      cvss,
+		cwe:       "CWE-644",
+		url:       target,
+		parameter: "(Host header)",
+		evidence: intrusiveEvidence(intrusiveConfidenceHeuristic,
+			fmt.Sprintf("two independent forged Host values were reflected in the %s and then the %s; a host used to build URLs can poison password-reset links and caches, but reflection alone does not prove exploitability", channel, channel2)),
+		impact:      "When the Host header builds absolute URLs, an attacker can poison password-reset links, redirects and shared caches, leading to account takeover.",
+		remediation: "Do not trust the Host header: route on a configured allowlist of canonical hosts, build absolute URLs from configuration, and reject unknown hosts at the edge.",
+		references:  intrusiveRefHostHeader,
+		poc:         fmt.Sprintf("GET %s with Host: %s (then %s)", target, canary, canary2),
+	}.build(i.nextVulnID))
+	return out
+}
+
+// ── probe 11: HTTP write methods ─────────────────────────────────────────────
 
 // scanWriteMethods is the only probe in this file that writes anything, and it
 // is bounded to a random path that a GET first proves does not exist. The

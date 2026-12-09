@@ -948,6 +948,7 @@ var intrusiveFamilyList = []intrusiveFamily{
 	{"ldap-injection", func(o *scanner.IntrusiveOptions) { o.LDAPInjection = true }},
 	{"xpath-injection", func(o *scanner.IntrusiveOptions) { o.XPathInjection = true }},
 	{"nosql-injection", func(o *scanner.IntrusiveOptions) { o.NoSQLInjection = true }},
+	{"host-header-injection", func(o *scanner.IntrusiveOptions) { o.HostHeader = true }},
 	{"write-methods", func(o *scanner.IntrusiveOptions) { o.WriteMethodProbes = true }},
 }
 

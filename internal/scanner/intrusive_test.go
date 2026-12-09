@@ -143,6 +143,7 @@ func intrusiveAllFamilies() IntrusiveOptions {
 		LDAPInjection:     true,
 		XPathInjection:    true,
 		NoSQLInjection:    true,
+		HostHeader:        true,
 		WriteMethodProbes: true,
 	}
 }
@@ -156,6 +157,12 @@ func intrusiveSink() http.HandlerFunc {
 	var mu sync.Mutex
 	stored := map[string]bool{}
 	return func(w http.ResponseWriter, r *http.Request) {
+		// The host-header sink: a forged Host is trusted to build a URL.
+		if strings.HasPrefix(r.Host, intrusiveHostCanaryPrefix) {
+			w.Header().Set("Location", "http://"+r.Host+"/")
+			w.WriteHeader(http.StatusFound)
+			return
+		}
 		if r.Method == http.MethodPost && r.Body != nil {
 			raw, _ := io.ReadAll(r.Body)
 			_ = r.Body.Close()
@@ -480,6 +487,7 @@ func TestIntrusiveEnabledList(t *testing.T) {
 		intrusiveProbeLDAP,
 		intrusiveProbeXPath,
 		intrusiveProbeNoSQL,
+		intrusiveProbeHostHeader,
 		intrusiveProbeWriteMethod,
 	}
 
@@ -500,6 +508,7 @@ func TestIntrusiveEnabledList(t *testing.T) {
 		{"ldap only", IntrusiveOptions{LDAPInjection: true}, []string{intrusiveProbeLDAP}},
 		{"xpath only", IntrusiveOptions{XPathInjection: true}, []string{intrusiveProbeXPath}},
 		{"nosql only", IntrusiveOptions{NoSQLInjection: true}, []string{intrusiveProbeNoSQL}},
+		{"host header only", IntrusiveOptions{HostHeader: true}, []string{intrusiveProbeHostHeader}},
 		{"write only", IntrusiveOptions{WriteMethodProbes: true}, []string{intrusiveProbeWriteMethod}},
 		{"all", all, wantAll},
 	}
@@ -1767,7 +1776,97 @@ func TestIntrusiveNoSQLInjection(t *testing.T) {
 	})
 }
 
-// ── probe 12: write methods ─────────────────────────────────────────────────
+// ── probe 12: host header injection ─────────────────────────────────────────
+
+func TestIntrusiveHostHeader(t *testing.T) {
+	t.Run("a forged Host in the Location header is reported as high", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", "https://"+r.Host+"/account/reset")
+			w.WriteHeader(http.StatusFound)
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?id=1", IntrusiveOptions{HostHeader: true})
+		findings := s.ScanAll(context.Background())
+		if len(findings) != 1 {
+			t.Fatalf("got %d findings, want 1", len(findings))
+		}
+		v := findings[0]
+		if v.Severity != "high" || v.CWE != "CWE-644" || v.Parameter != "(Host header)" {
+			t.Errorf("finding metadata = severity %q cwe %q param %q", v.Severity, v.CWE, v.Parameter)
+		}
+		if !strings.HasPrefix(v.Evidence, "confidence="+intrusiveConfidenceHeuristic) {
+			t.Errorf("Evidence = %q, want a confidence=heuristic prefix", v.Evidence)
+		}
+		if !strings.Contains(v.Evidence, "Location header") {
+			t.Errorf("Evidence should name the channel: %q", v.Evidence)
+		}
+	})
+
+	t.Run("a forged Host in a body link is reported as medium", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, `<a href="http://`+r.Host+`/login">login</a>`)
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?id=1", IntrusiveOptions{HostHeader: true})
+		findings := s.ScanAll(context.Background())
+		if len(findings) != 1 {
+			t.Fatalf("got %d findings, want 1", len(findings))
+		}
+		if findings[0].Severity != "medium" {
+			t.Errorf("Severity = %q, want medium for a body-only reflection", findings[0].Severity)
+		}
+	})
+
+	t.Run("a bare echo of the Host is not a URL and is not reported", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, "host was "+r.Host)
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?id=1", IntrusiveOptions{HostHeader: true})
+		if findings := s.ScanAll(context.Background()); len(findings) != 0 {
+			t.Errorf("a bare echo reported %d findings, want 0", len(findings))
+		}
+	})
+
+	t.Run("a one-shot reflection is not reported", func(t *testing.T) {
+		var hits atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if hits.Add(1) == 1 {
+				w.Header().Set("Location", "//"+r.Host+"/")
+				w.WriteHeader(http.StatusFound)
+				return
+			}
+			io.WriteString(w, "ok")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?id=1", IntrusiveOptions{HostHeader: true})
+		if findings := s.ScanAll(context.Background()); len(findings) != 0 {
+			t.Errorf("a one-shot reflection reported %d findings, want 0 (no confirmation)", len(findings))
+		}
+	})
+
+	t.Run("a disabled family sends no forged Host", func(t *testing.T) {
+		rec := &intrusiveRecorder{}
+		srv := httptest.NewServer(rec.wrap(func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, "ok")
+		}))
+		defer srv.Close()
+
+		s := intrusiveScanner(t, srv.URL+"/?id=1", IntrusiveOptions{SSTI: true})
+		_ = s.ScanAll(context.Background())
+		for _, r := range rec.list() {
+			if strings.HasPrefix(r.host, intrusiveHostCanaryPrefix) {
+				t.Errorf("a forged Host was sent with the family off: %q", r.host)
+			}
+		}
+	})
+}
+
+// ── probe 13: write methods ─────────────────────────────────────────────────
 
 func TestIntrusiveWriteMethodProbes(t *testing.T) {
 	scan := func(t *testing.T, target *intrusiveWriteTarget) (*intrusiveRecorder, []Vulnerability) {
@@ -1987,6 +2086,7 @@ func TestIntrusiveSinkFamilyIsolation(t *testing.T) {
 		{intrusiveProbeLDAP, IntrusiveOptions{LDAPInjection: true}, "LDAP injection indicator:"},
 		{intrusiveProbeXPath, IntrusiveOptions{XPathInjection: true}, "XPath injection indicator:"},
 		{intrusiveProbeNoSQL, IntrusiveOptions{NoSQLInjection: true}, "NoSQL injection indicator:"},
+		{intrusiveProbeHostHeader, IntrusiveOptions{HostHeader: true}, "Host header injection indicator:"},
 		{intrusiveProbeWriteMethod, IntrusiveOptions{WriteMethodProbes: true}, "HTTP write method"},
 	}
 
@@ -2050,13 +2150,15 @@ func TestIntrusiveSinkFamilyIsolation(t *testing.T) {
 				seen[intrusiveProbeXPath] = true
 			case strings.HasPrefix(v.Title, "NoSQL injection indicator:"):
 				seen[intrusiveProbeNoSQL] = true
+			case strings.HasPrefix(v.Title, "Host header injection indicator:"):
+				seen[intrusiveProbeHostHeader] = true
 			case strings.HasPrefix(v.Title, "HTTP write method"):
 				seen[intrusiveProbeWriteMethod] = true
 			}
 		}
 		for _, name := range []string{
 			intrusiveProbeCRLF, intrusiveProbeBooleanSQLi, intrusiveProbeTraversal,
-			intrusiveProbeSSRF, intrusiveProbeSSTI, intrusiveProbeCmdInj, intrusiveProbeXXE, intrusiveProbeLDAP, intrusiveProbeXPath, intrusiveProbeNoSQL, intrusiveProbeWriteMethod,
+			intrusiveProbeSSRF, intrusiveProbeSSTI, intrusiveProbeCmdInj, intrusiveProbeXXE, intrusiveProbeLDAP, intrusiveProbeXPath, intrusiveProbeNoSQL, intrusiveProbeHostHeader, intrusiveProbeWriteMethod,
 		} {
 			if !seen[name] {
 				t.Errorf("the %s family reported nothing against a sink that carries its signal", name)

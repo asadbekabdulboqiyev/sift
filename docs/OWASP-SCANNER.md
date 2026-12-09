@@ -90,6 +90,7 @@ or `pentest` commands**.
 | `INJ-LDAP` | [WSTG-INPV-06](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/06-Testing_for_LDAP_Injection) | Filter-breaking payloads (`*)(uid=*`, `*)(objectClass=*`, `|(uid=*`) appended to at most two parameters, each compared against an untouched baseline and a benign same-shape control. `new`. | LDAP error text (for example `javax.naming`, `NamingException`, `invalid DN`) that only the payload produces - never the baseline or the control. Reported as `heuristic`: an error is a signal, not proof of a query. | **OFF** (`--intrusive --enable ldap-injection`) | heuristic | low-bounded |
 | `INJ-XPATH` | [WSTG-INPV-09](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/09-Testing_for_XPath_Injection) | Expression-breaking payloads (`'`, `]|//*[`, boolean tautologies) appended to at most two parameters, each compared against an untouched baseline and a benign same-shape control. `new`. | XPath error text (for example `XPathExpressionException`, `invalid XPath`) that only the payload produces - never the baseline or the control. Reported as `heuristic`: an error is a signal, not proof of a query. | **OFF** (`--intrusive --enable xpath-injection`) | heuristic | low-bounded |
 | `INJ-NOSQL` | *(no v4.2 test; see CWE-943)* | Query-operator and string-breaking payloads (`'"\`, `' || '1'=='1`, `{"$gt": ""}`) appended to at most two parameters, each compared against an untouched baseline and a benign same-shape control. `new`. | NoSQL driver error text (for example `MongoError`, `BSONTypeError`, `Cast to ObjectId failed`) that only the payload produces - never the baseline or the control. Reported as `heuristic`: an error is a signal, not proof of a query. | **OFF** (`--intrusive --enable nosql-injection`) | heuristic | low-bounded |
+| `INJ-HOST` | [WSTG-INPV-17](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/07-Input_Validation_Testing/17-Testing_for_Host_Header_Injection) | Two requests with independent forged, non-resolving `Host` values. `new`. | Both canary hosts are reflected into a URL - a `Location` header (reported `high`) or an absolute link in the body (reported `medium`). A bare echo of the host is not enough, and reflection is a `heuristic` indicator, not exploit proof. | **OFF** (`--intrusive --enable host-header-injection`) | heuristic | low-bounded |
 
 ### A04:2021 — Insecure Design
 
@@ -264,7 +265,7 @@ The following probes never run unless **both** `--intrusive` and
 
 ```sh
 Sift scan --target shop.example.com --owasp \
-  --intrusive --enable write-methods,time-sqli,boolean-sqli,path-traversal,ssrf,ssti,command-injection,xxe,ldap-injection,xpath-injection,nosql-injection,crlf
+  --intrusive --enable write-methods,time-sqli,boolean-sqli,path-traversal,ssrf,ssti,command-injection,xxe,ldap-injection,xpath-injection,nosql-injection,host-header-injection,crlf
 ```
 
 | Probe | Enables |
@@ -281,6 +282,7 @@ Sift scan --target shop.example.com --owasp \
 | `ldap-injection` | `INJ-LDAP` — LDAP filter-error probe |
 | `xpath-injection` | `INJ-XPATH` — XPath expression-error probe |
 | `nosql-injection` | `INJ-NOSQL` — NoSQL driver-error probe |
+| `host-header-injection` | `INJ-HOST` — forged-Host reflection probe |
 
 Without `--intrusive`, or without the matching `--enable`, the probe is skipped
 and the run reports it as not attempted.
@@ -416,7 +418,7 @@ Sift scan --target <host> \
   [--port 443] [--all|--tls|--http|--waf|--security] [--owasp] \
   [--path /,/login] [--rate 10] [--budget 2000] [--timeout 10] \
   [--allow <pattern>] [--allow-all] \
-  [--intrusive --enable write-methods|time-sqli|boolean-sqli|path-traversal|ssrf|ssti|command-injection|xxe|ldap-injection|xpath-injection|nosql-injection|crlf] \
+  [--intrusive --enable write-methods|time-sqli|boolean-sqli|path-traversal|ssrf|ssti|command-injection|xxe|ldap-injection|xpath-injection|nosql-injection|host-header-injection|crlf] \
   [--dry-run] [--authorized <ticket>] [--policy <file>] [--audit-log <file>] \
   [--output-json <file>] [--verbose]
 
