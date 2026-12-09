@@ -400,6 +400,64 @@ http:
 	}
 }
 
+// xpath extractors evaluate over the response parsed as HTML, including
+// attribute selections, and feed later matchers as variables.
+func TestRunTemplatesXPath(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `<html><head><title>Meduza Stealer</title></head><body><input name="authenticity_token" value="tok-123"></body></html>`)
+	}))
+	defer srv.Close()
+
+	tmpl, err := Parse([]byte(`
+id: xpath-test
+info: {name: XPath extraction, severity: info}
+http:
+  - method: GET
+    path: ["{{BaseURL}}/"]
+    extractors:
+      - type: xpath
+        name: title
+        xpath: ["/html/head/title"]
+      - type: xpath
+        name: token
+        xpath: ['//input[@name="authenticity_token"]/@value']
+    matchers:
+      - type: dsl
+        dsl: ["title == 'Meduza Stealer' && token == 'tok-123'"]
+`))
+	if err != nil {
+		t.Fatalf("Parse xpath template: %v", err)
+	}
+	const page = `<html><head><title>Meduza Stealer</title></head><body><input name="authenticity_token" value="tok-123"></body></html>`
+	if v, ok := extractXPath(page, []string{"/html/head/title"}); !ok || v != "Meduza Stealer" {
+		t.Fatalf("extractXPath(title) = %q,%v", v, ok)
+	}
+	if v, ok := extractXPath(page, []string{`//input[@name="authenticity_token"]/@value`}); !ok || v != "tok-123" {
+		t.Fatalf("extractXPath(attr) = %q,%v", v, ok)
+	}
+	findings, errs := Run(context.Background(), srv.URL, testGuard(t, false), []Template{tmpl})
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if len(findings) != 1 {
+		t.Fatalf("xpath findings = %d, want 1", len(findings))
+	}
+
+	if _, err := Parse([]byte(`
+id: xpath-bad
+info: {name: Bad xpath, severity: info}
+http:
+  - method: GET
+    path: ["{{BaseURL}}/"]
+    extractors:
+      - type: xpath
+        name: broken
+        xpath: ["//*[unclosed"]
+`)); err == nil {
+		t.Fatal("invalid xpath expression accepted at load")
+	}
+}
+
 // Local OAST: the target fetches the {{interactsh-url}} callback during
 // request handling; the interactsh_protocol matcher fires on the
 // captured HTTP interaction. Skips on hosts whose resolver does not map

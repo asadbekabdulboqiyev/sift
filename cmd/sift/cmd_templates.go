@@ -249,7 +249,8 @@ func printTemplatesHelp(fs *flag.FlagSet) {
       path: "{{FQDN}}"
       dns-type: TXT
 
-  Matcher types: status | word | regex | size | binary | dsl. Multiple
+  Matcher types: status | word | regex | size | binary | dsl | xpath.
+  Extractor types: regex | json | dsl | kval | xpath. Multiple
   matchers combine with condition: and (default) or or; negative inverts
   one matcher; case-insensitive: true folds case for word/regex (needed
   for header-name probes against canonical header casing); part:

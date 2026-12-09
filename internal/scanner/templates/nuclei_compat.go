@@ -84,6 +84,7 @@ type nucleiExtractor struct {
 	DSL   []string `yaml:"dsl"`
 	JSON  []string `yaml:"json"`
 	KVal  []string `yaml:"kval"`
+	XPath []string `yaml:"xpath"`
 	Group int      `yaml:"group"`
 	Part  string   `yaml:"part"`
 }
@@ -416,6 +417,9 @@ func convertNucleiExtractors(nes []nucleiExtractor) []Extractor {
 			continue
 		case "kval":
 			extractors = append(extractors, Extractor{Type: "kval", Name: name, KVal: ne.KVal, Group: ne.Group, Part: ne.Part})
+			continue
+		case "xpath":
+			extractors = append(extractors, Extractor{Type: "xpath", Name: name, XPath: ne.XPath, Group: ne.Group, Part: ne.Part})
 			continue
 		}
 		if len(ne.Regex) == 0 {

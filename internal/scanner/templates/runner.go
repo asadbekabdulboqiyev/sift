@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/antchfx/htmlquery"
+
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner"
 )
 
@@ -333,6 +335,13 @@ func runRequest(ctx context.Context, base *url.URL, gate *scanner.Guard, t Templ
 			}
 			continue
 		}
+		if ex.Type == "xpath" {
+			if val, found := extractXPath(part, ex.XPath); found {
+				vars[ex.Name] = val
+				captured++
+			}
+			continue
+		}
 		if ex.Type == "dsl" {
 			nodes := ex.compiledDSL
 			if len(nodes) == 0 {
@@ -498,6 +507,11 @@ func evalMatcher(m Matcher, status int, headerHaystack, bodyHaystack string, env
 			}
 		}
 		return false, fmt.Sprintf("no binary pattern present (%s)", partOrAll(m.Part))
+	case "xpath":
+		if val, ok := extractXPath(haystack, m.XPath); ok {
+			return true, fmt.Sprintf("xpath matched %q", truncateStr(val, 80))
+		}
+		return false, "no xpath expression matched"
 	case "dsl":
 		exprs := m.compiledDSL
 		if len(exprs) == 0 {
@@ -568,6 +582,28 @@ func truncateStr(s string, max int) string {
 		return s
 	}
 	return s[:max] + "..."
+}
+
+// extractXPath evaluates XPath expressions over text parsed as HTML and
+// returns the first non-empty result. Attribute selections work too (the
+// library represents them as text nodes holding the attribute value).
+func extractXPath(text string, exprs []string) (string, bool) {
+	doc, err := htmlquery.Parse(strings.NewReader(text))
+	if err != nil {
+		return "", false
+	}
+	for _, expr := range exprs {
+		nodes, qerr := htmlquery.QueryAll(doc, expr)
+		if qerr != nil {
+			continue
+		}
+		for _, n := range nodes {
+			if val := strings.TrimSpace(htmlquery.InnerText(n)); val != "" {
+				return val, true
+			}
+		}
+	}
+	return "", false
 }
 
 // extractKVal finds the first "key: value" or "key=value" line whose key

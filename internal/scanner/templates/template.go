@@ -51,6 +51,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/antchfx/xpath"
 	"gopkg.in/yaml.v3"
 )
 
@@ -79,6 +80,9 @@ type Matcher struct {
 	// DSL holds Nuclei-style DSL expressions (subset evaluator in
 	// dsl.go); parsed once at validation into compiledDSL.
 	DSL []string `yaml:"dsl,omitempty"`
+	// XPath lists XPath expressions for type:xpath matchers, evaluated over
+	// the selected part parsed as HTML; any non-empty result matches.
+	XPath []string `yaml:"xpath,omitempty"`
 	// Part selects what word/regex/size matchers test: header (canonical
 	// "Name: value" dump), body, or all (default: dump + body, the
 	// historical combined haystack). Nuclei parity.
@@ -123,6 +127,9 @@ type Extractor struct {
 	// first "key: value" / "key=value" line in the selected part whose key
 	// matches case-insensitively supplies the variable value.
 	KVal []string `yaml:"kval,omitempty"`
+	// XPath lists XPath expressions for type:xpath extractors, evaluated over
+	// the selected part parsed as HTML; the first non-empty result wins.
+	XPath []string `yaml:"xpath,omitempty"`
 
 	compiledDSL []*dslNode `yaml:"-"`
 
@@ -323,17 +330,20 @@ func (t *Template) Validate() error {
 				return fmt.Errorf("templates: %s: request %d extractor %d: name is required", t.ID, i, j)
 			}
 			switch strings.ToLower(ex.Type) {
-			case "regex", "json", "dsl", "kval":
+			case "regex", "json", "dsl", "kval", "xpath":
 				ex.Type = strings.ToLower(ex.Type)
 			default:
-				return fmt.Errorf("templates: %s: request %d extractor %d: unknown type %q (regex|json|dsl|kval are supported)", t.ID, i, j, ex.Type)
+				return fmt.Errorf("templates: %s: request %d extractor %d: unknown type %q (regex|json|dsl|kval|xpath are supported)", t.ID, i, j, ex.Type)
 			}
 			if ex.Group < 0 {
 				return fmt.Errorf("templates: %s: request %d extractor %d (%s): group %d out of range (must be >= 0)", t.ID, i, j, ex.Name, ex.Group)
 			}
 			switch lowered := strings.ToLower(ex.Part); {
 			case lowered == "" || lowered == "all":
-				if ex.Type == "json" {
+				if ex.Type == "json" || ex.Type == "xpath" {
+					// Both extractors need the body alone: a JSON
+					// document or an HTML tree, not the header dump
+					// prepended to it.
 					ex.Part = "body"
 				} else {
 					ex.Part = "all"
@@ -365,6 +375,17 @@ func (t *Template) Validate() error {
 			if ex.Type == "kval" {
 				if len(ex.KVal) == 0 {
 					return fmt.Errorf("templates: %s: request %d extractor %d (%s): kval extractor needs at least one key", t.ID, i, j, ex.Name)
+				}
+				continue
+			}
+			if ex.Type == "xpath" {
+				if len(ex.XPath) == 0 {
+					return fmt.Errorf("templates: %s: request %d extractor %d (%s): xpath extractor needs at least one expression", t.ID, i, j, ex.Name)
+				}
+				for _, expr := range ex.XPath {
+					if _, xerr := xpath.Compile(expr); xerr != nil {
+						return fmt.Errorf("templates: %s: request %d extractor %d (%s): bad xpath %q: %w", t.ID, i, j, ex.Name, expr, xerr)
+					}
 				}
 				continue
 			}
@@ -477,6 +498,15 @@ func (t *Template) Validate() error {
 					}
 					m.compiled = append(m.compiled, re)
 				}
+			case "xpath":
+				if len(m.XPath) == 0 {
+					return fmt.Errorf("templates: %s: request %d matcher %d: xpath matcher needs at least one expression", t.ID, i, j)
+				}
+				for _, expr := range m.XPath {
+					if _, xerr := xpath.Compile(expr); xerr != nil {
+						return fmt.Errorf("templates: %s: request %d matcher %d: bad xpath %q: %w", t.ID, i, j, expr, xerr)
+					}
+				}
 			case "dsl":
 				if len(m.DSL) == 0 {
 					return fmt.Errorf("templates: %s: request %d matcher %d: dsl matcher needs at least one expression", t.ID, i, j)
@@ -490,7 +520,7 @@ func (t *Template) Validate() error {
 					m.compiledDSL = append(m.compiledDSL, node)
 				}
 			default:
-				return fmt.Errorf("templates: %s: request %d matcher %d: unknown type %q (status|word|regex|size|binary|dsl)", t.ID, i, j, m.Type)
+				return fmt.Errorf("templates: %s: request %d matcher %d: unknown type %q (status|word|regex|size|binary|dsl|xpath)", t.ID, i, j, m.Type)
 			}
 			m.Type = strings.ToLower(m.Type)
 		}
