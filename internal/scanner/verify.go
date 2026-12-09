@@ -146,6 +146,8 @@ func (v *Verifier) Check(targetURL string, vuln Vulnerability) Verdict {
 		return v.verifyDeterministic(requestURL, vuln)
 	case clsArithmetic:
 		return v.verifyArithmetic(requestURL, vuln)
+	case clsErrorBased:
+		return v.verifyErrorBased(requestURL, vuln)
 	default:
 		return verifyOther(vuln)
 	}
@@ -212,6 +214,7 @@ const (
 	clsRedirect      = "redirect"
 	clsDeterministic = "deterministic"
 	clsArithmetic    = "arithmetic"
+	clsErrorBased    = "error-based"
 	clsOther         = "other"
 )
 
@@ -243,6 +246,10 @@ func classifyFinding(vuln Vulnerability) string {
 		// Template and shell arithmetic: the payload URL itself can be
 		// replayed and re-computed with an independent pair.
 		return clsArithmetic
+	case "CWE-90", "CWE-643", "CWE-943":
+		// Error-based families: the payload URL can be replayed and its error
+		// text compared against a benign control.
+		return clsErrorBased
 	}
 	if deterministicCWETags[cwe] {
 		return clsDeterministic
@@ -799,6 +806,36 @@ func arithmeticInQuery(rawQuery string) (int, string, []int, bool) {
 	return 0, "", nil, false
 }
 
+// rewriteQueryValue rebuilds rawURL with the first query pair whose DECODED
+// value fn accepts replaced by fn's result. Every other byte of the query is
+// preserved, so the rewritten request differs from the original in exactly one
+// value.
+func rewriteQueryValue(rawURL string, fn func(string) (string, bool)) (string, bool) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", false
+	}
+	pairs := strings.Split(u.RawQuery, "&")
+	for idx, pair := range pairs {
+		key, rawVal, found := strings.Cut(pair, "=")
+		if !found {
+			continue
+		}
+		decoded, err := url.QueryUnescape(rawVal)
+		if err != nil {
+			continue
+		}
+		newVal, ok := fn(decoded)
+		if !ok {
+			continue
+		}
+		pairs[idx] = key + "=" + url.QueryEscape(newVal)
+		u.RawQuery = strings.Join(pairs, "&")
+		return u.String(), true
+	}
+	return "", false
+}
+
 // arithmeticProduct computes "a*b" when expr is exactly that shape.
 func arithmeticProduct(expr string) (string, bool) {
 	m := arithmeticExprRe.FindStringSubmatch(expr)
@@ -824,7 +861,7 @@ func (v *Verifier) verifyArithmetic(requestURL string, vuln Vulnerability) Verdi
 	if err != nil {
 		return verifyOther(vuln)
 	}
-	idx, value, loc, ok := arithmeticInQuery(u.RawQuery)
+	_, value, loc, ok := arithmeticInQuery(u.RawQuery)
 	if !ok {
 		return verifyOther(vuln)
 	}
@@ -843,14 +880,20 @@ func (v *Verifier) verifyArithmetic(requestURL string, vuln Vulnerability) Verdi
 
 	// Independent pair in the same pair, every other byte preserved: a cached
 	// or static page cannot contain the new product.
-	pairs := strings.Split(u.RawQuery, "&")
 	a, b := intrusiveRandOperand(), intrusiveRandOperand()
 	newExpr := strconv.Itoa(a) + "*" + strconv.Itoa(b)
-	newValue := value[:loc[0]] + newExpr + value[loc[1]:]
-	key, _, _ := strings.Cut(pairs[idx], "=")
-	pairs[idx] = key + "=" + url.QueryEscape(newValue)
-	u.RawQuery = strings.Join(pairs, "&")
-	ctrl, err := v.fetch(u.String())
+	controlURL, ok := rewriteQueryValue(requestURL, func(val string) (string, bool) {
+		loc := arithmeticExprRe.FindStringIndex(val)
+		if loc == nil {
+			return "", false
+		}
+		return val[:loc[0]] + newExpr + val[loc[1]:], true
+	})
+	if !ok {
+		return Verdict{Confidence: ConfProbable,
+			Evidence: fmt.Sprintf("the recorded product %s reproduced, but no independent pair could be built", product)}
+	}
+	ctrl, err := v.fetch(controlURL)
 	if err != nil {
 		return unreachableVerdict(err)
 	}
@@ -861,6 +904,66 @@ func (v *Verifier) verifyArithmetic(requestURL string, vuln Vulnerability) Verdi
 	}
 	return Verdict{Confidence: ConfConfirmed,
 		Evidence: fmt.Sprintf("two independent arithmetic pairs were evaluated (%s and %s)", product, newProduct)}
+}
+
+// verifyErrorBased replays the recorded payload URL for an error-based family
+// and looks for the same family's error text; a benign value in the same pair
+// must not produce it.
+func (v *Verifier) verifyErrorBased(requestURL string, vuln Vulnerability) Verdict {
+	probe, ok := errorProbeForCWE(vuln.CWE)
+	if !ok {
+		return verifyOther(vuln)
+	}
+	page, err := v.fetch(requestURL)
+	if err != nil {
+		return unreachableVerdict(err)
+	}
+	needle := ""
+	for _, n := range probe.needles {
+		if strings.Contains(strings.ToLower(page.body), n) {
+			needle = n
+			break
+		}
+	}
+	if needle == "" {
+		return Verdict{Confidence: ConfPossible, Evidence: "the recorded error text did not reappear on replay"}
+	}
+	controlURL, ok := rewriteQueryValue(requestURL, func(val string) (string, bool) {
+		for _, payload := range probe.payloads {
+			if strings.Contains(val, payload) {
+				return probe.controlTag + intrusiveRandToken(6), true
+			}
+		}
+		return "", false
+	})
+	if !ok {
+		return Verdict{Confidence: ConfProbable,
+			Evidence: fmt.Sprintf("the error text %q reproduced, but no benign control could be built", needle)}
+	}
+	ctrl, err := v.fetch(controlURL)
+	if err != nil {
+		return unreachableVerdict(err)
+	}
+	if strings.Contains(strings.ToLower(ctrl.body), needle) {
+		return Verdict{Confidence: ConfPossible,
+			Evidence: fmt.Sprintf("the error text %q also appears for a benign value, so it is not attributable to the payload", needle)}
+	}
+	return Verdict{Confidence: ConfProbable,
+		Evidence: fmt.Sprintf("the error text %q reproduced for the payload and not for the benign control", needle)}
+}
+
+// errorProbeForCWE returns the intrusive spec whose needles identify a CWE.
+// The verifier and the probes share one needle list so they cannot drift.
+func errorProbeForCWE(cwe string) (intrusiveErrorProbe, bool) {
+	switch strings.ToUpper(strings.TrimSpace(cwe)) {
+	case "CWE-90":
+		return intrusiveLDAPProbe, true
+	case "CWE-643":
+		return intrusiveXPathProbe, true
+	case "CWE-943":
+		return intrusiveNoSQLProbe, true
+	}
+	return intrusiveErrorProbe{}, false
 }
 
 // ---------------------------------------------------------------------------

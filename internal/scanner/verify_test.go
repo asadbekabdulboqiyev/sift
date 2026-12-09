@@ -415,6 +415,48 @@ func TestVerifArithmeticWithoutExpressionFallsBack(t *testing.T) {
 	}
 }
 
+func TestVerifErrorBasedReplayProbable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Query().Get("q"), "*)(uid=*") {
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, "javax.naming.NamingException: invalid DN syntax")
+			return
+		}
+		fmt.Fprint(w, "<html>directory ok</html>")
+	}))
+	defer srv.Close()
+
+	v := NewVerifier(2 * time.Second)
+	vuln := Vulnerability{
+		CWE: "CWE-90",
+		URL: srv.URL + "/?q=" + url.QueryEscape("hello*)(uid=*"),
+	}
+	got := v.Check(srv.URL, vuln)
+	if got.Confidence != ConfProbable {
+		t.Fatalf("replayed LDAP error graded %q, want probable (evidence: %s)", got.Confidence, got.Evidence)
+	}
+	if !strings.Contains(got.Evidence, "benign control") {
+		t.Fatalf("probable verdict should mention the control: %s", got.Evidence)
+	}
+}
+
+func TestVerifErrorBasedAlwaysLeakingPossible(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "javax.naming.NamingException: invalid DN syntax")
+	}))
+	defer srv.Close()
+
+	v := NewVerifier(2 * time.Second)
+	vuln := Vulnerability{
+		CWE: "CWE-90",
+		URL: srv.URL + "/?q=" + url.QueryEscape("hello*)(uid=*"),
+	}
+	got := v.Check(srv.URL, vuln)
+	if got.Confidence != ConfPossible {
+		t.Fatalf("always-leaking error graded %q, want possible (evidence: %s)", got.Confidence, got.Evidence)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Annotate
 // ---------------------------------------------------------------------------
