@@ -28,7 +28,7 @@ with a distributed execution model and a verifiable-output story.
 | Fuzz targets | 5 (HTTP stream, HAR, JWT, Set-Cookie, CSP) |
 | Benchmarks | 16 |
 | Statement coverage | 79.1% overall |
-| Direct dependencies | 17 |
+| Direct dependencies | 19 |
 | Dashboard routes | 37 dispatch arms, 32 distinct endpoints (33 arms under `/api`; `certificate/generate` is an alias of `certificate/issue`) |
 | Dashboard frontend | 7,402 lines (13 embedded JS parts + CSS + templates) |
 | Documentation | 6,033 lines across README and `docs/*.md` (generated HTML not double-counted) |
