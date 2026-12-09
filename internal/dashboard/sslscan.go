@@ -36,7 +36,10 @@ type SSLScanResult struct {
 	Version   string   `json:"version,omitempty"`
 	Issues    []string `json:"issues,omitempty"`
 	Duration  float64  `json:"duration_seconds"`
-	Notes     []string `json:"notes,omitempty"`
+
+	ChainLength int      `json:"chain_length,omitempty"`
+	DaysLeft    int      `json:"days_left,omitempty"`
+	Notes       []string `json:"notes,omitempty"`
 }
 
 func sslscanGate(target, ticket string) (owaspGateOutcome, error) {
@@ -112,5 +115,5 @@ func (s *Server) handleSSLScan(w http.ResponseWriter, r *http.Request) {
 
 	result := scanner.ScanSSLWithControl(context.Background(), scanTarget, authz.DialControl(decision.ClassValue))
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(SSLScanResult{OK: true, Target: target, Valid: result.Valid, Issuer: result.Issuer, Subject: result.Subject, NotBefore: result.NotBefore, NotAfter: result.NotAfter, Expired: result.Expired, SANs: result.SANs, Cipher: result.Cipher, Version: result.Version, Issues: result.Issues, Duration: result.Duration.Seconds()})
+	_ = json.NewEncoder(w).Encode(SSLScanResult{OK: true, Target: target, Valid: result.Valid, Issuer: result.Issuer, Subject: result.Subject, NotBefore: result.NotBefore, NotAfter: result.NotAfter, Expired: result.Expired, SANs: result.SANs, Cipher: result.Cipher, Version: result.Version, Issues: result.Issues, Duration: result.Duration.Seconds(), ChainLength: result.ChainLength, DaysLeft: result.DaysLeft})
 }

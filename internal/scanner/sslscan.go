@@ -8,8 +8,11 @@ package scanner
 // opportunistically when present.
 
 import (
+	"bytes"
 	"context"
+	"crypto/rsa"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"net"
 	"net/url"
@@ -119,6 +122,12 @@ type SSLResult struct {
 	Issues    []string      `json:"issues,omitempty"`
 	Duration  time.Duration `json:"duration"`
 
+	// ChainLength and DaysLeft are diagnostics added for the dashboard:
+	// how many certificates the peer presented, and how long the leaf is
+	// still valid (negative once expired).
+	ChainLength int `json:"chain_length,omitempty"`
+	DaysLeft    int `json:"days_left,omitempty"`
+
 	// InsecureTLS is true only when this scan explicitly disabled certificate
 	// verification. Reports use it to emit the lab-mode warning for this scan.
 	InsecureTLS bool `json:"insecure_tls,omitempty"`
@@ -185,16 +194,26 @@ func ScanSSLWithOptions(ctx context.Context, target string, control func(network
 		res.Subject = cert.Subject.CommonName
 		res.NotBefore = cert.NotBefore.Format("2006-01-02")
 		res.NotAfter = cert.NotAfter.Format("2006-01-02")
+		res.ChainLength = len(state.PeerCertificates)
 		now := time.Now()
 		if now.Before(cert.NotBefore) || now.After(cert.NotAfter) {
 			res.Expired = true
 			res.Issues = append(res.Issues, "certificate is not valid now")
+		}
+		res.DaysLeft = int(cert.NotAfter.Sub(now).Hours() / 24)
+		if !res.Expired && res.DaysLeft < 30 {
+			res.Issues = append(res.Issues, fmt.Sprintf("certificate expires in %d day(s)", res.DaysLeft))
 		}
 		res.SANs = append(res.SANs, cert.DNSNames...)
 		for _, ip := range cert.IPAddresses {
 			res.SANs = append(res.SANs, ip.String())
 		}
 		res.Valid = state.HandshakeComplete && !res.Expired
+		res.Issues = append(res.Issues, sslChainIssues(state, host)...)
+		if !sslChainTrusted(state, host) {
+			res.Valid = false
+			res.Issues = append(res.Issues, "certificate chain is not trusted for "+host)
+		}
 	} else {
 		res.Issues = append(res.Issues, "no peer certificates presented")
 	}
@@ -203,9 +222,71 @@ func ScanSSLWithOptions(ctx context.Context, target string, control func(network
 	if strings.Contains(res.Version, "SSL") || strings.Contains(res.Version, "1.0") || strings.Contains(res.Version, "1.1") {
 		res.Issues = append(res.Issues, "weak TLS protocol ("+res.Version+")")
 	}
+	for _, weak := range tls.InsecureCipherSuites() {
+		if weak.ID == state.CipherSuite {
+			res.Issues = append(res.Issues, "insecure cipher suite ("+weak.Name+")")
+			break
+		}
+	}
 
 	res.Duration = time.Since(start)
 	return res
+}
+
+// sslChainTrusted reports whether the presented chain verifies for host
+// against the system roots. It does not change what the handshake accepted; it
+// only makes the verdict honest (a lab-mode scan of a self-signed endpoint is
+// not "valid").
+func sslChainTrusted(state tls.ConnectionState, host string) bool {
+	if len(state.PeerCertificates) == 0 {
+		return false
+	}
+	inter := x509.NewCertPool()
+	for _, ic := range state.PeerCertificates[1:] {
+		inter.AddCert(ic)
+	}
+	roots, err := x509.SystemCertPool()
+	if err != nil {
+		return false
+	}
+	_, err = state.PeerCertificates[0].Verify(x509.VerifyOptions{
+		DNSName:       host,
+		Intermediates: inter,
+		Roots:         roots,
+	})
+	return err == nil
+}
+
+// sslChainIssues reports chain, identity and key-quality problems a reader
+// cares about, independent of whether the handshake itself was allowed to skip
+// verification.
+func sslChainIssues(state tls.ConnectionState, host string) []string {
+	var issues []string
+	leaf := state.PeerCertificates[0]
+	now := time.Now()
+
+	if bytes.Equal(leaf.RawSubject, leaf.RawIssuer) {
+		issues = append(issues, "self-signed certificate")
+	}
+	if leaf.IsCA {
+		issues = append(issues, "leaf certificate is a CA certificate")
+	}
+	if err := leaf.VerifyHostname(host); err != nil {
+		issues = append(issues, "certificate does not match "+host)
+	}
+	switch leaf.SignatureAlgorithm {
+	case x509.MD5WithRSA, x509.SHA1WithRSA, x509.ECDSAWithSHA1, x509.DSAWithSHA1:
+		issues = append(issues, "weak certificate signature ("+leaf.SignatureAlgorithm.String()+")")
+	}
+	if pub, ok := leaf.PublicKey.(*rsa.PublicKey); ok && pub.N.BitLen() < 2048 {
+		issues = append(issues, fmt.Sprintf("weak RSA key (%d bits)", pub.N.BitLen()))
+	}
+	for i, ic := range state.PeerCertificates[1:] {
+		if now.After(ic.NotAfter) {
+			issues = append(issues, fmt.Sprintf("intermediate %d in the chain is expired", i+1))
+		}
+	}
+	return issues
 }
 
 func tlsVersionName(v uint16) string {
