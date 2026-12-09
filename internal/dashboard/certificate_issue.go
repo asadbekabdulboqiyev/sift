@@ -2,10 +2,11 @@ package dashboard
 
 // Certificate issuing, download, verify and history from the browser.
 //
-// The dashboard reuses the CLI's code path — certificate.ParsePentestReport,
-// certificate.BuildAssessment and certificate.Issue — so a certificate produced
-// in the browser and one produced in a shell are the same document, sealed the
-// same way, and verify identically.
+// The dashboard reuses the CLI's code path — certificate.ParsePentestReport /
+// certificate.ParseTemplatesReport, certificate.BuildAssessment /
+// certificate.BuildTemplatesAssessment and certificate.Issue — so a certificate
+// produced in the browser and one produced in a shell are the same document,
+// sealed the same way, and verify identically.
 //
 // Certificates are persisted in $SIFT_HOME/certificates.jsonl and form
 // a hash chain: each certificate stores the SHA-256 of the previous one, so
@@ -30,6 +31,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 	"github.com/asadbekabdulboqiyev/sift/internal/issuer"
+	"github.com/asadbekabdulboqiyev/sift/internal/report"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
@@ -136,15 +138,31 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 	}
 	experimentRef := strings.TrimSpace(req.ExperimentReference)
 
-	report, err := certificate.ParsePentestReport(reportRaw)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"error": err.Error(),
-			"hint":  "this endpoint needs the JSON report `Sift pentest --format json` writes",
-		})
-		return
+	// The endpoint accepts both report shapes. A templates result also has
+	// "target", so it is recognized before the pentest parser.
+	var assessment certificate.Assessment
+	if certificate.IsTemplatesReport(reportRaw) {
+		tr, terr := certificate.ParseTemplatesReport(reportRaw)
+		if terr != nil {
+			writeCertificateJSONError(w, http.StatusBadRequest, terr.Error())
+			return
+		}
+		counts := tr.Counts()
+		risk := report.ScoreForFindings(counts.Critical, counts.High, counts.Medium, counts.Low)
+		assessment = certificate.BuildTemplatesAssessment(tr, issuer, s.versionOrDefault(), risk,
+			report.GradeForScore(risk), report.VerdictFor(counts.Critical, counts.High, counts.Medium, counts.Low))
+	} else {
+		parsed, perr := certificate.ParsePentestReport(reportRaw)
+		if perr != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"error": perr.Error(),
+				"hint":  "this endpoint needs the JSON report `Sift pentest --format json` or `Sift templates --json` writes",
+			})
+			return
+		}
+		assessment = certificate.BuildAssessment(parsed, issuer, s.versionOrDefault())
 	}
 
 	// Permission first: a denied request must leave no trace — no stored
@@ -168,7 +186,7 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	a := certificate.BuildAssessment(report, issuer, s.versionOrDefault())
+	a := assessment
 	a.SignedAt = certTimestamp()
 	// Sign under the store lock: the chain link is part of the signed
 	// envelope, so it must be the predecessor the store will actually record.

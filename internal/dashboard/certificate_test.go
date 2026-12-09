@@ -1020,3 +1020,44 @@ func TestCertStoreStoreRevocationMarksLocalRevoked(t *testing.T) {
 		t.Errorf("snapshot meta = %+v, want reason/time from the proof", snap)
 	}
 }
+
+func templatesReportJSON() map[string]any {
+	return map[string]any{
+		"target":     "http://127.0.0.1:8120",
+		"templates":  2,
+		"found":      1,
+		"started_at": "2026-12-08T17:00:00Z",
+		"duration":   1500000000, // 1.5s
+		"findings": []map[string]any{{
+			"id": "t-high", "severity": "high", "title": "Exposed admin",
+			"category": "template", "url": "http://127.0.0.1:8120/admin",
+			"cwe": "CWE-200", "confidence": "confirmed", "evidence": "HTTP 200",
+			"poc": "curl -s http://127.0.0.1:8120/admin",
+		}},
+	}
+}
+
+// A templates result is certifiable from the dashboard too, with the same
+// v3 evidence tuple the CLI records.
+func TestCertificateIssueFromTemplatesReport(t *testing.T) {
+	resetCertStoreForTest(t)
+	t.Setenv("SIFT_HOME", t.TempDir())
+
+	w := issueCertificateRequest(t, templatesReportJSON())
+	if w.Code != http.StatusOK {
+		t.Fatalf("issue templates report = %d, want 200: %s", w.Code, w.Body.String())
+	}
+	var cert certificate.Certificate
+	if err := json.Unmarshal(w.Body.Bytes(), &cert); err != nil {
+		t.Fatalf("decode cert: %v", err)
+	}
+	if cert.Version != certificate.VersionV3 {
+		t.Errorf("version = %q, want %q", cert.Version, certificate.VersionV3)
+	}
+	if cert.Assessment.Profile != "templates" {
+		t.Errorf("profile = %q, want templates", cert.Assessment.Profile)
+	}
+	if len(cert.Assessment.Findings) != 1 || cert.Assessment.Findings[0].URL == "" {
+		t.Errorf("evidence tuple lost: %+v", cert.Assessment.Findings)
+	}
+}

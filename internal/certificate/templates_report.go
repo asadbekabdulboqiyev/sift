@@ -42,6 +42,21 @@ type TemplatesReport struct {
 	Duration  time.Duration   `json:"duration"`
 }
 
+// IsTemplatesReport reports whether raw looks like a `sift templates --json`
+// result rather than a pentest report: both carry "target", but only the
+// templates result has "templates" and a "findings" array.
+func IsTemplatesReport(raw []byte) bool {
+	var probe map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return false
+	}
+	if _, ok := probe["templates"]; !ok {
+		return false
+	}
+	_, ok := probe["findings"]
+	return ok
+}
+
 // ParseTemplatesReport decodes a templates JSON result.
 func ParseTemplatesReport(raw []byte) (TemplatesReport, error) {
 	var r TemplatesReport

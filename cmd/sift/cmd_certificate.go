@@ -266,12 +266,9 @@ func detectCertificateInput(path string) (certificateInput, error) {
 			return inputCertificate, nil
 		}
 	}
-	// A templates result also carries "target", so it is recognized first:
-	// it has "templates" and a "findings" array.
-	if _, ok := probe["templates"]; ok {
-		if _, ok := probe["findings"]; ok {
-			return inputTemplatesReport, nil
-		}
+	// A templates result also carries "target", so it is recognized first.
+	if certificate.IsTemplatesReport(raw) {
+		return inputTemplatesReport, nil
 	}
 	if _, ok := probe["target"]; ok {
 		return inputPentestReport, nil
