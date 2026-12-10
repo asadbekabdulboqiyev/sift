@@ -57,3 +57,13 @@ func TestTemplatesJSBattery(t *testing.T) {
 func TestCertificateJSBattery(t *testing.T) {
 	runJSBattery(t, "certificate_battery.js", "ok: 100 certificate cases")
 }
+
+// TestRenderJSBattery runs the node-based battery for the render asset.
+//
+// The status-code panel is DOM-built logic with no Go counterpart: an empty
+// map must render a note (not an empty panel), every key one row in the
+// panel's own order, each bar the key's share of the total, the colour class
+// following the status bucket, and a zero total 0% instead of NaN.
+func TestRenderJSBattery(t *testing.T) {
+	runJSBattery(t, "render_battery.js", "ok: 100 render cases")
+}

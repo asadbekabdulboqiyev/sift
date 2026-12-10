@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Added
+
+- **Render battery for the status-code panel**: a node battery loads the real render asset into a stubbed DOM and pins that an empty map renders a note (not an empty panel), every key gets one row in the panel's own order, each bar is the key's share of the total with agreeing count/percent text, the colour class follows the status bucket, a zero total renders 0% instead of NaN, and a second render replaces the first. Runs in `go test` (skips without node).
+
 ### Changed
 
 - **Certificate QR payload battery**: the certificate asset now has a node battery (stubbed DOM, real file) pinning the scanned-certificate contract: no certificate gives no payload, every certificate id round-trips exactly through the verifier URL over 100 randomized ids (separators, spaces, unicode), the no-id form carries the document hash and version, and an over-long payload degrades to the compact form instead of an unscannable QR.
