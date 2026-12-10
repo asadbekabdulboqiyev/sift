@@ -341,8 +341,11 @@ func (rw *ReplayWorker) runAssertions(pkt *Packet) error {
 			}
 		case "latency":
 			maxMs, _ := strconv.ParseFloat(a.Value, 64)
+			// Compare full durations: truncating each sample to whole
+			// milliseconds let a 1.9ms response pass a 1ms limit.
+			limit := time.Duration(maxMs * float64(time.Millisecond))
 			for _, lat := range rw.latencies {
-				if float64(lat.Milliseconds()) > maxMs {
+				if lat > limit {
 					return fmt.Errorf("latency assertion: max %sms exceeded", a.Value)
 				}
 			}

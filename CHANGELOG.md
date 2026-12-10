@@ -9,6 +9,8 @@ a promise of future work.
 
 ### Fixed
 
+- **Replay latency assertions compare real durations**: each sample was truncated to whole milliseconds, so a 1.9ms response passed a 1ms limit. The comparison now uses the full duration; a regression test pins the sub-millisecond case.
+
 - **The mini load test's `latency_p99_ms` is a real p99**: the field carried the mean latency, and the mean was computed after truncating the summed duration to whole milliseconds (a sub-millisecond average read as 0). It is now the nearest-rank p99 of the per-request samples, with the exact mean in the new `latency_avg_ms`, and both are printed.
 
 - **Distributed reports no longer lose sub-millisecond latency**: the coordinator wire format carried latency as int64 milliseconds, so a loopback run (p50 in tens of microseconds) showed avg/p50/p95/p99 as exactly 0 while only max survived. The proto gained additive nanosecond mirror fields (consumers prefer them, older peers still supply milliseconds), and the live aggregator no longer treats the weighted average as milliseconds. Verified with a master+worker run: 79.5K requests, p50 316µs / p99 903µs (was 0s).

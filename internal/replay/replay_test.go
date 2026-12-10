@@ -894,6 +894,16 @@ func TestMatchesFilter_MinLatency(t *testing.T) {
 	}
 }
 
+func TestRunAssertionsLatencyKeepsSubMillisecondPrecision(t *testing.T) {
+	rw := &ReplayWorker{
+		config:    &ReplayConfig{Assertions: []Assertion{{Type: "latency", Value: "1"}}}, // 1ms limit
+		latencies: []time.Duration{1900 * time.Microsecond},                              // 1.9ms
+	}
+	if err := rw.runAssertions(&Packet{}); err == nil {
+		t.Fatal("1.9ms must exceed a 1ms limit; millisecond truncation used to hide it")
+	}
+}
+
 func TestMatchesFilter_MaxLatency(t *testing.T) {
 	p := &Packet{
 		Method: "GET", URL: "https://x.com",
