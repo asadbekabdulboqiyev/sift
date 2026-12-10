@@ -12,9 +12,14 @@ package twin
 //	per stage:  mean sojourn S_i ~= p50_i / ln2
 //	            mu_i = lambda_i + 1/S_i        (M/M/1: S = 1/(mu-lambda))
 //
-// Capacity is the median of the per-stage mu estimates; the spread
-// across stages is the uncertainty. Crash/unknown stages are excluded
-// (their latencies measure collapse dynamics, not service rate).
+// Capacity is the median of the per-stage mu estimates; the range across
+// stages, extended by the asymptotic standard error of that median, is the
+// uncertainty (measured ~92% coverage on the analytic harness - see
+// DIGITAL_TWIN_VALIDATION.md, never a calibrated 95% interval). The stage p50
+// used here is the median of its seconds, not the worst one: the maximum is
+// biased upward by noise and biases the service rate low. Crash/unknown
+// stages are excluded (their latencies measure collapse dynamics, not
+// service rate).
 
 import (
 	"fmt"
@@ -47,6 +52,21 @@ func FitStaged(rep report.Report, opts FitOptions) (Model, bool, error) {
 	}
 	if high < capacity {
 		high = capacity
+	}
+	// Extend the bare stage range by the sampling error of the median
+	// estimate (asymptotic SE of a median = 1.253*sd/sqrt(n)): four points
+	// give a range that is too optimistic on its own (measured coverage
+	// 80.5% on the analytic harness), and the extended range is what the
+	// coverage test checks.
+	if len(muEsts) >= 2 && capacity > 0 {
+		var ss float64
+		for _, e := range muEsts {
+			ss += (e - capacity) * (e - capacity)
+		}
+		sd := math.Sqrt(ss / float64(len(muEsts)-1))
+		margin := 1.96 * 1.253 * sd / math.Sqrt(float64(len(muEsts)))
+		low = math.Min(low, capacity-margin)
+		high = math.Max(high, capacity+margin)
 	}
 	spread := 0.0
 	if capacity > 0 {
@@ -119,7 +139,13 @@ func stagedMuEstimates(rep report.Report) ([]float64, report.StagePoint, bool) {
 		if st.RPS <= 0 || st.P50MS <= 0 {
 			continue
 		}
-		meanSec := (st.P50MS / 1000) / math.Ln2
+		// The median p50 is the unbiased-ish operating point; the stage's
+		// worst second is only a fallback for reports predating the field.
+		p50 := st.P50MedianMS
+		if p50 <= 0 {
+			p50 = st.P50MS
+		}
+		meanSec := (p50 / 1000) / math.Ln2
 		if meanSec <= 0 || math.IsInf(meanSec, 0) {
 			continue
 		}

@@ -10,7 +10,7 @@ go 1.26.11
 
 require (
 	github.com/antchfx/htmlquery v1.3.5
-	github.com/antchfx/xpath v1.3.5
+	github.com/antchfx/xpath v1.3.6
 	github.com/chromedp/cdproto v0.159.0
 	github.com/chromedp/chromedp v0.23.0
 	github.com/google/gopacket v1.1.19

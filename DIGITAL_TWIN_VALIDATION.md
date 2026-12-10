@@ -121,3 +121,32 @@ the rerun above is post-fix (0 errors, all five stages usable as
 measurements). Caveat stands: two local synthetic bounded-pool shapes
 (4×20ms/mu=200, 2×50ms/mu=40) are not multi-system validation; no external
 accuracy claim is supported yet.
+
+## Capacity range coverage (2026-12-10, measured)
+
+The multi-point capacity range had never been coverage-checked. The new
+`TestStagedCapacityIntervalCoverage` generates the analytic M/M/1 staircase
+(mu=1000, stages at 300/500/700/850 rps) with independent per-second
+multiplicative noise on the measured percentiles, and counts how often the
+reported `[CapacityLowRPS, CapacityHighRPS]` contains mu (200 trials per noise
+level):
+
+| Stage p50 noise | Coverage, bare range (before) | Coverage, extended range (now) | Mean width (now) |
+|---|---:|---:|---:|
+| 2% | 0.5% | 92.0% | 0.9% of mu |
+| 5% | 0.5% | 92.0% | 2.3% of mu |
+| 10% | 0.5% | 91.5% | 4.5% of mu |
+
+Two defects were found and fixed:
+
+- **The stage p50 was the stage's worst second, not its central value.** The
+  maximum is biased upward by noise, which biases the implied service rate
+  low. It is the right number for crash verdicts, not for capacity:
+  `StagePoint` now also carries `p50_median_ms` and the staged fit uses it.
+  The exact analytic harness is unchanged (median == max without noise).
+- **The range was the bare spread of the stage estimates.** It is now extended
+  by the asymptotic standard error of the median (`1.253*sd/sqrt(n)`, z=1.96).
+
+Honest status: about 92% empirical coverage on synthetic ground truth - not a
+calibrated 95% interval - and still no multi-system real-world validation. The
+bare spread must never be presented as a confidence interval.

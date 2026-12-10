@@ -22,6 +22,7 @@ package twin
 
 import (
 	"math"
+	"math/rand"
 	"testing"
 	"time"
 
@@ -213,5 +214,78 @@ func TestFitStagedFallsBackOnNonStaircase(t *testing.T) {
 	// Fallback must be the plain single-point model (0.504x characterization).
 	if ratio := m.Curve.CapacityRPS / harnessMu; ratio < 0.40 || ratio > 0.65 {
 		t.Fatalf("fallback capacity ratio %.3f, want single-point characterization [0.40,0.65]", ratio)
+	}
+}
+
+// stagedMM1Noisy builds the analytic staircase with independent per-second
+// multiplicative noise on the measured percentiles: a measurement-noise
+// model, not a model of the twin's own formulas.
+func stagedMM1Noisy(rng *rand.Rand, sigma float64, lambdas []float64) report.Report {
+	const stepDur = 10
+	var timeline []metrics.TimelineSample
+	var cum uint64
+	sec := 0
+	for _, lambda := range lambdas {
+		meanSec := 1.0 / (harnessMu - lambda)
+		for s := 0; s < stepDur; s++ {
+			sec++
+			cum += uint64(lambda)
+			noise := math.Exp(rng.NormFloat64() * sigma)
+			timeline = append(timeline, metrics.TimelineSample{
+				Second: sec, Requests: cum, Errors: 0,
+				P50MS: meanSec * math.Ln2 * 1000 * noise,
+				P99MS: meanSec * math.Log(100) * 1000 * noise,
+			})
+		}
+	}
+	rep := mm1StageReport(lambdas[len(lambdas)-1])
+	rep.Timeline = timeline
+	rep.CapacityPlan = &report.CapacityPlan{Steps: make([]int, len(lambdas)), StepDuration: stepDur}
+	for k := range lambdas {
+		rep.CapacityPlan.Steps[k] = (k + 1) * 10
+	}
+	rep.Duration = time.Duration(len(lambdas)*stepDur) * time.Second
+	rep.TotalRequests = cum
+	rep.RPS = float64(cum) / float64(len(lambdas)*stepDur)
+	rep.ActiveUsers = int64(len(lambdas) * 10)
+	return rep
+}
+
+// TestStagedCapacityIntervalCoverage measures how often the reported
+// [CapacityLowRPS, CapacityHighRPS] range contains the true service rate when
+// stage latencies carry measurement noise. Coverage is what turns the range
+// from a heuristic into a statement a reader can trust; it is measured here on
+// synthetic ground truth only.
+func TestStagedCapacityIntervalCoverage(t *testing.T) {
+	lambdas := []float64{300, 500, 700, 850}
+	const trials = 200
+	for _, sigma := range []float64{0.02, 0.05, 0.10} {
+		covered, width, ran := 0, 0.0, 0
+		for trial := 0; trial < trials; trial++ {
+			rng := rand.New(rand.NewSource(int64(trial) + 1))
+			m, staged, err := FitStaged(stagedMM1Noisy(rng, sigma, lambdas), FitOptions{})
+			if err != nil || !staged {
+				continue
+			}
+			ran++
+			if m.Curve.CapacityLowRPS <= harnessMu && harnessMu <= m.Curve.CapacityHighRPS {
+				covered++
+			}
+			width += (m.Curve.CapacityHighRPS - m.Curve.CapacityLowRPS) / harnessMu
+		}
+		cov := float64(covered) / float64(ran) * 100
+		widthPct := width / float64(ran) * 100
+		t.Logf("sigma=%.0f%%: coverage=%.1f%% mean_width=%.1f%% of mu (%d/%d fits)",
+			sigma*100, cov, widthPct, ran, trials)
+		// Floors pinned from the measured run: the range is an approximate
+		// 92% interval, not a calibrated 95% one, and the test keeps it from
+		// silently regressing back to the bare spread (80.5%) or the
+		// max-biased estimate (0.5%).
+		if cov < 90 {
+			t.Errorf("sigma=%.0f%%: coverage %.1f%% below the measured 90%% floor", sigma*100, cov)
+		}
+		if widthPct > 8 {
+			t.Errorf("sigma=%.0f%%: mean width %.1f%% of mu is wider than 8%%", sigma*100, widthPct)
+		}
 	}
 }

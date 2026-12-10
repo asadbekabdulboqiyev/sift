@@ -29,6 +29,7 @@ package report
 import (
 	"fmt"
 	"math"
+	"sort"
 	"time"
 )
 
@@ -110,10 +111,15 @@ type CapacityPlan struct {
 
 // StagePoint is one held stage of a staircase run.
 type StagePoint struct {
-	Stage        int     `json:"stage"`
-	Users        int64   `json:"users"`
-	RPS          float64 `json:"rps"`
-	P50MS        float64 `json:"p50_ms"`
+	Stage int     `json:"stage"`
+	Users int64   `json:"users"`
+	RPS   float64 `json:"rps"`
+	P50MS float64 `json:"p50_ms"`
+	// P50MedianMS is the median per-second p50 of the stage, where P50MS is
+	// its worst second. Capacity estimation wants the median (the maximum is
+	// biased upward by measurement noise and makes the derived service rate
+	// biased low); crash verdicts keep using the worst p99.
+	P50MedianMS  float64 `json:"p50_median_ms,omitempty"`
 	P99MS        float64 `json:"p99_ms"`
 	ErrorRatePct float64 `json:"error_rate_pct"`
 	Requests     uint64  `json:"requests"`
@@ -404,6 +410,7 @@ func analyzeStages(r Report) []StagePoint {
 			st.RPS = round2(float64(reqs) / float64(secs))
 			st.ErrorRatePct = round2(float64(errs) / float64(reqs) * 100)
 		}
+		var p50s []float64
 		for _, s := range samples {
 			if s.Second <= start || s.Second > end || s.Partial {
 				continue
@@ -414,6 +421,13 @@ func analyzeStages(r Report) []StagePoint {
 			if s.P50MS > st.P50MS {
 				st.P50MS = s.P50MS
 			}
+			if s.P50MS > 0 {
+				p50s = append(p50s, s.P50MS)
+			}
+		}
+		if len(p50s) > 0 {
+			sort.Float64s(p50s)
+			st.P50MedianMS = p50s[len(p50s)/2]
 		}
 		switch {
 		case reqs == 0:
