@@ -330,6 +330,8 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
   }
 
   .masthead { display: flex; align-items: flex-end; justify-content: space-between; gap: 8mm; }
+  .sigstrip { display: flex; flex-wrap: wrap; gap: 1.6mm 6mm; margin-top: 2.4mm; padding-top: 2mm; border-top: 0.2mm solid #e6e1d3; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.6pt; line-height: 1.35; color: #0d2b45; word-break: break-all; }
+  .sigstrip .l { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.2pt; letter-spacing: .12em; text-transform: uppercase; color: #6b7785; margin-right: 1mm; }
   .wordmark { font-size: 19pt; font-weight: 700; letter-spacing: .34em; color: #0d2b45; text-transform: uppercase; }
   .wordmark small { display: block; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 6.4pt; letter-spacing: .18em; color: #6b7785; text-transform: uppercase; margin-top: 1mm; }
   .wordmark.small { font-size: 13pt; }
@@ -471,6 +473,12 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
       Signature <b>Ed25519</b><br>
       Verifies <b>offline</b>
     </div>
+  </div>
+  <div class="sigstrip">
+    <span><span class="l">Signed</span>` + html.EscapeString(displayTime(a.SignedAt)) + `</span>
+    <span><span class="l">Issuer</span>` + html.EscapeString(displayOrDash(a.Issuer)) + `</span>
+    <span><span class="l">Target</span>` + html.EscapeString(displayOrDash(a.Target)) + `</span>
+    <span><span class="l">Signature</span>Ed25519 &middot; full value at the foot of this page</span>
   </div>
   <div class="rule"></div>
   <div class="rule thin"></div>

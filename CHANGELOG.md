@@ -9,6 +9,10 @@ a promise of future work.
 
 ### Fixed
 
+- **`scan` probed `http://http/` for URL targets**: `sift scan --target http://host:port/` treated the whole URL as the host and ignored its port, so the HTTP fingerprint, WAF and security-header phases dialed the wrong address; the scanner core omitted the port for every HTTP phase in the same way (a 360° audit of `127.0.0.1:18091` therefore saw no header findings). Both now split the target properly, honour the URL scheme, and the header results appear (verified: Security Headers 52/100 with HSTS reported, and the 360° report lists the header findings).
+- **360° findings are merged by weakness family**: the same missing header was listed up to three times (per-header details, the missing-header list and the derived vulnerability list); the richest row is kept and the dropped titles become evidence aliases (verified: HSTS 3 rows -> 1).
+- **The HTML certificate keeps the signature context at the top**: a compact strip under the masthead shows signed-at, issuer, target and the Ed25519 note, while the full signature stays in the seal. It carries only pre-signing values, so the bound document hash is unchanged (all certificate tests pass).
+
 - **Replay latency assertions compare real durations**: each sample was truncated to whole milliseconds, so a 1.9ms response passed a 1ms limit. The comparison now uses the full duration; a regression test pins the sub-millisecond case.
 
 - **The mini load test's `latency_p99_ms` is a real p99**: the field carried the mean latency, and the mean was computed after truncating the summed duration to whole milliseconds (a sub-millisecond average read as 0). It is now the nearest-rank p99 of the per-request samples, with the exact mean in the new `latency_avg_ms`, and both are printed.
