@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/pentest"
 	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 )
 
@@ -37,7 +38,7 @@ func severityPenalty(sev string) int {
 }
 
 func dedupeFindings(in []Finding) []Finding {
-	seen := make(map[string]bool, len(in))
+	index := make(map[string]int, len(in))
 	out := make([]Finding, 0, len(in))
 	for _, f := range in {
 		f.Severity = normalizeSeverity(f.Severity)
@@ -50,11 +51,29 @@ func dedupeFindings(in []Finding) []Finding {
 		if strings.TrimSpace(f.Evidence) == "" {
 			f.Evidence = defaultEvidence(f)
 		}
-		key := strings.ToLower(strings.TrimSpace(f.Title)) + "|" + f.Severity + "|" + strings.ToLower(strings.TrimSpace(f.Remediation)) + "|" + strings.ToLower(strings.TrimSpace(f.Source))
-		if strings.TrimSpace(f.Title) == "" || seen[key] {
+		if strings.TrimSpace(f.Title) == "" {
 			continue
 		}
-		seen[key] = true
+		// Group by weakness family when one is known: the core scan reports a
+		// missing header per detail, per missing-header list and again from the
+		// derived vulnerability list, so exact titles alone kept three rows for
+		// one issue. Unknown families keep the exact composite key.
+		key := strings.ToLower(strings.TrimSpace(f.Title)) + "|" + f.Severity + "|" + strings.ToLower(strings.TrimSpace(f.Remediation)) + "|" + strings.ToLower(strings.TrimSpace(f.Source))
+		if fam := pentest.Family(f.Title, "", f.ImpactSummary); fam != "" {
+			key = "family|" + fam
+		}
+		if at, seen := index[key]; seen {
+			kept := out[at]
+			if findingScore(f) > findingScore(kept) {
+				f.Evidence = mergeFindingAlias(f.Evidence, kept.Title)
+				out[at] = f
+			} else {
+				kept.Evidence = mergeFindingAlias(kept.Evidence, f.Title)
+				out[at] = kept
+			}
+			continue
+		}
+		index[key] = len(out)
 		out = append(out, f)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -64,6 +83,34 @@ func dedupeFindings(in []Finding) []Finding {
 		return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title)
 	})
 	return out
+}
+
+// findingSeverityRank orders severities for keeping the more serious duplicate.
+var findingSeverityRank = map[string]int{"critical": 5, "high": 4, "medium": 3, "low": 2, "info": 1}
+
+// findingScore ranks two findings that describe the same problem.
+func findingScore(f Finding) int {
+	score := findingSeverityRank[strings.ToLower(strings.TrimSpace(f.Severity))] * 10
+	if strings.TrimSpace(f.RemediationURL) != "" {
+		score++
+	}
+	return score
+}
+
+// mergeFindingAlias records a dropped duplicate's title once.
+func mergeFindingAlias(evidence, title string) string {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return evidence
+	}
+	note := "also reported as: " + title
+	if strings.Contains(evidence, note) {
+		return evidence
+	}
+	if strings.TrimSpace(evidence) == "" {
+		return note
+	}
+	return evidence + "; " + note
 }
 
 func defaultEvidence(f Finding) string {

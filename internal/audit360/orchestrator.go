@@ -112,6 +112,9 @@ func Run(ctx context.Context, opt Options, sink progressSink) (*Audit360Report, 
 	emit(StageScan, StatusRunning, "Scanning headers, TLS/SSL, and OWASP surface...", "")
 	secCtx, secCancel := stageContext(budgetCtx, deadline, 8*time.Second, 3*time.Second)
 	secFindings, secPartial, secNotes, secUnassessable := runSecurityScan(secCtx, opt.TargetURL, opt.DialControl)
+	// One issue, one row: the header details, the missing-header list and the
+	// derived vulnerabilities overlap.
+	secFindings = dedupeFindings(secFindings)
 	// Capture the context error before cancel(): after secCancel() the error is
 	// always context.Canceled, which would falsely report a timeout.
 	secErr := secCtx.Err()
