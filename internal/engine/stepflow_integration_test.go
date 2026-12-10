@@ -3,11 +3,12 @@
 package engine
 
 import (
-	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/config"
 )
 
 func TestOnErrorContinueRunsNextStep(t *testing.T) {

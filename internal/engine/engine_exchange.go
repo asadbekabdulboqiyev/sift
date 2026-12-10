@@ -1,0 +1,206 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/config"
+)
+
+// engine_exchange.go - one HTTP exchange for a user: building the client
+// for the step, reading the body through the pool, and classifying the
+// error when it fails.
+
+// readBodyPooled drains r into a pooled buffer, reading at most bodyReadLimit
+// bytes (same limit as before). The returned *ReusableBuffer must be released
+// with ReleaseBuffer once its bytes are no longer needed; callers that need
+// the body to outlive the buffer must copy it first. hint is a Content-Length
+// hint so the pool picks an appropriately sized tier on the first read.
+func readBodyPooled(r io.Reader, hint int) (*ReusableBuffer, error) {
+	rb := GetBufferMin(hint)
+	buf := rb.Bytes()[:0]
+	total := 0
+	for {
+		avail := cap(buf) - total
+		if avail <= 0 {
+			// Body larger than the biggest pool tier: read the remainder into
+			// a fresh slice (a rare path that the pool intentionally does not
+			// absorb; ReleaseBuffer still handles it via put's default case).
+			rest, err := io.ReadAll(io.LimitReader(r, int64(bodyReadLimit-total)))
+			if err != nil {
+				return rb, err
+			}
+			buf = append(buf, rest...)
+			rb.buf = buf
+			return rb, nil
+		}
+		n, err := r.Read(buf[total:cap(buf)])
+		total += n
+		buf = buf[:total]
+		if err != nil {
+			if err == io.EOF {
+				break
+			}
+			return rb, err
+		}
+		if total >= bodyReadLimit {
+			break
+		}
+	}
+	rb.buf = buf
+	return rb, nil
+}
+
+// httpClientForUser performs one HTTP exchange. When a per-user cookie jar is
+// active, Set-Cookie responses are stored and replayed on later requests,
+// enabling realistic multi-step authenticated flows. The response body is
+// read through the tiered buffer pool (see buffer_pool.go) so the hot path
+// performs zero heap allocations for typical small responses; assertion and
+// extract logic is unchanged.
+func (e *Engine) httpClientForUser(userIndex int, ctx context.Context, fullURL string, step config.Step, vars map[string]string, timeout time.Duration) (stepResult, []byte) {
+	return e.httpExchangeForUser(userIndex, ctx, fullURL, step, vars, timeout, false)
+}
+
+func (e *Engine) http3ClientForUser(userIndex int, ctx context.Context, fullURL string, step config.Step, vars map[string]string, timeout time.Duration) (stepResult, []byte) {
+	return e.httpExchangeForUser(userIndex, ctx, fullURL, step, vars, timeout, true)
+}
+
+func (e *Engine) httpExchangeForUser(userIndex int, ctx context.Context, fullURL string, step config.Step, vars map[string]string, timeout time.Duration, h3 bool) (stepResult, []byte) {
+	// http.Client.Timeout already bounds every exchange with e.timeout, so a
+	// per-request context (one allocation) is only created when a step
+	// overrides the timeout. Skipping it on the common path removes a
+	// context.WithTimeout allocation per request.
+	reqCtx := ctx
+	cancel := func() {}
+	if step.Timeout > 0 {
+		reqCtx, cancel = context.WithTimeout(ctx, timeout)
+	}
+	defer cancel()
+
+	var body io.Reader
+	if step.Body != "" {
+		body = strings.NewReader(renderBody(step.Body, vars))
+	}
+
+	req, err := http.NewRequestWithContext(reqCtx, step.Method, fullURL, body)
+	if err != nil {
+		return stepResult{errName: errOther}, nil
+	}
+	req.Header.Set("User-Agent", defaultUserAgent)
+	for k, v := range step.Headers {
+		req.Header.Set(k, render(v, vars))
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+
+	start := time.Now()
+	client := e.clientForJar(userIndex)
+	if h3 {
+		// HTTP/3 runs over QUIC/UDP: pre-warmed TCP clients cannot serve it.
+		// Clone the per-user client (keeping its cookie jar) onto the shared
+		// H3 transport, whose connection pool is the concurrency unit.
+		if e.http3Transport != nil {
+			clone := *client
+			clone.Transport = e.http3Transport
+			client = &clone
+		}
+	} else if client == e.client {
+		// Prefer a pre-warmed client (established TCP+TLS) when no per-user
+		// cookie jar is required; the round-robin ring distributes them evenly.
+		if pw := e.prewarmed.get(); pw != nil {
+			client = pw
+		}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return classifyError(err, time.Since(start)), nil
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	// The body only needs to outlive this function when the caller will run
+	// assertions or capture against it. In the common benchmark path (no
+	// assertions, no capture) the body is drained into a pooled buffer and
+	// discarded, which keeps the keep-alive connection reusable without a
+	// single heap allocation.
+	needBody := e.capture != nil || len(step.Assertions) > 0
+
+	hint := 0
+	if resp.ContentLength > 0 && resp.ContentLength < int64(bodyReadLimit) {
+		hint = int(resp.ContentLength)
+	}
+	pooled, readErr := readBodyPooled(resp.Body, hint)
+	if readErr != nil {
+		res := classifyError(readErr, time.Since(start))
+		ReleaseBuffer(pooled)
+		return res, nil
+	}
+
+	status := resp.StatusCode
+	var errName string
+	switch {
+	case status >= 500:
+		errName = errStatus5xx
+	case status >= 400:
+		errName = errStatus4xx
+	}
+	if errName == "" {
+		for _, ex := range step.Extract {
+			value, exErr := extractValue(ex.From, ex.Path, pooled.Bytes(), resp.Header.Get(ex.Path))
+			if exErr != nil {
+				errName = errExtract
+				break
+			}
+			vars[ex.Name] = value
+		}
+	}
+	latency := time.Since(start)
+
+	if needBody {
+		// Copy before returning the buffer to the pool: assertions/capture
+		// run in the caller and must see the exact body bytes.
+		bodyCopy := append([]byte(nil), pooled.Bytes()...)
+		ReleaseBuffer(pooled)
+		return stepResult{latency: latency, status: status, errName: errName}, bodyCopy
+	}
+	// No consumer — release the pooled buffer. Returning a nil body here is
+	// safe: with no assertions and no capture the caller never touches it.
+	ReleaseBuffer(pooled)
+	return stepResult{latency: latency, status: status, errName: errName}, nil
+}
+
+func classifyError(err error, elapsed time.Duration) stepResult {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return stepResult{errName: errCanceled}
+	case errors.Is(err, context.DeadlineExceeded):
+		return stepResult{latency: elapsed, errName: errTimeout}
+	}
+	if errors.Is(err, errRedirectLimitReached) {
+		return stepResult{latency: elapsed, errName: errRedirectLimit}
+	}
+
+	var uerr *url.Error
+	if errors.As(err, &uerr) {
+		err = uerr.Unwrap()
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		if netErr.Timeout() {
+			return stepResult{latency: elapsed, errName: errTimeout}
+		}
+		return stepResult{latency: elapsed, errName: errConnection}
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.EPIPE) {
+		return stepResult{latency: elapsed, errName: errConnection}
+	}
+	return stepResult{latency: elapsed, errName: errOther}
+}

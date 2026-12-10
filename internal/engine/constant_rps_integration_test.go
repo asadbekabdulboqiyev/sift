@@ -5,12 +5,13 @@ package engine
 import (
 	"context"
 	"fmt"
-	"github.com/asadbekabdulboqiyev/sift/internal/config"
-	"github.com/asadbekabdulboqiyev/sift/internal/report"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/config"
+	"github.com/asadbekabdulboqiyev/sift/internal/report"
 )
 
 func TestConstantRPSEndToEnd(t *testing.T) {

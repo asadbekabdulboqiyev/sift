@@ -4,12 +4,13 @@ package engine
 
 import (
 	"fmt"
-	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/config"
 )
 
 // TestHTTPCookieJarSessionFlow verifies per-virtual-user cookie sessions:

@@ -4,11 +4,12 @@ package engine
 
 import (
 	"context"
-	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/config"
 )
 
 // End to end: a paced run whose single worker cannot keep up reports a much

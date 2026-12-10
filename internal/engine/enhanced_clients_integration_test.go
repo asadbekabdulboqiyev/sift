@@ -3,8 +3,6 @@
 package engine
 
 import (
-	"github.com/asadbekabdulboqiyev/sift/internal/config"
-	"github.com/gorilla/websocket"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +10,10 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/gorilla/websocket"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/config"
 )
 
 // TestWSOneShotDefaultIsBackwardCompatible verifies the default behavior:

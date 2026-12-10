@@ -5,7 +5,6 @@ package engine
 import (
 	"bytes"
 	"context"
-	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/config"
 )
 
 func TestRunWithTypedNilCaptureDoesNotPanic(t *testing.T) {

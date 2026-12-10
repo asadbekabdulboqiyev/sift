@@ -5,7 +5,6 @@ package engine
 import (
 	"context"
 	"fmt"
-	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/config"
 )
 
 // TestPowerHighConcurrencyLockFreeJars hammers a local server with a large
