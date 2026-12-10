@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Changed
+
+- **The Templates panel JS is a separate, tested bundle part**: the gallery and YAML file-loading logic moved from `app-08-scan-panels.js` into `app-08b-templates.js`, and a node battery loads the real asset into a stubbed DOM to pin the catalog shape (id line, no tabs, requests block), verbatim example loading over 100 randomized orders, the unknown-key no-op, file read success/failure and the pick-button contract. It runs in `go test` (skips without node), next to the war-room battery.
+
 ### Fixed
 
 - **`scan` probed `http://http/` for URL targets**: `sift scan --target http://host:port/` treated the whole URL as the host and ignored its port, so the HTTP fingerprint, WAF and security-header phases dialed the wrong address; the scanner core omitted the port for every HTTP phase in the same way (a 360° audit of `127.0.0.1:18091` therefore saw no header findings). Both now split the target properly, honour the URL scheme, and the header results appear (verified: Security Headers 52/100 with HSTS reported, and the 360° report lists the header findings).
