@@ -143,6 +143,7 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 		owaspWriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	intrusiveOpts.AllowPost = req.AllowPost
 
 	// Authorization: a passive scan is an OpScan; anything intrusive is an
 	// OpPentest and needs a ticket.

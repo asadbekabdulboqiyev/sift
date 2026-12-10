@@ -40,6 +40,8 @@ a promise of future work.
 
 ### Added
 
+- **The POST form carrier is reachable**: `AllowPost` existed and was tested but no command ever set it, so the CRLF form-body probe could never run. `pentest --allow-post`, `sift-scan --allow-post` and the dashboard `allowPost` request field now turn it on (off by default, independent of the family preset).
+
 - **Opt-in certificate freshness check**: `sift certificate <file> --require-valid` fails INVALID when the certificate is outside its signed validity period (the period string is parsed from hours/days/weeks/months/years). It stays opt-in on purpose: a certificate is evidence that must remain verifiable, and the enforced lifecycle is revocation plus the issuer key's validity window. Unparsable periods or `signed_at` fail closed.
 
 - **Signed confidence in templates certificates**: a templates finding whose confidence only lived in the `confidence=<label>;` evidence prefix now carries it as the certificate's structured `confidence` field, so the grade sits inside the signed payload instead of prose.

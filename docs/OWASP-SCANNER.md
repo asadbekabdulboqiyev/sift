@@ -285,7 +285,8 @@ Sift scan --target shop.example.com --owasp \
 | `host-header-injection` | `INJ-HOST` — forged-Host reflection probe |
 
 Without `--intrusive`, or without the matching `--enable`, the probe is skipped
-and the run reports it as not attempted.
+and the run reports it as not attempted. `--allow-post` additionally lets the
+intrusive probes send POST form bodies (a second carrier; off by default).
 
 ### The never-do list
 

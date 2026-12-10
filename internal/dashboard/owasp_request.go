@@ -52,11 +52,14 @@ var owaspCategoryIDs = []string{
 // rejected (DisallowUnknownFields) so a typo fails loudly instead of silently
 // scanning with a default the operator did not ask for.
 type OWASPScanRequest struct {
-	Target     string   `json:"target"`
-	Paths      []string `json:"paths,omitempty"`
-	Allow      []string `json:"allow,omitempty"`
-	AllowAll   bool     `json:"allowAll,omitempty"`
-	Intrusive  bool     `json:"intrusive,omitempty"`
+	Target    string   `json:"target"`
+	Paths     []string `json:"paths,omitempty"`
+	Allow     []string `json:"allow,omitempty"`
+	AllowAll  bool     `json:"allowAll,omitempty"`
+	Intrusive bool     `json:"intrusive,omitempty"`
+	// AllowPost lets intrusive probes also carry their payloads in POST form
+	// bodies (the second carrier); off by default like intrusive itself.
+	AllowPost  bool     `json:"allowPost,omitempty"`
 	Enable     []string `json:"enable,omitempty"`
 	Passive    bool     `json:"passive,omitempty"`
 	HTTP3      bool     `json:"http3,omitempty"`

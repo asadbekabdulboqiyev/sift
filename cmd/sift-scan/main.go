@@ -111,6 +111,7 @@ func main() {
 	passiveEnabled := fs.Bool("passive", false, "Run the passive response/header check family")
 	http3Enabled := fs.Bool("http3", false, "With -passive, also probe HTTP/3 (QUIC) capability over UDP (HTTPS targets only)")
 	intrusiveEnabled := fs.Bool("intrusive", false, "Allow intrusive probes (injection, traversal, logins, SSRF)")
+	allowPost := fs.Bool("allow-post", false, "Let intrusive probes also use POST form bodies (a second carrier; off by default)")
 	var enable stringSliceFlag
 	fs.Var(&enable, "enable", "Intrusive probe family (repeatable): "+strings.Join(intrusiveFamilyNames(), ", "))
 	dryRun := fs.Bool("dry-run", false, "Evaluate policy and send nothing")
@@ -149,7 +150,8 @@ Safety:
   The scope defaults to the host named by --target (hostname only, no port,
   no path); it is printed so nothing is implicit. Intrusive probes (the
   A03/A05/A07/A10 OWASP categories and every --enable family) are OFF unless
-  --intrusive or --enable is given.
+  --intrusive or --enable is given. --allow-post lets them also send POST form
+  bodies (off by default).
 
 Examples:
   # Full scan
@@ -226,6 +228,7 @@ Examples:
 	if err != nil {
 		usageError("%v", err)
 	}
+	intrusiveOpts.AllowPost = *allowPost
 	paths := parsePathList(*pathFlag)
 
 	// ── authorization gate (OpScan): before ANY network work ────────────────
