@@ -40,6 +40,8 @@ a promise of future work.
 
 ### Added
 
+- **Opt-in certificate freshness check**: `sift certificate <file> --require-valid` fails INVALID when the certificate is outside its signed validity period (the period string is parsed from hours/days/weeks/months/years). It stays opt-in on purpose: a certificate is evidence that must remain verifiable, and the enforced lifecycle is revocation plus the issuer key's validity window. Unparsable periods or `signed_at` fail closed.
+
 - **Signed confidence in templates certificates**: a templates finding whose confidence only lived in the `confidence=<label>;` evidence prefix now carries it as the certificate's structured `confidence` field, so the grade sits inside the signed payload instead of prose.
 
 - **Templates panel in the dashboard**: the Nuclei-template runner (already an API at `/api/templates/run`) now has a UI in the Security view: target, ticket, YAML editor, findings. Its run response is itself a templates report, so one button issues an `ss-cert/v3` certificate that covers **these findings only** (the assessment profile is `templates`), with JSON/HTML/PDF downloads from the same panel. Verified end-to-end in a browser: template matched, certificate `ss-cert-f8b89c6d9fc6baa5` issued with exactly the one finding and profile `templates`.

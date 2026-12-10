@@ -76,6 +76,7 @@ func cmdCertificate() {
 		revocationPath string
 		issuerPath     string
 		issuerKeyPath  string
+		requireValid   bool
 	)
 
 	fs := flag.NewFlagSet("certificate", flag.ContinueOnError)
@@ -106,6 +107,7 @@ func cmdCertificate() {
 	fs.StringVar(&revocationPath, "revocation", "", "external revocation proof to check against this certificate")
 	fs.StringVar(&issuerPath, "issuer-statement", "", "issuer statement (or chain) that must list this certificate's signing key as active")
 	fs.StringVar(&issuerKeyPath, "issuer-key", "", "pin the issuer key (hex or PEM) the statement chain must start with")
+	fs.BoolVar(&requireValid, "require-valid", false, "fail unless the certificate is inside its signed validity period (opt-in: certificates stay verifiable as evidence)")
 
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		if err == flag.ErrHelp {
@@ -204,7 +206,7 @@ func cmdCertificate() {
 	}
 
 	if certPath != "" {
-		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath, issuerPath, issuerKeyPath)
+		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath, issuerPath, issuerKeyPath, requireValid)
 		return
 	}
 
@@ -282,7 +284,7 @@ func detectCertificateInput(path string) (certificateInput, error) {
 	return inputUnknown, fmt.Errorf("%s is JSON but not a file we can use — expected a pentest report (needs \"target\"), a certificate (needs \"assessment\"+\"signature\"), or an attestation bundle (needs \"format\":%q)", path, attest.FormatID)
 }
 
-func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue string, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath, issuerPath, issuerKeyPath string) {
+func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue string, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath, issuerPath, issuerKeyPath string, requireValid bool) {
 	data, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- path is an operator-selected certificate file
 	if err != nil {
 		fatal(fmt.Errorf("read certificate: %w", err))
@@ -309,7 +311,7 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	if bytes.HasPrefix(data, []byte("%PDF-")) {
 		// A PDF already is the printable copy; re-issuing it would only
 		// re-render the same pages.
-		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath, issuerPath, issuerKeyPath)
+		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath, issuerPath, issuerKeyPath, requireValid)
 		return
 	}
 
@@ -370,6 +372,16 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	if !tr.OK(st) && !asJSON {
 		fmt.Fprintln(os.Stderr, "INVALID — certificate is not anchored in the transparency log (required by --require-transparency)")
 		fmt.Fprintln(os.Stderr, "  "+st.Describe())
+		exitProcess(1)
+	}
+	if verr := requireValidity(c, requireValid); verr != nil {
+		if asJSON {
+			if err := emitCertificateVerifyJSON(path, c, check, verr, st, tr, rev, iv); err != nil {
+				fatal(err)
+			}
+		} else {
+			fmt.Fprintln(os.Stderr, "INVALID — "+verr.Error())
+		}
 		exitProcess(1)
 	}
 
@@ -436,7 +448,7 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 // JSON must verify, and the text drawn on the pages must hash to the value in
 // the seal. The second check is what makes the paper copy answerable — without
 // it a valid JSON could be pasted into a PDF that says something else.
-func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath, issuerPath, issuerKeyPath string) {
+func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath, issuerPath, issuerKeyPath string, requireValid bool) {
 	res, err := certificate.VerifyPDF(data, store, requireAnchor)
 	if err != nil {
 		if asJSON {
@@ -488,6 +500,16 @@ func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore
 	if !tr.OK(st) && !asJSON {
 		fmt.Fprintln(os.Stderr, "INVALID — certificate is not anchored in the transparency log (required by --require-transparency)")
 		fmt.Fprintln(os.Stderr, "  "+st.Describe())
+		exitProcess(1)
+	}
+	if verr := requireValidity(res.Certificate, requireValid); verr != nil {
+		if asJSON {
+			if err := emitCertificatePDFVerifyJSON(path, res, verr, st, tr, rev, iv); err != nil {
+				fatal(err)
+			}
+		} else {
+			fmt.Fprintln(os.Stderr, "INVALID — "+verr.Error())
+		}
 		exitProcess(1)
 	}
 
@@ -544,6 +566,16 @@ func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore
 		fmt.Println("  Sift trust add --key <issuer.pub> --label \"<name>\"")
 		fmt.Printf("  Sift certificate %s\n", path)
 	}
+}
+
+// requireValidity applies --require-valid: a verified certificate outside its
+// signed validity period is reported INVALID. Certificates are evidence and
+// stay verifiable forever, so this is opt-in policy, never the default.
+func requireValidity(c *certificate.Certificate, required bool) error {
+	if !required || c == nil {
+		return nil
+	}
+	return c.ValidityAt(time.Now())
 }
 
 // certificateIssuerLine renders the identity half of a certificate report.
