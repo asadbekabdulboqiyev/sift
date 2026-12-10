@@ -85,7 +85,11 @@ esac
 TMPROOT="${TMPDIR:-/tmp}"
 TMPROOT="${TMPROOT%/}"
 WORK="$(mktemp -d "${TMPROOT}/veribench-demo.XXXXXX")"
+DEMO_PID=""
 cleanup() {
+  if [ -n "${DEMO_PID}" ]; then
+    kill "${DEMO_PID}" 2>/dev/null || true
+  fi
   if [ "${VERIBENCH_KEEP:-0}" = "1" ]; then
     note "temp dir kept: ${WORK}"
   else
@@ -93,6 +97,40 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+
+# start_demo_target launches the bundled VoltStore demo when the target is a
+# loopback address nobody is serving yet, so the demo is self-contained. The
+# binary is the one shipped next to Sift, ./bin/demo-store, or a build from the
+# checkout; cleanup() stops it.
+DEMO_ADDR=""
+start_demo_target() {
+  case "${URL}" in
+    http://127.0.0.1:* | http://localhost:* | https://127.0.0.1:* | https://localhost:*) ;;
+    *) return 1 ;;
+  esac
+  DEMO_ADDR="${URL#*://}"
+  DEMO_ADDR="${DEMO_ADDR%%/*}"
+  demo_bin=""
+  for cand in "$(dirname "${BIN:-/nonexistent}")/demo-store" "./bin/demo-store"; do
+    if [ -x "${cand}" ]; then demo_bin="${cand}"; break; fi
+  done
+  if [ -z "${demo_bin}" ] && command -v go >/dev/null 2>&1; then
+    demo_bin="${WORK}/demo-store"
+    go build -o "${demo_bin}" ./examples/demo_store >/dev/null 2>&1 || demo_bin=""
+  fi
+  [ -n "${demo_bin}" ] || return 1
+  "${demo_bin}" -addr "${DEMO_ADDR}" >"${WORK}/demo-store.log" 2>&1 &
+  DEMO_PID=$!
+  tries=0
+  while [ "${tries}" -lt 40 ]; do
+    if curl -s -o /dev/null -m 1 "${URL}"; then return 0; fi
+    tries=$((tries + 1))
+    sleep 0.1
+  done
+  kill "${DEMO_PID}" 2>/dev/null || true
+  DEMO_PID=""
+  return 1
+}
 
 KEY="${WORK}/veribench.key"
 BUNDLE="${WORK}/veribench-bundle.json"
@@ -694,11 +732,15 @@ fi
 if [ "${MODE}" = "live" ] && command -v curl >/dev/null 2>&1; then
   code="$(curl -s -o /dev/null -m 5 -w '%{http_code}' "${URL}" || true)"
   if [ "${code}" = "000" ] || [ -z "${code}" ]; then
-    bad "no target reachable at ${URL}"
-    say "       Start one first, e.g.:"
-    say "         go run ./examples/demo_server.go 127.0.0.1:8090 &"
-    say "         DEMO_URL=http://127.0.0.1:8090/health $0"
-    exit 3
+    if start_demo_target; then
+      note "started the bundled demo store on ${DEMO_ADDR} (pid ${DEMO_PID})"
+    else
+      bad "no target reachable at ${URL}"
+      say "       Start one first, e.g.:"
+      say "         Sift demo-store -addr 127.0.0.1:8090 &"
+      say "         DEMO_URL=http://127.0.0.1:8090/health $0"
+      exit 3
+    fi
   fi
   case "${code}" in
     2*) note "target ${URL} answered HTTP ${code}" ;;

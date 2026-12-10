@@ -22,15 +22,16 @@ With a reachable target you should see `RESULT` with `intact → PASS`,
 `one byte changed → FAIL`, `byte restored → PASS`.
 
 **What the script needs:** `bash` and `perl`, plus `curl` for the LIVE-mode
-reachability preflight and a **reachable target** in LIVE mode (the default
-whenever a usable Sift binary is found or built). Set `DEMO_URL` to an endpoint
-that answers (default `http://127.0.0.1:8090/health`); if nothing answers, the
-preflight prints `FAIL no target reachable` and exits `3` before any evidence is
-generated. Start one first, e.g. `go run ./examples/demo_server.go 127.0.0.1:8090 &`,
-then pass
-`DEMO_URL=http://127.0.0.1:8090/health`. No credentials are needed. `python3`
-(3.8+) is required only in REFERENCE mode, which needs no target and sends no
-traffic. Runtime ≈ 2 seconds once the target is up.
+reachability preflight. In LIVE mode (the default whenever a usable Sift binary
+is found or built) it talks to `DEMO_URL` (default
+`http://127.0.0.1:8090/health`). If that loopback target is not running, the
+script now starts the bundled demo store itself - the `demo-store` binary
+shipped next to `Sift`, `./bin/demo-store`, or a build from the checkout - and
+stops it on exit, so the demo is self-contained. Only an unreachable
+non-loopback target fails the preflight (`FAIL no target reachable`, exit `3`).
+No credentials are needed. `python3` (3.8+) is required only in REFERENCE mode,
+which needs no target and sends no traffic. Runtime is a few seconds plus the
+load run.
 
 > **Read this before you speak.** The demo script auto-detects the binary capability:
 > - **LIVE** (default on v0.18.1+): runs real traffic, seals a bundle with the real
@@ -80,9 +81,17 @@ Sift run    --url http://127.0.0.1:8090/health --duration 10 \
                      --rps 300 --users 30 --allow-private \
                      --emit-bundle /tmp/veribench-bundle.json \
                      --bundle-key /tmp/veribench.key
+Sift trust add --key /tmp/veribench.key --label "demo signer"   # pin once
 Sift verify --bundle  /tmp/veribench-bundle.json \
                      --samples /tmp/veribench-bundle.samples.jsonl
+# or, for a self-consistency check without pinning:
+# Sift verify --bundle ... --samples ... --allow-unpinned
 ```
+
+`verify` requires a trust anchor by default (F-02): on a clean machine the
+unpinned form fails with `no trust anchor`. Pin the signer once as above, pass
+`--trust-store <path>`, or opt out explicitly with `--allow-unpinned` (what
+`scripts/demo-verified.sh` does, since it verifies a bundle it just sealed).
 
 Useful variations:
 

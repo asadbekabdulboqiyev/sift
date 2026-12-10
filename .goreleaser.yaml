@@ -41,6 +41,17 @@ builds:
       - -X github.com/asadbekabdulboqiyev/sift/internal/version.Commit={{ .FullCommit }}
       - -X github.com/asadbekabdulboqiyev/sift/internal/version.Date={{ .CommitDate }}
 
+  # The demo target ships with the main archive so `Sift demo-store` and the
+  # demo scripts work from a release download, not only from a checkout.
+  - id: demo-store
+    main: ./examples/demo_store
+    binary: demo-store
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+
   - id: Sift-dashboard
     main: ./cmd/sift-dashboard
     binary: Sift-dashboard
@@ -109,7 +120,7 @@ builds:
 # text and the attribution notices with it.
 archives:
   - id: Sift
-    builds: [Sift]
+    builds: [Sift, demo-store]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     format_overrides:
       - goos: windows
