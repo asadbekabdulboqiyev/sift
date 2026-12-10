@@ -37,6 +37,7 @@ type runOptions struct {
 	stepsRaw             string
 	steps                []int
 	stepDuration         int
+	stages               int
 	findLimit            bool
 	stopOnCrash          bool
 	rps                  int
@@ -104,6 +105,7 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.StringVar(&o.stepsRaw, "steps", "", "staircase user counts, comma-separated (e.g. 5,10,20,40); implies --profile step")
 	fs.IntVar(&o.stepDuration, "step-duration", 10, "seconds to hold each staircase stage")
 	fs.BoolVar(&o.findLimit, "find-limit", false, "double the users from --users until the site breaks; implies --profile step and stops after the first crashing stage")
+	fs.IntVar(&o.stages, "stages", 8, "number of doubling stages for --find-limit (default 8)")
 	fs.BoolVar(&o.stopOnCrash, "stop-on-crash", false, "with --profile step: stop after the first stage that crosses a crash threshold")
 	fs.IntVar(&o.users, "users", 10, "concurrent virtual users")
 	fs.IntVar(&o.duration, "duration", 30, "test duration in seconds")
@@ -245,7 +247,10 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 		if start < 1 {
 			start = 10
 		}
-		o.steps = config.FindLimitSteps(start, 8)
+		if o.stages < 1 {
+			fatal(fmt.Errorf("--stages must be at least 1"))
+		}
+		o.steps = config.FindLimitSteps(start, o.stages)
 		o.profile = config.ProfileStep
 		o.stopOnCrash = true
 	}

@@ -3913,3 +3913,27 @@ body.asm-expand-open::after {
 .tmpl-howto { margin: .2rem 0 .9rem 1.1rem; padding: 0; font-size: 13px; line-height: 1.6; opacity: .9; }
 .tmpl-source { display: flex; align-items: flex-end; gap: .5rem; flex-wrap: wrap; }
 .tmpl-source #tmplExample { min-width: 16rem; }
+
+/* find-limit stages: a checklist of chips that lift off when selected */
+.stages-pick { display: flex; align-items: center; gap: .5rem; margin-top: .45rem; flex-wrap: wrap; }
+.stages-pick #inpStages { width: 4.5rem; }
+.stage-chips { display: inline-flex; gap: .3rem; }
+.stage-chip {
+  padding: .15rem .55rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text-1);
+  font-size: 12px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: transform .18s cubic-bezier(.2, .8, .3, 1.2), box-shadow .18s ease, border-color .18s, color .18s, background .18s;
+}
+.stage-chip:is(:hover, :focus-visible) { transform: translateY(-3px); border-color: var(--border-hover); }
+.stage-chip.active {
+  color: #141414;
+  background: var(--border-focus); /* the root accent; --primary is scoped to .btn */
+  border-color: var(--border-focus);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--border-focus) 25%, transparent);
+}

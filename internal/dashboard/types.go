@@ -52,7 +52,9 @@ type RunConfig struct {
 	// FindLimit generates the staircase automatically (doubling from Users)
 	// and stops after the first crashing stage: one checkbox instead of a
 	// plan the operator has to compute.
-	FindLimit      bool   `json:"find_limit,omitempty"`
+	FindLimit bool `json:"find_limit,omitempty"`
+	// Stages is how many doubling stages --find-limit generates (default 8).
+	Stages         int    `json:"stages,omitempty"`
 	TLSFingerprint string `json:"tls_fingerprint,omitempty"`
 	// Protocol selects the load protocol for the generated step: "" or
 	// "http" (TCP HTTP/1.1-2) or "http3" (QUIC/UDP, https targets only).

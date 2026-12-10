@@ -326,6 +326,41 @@ func TestScenarioFromConfigFindLimitBattery(t *testing.T) {
 	}
 }
 
+// TestFindLimitHonoursRequestedStages pins the optional stage count: the
+// generated staircase has exactly the requested number of stages, and an
+// absent or invalid count keeps the historical 8. The browser field must
+// survive the map round-trip too.
+func TestFindLimitHonoursRequestedStages(t *testing.T) {
+	cases := []struct{ in, want int }{{0, 8}, {-3, 8}, {1, 1}, {3, 3}, {5, 5}, {12, 12}}
+	for _, tc := range cases {
+		sc, err := scenarioFromConfig(&dashboard.RunConfig{
+			TargetURL: "http://127.0.0.1:1/health",
+			Users:     10,
+			FindLimit: true,
+			Stages:    tc.in,
+		})
+		if err != nil {
+			t.Fatalf("stages=%d: scenarioFromConfig: %v", tc.in, err)
+		}
+		if len(sc.Profile.Steps) != tc.want {
+			t.Fatalf("stages=%d: plan = %v, want %d stages", tc.in, sc.Profile.Steps, tc.want)
+		}
+
+		c := &dashboard.RunConfig{Users: 10, FindLimit: true, Stages: tc.in, StepDuration: 10}
+		applyFindLimitPlan(c)
+		if len(c.Steps) != tc.want {
+			t.Fatalf("stages=%d: progress plan = %v, want %d stages", tc.in, c.Steps, tc.want)
+		}
+	}
+
+	if got := runConfigFromMap(map[string]interface{}{"stages": float64(5)}).Stages; got != 5 {
+		t.Fatalf("runConfigFromMap stages = %d, want 5", got)
+	}
+	if got := runConfigFromMap(map[string]interface{}{}).Stages; got != 8 {
+		t.Fatalf("runConfigFromMap default stages = %d, want 8", got)
+	}
+}
+
 // TestRunConfigFromMapKeepsEveryField is the regression test for a field that
 // was decoded from the browser but dropped on the way to the bridge: the map
 // reconstruction must carry every browser-settable option, find_limit included.

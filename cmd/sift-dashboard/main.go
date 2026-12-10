@@ -499,7 +499,11 @@ func scenarioFromConfig(cfg *dashboard.RunConfig) (*config.Scenario, error) {
 	stopOnCrash := false
 	if cfg.FindLimit {
 		profileType = config.ProfileStep
-		steps = config.FindLimitSteps(users, 8)
+		stages := cfg.Stages
+		if stages < 1 {
+			stages = 8
+		}
+		steps = config.FindLimitSteps(users, stages)
 		stopOnCrash = true
 	}
 	stepType := ""
@@ -559,8 +563,12 @@ func applyFindLimitPlan(c *dashboard.RunConfig) {
 		if u <= 0 {
 			u = 10
 		}
+		stages := c.Stages
+		if stages < 1 {
+			stages = 8
+		}
 		c.Profile = stepProfileName
-		c.Steps = config.FindLimitSteps(u, 8)
+		c.Steps = config.FindLimitSteps(u, stages)
 	}
 	if c.Profile == stepProfileName && len(c.Steps) > 0 {
 		stageLen := c.StepDuration
@@ -585,6 +593,7 @@ func runConfigFromMap(m map[string]interface{}) *dashboard.RunConfig {
 	c.Profile = getString(m, "profile", "")
 	c.StepDuration = getInt(m, "step_duration", 10)
 	c.FindLimit = getBool(m, "find_limit", false)
+	c.Stages = getInt(m, "stages", 8)
 	if rawSteps, ok := m["steps"].([]interface{}); ok {
 		for _, v := range rawSteps {
 			if n, ok := v.(float64); ok && n >= 1 {

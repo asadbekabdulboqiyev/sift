@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Added
+
+- **Configurable find-limit stages**: `--find-limit` always generated 8 doubling stages; `sift run --stages N` and the dashboard's Stages control now choose the count (default 8, unchanged). In the dashboard the count is a checklist of chips (4/6/8/10/12) that lift when selected, plus a free number input; the value is remembered with the last run config. Verified in the browser: clicking 4 sets the field and the chip state, typing 7 clears the checklist; tests pin the CLI usage error for `--stages 0`, the server honouring 1/3/5/12 and falling back to 8, and the config round-trip.
+
 ### Changed
 
 - **The Templates panel JS is a separate, tested bundle part**: the gallery and YAML file-loading logic moved from `app-08-scan-panels.js` into `app-08b-templates.js`, and a node battery loads the real asset into a stubbed DOM to pin the catalog shape (id line, no tabs, requests block), verbatim example loading over 100 randomized orders, the unknown-key no-op, file read success/failure and the pick-button contract. It runs in `go test` (skips without node), next to the war-room battery.

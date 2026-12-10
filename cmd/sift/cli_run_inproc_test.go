@@ -113,6 +113,7 @@ func TestInprocRunUsageAndConfigErrors(t *testing.T) {
 		{"bad mode", runArgs(home, "--url", "http://127.0.0.1:1/", "--mode", "bogus"), 1, "invalid --mode"},
 		{"bad tls fingerprint", runArgs(home, "--url", "http://127.0.0.1:1/", "--tls-fingerprint", "netscape"), 1, "unknown -tls-fingerprint"},
 		{"bad header", runArgs(home, "--url", "http://127.0.0.1:1/", "--header", "no-equals"), 2, "header"},
+		{"bad stages", runArgs(home, "--url", "http://127.0.0.1:1/", "--find-limit", "--stages", "0"), 1, "--stages must be at least 1"},
 	}
 	for _, tc := range cases {
 		tc := tc

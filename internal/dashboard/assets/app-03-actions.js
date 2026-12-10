@@ -23,6 +23,7 @@ function collectConfig() {
     profile: elementValue('inpProfile', 'steady') || 'steady',
     steps: elementValue('inpSteps', '').split(',').map(function(v) { return parseInt(v, 10); }).filter(function(n) { return n > 0; }),
     step_duration: parseInt(elementValue('inpStepDuration', '10'), 10) || 10,
+    stages: parseInt(elementValue('inpStages', '8'), 10) || 8,
     find_limit: !!(document.getElementById('inpFindLimit') && document.getElementById('inpFindLimit').checked),
     tls_fingerprint: elementValue('inpFingerprint'),
     protocol: elementValue('inpProtocol') || '',
@@ -155,6 +156,7 @@ function saveLastConfig(cfg) {
     profile: cfg.profile,
     steps: cfg.steps,
     step_duration: cfg.step_duration,
+    stages: cfg.stages,
     find_limit: cfg.find_limit,
     tls_fingerprint: cfg.tls_fingerprint,
     protocol: cfg.protocol || '',
@@ -199,6 +201,10 @@ function restoreLastConfig() {
   if (typeof c.step_duration === 'number' && c.step_duration > 0) {
     setVal('inpStepDuration', c.step_duration);
   }
+  if (typeof c.stages === 'number' && c.stages > 0) {
+    setVal('inpStages', c.stages);
+    syncStageChips();
+  }
   var fl = document.getElementById('inpFindLimit');
   if (fl) fl.checked = !!c.find_limit;
   if (typeof c.tls_fingerprint === 'string' && selectHasOption('inpFingerprint', c.tls_fingerprint)) {
@@ -223,4 +229,33 @@ function selectHasOption(id, val) {
     if (s.options[i].value === val || s.options[i].text === val) return true;
   }
   return false;
+}
+
+/* ---- find-limit stages: number input + quick-pick chips ----
+   The stage count is optional (8 by default); the chips are a checklist of
+   common counts that lift when selected, so the operator never has to type. */
+var _stagesInput = document.getElementById('inpStages');
+var _stageChips = document.getElementById('stageChips');
+
+function syncStageChips() {
+  if (!_stageChips || !_stagesInput) return;
+  var v = String(parseInt(_stagesInput.value, 10) || 8);
+  Array.prototype.forEach.call(_stageChips.children, function(chip) {
+    var on = chip.getAttribute('data-stages') === v;
+    chip.classList.toggle('active', on);
+    chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+if (_stageChips && _stagesInput) {
+  _stageChips.addEventListener('click', function(ev) {
+    var chip = ev.target;
+    while (chip && chip !== _stageChips && !chip.classList.contains('stage-chip')) {
+      chip = chip.parentNode;
+    }
+    if (!chip || chip === _stageChips) return;
+    _stagesInput.value = chip.getAttribute('data-stages');
+    syncStageChips();
+  });
+  _stagesInput.addEventListener('input', syncStageChips);
+  syncStageChips();
 }
