@@ -66,13 +66,21 @@ func runSubCommand(name string, args []string) {
 		return
 	}
 
-	// Fallback: run via `go run`. Package directories are lowercase on disk
-	// (cmd/sift-replay), even though the shipped binaries are capitalized.
+	// Fallback: run via `go run` from a source checkout. A distributed
+	// binary has no checkout, so say so plainly instead of letting the Go
+	// toolchain fail with "go.mod file not found".
+	root := findProjectRoot()
+	if _, statErr := os.Stat(filepath.Join(root, "go.mod")); statErr != nil {
+		fmt.Fprintf(os.Stderr, "Error: %q is a separate binary (%s) and it was not found next to %q.\n",
+			name, subBinaryName("sift-"+subCommandBase(name)), exe)
+		fmt.Fprintln(os.Stderr, "Install the full package so the sibling binary ships with it, then retry.")
+		exitProcess(1)
+	}
 	short := subCommandBase(name)
 	pkg := "./cmd/sift-" + short
 	goArgs := append([]string{"run", pkg}, args...)
 	cmd := exec.Command("go", goArgs...) // #nosec G204 G702 -- subcommand name comes from trusted internal dispatch; args are forwarded CLI arguments.
-	cmd.Dir = findProjectRoot()
+	cmd.Dir = root
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

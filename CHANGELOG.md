@@ -7,6 +7,14 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Duplicate findings are merged across scanner families**: a missing HSTS header was counted twice (deep scanner and OWASP checker, different ids), so one issue inflated the total. Findings now group by location and weakness family - the taxonomy the attack graph already uses - the richest one keeps its fields, and the dropped ids become `also reported as <id>` evidence aliases. The deep-scan section is labelled as partial; the executive summary is the authoritative de-duplicated count (verified: 10 -> 8 on the demo store).
+- **The demo target ships with the release**: `demo-store` is built into the main archive, and `scripts/demo-verified.sh` starts it itself when a loopback target is not running (then stops it on exit), so the demo works from a release download without a pre-running server.
+- **`Sift scan` in a package without a checkout says what is wrong**: it now reports that the separate `sift-scan` binary was not found next to the executable instead of failing with `go.mod file not found`.
+
+- **Multi-point capacity range calibrated by measurement**: the staged fit's `[low, high]` range contained the true service rate in only 0.5% of noisy analytic-harness trials, and the stage p50 it used was the stage's worst second (upward-biased by noise, biasing capacity low). `StagePoint` now carries `p50_median_ms` for capacity (crash verdicts keep the worst p99), and the range is extended by the asymptotic standard error of the median. Measured coverage is now ~92% with a 0.9-4.5%-of-mu width, pinned by a new coverage test with a 90% floor; it is an approximate interval, not a calibrated 95% one.
+
 ## [0.20.0] - 2026-12-10
 
 ### Fixed
