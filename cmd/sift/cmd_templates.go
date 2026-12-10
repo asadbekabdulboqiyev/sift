@@ -264,8 +264,9 @@ func printTemplatesHelp(fs *flag.FlagSet) {
   Protocols: http (default), dns (A/AAAA/CNAME/MX/NS/TXT/SRV/PTR), tcp
   (inputs with per-step read sizes, tls) and ssl (certificate and TLS
   metadata as JSON plus DSL variables). Nuclei-format http:, dns:, tcp:
-  and ssl: blocks are accepted as well; xpath extractors and the other
-  protocols are rejected with a clear error.
+  and ssl: blocks are accepted as well; the other protocols (headless,
+  javascript, code, file, dast) and workflows are rejected with a clear
+  error.
 `)
 	_, _ = fmt.Fprintf(w, "═══════════════════════════════════════════════════════════════════\n")
 	_, _ = fmt.Fprintf(w, " EXAMPLES\n")

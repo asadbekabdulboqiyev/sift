@@ -10,12 +10,11 @@ package templates
 // lowers it onto the same Template/Request model the runner executes.
 //
 // Deliberately unsupported (a template using them fails validation with a
-// clear error instead of silently mis-firing): xpath extractors, workflows,
-// and the non-HTTP protocols beyond DNS, TCP and SSL (file/headless/
-// javascript/code). Those templates lower onto protocol requests and run
-// through the same guard. The lenient decode ignores Nuclei fields outside
-// the subset (author, redirects, threads, ...) rather than rejecting the
-// whole template.
+// clear error instead of silently mis-firing): workflows and the protocols
+// beyond HTTP, DNS, TCP and SSL (file/headless/javascript/code/dast). Those
+// templates lower onto protocol requests and run through the same guard.
+// The lenient decode ignores Nuclei fields outside the subset (author,
+// redirects, threads, ...) rather than rejecting the whole template.
 
 import (
 	"fmt"
