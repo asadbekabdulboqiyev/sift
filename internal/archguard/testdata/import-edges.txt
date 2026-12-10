@@ -26,6 +26,7 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/s
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/metrics
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/otel
+github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/pentest
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/probe
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/report
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/revocation
