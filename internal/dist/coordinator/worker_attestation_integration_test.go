@@ -4,11 +4,12 @@ package coordinator
 
 import (
 	"context"
-	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 )
 
 // TestDistributedRunAttestedE2E runs the full path over real gRPC: a worker
