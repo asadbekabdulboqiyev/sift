@@ -1222,6 +1222,11 @@
       authorization gate as pentest. After it finishes, issue a certificate
       that covers these findings only.
     </p>
+    <ol class="tmpl-howto">
+      <li>Enter the target URL (and a ticket when the policy requires one).</li>
+      <li>Load a template: pick an example, or <em>Load YAML file…</em> with any file from the nuclei-templates corpus. Writing YAML by hand is optional.</li>
+      <li>Run it, then issue a findings-only certificate if the result matters.</li>
+    </ol>
 
     <form class="fuzz-form" id="templatesForm" autocomplete="off" novalidate>
       <div class="field fuzz-field">
@@ -1231,6 +1236,20 @@
       <div class="field fuzz-field">
         <label class="field-label" for="tmplAuthorized">Authorization ticket</label>
         <input id="tmplAuthorized" type="text" placeholder="TICKET-1" spellcheck="false">
+      </div>
+      <div class="field fuzz-field tmpl-source">
+        <label class="field-label" for="tmplExample">Start from a template</label>
+        <select id="tmplExample">
+          <option value="missing-csp" selected>Missing Content-Security-Policy</option>
+          <option value="missing-hsts">Missing Strict-Transport-Security</option>
+          <option value="health-check">Health endpoint responds</option>
+          <option value="security-txt">security.txt published</option>
+          <option value="admin-exposed">Admin panel answers</option>
+          <option value="server-banner">Server banner disclosed</option>
+        </select>
+        <button class="btn btn-ghost btn-sm" id="btnTmplExampleLoad" type="button">Load example</button>
+        <button class="btn btn-ghost btn-sm" id="btnTmplFilePick" type="button">Load YAML file…</button>
+        <input id="tmplFile" type="file" accept=".yaml,.yml,text/yaml" class="hidden">
       </div>
       <div class="field fuzz-field fuzz-field--paths">
         <label class="field-label" for="tmplYAML">Template YAML</label>

@@ -44,6 +44,8 @@ a promise of future work.
 
 ### Added
 
+- **Templates are usable without writing YAML**: the dashboard's Nuclei panel gained a short how-to, a picker of six ready examples (CSP/HSTS/health/security.txt/admin/banner) and "Load YAML file...", which reads any template from the local nuclei-templates corpus in the browser (FileReader; nothing is uploaded). Verified in the dashboard: an example loaded, an uploaded file replaced the editor, and the uploaded template matched the demo store.
+
 - **The Templates panel ships a working example**: the YAML editor is pre-filled with a runnable Content-Security-Policy check instead of an empty box, and a hint says where to get more (the projectdiscovery/nuclei-templates corpus or Sift's bundled `templates/`). Verified in the dashboard: the example matched the demo store as a LOW finding.
 
 - **The POST form carrier is reachable**: `AllowPost` existed and was tested but no command ever set it, so the CRLF form-body probe could never run. `pentest --allow-post`, `sift-scan --allow-post` and the dashboard `allowPost` request field now turn it on (off by default, independent of the family preset).

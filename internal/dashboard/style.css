@@ -3908,3 +3908,8 @@ body.asm-expand-open::after {
 .tmpl-cert-status { font-size: 13px; opacity: .85; }
 .tmpl-cert-actions { display: inline-flex; gap: .4rem; }
 .tmpl-cert-actions.hidden { display: none; }
+
+/* Nuclei templates: source picker + short how-to */
+.tmpl-howto { margin: .2rem 0 .9rem 1.1rem; padding: 0; font-size: 13px; line-height: 1.6; opacity: .9; }
+.tmpl-source { display: flex; align-items: flex-end; gap: .5rem; flex-wrap: wrap; }
+.tmpl-source #tmplExample { min-width: 16rem; }
