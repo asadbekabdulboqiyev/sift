@@ -227,7 +227,7 @@ func TestEnforceAllowedPrintsOK(t *testing.T) {
 	cfg := gateTestConfig(t)
 	h, buf, code := testHooks()
 
-	out := Enforce(authz.OpLoadTest, []string{"https://example.com/"}, nil, cfg, h)
+	out := Enforce(authz.OpLoadTest, []string{"https://1.1.1.1/"}, nil, cfg, h)
 	if !out.Allowed {
 		t.Fatalf("public target denied: %+v", out)
 	}
@@ -282,7 +282,7 @@ func TestDecisionRecordsAudit(t *testing.T) {
 	cfg := gateTestConfig(t)
 	h, _, _ := testHooks()
 
-	out := Decision(authz.OpLoadTest, []string{"https://example.com/"}, []string{"sift", "run"}, cfg, h)
+	out := Decision(authz.OpLoadTest, []string{"https://1.1.1.1/"}, []string{"sift", "run"}, cfg, h)
 	if !out.Allowed {
 		t.Fatalf("decision denied: %+v", out)
 	}
