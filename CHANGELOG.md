@@ -9,6 +9,8 @@ a promise of future work.
 
 ### Fixed
 
+- **Distributed reports no longer lose sub-millisecond latency**: the coordinator wire format carried latency as int64 milliseconds, so a loopback run (p50 in tens of microseconds) showed avg/p50/p95/p99 as exactly 0 while only max survived. The proto gained additive nanosecond mirror fields (consumers prefer them, older peers still supply milliseconds), and the live aggregator no longer treats the weighted average as milliseconds. Verified with a master+worker run: 79.5K requests, p50 316µs / p99 903µs (was 0s).
+
 - **Reachable XPath vulnerability removed**: `govulncheck` flagged GO-2026-4526 in `github.com/antchfx/xpath@v1.3.5`, reachable through the template engine's XPath extractor. Upgraded to v1.3.6 (fixed upstream); the scan now reports 0 vulnerabilities affecting our code. One unreachable advisory remains in `golang.org/x/crypto/openpgp` (not called by Sift).
 
 - **Duplicate findings are merged across scanner families**: a missing HSTS header was counted twice (deep scanner and OWASP checker, different ids), so one issue inflated the total. Findings now group by location and weakness family - the taxonomy the attack graph already uses - the richest one keeps its fields, and the dropped ids become `also reported as <id>` evidence aliases. The deep-scan section is labelled as partial; the executive summary is the authoritative de-duplicated count (verified: 10 -> 8 on the demo store).

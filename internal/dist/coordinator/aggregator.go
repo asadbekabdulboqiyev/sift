@@ -195,23 +195,23 @@ func (a *Aggregator) Snapshot() Aggregate {
 		}
 		lat := snap.Latency
 		if lat != nil {
-			if lat.P50Ms > agg.P50.Milliseconds() {
-				agg.P50 = time.Duration(lat.P50Ms) * time.Millisecond
+			if p := latencyField(lat.P50Ns, lat.P50Ms); p > agg.P50 {
+				agg.P50 = p
 			}
-			if lat.P95Ms > agg.P95.Milliseconds() {
-				agg.P95 = time.Duration(lat.P95Ms) * time.Millisecond
+			if p := latencyField(lat.P95Ns, lat.P95Ms); p > agg.P95 {
+				agg.P95 = p
 			}
-			if lat.P99Ms > agg.P99.Milliseconds() {
-				agg.P99 = time.Duration(lat.P99Ms) * time.Millisecond
+			if p := latencyField(lat.P99Ns, lat.P99Ms); p > agg.P99 {
+				agg.P99 = p
 			}
-			if lat.MaxMs > agg.Max.Milliseconds() {
-				agg.Max = time.Duration(lat.MaxMs) * time.Millisecond
+			if p := latencyField(lat.MaxNs, lat.MaxMs); p > agg.Max {
+				agg.Max = p
 			}
-			if lat.MinMs > 0 && (!minSet || lat.MinMs < agg.Min.Milliseconds()) {
-				agg.Min = time.Duration(lat.MinMs) * time.Millisecond
+			if p := latencyField(lat.MinNs, lat.MinMs); p > 0 && (!minSet || p < agg.Min) {
+				agg.Min = p
 				minSet = true
 			}
-			avgNum += lat.AvgMs * snap.TotalRequests
+			avgNum += int64(latencyField(lat.AvgNs, lat.AvgMs)) * snap.TotalRequests
 			avgDen += snap.TotalRequests
 		}
 		for _, step := range snap.Steps {
@@ -229,7 +229,7 @@ func (a *Aggregator) Snapshot() Aggregate {
 	}
 	agg.Elapsed = time.Duration(elapsedMax) * time.Millisecond
 	if avgDen > 0 {
-		agg.Avg = time.Duration(avgNum/avgDen) * time.Millisecond
+		agg.Avg = time.Duration(avgNum / avgDen)
 	}
 	return agg
 }
@@ -247,20 +247,20 @@ func mergeLiveStep(sa *StepAggregate, step *distproto.StepTelemetry) {
 	if lat == nil {
 		return
 	}
-	if lat.P50Ms > sa.P50.Milliseconds() {
-		sa.P50 = time.Duration(lat.P50Ms) * time.Millisecond
+	if p := latencyField(lat.P50Ns, lat.P50Ms); p > sa.P50 {
+		sa.P50 = p
 	}
-	if lat.P95Ms > sa.P95.Milliseconds() {
-		sa.P95 = time.Duration(lat.P95Ms) * time.Millisecond
+	if p := latencyField(lat.P95Ns, lat.P95Ms); p > sa.P95 {
+		sa.P95 = p
 	}
-	if lat.P99Ms > sa.P99.Milliseconds() {
-		sa.P99 = time.Duration(lat.P99Ms) * time.Millisecond
+	if p := latencyField(lat.P99Ns, lat.P99Ms); p > sa.P99 {
+		sa.P99 = p
 	}
-	if lat.MaxMs > sa.Max.Milliseconds() {
-		sa.Max = time.Duration(lat.MaxMs) * time.Millisecond
+	if p := latencyField(lat.MaxNs, lat.MaxMs); p > sa.Max {
+		sa.Max = p
 	}
-	if lat.MinMs > 0 && (sa.Min == 0 || lat.MinMs < sa.Min.Milliseconds()) {
-		sa.Min = time.Duration(lat.MinMs) * time.Millisecond
+	if p := latencyField(lat.MinNs, lat.MinMs); p > 0 && (sa.Min == 0 || p < sa.Min) {
+		sa.Min = p
 	}
 }
 

@@ -50,15 +50,34 @@ func ErrorsFromProto(m map[string]int64) map[string]uint64 {
 	return out
 }
 
-// LatencyToProto converts a histogram snapshot into proto percentiles.
+// latencyField converts one proto latency value, preferring nanoseconds.
+// The *_ms fields truncate sub-millisecond latencies to zero, so a loopback p50
+// (tens of microseconds) used to arrive as 0; *_ns is filled by this build and
+// absent (zero) from older peers, which fall back to the ms value.
+func latencyField(ns, ms int64) time.Duration {
+	if ns > 0 {
+		return time.Duration(ns)
+	}
+	return time.Duration(ms) * time.Millisecond
+}
+
+// LatencyToProto converts a histogram snapshot into proto percentiles. Both
+// the legacy millisecond fields and the nanosecond mirrors are filled.
 func LatencyToProto(snap metrics.HistogramSnapshot) *distproto.LatencyPercentiles {
+	p50, p95, p99 := snap.Percentile(0.50), snap.Percentile(0.95), snap.Percentile(0.99)
 	return &distproto.LatencyPercentiles{
-		P50Ms: snap.Percentile(0.50).Milliseconds(),
-		P95Ms: snap.Percentile(0.95).Milliseconds(),
-		P99Ms: snap.Percentile(0.99).Milliseconds(),
+		P50Ms: p50.Milliseconds(),
+		P95Ms: p95.Milliseconds(),
+		P99Ms: p99.Milliseconds(),
 		AvgMs: snap.Average.Milliseconds(),
 		MinMs: snap.Min.Milliseconds(),
 		MaxMs: snap.Max.Milliseconds(),
+		P50Ns: int64(p50),
+		P95Ns: int64(p95),
+		P99Ns: int64(p99),
+		AvgNs: int64(snap.Average),
+		MinNs: int64(snap.Min),
+		MaxNs: int64(snap.Max),
 	}
 }
 
@@ -66,12 +85,12 @@ func latencyFromProto(p *distproto.LatencyPercentiles) (min, avg, max, p50, p95,
 	if p == nil {
 		return
 	}
-	return time.Duration(p.MinMs) * time.Millisecond,
-		time.Duration(p.AvgMs) * time.Millisecond,
-		time.Duration(p.MaxMs) * time.Millisecond,
-		time.Duration(p.P50Ms) * time.Millisecond,
-		time.Duration(p.P95Ms) * time.Millisecond,
-		time.Duration(p.P99Ms) * time.Millisecond
+	return latencyField(p.MinNs, p.MinMs),
+		latencyField(p.AvgNs, p.AvgMs),
+		latencyField(p.MaxNs, p.MaxMs),
+		latencyField(p.P50Ns, p.P50Ms),
+		latencyField(p.P95Ns, p.P95Ms),
+		latencyField(p.P99Ns, p.P99Ms)
 }
 
 // TelemetryToProto snapshots a live *metrics.Telemetry into a proto message,
@@ -120,6 +139,12 @@ func StepReportToProto(s *report.StepReport) *distproto.StepReport {
 		P50Ms:       s.P50.Milliseconds(),
 		P95Ms:       s.P95.Milliseconds(),
 		P99Ms:       s.P99.Milliseconds(),
+		MinNs:       int64(s.Min),
+		AvgNs:       int64(s.Avg),
+		MaxNs:       int64(s.Max),
+		P50Ns:       int64(s.P50),
+		P95Ns:       int64(s.P95),
+		P99Ns:       int64(s.P99),
 	}
 }
 
@@ -134,12 +159,12 @@ func StepReportFromProto(s *distproto.StepReport) report.StepReport {
 		Errors:     uint64(s.Errors),   // #nosec G115 -- counters are expected to remain within int64 range
 		Status:     StatusFromProto(s.StatusCodes),
 		ErrorTypes: ErrorsFromProto(s.ErrorTypes),
-		Min:        time.Duration(s.MinMs) * time.Millisecond,
-		Avg:        time.Duration(s.AvgMs) * time.Millisecond,
-		Max:        time.Duration(s.MaxMs) * time.Millisecond,
-		P50:        time.Duration(s.P50Ms) * time.Millisecond,
-		P95:        time.Duration(s.P95Ms) * time.Millisecond,
-		P99:        time.Duration(s.P99Ms) * time.Millisecond,
+		Min:        latencyField(s.MinNs, s.MinMs),
+		Avg:        latencyField(s.AvgNs, s.AvgMs),
+		Max:        latencyField(s.MaxNs, s.MaxMs),
+		P50:        latencyField(s.P50Ns, s.P50Ms),
+		P95:        latencyField(s.P95Ns, s.P95Ms),
+		P99:        latencyField(s.P99Ns, s.P99Ms),
 	}
 }
 

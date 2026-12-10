@@ -1686,13 +1686,22 @@ func (x *TelemetrySnapshot) GetSteps() []*StepTelemetry {
 }
 
 type LatencyPercentiles struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	P50Ms         int64                  `protobuf:"varint,1,opt,name=p50_ms,json=p50Ms,proto3" json:"p50_ms,omitempty"`
-	P95Ms         int64                  `protobuf:"varint,2,opt,name=p95_ms,json=p95Ms,proto3" json:"p95_ms,omitempty"`
-	P99Ms         int64                  `protobuf:"varint,3,opt,name=p99_ms,json=p99Ms,proto3" json:"p99_ms,omitempty"`
-	AvgMs         int64                  `protobuf:"varint,4,opt,name=avg_ms,json=avgMs,proto3" json:"avg_ms,omitempty"`
-	MinMs         int64                  `protobuf:"varint,5,opt,name=min_ms,json=minMs,proto3" json:"min_ms,omitempty"`
-	MaxMs         int64                  `protobuf:"varint,6,opt,name=max_ms,json=maxMs,proto3" json:"max_ms,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	P50Ms int64                  `protobuf:"varint,1,opt,name=p50_ms,json=p50Ms,proto3" json:"p50_ms,omitempty"`
+	P95Ms int64                  `protobuf:"varint,2,opt,name=p95_ms,json=p95Ms,proto3" json:"p95_ms,omitempty"`
+	P99Ms int64                  `protobuf:"varint,3,opt,name=p99_ms,json=p99Ms,proto3" json:"p99_ms,omitempty"`
+	AvgMs int64                  `protobuf:"varint,4,opt,name=avg_ms,json=avgMs,proto3" json:"avg_ms,omitempty"`
+	MinMs int64                  `protobuf:"varint,5,opt,name=min_ms,json=minMs,proto3" json:"min_ms,omitempty"`
+	MaxMs int64                  `protobuf:"varint,6,opt,name=max_ms,json=maxMs,proto3" json:"max_ms,omitempty"`
+	// Nanosecond mirrors: a producer fills both; a consumer prefers *_ns when
+	// non-zero and falls back to *_ms for older peers. Milliseconds truncate
+	// sub-millisecond latencies to zero (a loopback p50 is tens of microseconds).
+	P50Ns         int64 `protobuf:"varint,7,opt,name=p50_ns,json=p50Ns,proto3" json:"p50_ns,omitempty"`
+	P95Ns         int64 `protobuf:"varint,8,opt,name=p95_ns,json=p95Ns,proto3" json:"p95_ns,omitempty"`
+	P99Ns         int64 `protobuf:"varint,9,opt,name=p99_ns,json=p99Ns,proto3" json:"p99_ns,omitempty"`
+	AvgNs         int64 `protobuf:"varint,10,opt,name=avg_ns,json=avgNs,proto3" json:"avg_ns,omitempty"`
+	MinNs         int64 `protobuf:"varint,11,opt,name=min_ns,json=minNs,proto3" json:"min_ns,omitempty"`
+	MaxNs         int64 `protobuf:"varint,12,opt,name=max_ns,json=maxNs,proto3" json:"max_ns,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1765,6 +1774,48 @@ func (x *LatencyPercentiles) GetMinMs() int64 {
 func (x *LatencyPercentiles) GetMaxMs() int64 {
 	if x != nil {
 		return x.MaxMs
+	}
+	return 0
+}
+
+func (x *LatencyPercentiles) GetP50Ns() int64 {
+	if x != nil {
+		return x.P50Ns
+	}
+	return 0
+}
+
+func (x *LatencyPercentiles) GetP95Ns() int64 {
+	if x != nil {
+		return x.P95Ns
+	}
+	return 0
+}
+
+func (x *LatencyPercentiles) GetP99Ns() int64 {
+	if x != nil {
+		return x.P99Ns
+	}
+	return 0
+}
+
+func (x *LatencyPercentiles) GetAvgNs() int64 {
+	if x != nil {
+		return x.AvgNs
+	}
+	return 0
+}
+
+func (x *LatencyPercentiles) GetMinNs() int64 {
+	if x != nil {
+		return x.MinNs
+	}
+	return 0
+}
+
+func (x *LatencyPercentiles) GetMaxNs() int64 {
+	if x != nil {
+		return x.MaxNs
 	}
 	return 0
 }
@@ -2095,18 +2146,25 @@ func (x *Report) GetTimeline() []*TimelineSample {
 }
 
 type StepReport struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Requests      int64                  `protobuf:"varint,2,opt,name=requests,proto3" json:"requests,omitempty"`
-	Errors        int64                  `protobuf:"varint,3,opt,name=errors,proto3" json:"errors,omitempty"`
-	StatusCodes   map[int32]int64        `protobuf:"bytes,4,rep,name=status_codes,json=statusCodes,proto3" json:"status_codes,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	ErrorTypes    map[string]int64       `protobuf:"bytes,5,rep,name=error_types,json=errorTypes,proto3" json:"error_types,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
-	MinMs         int64                  `protobuf:"varint,6,opt,name=min_ms,json=minMs,proto3" json:"min_ms,omitempty"`
-	AvgMs         int64                  `protobuf:"varint,7,opt,name=avg_ms,json=avgMs,proto3" json:"avg_ms,omitempty"`
-	MaxMs         int64                  `protobuf:"varint,8,opt,name=max_ms,json=maxMs,proto3" json:"max_ms,omitempty"`
-	P50Ms         int64                  `protobuf:"varint,9,opt,name=p50_ms,json=p50Ms,proto3" json:"p50_ms,omitempty"`
-	P95Ms         int64                  `protobuf:"varint,10,opt,name=p95_ms,json=p95Ms,proto3" json:"p95_ms,omitempty"`
-	P99Ms         int64                  `protobuf:"varint,11,opt,name=p99_ms,json=p99Ms,proto3" json:"p99_ms,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Name        string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Requests    int64                  `protobuf:"varint,2,opt,name=requests,proto3" json:"requests,omitempty"`
+	Errors      int64                  `protobuf:"varint,3,opt,name=errors,proto3" json:"errors,omitempty"`
+	StatusCodes map[int32]int64        `protobuf:"bytes,4,rep,name=status_codes,json=statusCodes,proto3" json:"status_codes,omitempty" protobuf_key:"varint,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	ErrorTypes  map[string]int64       `protobuf:"bytes,5,rep,name=error_types,json=errorTypes,proto3" json:"error_types,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value"`
+	MinMs       int64                  `protobuf:"varint,6,opt,name=min_ms,json=minMs,proto3" json:"min_ms,omitempty"`
+	AvgMs       int64                  `protobuf:"varint,7,opt,name=avg_ms,json=avgMs,proto3" json:"avg_ms,omitempty"`
+	MaxMs       int64                  `protobuf:"varint,8,opt,name=max_ms,json=maxMs,proto3" json:"max_ms,omitempty"`
+	P50Ms       int64                  `protobuf:"varint,9,opt,name=p50_ms,json=p50Ms,proto3" json:"p50_ms,omitempty"`
+	P95Ms       int64                  `protobuf:"varint,10,opt,name=p95_ms,json=p95Ms,proto3" json:"p95_ms,omitempty"`
+	P99Ms       int64                  `protobuf:"varint,11,opt,name=p99_ms,json=p99Ms,proto3" json:"p99_ms,omitempty"`
+	// Nanosecond mirrors, same rule as LatencyPercentiles.
+	MinNs         int64 `protobuf:"varint,12,opt,name=min_ns,json=minNs,proto3" json:"min_ns,omitempty"`
+	AvgNs         int64 `protobuf:"varint,13,opt,name=avg_ns,json=avgNs,proto3" json:"avg_ns,omitempty"`
+	MaxNs         int64 `protobuf:"varint,14,opt,name=max_ns,json=maxNs,proto3" json:"max_ns,omitempty"`
+	P50Ns         int64 `protobuf:"varint,15,opt,name=p50_ns,json=p50Ns,proto3" json:"p50_ns,omitempty"`
+	P95Ns         int64 `protobuf:"varint,16,opt,name=p95_ns,json=p95Ns,proto3" json:"p95_ns,omitempty"`
+	P99Ns         int64 `protobuf:"varint,17,opt,name=p99_ns,json=p99Ns,proto3" json:"p99_ns,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2214,6 +2272,48 @@ func (x *StepReport) GetP95Ms() int64 {
 func (x *StepReport) GetP99Ms() int64 {
 	if x != nil {
 		return x.P99Ms
+	}
+	return 0
+}
+
+func (x *StepReport) GetMinNs() int64 {
+	if x != nil {
+		return x.MinNs
+	}
+	return 0
+}
+
+func (x *StepReport) GetAvgNs() int64 {
+	if x != nil {
+		return x.AvgNs
+	}
+	return 0
+}
+
+func (x *StepReport) GetMaxNs() int64 {
+	if x != nil {
+		return x.MaxNs
+	}
+	return 0
+}
+
+func (x *StepReport) GetP50Ns() int64 {
+	if x != nil {
+		return x.P50Ns
+	}
+	return 0
+}
+
+func (x *StepReport) GetP95Ns() int64 {
+	if x != nil {
+		return x.P95Ns
+	}
+	return 0
+}
+
+func (x *StepReport) GetP99Ns() int64 {
+	if x != nil {
+		return x.P99Ns
 	}
 	return 0
 }
@@ -2874,14 +2974,21 @@ const file_internal_dist_proto_coordinator_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a=\n" +
 	"\x0fErrorTypesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\x9e\x01\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xa8\x02\n" +
 	"\x12LatencyPercentiles\x12\x15\n" +
 	"\x06p50_ms\x18\x01 \x01(\x03R\x05p50Ms\x12\x15\n" +
 	"\x06p95_ms\x18\x02 \x01(\x03R\x05p95Ms\x12\x15\n" +
 	"\x06p99_ms\x18\x03 \x01(\x03R\x05p99Ms\x12\x15\n" +
 	"\x06avg_ms\x18\x04 \x01(\x03R\x05avgMs\x12\x15\n" +
 	"\x06min_ms\x18\x05 \x01(\x03R\x05minMs\x12\x15\n" +
-	"\x06max_ms\x18\x06 \x01(\x03R\x05maxMs\"\xa8\x03\n" +
+	"\x06max_ms\x18\x06 \x01(\x03R\x05maxMs\x12\x15\n" +
+	"\x06p50_ns\x18\a \x01(\x03R\x05p50Ns\x12\x15\n" +
+	"\x06p95_ns\x18\b \x01(\x03R\x05p95Ns\x12\x15\n" +
+	"\x06p99_ns\x18\t \x01(\x03R\x05p99Ns\x12\x15\n" +
+	"\x06avg_ns\x18\n" +
+	" \x01(\x03R\x05avgNs\x12\x15\n" +
+	"\x06min_ns\x18\v \x01(\x03R\x05minNs\x12\x15\n" +
+	"\x06max_ns\x18\f \x01(\x03R\x05maxNs\"\xa8\x03\n" +
 	"\rStepTelemetry\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\brequests\x18\x02 \x01(\x03R\brequests\x12\x16\n" +
@@ -2930,7 +3037,7 @@ const file_internal_dist_proto_coordinator_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a9\n" +
 	"\vErrorsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xf0\x03\n" +
+	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\"\xfa\x04\n" +
 	"\n" +
 	"StepReport\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
@@ -2945,7 +3052,13 @@ const file_internal_dist_proto_coordinator_proto_rawDesc = "" +
 	"\x06p50_ms\x18\t \x01(\x03R\x05p50Ms\x12\x15\n" +
 	"\x06p95_ms\x18\n" +
 	" \x01(\x03R\x05p95Ms\x12\x15\n" +
-	"\x06p99_ms\x18\v \x01(\x03R\x05p99Ms\x1a>\n" +
+	"\x06p99_ms\x18\v \x01(\x03R\x05p99Ms\x12\x15\n" +
+	"\x06min_ns\x18\f \x01(\x03R\x05minNs\x12\x15\n" +
+	"\x06avg_ns\x18\r \x01(\x03R\x05avgNs\x12\x15\n" +
+	"\x06max_ns\x18\x0e \x01(\x03R\x05maxNs\x12\x15\n" +
+	"\x06p50_ns\x18\x0f \x01(\x03R\x05p50Ns\x12\x15\n" +
+	"\x06p95_ns\x18\x10 \x01(\x03R\x05p95Ns\x12\x15\n" +
+	"\x06p99_ns\x18\x11 \x01(\x03R\x05p99Ns\x1a>\n" +
 	"\x10StatusCodesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\x05R\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x03R\x05value:\x028\x01\x1a=\n" +

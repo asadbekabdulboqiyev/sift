@@ -208,6 +208,15 @@ message LatencyPercentiles {
   int64 avg_ms = 4;
   int64 min_ms = 5;
   int64 max_ms = 6;
+  // Nanosecond mirrors: a producer fills both; a consumer prefers *_ns when
+  // non-zero and falls back to *_ms for older peers. Milliseconds truncate
+  // sub-millisecond latencies to zero (a loopback p50 is tens of microseconds).
+  int64 p50_ns = 7;
+  int64 p95_ns = 8;
+  int64 p99_ns = 9;
+  int64 avg_ns = 10;
+  int64 min_ns = 11;
+  int64 max_ns = 12;
 }
 
 message StepTelemetry {
@@ -259,6 +268,13 @@ message StepReport {
   int64 p50_ms = 9;
   int64 p95_ms = 10;
   int64 p99_ms = 11;
+  // Nanosecond mirrors, same rule as LatencyPercentiles.
+  int64 min_ns = 12;
+  int64 avg_ns = 13;
+  int64 max_ns = 14;
+  int64 p50_ns = 15;
+  int64 p95_ns = 16;
+  int64 p99_ns = 17;
 }
 
 message SLAResult {
