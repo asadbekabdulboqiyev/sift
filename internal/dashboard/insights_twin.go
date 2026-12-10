@@ -190,11 +190,25 @@ func (s *Server) handleInsightsTwinSimulate(w http.ResponseWriter, r *http.Reque
 		breached = true
 		status = http.StatusConflict
 	}
+	// The model's own validation verdict travels with every prediction: a
+	// scenario built on a NOT_RUN or OOD model must not look more trusted
+	// than one on a backtested model.
+	backtestStatus, driftStatus := "NOT_RUN", "UNKNOWN"
+	if mi := req.Model.ModelInfo; mi != nil {
+		if v := strings.TrimSpace(mi.BacktestStatus); v != "" {
+			backtestStatus = v
+		}
+		if v := strings.TrimSpace(mi.DriftStatus); v != "" {
+			driftStatus = v
+		}
+	}
 	insightsJSON(w, status, map[string]any{
-		"ok":          !breached,
-		"result":      res,
-		"breach_gate": breached,
-		"note":        "Scenario results include quantified uncertainty and confidence intervals for planning decisions.",
+		"ok":              !breached,
+		"result":          res,
+		"breach_gate":     breached,
+		"backtest_status": backtestStatus,
+		"drift_status":    driftStatus,
+		"note":            "Scenario results are model-based estimates with heuristic uncertainty - not calibrated confidence intervals. Treat the prediction as experimental while backtest_status is NOT_RUN; the model assumptions are listed with the model.",
 	})
 }
 
