@@ -7,6 +7,8 @@ a promise of future work.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-10
+
 ### Fixed
 
 - **`batteringram` payload mode**: Nuclei's fourth attack mode was rejected as unsupported, so every template using it was unparseable (for example `http/misconfiguration/default-spx-key.yaml`). It now assigns the same payload value to every position, with the longest list setting the round count and shorter lists keeping their last value.

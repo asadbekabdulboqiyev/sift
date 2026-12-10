@@ -1,9 +1,9 @@
-# Sift v0.19.0
+# Sift v0.20.0
 
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-0.19.0-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.19.0)
+[![Version](https://img.shields.io/badge/Version-0.20.0-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.20.0)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -25,6 +25,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 - [Start here](#start-here)
 - [Overview](#overview)
 - [Key Capabilities](#key-capabilities)
+- [What's Included in 0.20.0](#whats-included-in-0200)
 - [What's Included in 0.19.0](#whats-included-in-0190)
 - [What's Included in 0.18.7](#whats-included-in-0185)
 - [What's Included in 0.18.4](#whats-included-in-0184)
@@ -173,6 +174,34 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 - **Modules:** `go mod tidy` reports no changes.
 
 ---
+
+## Benchmarks (same-host, loopback)
+
+Measured with `scripts/bench-compare.sh` (fresh demo server per repetition, cooldown between reps, median of 3, native per-tool parsing), 100 virtual users for 5 seconds against demo-store `/health`, on an Apple M2 laptop. Client and target share the machine, so read these as direction, not lab results:
+
+| Tool | Median req/s | Errors |
+|---|---|---|
+| wrk2 | 194,155 | 0 |
+| **Sift** | **118,487** | 0 |
+| k6 | 100,014 | 0 |
+| Locust | 3,917 | 0 |
+
+In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahead of k6 and ~30x ahead of Locust. Methodology and history: `docs/BENCHMARKS.md`.
+
+---
+
+## What's Included in 0.20.0
+
+**Thirteen intrusive probe families, active re-verification, and full Nuclei-template workflows**
+
+- **Intrusive probe suite grew from 6 to 13 families:** SSTI, command injection, XXE, LDAP, XPath, NoSQL and host-header injection join CRLF, boolean/time SQLi, path traversal, SSRF and write methods. Every family is opt-in, bounded by one whole-scan budget, and reports `confirmed`/`high`/`heuristic` confidence instead of overclaiming.
+- **Findings are re-verified, not just reported:** the verifier replays SSTI/command-injection URLs with an independent random pair (two evaluated pairs = `confirmed`) and replays LDAP/XPath/NoSQL payloads against a benign control (payload-only error = `probable`).
+- **Nuclei-template parity kept measurable:** 12,216 of 12,230 `http/` templates load on the current corpus; `batteringram` payloads, xpath matchers/extractors, DNS/TCP/SSL protocols are supported, and a directory loads best-effort with each unsupported file reported instead of aborting the run.
+- **Templates panel in the dashboard:** run one YAML template from the Security view and issue an `ss-cert/v3` certificate that covers **those findings only** (`profile: templates`), with JSON/HTML/PDF downloads.
+- **Attestation deepened:** `ss-cert/v3` evidence tuples, structured signed confidence, signed revocation statements (a revoked certificate reports `REVOKED` offline and in the dashboard), issuer key statements with validity windows enforced at signing time, and RFC 6962 transparency-log inclusion/consistency/witness/bundle verification.
+- **Dashboard reliability:** a per-action 403 (for example a loopback scan refused by policy) no longer locks the whole UI, and a fast templates run keeps a monotonic duration on Windows.
+- **Performance:** the guard-proxy hop left the controlled stdlib transport (the dialer's Control hook checks the destination socket itself), measured 32.4k -> ~110-118k req/s on the same loopback smoke.
+- **Security gate tightened:** the gosec baseline was regenerated with the pinned v2.29.0, leaving zero frozen findings, so any new error-level finding fails CI immediately.
 
 ## What's Included in 0.19.0
 

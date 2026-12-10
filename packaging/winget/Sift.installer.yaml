@@ -1,13 +1,14 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 PackageIdentifier: asadbekabdulboqiyev.Sift
-PackageVersion: 0.19.0
+PackageVersion: 0.20.0
 ManifestType: installer
 ManifestVersion: 1.28.0
 InstallerType: zip
 MinimumOSVersion: 10.0.17763.0
 # Required by winget-pkgs when InstallerType is an archive. The release ZIP
 # contains Sift.exe (verified from the v0.19.0 GitHub release asset).
-# InstallerSha256 verified against the published v0.19.0 release assets.
+# InstallerSha256 below is still the v0.19.0 one: refresh it from the published
+# v0.20.0 release assets before submitting to winget-pkgs.
 NestedInstallerType: portable
 NestedInstallerFiles:
   - RelativeFilePath: Sift.exe
@@ -15,8 +16,8 @@ Commands:
   - Sift
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/asadbekabdulboqiyev/Sift/releases/download/v0.19.0/Sift_0.19.0_windows_amd64.zip
+    InstallerUrl: https://github.com/asadbekabdulboqiyev/Sift/releases/download/v0.20.0/Sift_0.20.0_windows_amd64.zip
     InstallerSha256: 52034a160270aa991bf153012518ac07fa34cea519bfa16881bc566be0e9f3cb
   - Architecture: arm64
-    InstallerUrl: https://github.com/asadbekabdulboqiyev/Sift/releases/download/v0.19.0/Sift_0.19.0_windows_arm64.zip
+    InstallerUrl: https://github.com/asadbekabdulboqiyev/Sift/releases/download/v0.20.0/Sift_0.20.0_windows_arm64.zip
     InstallerSha256: ed385afe4ee64d320028f57ef2525ffecd55e7d679777eb28a52f701a2298e06
