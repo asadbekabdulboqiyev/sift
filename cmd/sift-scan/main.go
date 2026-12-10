@@ -202,25 +202,40 @@ Examples:
 		*scanAll = true
 	}
 
-	// Parse --target: if it already carries a port (host:port), use that and
-	// ignore --port's default of 443. Otherwise fall back to --port.
-	scanHost := *target
-	scanPort := *port
-	if h, p, err := net.SplitHostPort(*target); err == nil {
-		scanHost = h
-		parsedPort, convErr := strconv.Atoi(p)
-		if convErr != nil {
-			usageError("invalid --target port %q: %v", p, convErr)
+	// Parse --target: a bare host, host:port or a full http(s) URL.
+	portSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "port" {
+			portSet = true
 		}
-		if parsedPort < 1 || parsedPort > 65535 {
-			usageError("invalid --target port %d: must be between 1 and 65535", parsedPort)
-		}
-		scanPort = parsedPort
+	})
+	scanHost, scanPort, scanScheme, err := parseScanTarget(*target, *port, portSet)
+	if err != nil {
+		usageError("invalid --target: %v", err)
 	}
+	// The HTTP probes speak the target's own scheme; a bare host:port keeps the
+	// historical heuristic (https on 443, http otherwise).
+	httpScheme := scanScheme
+	if httpScheme == "" {
+		if scanPort == 443 {
+			httpScheme = "https"
+		} else {
+			httpScheme = "http"
+		}
+	}
+	hostPort := net.JoinHostPort(scanHost, strconv.Itoa(scanPort))
+	if (httpScheme == "http" && scanPort == 80) || (httpScheme == "https" && scanPort == 443) {
+		// Omit the scheme's default port from the displayed URL.
+		hostPort = scanHost
+		if strings.Contains(scanHost, ":") {
+			hostPort = "[" + strings.Trim(scanHost, "[]") + "]"
+		}
+	}
+	httpTarget := httpScheme + "://" + hostPort
 
 	// Configuration errors are usage errors (exit 2), resolved before any
 	// network work.
-	baseURL, err := targetBaseURL(scanHost+":"+strconv.Itoa(scanPort), scanPort)
+	baseURL, err := targetBaseURL(httpTarget, scanPort)
 	if err != nil {
 		usageError("invalid --target: %v", err)
 	}
@@ -342,7 +357,6 @@ Examples:
 	}
 
 	// HTTP Fingerprint
-	httpTarget := fmt.Sprintf("http://%s:%d", scanHost, scanPort)
 	if runHTTP {
 		nextStep("HTTP Fingerprint")
 		httpInfo, err := scanner.ScanHTTP(httpTarget)
@@ -997,6 +1011,61 @@ func parseEnable(names []string) (scanner.IntrusiveOptions, []string, error) {
 // targetBaseURL normalizes --target (+ --port) into a full http(s) URL. A
 // target that already carries a scheme is used as given; otherwise https is
 // assumed and the port is appended only when it is not the scheme default.
+// parseScanTarget splits --target into the host and port the raw scanners
+// dial and the scheme the HTTP probes use. A bare host[:port] keeps --port's
+// default; a full URL uses its own scheme and port (or the scheme default,
+// unless --port was given explicitly). Passing a URL used to leave it whole in
+// scanHost, so every HTTP probe dialed "http://http/" instead of the target.
+func parseScanTarget(raw string, port int, portSet bool) (host string, portOut int, scheme string, err error) {
+	host, portOut = strings.TrimSpace(raw), port
+	if host == "" {
+		return "", 0, "", fmt.Errorf("empty target")
+	}
+	if strings.Contains(host, "://") {
+		u, uerr := url.Parse(host)
+		if uerr != nil {
+			return "", 0, "", fmt.Errorf("unparsable URL %q: %w", host, uerr)
+		}
+		scheme = strings.ToLower(u.Scheme)
+		if scheme != "http" && scheme != "https" {
+			return "", 0, "", fmt.Errorf("scheme %q is not http/https", u.Scheme)
+		}
+		if u.Hostname() == "" {
+			return "", 0, "", fmt.Errorf("URL %q has no host", host)
+		}
+		host = u.Hostname()
+		switch {
+		case u.Port() != "":
+			p, convErr := strconv.Atoi(u.Port())
+			if convErr != nil {
+				return "", 0, "", fmt.Errorf("invalid port %q: %v", u.Port(), convErr)
+			}
+			portOut = p
+		case portSet:
+			// an explicit --port wins over the scheme default
+		case scheme == "http":
+			portOut = 80
+		default:
+			portOut = 443
+		}
+		if portOut < 1 || portOut > 65535 {
+			return "", 0, "", fmt.Errorf("port %d must be between 1 and 65535", portOut)
+		}
+		return host, portOut, scheme, nil
+	}
+	if h, p, serr := net.SplitHostPort(host); serr == nil {
+		parsedPort, convErr := strconv.Atoi(p)
+		if convErr != nil {
+			return "", 0, "", fmt.Errorf("invalid --target port %q: %v", p, convErr)
+		}
+		if parsedPort < 1 || parsedPort > 65535 {
+			return "", 0, "", fmt.Errorf("invalid --target port %d: must be between 1 and 65535", parsedPort)
+		}
+		return h, parsedPort, "", nil
+	}
+	return host, portOut, "", nil
+}
+
 func targetBaseURL(target string, port int) (string, error) {
 	t := strings.TrimSpace(target)
 	if t == "" {

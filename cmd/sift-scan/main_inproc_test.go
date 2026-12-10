@@ -95,7 +95,7 @@ func TestMainTLSPhase(t *testing.T) {
 	port := inprocTestServer(t)
 
 	stdout, _ := runMain(t, "-target", "127.0.0.1", "-port", port, "-tls")
-	for _, want := range []string{"Sift scan — Deep Security Scanner", "URL:    https://127.0.0.1",
+	for _, want := range []string{"Sift scan — Deep Security Scanner", "URL:    http://127.0.0.1",
 		"scope: 127.0.0.1 (derived from --target", "TLS Scan", "VULNERABILITIES & RISK SCORE", "Risk Score:"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout missing %q", want)
@@ -167,5 +167,45 @@ func TestMainPassiveAndIntrusivePhases(t *testing.T) {
 	stdout, _ = runMain(t, "-target", "127.0.0.1", "-port", port, "-intrusive", "-rate", "200")
 	if strings.Contains(stdout, "Intrusive Probes") {
 		t.Errorf("intrusive phase should not run with an empty --enable list: %q", stdout)
+	}
+}
+
+func TestParseScanTarget(t *testing.T) {
+	cases := []struct {
+		in       string
+		port     int
+		portSet  bool
+		wantHost string
+		wantPort int
+		wantSch  string
+		wantErr  bool
+	}{
+		{"http://127.0.0.1:18091/", 443, false, "127.0.0.1", 18091, "http", false},
+		{"https://example.com", 443, false, "example.com", 443, "https", false},
+		{"https://example.com", 8443, true, "example.com", 8443, "https", false},
+		{"http://example.com", 443, false, "example.com", 80, "http", false},
+		{"127.0.0.1:18091", 443, false, "127.0.0.1", 18091, "", false},
+		{"example.com", 443, false, "example.com", 443, "", false},
+		{"[::1]:8080", 443, false, "::1", 8080, "", false},
+		{"ftp://example.com", 443, false, "", 0, "", true},
+		{"http://", 443, false, "", 0, "", true},
+		{"", 443, false, "", 0, "", true},
+	}
+	for _, tc := range cases {
+		host, port, scheme, err := parseScanTarget(tc.in, tc.port, tc.portSet)
+		if tc.wantErr {
+			if err == nil {
+				t.Errorf("parseScanTarget(%q) accepted", tc.in)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("parseScanTarget(%q): %v", tc.in, err)
+			continue
+		}
+		if host != tc.wantHost || port != tc.wantPort || scheme != tc.wantSch {
+			t.Errorf("parseScanTarget(%q) = %q/%d/%q, want %q/%d/%q",
+				tc.in, host, port, scheme, tc.wantHost, tc.wantPort, tc.wantSch)
+		}
 	}
 }

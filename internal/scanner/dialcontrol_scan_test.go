@@ -2,11 +2,11 @@ package scanner
 
 // dialcontrol_scan_test.go pins the dial-time control on the full scan.
 // ScanWithControl must thread the hook into every one of its four phases:
-// TLS, HTTP, WAF and security. The HTTP-based phases are told apart by the
-// address the hook sees: with a bare host target they dial host:80 while the
-// TLS phase dials the supplied port. A refusing hook must therefore leave all
-// four result sections empty and open no socket, and the authz policy hook
-// must refuse a loopback target in the same way.
+// TLS, HTTP, WAF and security, all on the supplied port (the HTTP phases used
+// to dial port 80 regardless - see TestScanWithControlProbesTheSuppliedPort).
+// A refusing hook must therefore leave all four result sections empty and open
+// no socket, and the authz policy hook must refuse a loopback target in the
+// same way.
 
 import (
 	"errors"
@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -81,9 +82,9 @@ func hostPortOf(t *testing.T, srv *httptest.Server) (string, int) {
 }
 
 // TestScanWithControlRefusesEveryPhase proves all four phases dial through the
-// hook: the TLS phase is seen on the supplied port and the HTTP, WAF and
-// security phases are each seen on the default HTTP port. A refusal leaves
-// every result section empty and the server untouched.
+// hook: the TLS phase and the HTTP, WAF and security phases are all seen on the
+// supplied port. A refusal leaves every result section empty and the server
+// untouched.
 func TestScanWithControlRefusesEveryPhase(t *testing.T) {
 	// Arrange
 	var hits atomic.Int64
@@ -96,7 +97,7 @@ func TestScanWithControlRefusesEveryPhase(t *testing.T) {
 
 	rec := &dialRecorder{}
 	tlsPeer := net.JoinHostPort(host, strconv.Itoa(port))
-	httpPeer := net.JoinHostPort(host, "80")
+	httpPeer := net.JoinHostPort(host, strconv.Itoa(port))
 
 	// Act
 	result, err := ScanWithControl(host, port, rec.hook(errScanRefused))
@@ -148,13 +149,13 @@ func TestScanWithControlPermissiveReachesEveryPhase(t *testing.T) {
 	host, port := hostPortOf(t, srv)
 
 	rec := &dialRecorder{}
-	// The target carries the port so the http:// probe reaches this server; the
-	// TLS phase is verified separately by TestScanWithControlTLSDialUsesTheHook.
-	hostPort := net.JoinHostPort(host, strconv.Itoa(port))
-	httpPeer := hostPort
+	// The host and the port are separate arguments; every phase now dials the
+	// supplied port (the TLS phase is verified separately by
+	// TestScanWithControlTLSDialUsesTheHook).
+	httpPeer := net.JoinHostPort(host, strconv.Itoa(port))
 
 	// Act
-	result, err := ScanWithControl(hostPort, port, rec.hook(nil))
+	result, err := ScanWithControl(host, port, rec.hook(nil))
 
 	// Assert
 	if err != nil {
@@ -292,10 +293,9 @@ func TestScanStillWorksWithoutControl(t *testing.T) {
 	}))
 	defer srv.Close()
 	host, port := hostPortOf(t, srv)
-	hostPort := net.JoinHostPort(host, strconv.Itoa(port))
 
 	// Act
-	result, err := Scan(hostPort, port)
+	result, err := Scan(host, port)
 
 	// Assert
 	if err != nil {
@@ -315,5 +315,34 @@ func TestScanStillWorksWithoutControl(t *testing.T) {
 	}
 	if n := hits.Load(); n < 3 {
 		t.Errorf("server hits = %d, want at least 3", n)
+	}
+}
+
+// TestScanWithControlProbesTheSuppliedPort is the regression for a real bug: the
+// HTTP, WAF and security phases used to dial port 80 regardless of the target
+// port, so a 360° audit of a service on any other port saw no HTTP or header
+// findings at all.
+func TestScanWithControlProbesTheSuppliedPort(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	host, port := hostPortOf(t, srv)
+
+	result, err := ScanWithControl(host, port, nil)
+	if err != nil {
+		t.Fatalf("ScanWithControl: %v", err)
+	}
+	if result == nil || result.Security == nil {
+		t.Fatal("the security phase did not reach the server on the supplied port")
+	}
+	found := false
+	for _, h := range result.Security.MissingHeaders {
+		if strings.EqualFold(h, "Strict-Transport-Security") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("missing headers = %v, want Strict-Transport-Security", result.Security.MissingHeaders)
 	}
 }

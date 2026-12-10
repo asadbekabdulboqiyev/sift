@@ -2,6 +2,9 @@ package scanner
 
 import (
 	"fmt"
+	"net"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -144,8 +147,15 @@ func ScanWithControlWithOptions(target string, port int, control func(network, a
 		result.TLS = tlsInfo
 	}
 
-	// HTTP scan
-	httpTarget := fmt.Sprintf("http://%s", target)
+	// HTTP-phase target: the port is part of the target, not just the TLS
+	// dial. Dropping it sent every HTTP/WAF/security probe to port 80 of the
+	// host (reproduced: a 360° audit of http://127.0.0.1:18091 saw no header
+	// findings at all because http://127.0.0.1 was probed instead).
+	scheme := "http"
+	if port == 443 {
+		scheme = "https"
+	}
+	httpTarget := fmt.Sprintf("%s://%s", scheme, net.JoinHostPort(strings.Trim(target, "[]"), strconv.Itoa(port)))
 	httpInfo, err := http.ScanHTTPWithControl(httpTarget, control)
 	if err == nil {
 		result.HTTP = httpInfo
