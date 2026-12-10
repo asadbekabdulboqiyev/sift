@@ -82,6 +82,7 @@ demo-verified: ## Run the LIVE Sift demo (seal -> verify -> one-byte tamper -> r
 	bash scripts/demo-verified.sh
 
 GOSEC ?= gosec
+GOLANGCI ?= golangci-lint
 
 .PHONY: gosec-test
 gosec-test: ## Self-test the gosec ratchet's own logic (synthetic reports; needs only jq)
@@ -110,7 +111,7 @@ secrets: ## Scan the full git history and the worktree for secrets (gitleaks)
 	$(GITLEAKS) dir . --redact --no-banner
 
 .PHONY: verify
-verify: ## Full local gate: build, vet, gofmt, tests, linux build, gosec ratchet
+verify: ## Full local gate: build, vet, gofmt, lint, tests, linux build, gosec ratchet
 	$(GO) build ./...
 	$(GO) vet ./...
 	@unformatted=$$(gofmt -l .); \
@@ -120,6 +121,11 @@ verify: ## Full local gate: build, vet, gofmt, tests, linux build, gosec ratchet
 		exit 1; \
 	fi
 	@echo "gofmt: all files formatted"
+	@if command -v $(GOLANGCI) >/dev/null; then \
+		$(GOLANGCI) run --timeout=10m; \
+	else \
+		echo "golangci-lint: not on PATH, skipping (CI runs it with the pinned version)"; \
+	fi
 	$(GO) test -p $(TEST_P) ./...
 	GOOS=linux $(GO) build ./...
 	@command -v $(GOSEC) >/dev/null || { \

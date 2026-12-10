@@ -65,9 +65,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
-)
 
-import (
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner/core"
 )
 
