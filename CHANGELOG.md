@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Changed
+
+- **Certificate QR payload battery**: the certificate asset now has a node battery (stubbed DOM, real file) pinning the scanned-certificate contract: no certificate gives no payload, every certificate id round-trips exactly through the verifier URL over 100 randomized ids (separators, spaces, unicode), the no-id form carries the document hash and version, and an over-long payload degrades to the compact form instead of an unscannable QR.
+
 ### Fixed
 
 - **A zero-length measured run no longer produces an unusable certificate report**: a run that finishes inside one clock tick (observed on the Windows CI runner) measured exactly zero, and the certificate parsers rightly reject zero as an unpopulated report. Templates and pentest runs now report the smallest positive bound (one nanosecond) instead of zero, with a unit test pinning the rule; this is a floor below clock resolution, not a fabricated measurement (a real run provably takes at least one tick).

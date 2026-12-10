@@ -46,3 +46,14 @@ func TestWarRoomJSBattery(t *testing.T) {
 func TestTemplatesJSBattery(t *testing.T) {
 	runJSBattery(t, "templates_battery.js", "ok: 100 templates cases")
 }
+
+// TestCertificateJSBattery runs the node-based battery for the certificate
+// asset.
+//
+// The QR payload is what a scanned certificate resolves to, so its encoding
+// contract is security-relevant and has no Go counterpart: ids round-trip
+// exactly through the verifier URL and an over-long payload degrades to the
+// compact form instead of an unscannable code.
+func TestCertificateJSBattery(t *testing.T) {
+	runJSBattery(t, "certificate_battery.js", "ok: 100 certificate cases")
+}
