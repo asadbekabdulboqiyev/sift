@@ -40,6 +40,8 @@ a promise of future work.
 
 ### Added
 
+- **The Templates panel ships a working example**: the YAML editor is pre-filled with a runnable Content-Security-Policy check instead of an empty box, and a hint says where to get more (the projectdiscovery/nuclei-templates corpus or Sift's bundled `templates/`). Verified in the dashboard: the example matched the demo store as a LOW finding.
+
 - **The POST form carrier is reachable**: `AllowPost` existed and was tested but no command ever set it, so the CRLF form-body probe could never run. `pentest --allow-post`, `sift-scan --allow-post` and the dashboard `allowPost` request field now turn it on (off by default, independent of the family preset).
 
 - **Opt-in certificate freshness check**: `sift certificate <file> --require-valid` fails INVALID when the certificate is outside its signed validity period (the period string is parsed from hours/days/weeks/months/years). It stays opt-in on purpose: a certificate is evidence that must remain verifiable, and the enforced lifecycle is revocation plus the issuer key's validity window. Unparsable periods or `signed_at` fail closed.

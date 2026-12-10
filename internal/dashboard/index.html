@@ -1234,7 +1234,22 @@
       </div>
       <div class="field fuzz-field fuzz-field--paths">
         <label class="field-label" for="tmplYAML">Template YAML</label>
-        <textarea id="tmplYAML" rows="9" spellcheck="false" placeholder="id: health-check&#10;info: {name: Health endpoint, severity: info}&#10;requests:&#10;  - path: /health&#10;    matchers:&#10;      - type: status&#10;        status: [200]"></textarea>
+        <textarea id="tmplYAML" rows="12" spellcheck="false"># Example: fires when the target does not send a Content-Security-Policy header.
+# More templates: the projectdiscovery/nuclei-templates corpus, or Sift's own
+# templates/ directory (Sift templates --templates templates).
+id: example-missing-csp
+info:
+  name: Example - missing Content-Security-Policy
+  severity: low
+  cwe: CWE-693
+requests:
+  - path: /
+    matchers:
+      - type: word
+        words: ["content-security-policy"]
+        part: header
+        negative: true</textarea>
+        <p class="form-help">Where to get templates: <code>github.com/projectdiscovery/nuclei-templates</code> or Sift's bundled <code>templates/</code> directory. The YAML is sent as-is; the target and ticket go through the same authorization gate as pentest.</p>
       </div>
       <button class="btn btn-primary fuzz-run" id="btnTmplRun" type="submit">
         <span class="btn-label">Run template</span>
