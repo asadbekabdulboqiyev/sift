@@ -4,14 +4,15 @@ package main
 
 import (
 	"bufio"
-	"github.com/asadbekabdulboqiyev/sift/internal/dashboard"
-	"github.com/asadbekabdulboqiyev/sift/internal/engine"
-	prom "github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/dashboard"
+	"github.com/asadbekabdulboqiyev/sift/internal/engine"
+	prom "github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter"
 )
 
 func TestInprocRunSubCommandSibling(t *testing.T) {
