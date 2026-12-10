@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A zero-length measured run no longer produces an unusable certificate report**: a run that finishes inside one clock tick (observed on the Windows CI runner) measured exactly zero, and the certificate parsers rightly reject zero as an unpopulated report. Templates and pentest runs now report the smallest positive bound (one nanosecond) instead of zero, with a unit test pinning the rule; this is a floor below clock resolution, not a fabricated measurement (a real run provably takes at least one tick).
+
 ### Added
 
 - **Configurable find-limit stages**: `--find-limit` always generated 8 doubling stages; `sift run --stages N` and the dashboard's Stages control now choose the count (default 8, unchanged). In the dashboard the count is a checklist of chips (4/6/8/10/12) that lift when selected, plus a free number input; the value is remembered with the last run config. Verified in the browser: clicking 4 sets the field and the chip state, typing 7 clears the checklist; tests pin the CLI usage error for `--stages 0`, the server honouring 1/3/5/12 and falling back to 8, and the config round-trip.

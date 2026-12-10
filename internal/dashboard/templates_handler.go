@@ -131,7 +131,7 @@ func (s *Server) handleTemplatesRun(w http.ResponseWriter, r *http.Request) {
 		Found:     len(rawFindings),
 		Findings:  rawFindings,
 		StartedAt: started,
-		Duration:  time.Since(startedMono),
+		Duration:  positiveDuration(time.Since(startedMono)),
 	}
 	for _, e := range reqErrs {
 		result.Errors = append(result.Errors, e.Error())

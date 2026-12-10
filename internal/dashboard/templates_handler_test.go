@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 )
@@ -133,5 +134,22 @@ func TestTemplatesRunResultIsACertificateReport(t *testing.T) {
 	}
 	if len(tr.Findings) != 1 || tr.Findings[0].ID == "" || tr.Findings[0].PoC == "" {
 		t.Fatalf("findings lost evidence fields in the round trip: %+v", tr.Findings)
+	}
+}
+
+// TestPositiveDuration pins the evidence rule: a measured zero (a run inside
+// one clock tick on a coarse Windows clock) becomes the smallest positive
+// bound, because the certificate parsers reject zero as unpopulated.
+func TestPositiveDuration(t *testing.T) {
+	cases := []struct{ in, want time.Duration }{
+		{0, time.Nanosecond},
+		{-time.Second, time.Nanosecond},
+		{time.Microsecond, time.Microsecond},
+		{2 * time.Millisecond, 2 * time.Millisecond},
+	}
+	for _, tc := range cases {
+		if got := positiveDuration(tc.in); got != tc.want {
+			t.Errorf("positiveDuration(%v) = %v, want %v", tc.in, got, tc.want)
+		}
 	}
 }
