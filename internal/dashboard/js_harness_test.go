@@ -194,3 +194,17 @@ func TestOnboardingJSBattery(t *testing.T) {
 func TestAttackGraphJSBattery(t *testing.T) {
 	runJSBattery(t, "attack_graph_battery.js", "ok: attack-graph cases")
 }
+
+// TestCertificateVerifyJSBattery runs the node-based battery for the
+// certificate verify flow.
+//
+// certVerifyFile decides what Content-Type the uploaded bytes are sent as
+// (PDF by name or MIME as a buffer, HTML by name, MIME or a leading '<', JSON
+// only when it parses) and renders the verdict. The battery pins that decision,
+// the unsupported-file path (nothing is sent), and the VALID/REVOKED/INVALID/
+// transport branches - including a VALID response without a document hash,
+// which used to dereference an undefined variable and fall into the generic
+// error path.
+func TestCertificateVerifyJSBattery(t *testing.T) {
+	runJSBattery(t, "certificate_verify_battery.js", "ok: certificate-verify cases")
+}

@@ -54,7 +54,7 @@ function certVerifyFile(file) {
         certAppendFact(facts, 'Risk score', (res.risk_score === 0 || res.risk_score ? res.risk_score : '—') + '/100');
         certAppendFact(facts, 'Signed at', res.signed_at);
         certAppendFact(facts, 'Format', res.version || '—');
-        certAppendFact(facts, 'Document SHA-256', res.document_sha || (obj.assessment && obj.assessment.document_sha) || '—');
+        certAppendFact(facts, 'Document SHA-256', res.document_sha || (res.assessment && res.assessment.document_sha) || '—');
         certAppendFact(facts, 'Experiment', res.experiment_reference || '—');
         certAppendFact(facts, 'Findings', res.findings_count);
         certAppendFact(facts, 'Covered', (res.covered || []).join(', ') || '—');
