@@ -47,6 +47,9 @@ RUN CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH:-amd64}" \
         -X github.com/asadbekabdulboqiyev/sift/internal/version.Commit=${REVISION}" \
       -o /out/Sift-worker ./cmd/sift-worker
 
+# The version smoke check is deliberately its own layer: a broken build fails
+# here, before the runtime stage copies anything.
+# hadolint ignore=DL3059
 RUN /out/Sift-worker --version
 
 # Manifest-list digest for the multi-arch :nonroot index (amd64 + arm64).

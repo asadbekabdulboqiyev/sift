@@ -110,6 +110,9 @@ LABEL org.opencontainers.image.title="Sift" \
 # ca-certificates only: libpcap is no longer a runtime dependency.
 # Patch the base packages before adding ours, so a stale CVE in the pinned
 # alpine minor cannot reach the runtime layer (see the base-image note above).
+# Pinning apk versions would freeze the very packages the upgrade below
+# deliberately refreshes: the base image is digest-pinned, the packages are not.
+# hadolint ignore=DL3018
 RUN apk upgrade --no-cache \
     && apk add --no-cache ca-certificates tzdata \
     && adduser -D -H -u 10001 -s /sbin/nologin sift

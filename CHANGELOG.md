@@ -9,6 +9,9 @@ a promise of future work.
 
 ### Security
 
+- **hadolint is clean**: the apk package pinning and the deliberate separate version-check layers are now justified inline (`# hadolint ignore=` directly above each), so `hadolint Dockerfile Dockerfile.master Dockerfile.worker` reports nothing.
+
+
 - **`make secrets` is green again**: gitleaks 8.30.1 flags the dummy JWTs the pentest redaction tests feed to the redactor (an unsigned HS256 header, a `{"sub":"1234"}` payload and a literal test signature). A narrow allowlist now covers exactly that header/payload prefix in those two test files - any other JWT shape there still fails - so both the history and the worktree scan report no leaks.
 
 
