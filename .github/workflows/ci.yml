@@ -932,6 +932,24 @@ jobs:
           path: docs/VERIFIER.html
           if-no-files-found: error
 
+  # ── the live pitch: the self-contained olympiad demo ─────────────────────
+  # seal -> verify -> tamper one byte -> verifier refuses -> restore, plus the
+  # URL-safety check. It is the thing a judge watches, so it must not rot.
+  olympiad-demo:
+    name: Olympiad demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run the self-contained demo
+        run: ./scripts/olympiad-demo.sh
+
   # ── one required status check ─────────────────────────────────────────────
   # Configure branch protection to require only `ci-ok` from this workflow.
   # Without an aggregate, a green subset of checks could still merge a build
@@ -961,6 +979,7 @@ jobs:
       - docker
       - verifiable-evidence
       - verifier
+      - olympiad-demo
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
