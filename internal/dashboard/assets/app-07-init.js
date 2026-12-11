@@ -201,8 +201,8 @@ document.addEventListener('submit', function(e) {
     };
     var fnName = map[form.id];
     if (!fnName) return;
-    var fn = (typeof window !== 'undefined' ? window[fnName] : null) || (typeof eval === 'function' ? null : null);
-    // functions declared at top level are globals; access via global scope
+    // Functions declared at top level are globals; resolve the name in the
+    // global scope. fnName is a value of the fixed map above, never raw input.
     var handler = null;
     try { handler = (new Function('return typeof ' + fnName + ' !== "undefined" ? ' + fnName + ' : null'))(); } catch (_) { handler = null; }
     if (typeof handler === 'function') {
