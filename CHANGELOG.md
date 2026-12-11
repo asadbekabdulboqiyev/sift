@@ -13,6 +13,7 @@ a promise of future work.
 
 ### Changed
 
+- **The twin fitter is fuzzed**: a report is operator-supplied JSON, so `FuzzFit` feeds arbitrary durations, counts, percentiles and RPS (including NaN, Inf and negatives) to `Fit` and asserts that an accepted model passes `Validate` and survives `Simulate`. 60s locally (2.5M execs) found nothing; it joins the CI matrix.
 - **The OIDC token parser is fuzzed**: an id_token arrives from the identity provider over the network, so `FuzzTokenParsing` feeds arbitrary strings to `parseJWT` and to the claim helpers that consume its output (audience, numeric claims) plus the JWK big-integer decoder. 60s locally (6.2M execs) found nothing; it joins the CI matrix.
 - **The PDF certificate verifier is fuzzed**: `FuzzVerifyPDF` feeds arbitrary documents through the marker path, the PDF evidence parser and the page-digest comparison (the extractor had its own target; this covers everything downstream). 60s locally (7.6M execs) found nothing; it joins the CI matrix.
 - **The template parser and DSL evaluator are fuzzed**: templates are loaded from operator-supplied files (often a downloaded corpus), so `FuzzParseTemplate` feeds arbitrary documents to `Parse` and asserts that whatever it accepts already satisfies `Validate`, and `FuzzEvalDSL` feeds arbitrary expressions to the lexer/parser/evaluator against a fixed response. 60s each locally (277k and 417k execs) found nothing; both are CI matrix jobs.

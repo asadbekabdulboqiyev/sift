@@ -614,6 +614,11 @@ jobs:
           - target: FuzzTokenParsing
             package: ./internal/oidc/
             corpus: internal/oidc
+          # The twin fit consumes operator-supplied report JSON: hostile
+          # numbers must be rejected, not panic or leak NaN into capacity.
+          - target: FuzzFit
+            package: ./internal/twin/
+            corpus: internal/twin
           - target: FuzzPassiveParseSetCookie
             package: ./internal/scanner/
             corpus: internal/scanner
