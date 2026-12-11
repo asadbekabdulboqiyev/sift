@@ -61,10 +61,13 @@ machine.
 ## Evidence it is real
 
 - `go build ./...` clean; the whole test suite passes; `go test -race ./...`
-  is clean across 68 packages.
+  is clean across 77 packages.
 - `golangci-lint ./...` reports 0 issues.
-- The verifier is fuzzed on hostile input (JSON, PDF/HTML markers, policy
-  files) in CI.
+- The verifiers are fuzzed on hostile input in CI: certificate JSON,
+  PDF/HTML markers and the PDF verifier, policy files, the evidence bundle,
+  its samples sidecar, template YAML and the DSL, OIDC tokens.
+- The demo in this brief is itself a CI job, so it cannot rot before the
+  olympiad.
 - The demo above is a live run, not a video.
 
 ## Honest limits
