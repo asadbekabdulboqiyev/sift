@@ -181,3 +181,16 @@ func TestAdminJSBattery(t *testing.T) {
 func TestOnboardingJSBattery(t *testing.T) {
 	runJSBattery(t, "onboarding_battery.js", "ok: onboarding cases")
 }
+
+// TestAttackGraphJSBattery runs the node-based battery for the attack-surface
+// graph.
+//
+// The graph renders target-derived pentest data into SVG: the battery pins one
+// node group per node, one edge per existing endpoint pair (an edge to a
+// missing node is dropped), the shared-node reference badge, the keyboard
+// contract on weakness nodes, the untruncated label in the title, no
+// accumulation on re-render, and - the security property - that innerHTML is
+// never assigned.
+func TestAttackGraphJSBattery(t *testing.T) {
+	runJSBattery(t, "attack_graph_battery.js", "ok: attack-graph cases")
+}
