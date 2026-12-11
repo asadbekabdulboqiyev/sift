@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Sift mark">
+  <defs>
+    <!-- Three apertures along the ribbon, shrinking downwards: the sieve.
+         They sit exactly on the stroke so the S stays one connected shape. -->
+    <mask id="sift-aperture">
+      <rect width="256" height="256" fill="#fff"/>
+      <rect x="94" y="52" width="11" height="11" rx="1.5" fill="#000"/>
+      <rect x="121" y="122" width="9" height="9" rx="1.5" fill="#000"/>
+      <rect x="148" y="188" width="7" height="7" rx="1.5" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="#0B0F14"/>
+  <path d="M 182 82
+           C 182 58, 156 46, 124 46
+           C 92 46, 68 60, 68 84
+           C 68 108, 92 120, 124 128
+           C 156 136, 186 146, 186 170
+           C 186 196, 160 208, 126 208
+           C 96 208, 70 198, 70 174"
+        fill="none" stroke="#3DDC97" stroke-width="30" stroke-linecap="round"
+        mask="url(#sift-aperture)"/>
+</svg>
