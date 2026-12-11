@@ -6,6 +6,7 @@ package attest
 // never report a hostile document as valid.
 
 import (
+	"bytes"
 	"encoding/json"
 	"testing"
 )
@@ -45,5 +46,38 @@ func FuzzVerifyBundle(f *testing.F) {
 		_ = Verify(b, nil)
 		_ = VerifyStrict(b, nil, nil)
 		_ = VerifyWith(b, nil, VerifyOptions{})
+	})
+}
+
+// FuzzLoadSamples feeds arbitrary sidecar bytes to the samples loader, the
+// other half of a hostile evidence pack: a record line is JSON from a party we
+// do not trust, and the loader must reject it with an error, never a panic.
+func FuzzLoadSamples(f *testing.F) {
+	_, samples, _ := newFixture(f, false)
+	for _, recs := range samples {
+		for _, rec := range recs {
+			line, err := json.Marshal(rec)
+			if err != nil {
+				f.Fatalf("marshal seed record: %v", err)
+			}
+			f.Add(line)
+		}
+	}
+	for _, hostile := range []string{
+		"",
+		"{}",
+		"null",
+		"[]",
+		`{"worker":"w","seq":1}`,
+		`{"worker":"w","seq":-1,"start_ns":1,"latency_ns":1}`,
+		`{"worker":"w","seq":1,"start_ns":1,"latency_ns":1} trailing`,
+		"\xff\xfe",
+	} {
+		f.Add([]byte(hostile))
+	}
+
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		_, _, _ = loadSamples(bytes.NewReader(raw), SampleLoadOptions{})
+		_, _ = VerifyReader(bytes.NewReader(raw), SampleLoadOptions{})
 	})
 }

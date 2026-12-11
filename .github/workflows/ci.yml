@@ -628,6 +628,9 @@ jobs:
           - target: FuzzVerifyBundle
             package: ./internal/attest/
             corpus: internal/attest
+          - target: FuzzLoadSamples
+            package: ./internal/attest/
+            corpus: internal/attest
           - target: FuzzPolicyUnmarshal
             package: ./internal/authz/
             corpus: internal/authz
