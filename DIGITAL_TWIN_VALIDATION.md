@@ -150,3 +150,24 @@ Two defects were found and fixed:
 Honest status: about 92% empirical coverage on synthetic ground truth - not a
 calibrated 95% interval - and still no multi-system real-world validation. The
 bare spread must never be presented as a confidence interval.
+
+## Resolution update — evidence gates and extrapolation (2026-12-11, verified)
+
+- **Backtest verdicts are strict now.** `ValidationStatus` returns OK only with
+  at least 5 paired samples, an available MAPE and no drift. All-zero actuals
+  leave MAPE unknowable and are INSUFFICIENT_DATA (they used to read OK because
+  the MAPE was simply 0), a zero-value comparison is not OK, and one metric over
+  40% error is already a warning (it used to take two). Each rule is pinned by
+  a test, and the previously pinned weak expectations were deliberately
+  updated.
+- **Extrapolation is labeled.** Every simulation reports `extrapolation_ratio`
+  (offered load / fitted load), a tier (`interpolated` at or below 1x,
+  `extrapolated` up to 2x, `out-of-distribution` beyond), widens its per-draw
+  jitter with distance (capped 4x) and adds a warning note when OOD; the CLI
+  prints the tier. Beyond 2x the M/M/1 shape is an assumption, not a fit — this
+  is a label, not a calibrated error model.
+- **Resource hints are real.** The `resource-degradation` preset used to set a
+  hint map nothing read. Degraded CPU/memory now scale effective capacity
+  (x0.8/x0.9) and elevated/high network latency inflates the baseline
+  (x1.2/x1.5); the result notes state that these are assumptions, not
+  measurements.
