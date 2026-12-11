@@ -15,7 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math/rand/v2"
+	"math/rand/v2" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used -- retry jitter only, not a security-sensitive source
 	"net/http"
 	"sync"
 	"sync/atomic"

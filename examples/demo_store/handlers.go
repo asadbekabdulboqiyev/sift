@@ -242,7 +242,7 @@ func (s *demoServer) cartKey(w http.ResponseWriter, r *http.Request) string {
 		return c.Value
 	}
 	id := randomHex(12)
-	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure follows request TLS state; HttpOnly and SameSite are always set.
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure follows request TLS state; HttpOnly and SameSite are always set. // nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- Secure is r.TLS != nil, not a constant
 		Name:     guestCookie,
 		Value:    id,
 		Path:     "/",
@@ -263,7 +263,7 @@ func (s *demoServer) mergeGuestCart(r *http.Request, token string) {
 }
 
 func setSessionCookie(w http.ResponseWriter, token string, secure bool) {
-	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure is caller-controlled from request TLS state; HttpOnly and SameSite are always set.
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure is caller-controlled from request TLS state; HttpOnly and SameSite are always set. // nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- Secure is passed in from r.TLS, not a constant
 		Name:     "ss_session",
 		Value:    token,
 		Path:     "/",
@@ -275,7 +275,7 @@ func setSessionCookie(w http.ResponseWriter, token string, secure bool) {
 }
 
 func clearSessionCookie(w http.ResponseWriter, secure bool) {
-	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure is caller-controlled from request TLS state; HttpOnly and SameSite are always set.
+	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure is caller-controlled from request TLS state; HttpOnly and SameSite are always set. // nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- Secure is passed in from r.TLS, not a constant
 		Name:     "ss_session",
 		Value:    "",
 		Path:     "/",

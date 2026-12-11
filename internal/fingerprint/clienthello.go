@@ -213,7 +213,7 @@ func JA3FromRecord(record []byte) (string, string, error) {
 		joinU16s(ch.groups),
 		joinBytes(ch.points),
 	}, ",")
-	sum := md5.Sum([]byte(ja3)) // #nosec G401 G501 -- JA3 fingerprint spec requires MD5 over the concatenated ClientHello fields
+	sum := md5.Sum([]byte(ja3)) // #nosec G401 G501 -- JA3 fingerprint spec requires MD5 over the concatenated ClientHello fields // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5 -- MD5 is the JA3 specification; it is an identifier, not a security hash
 	return ja3, hex.EncodeToString(sum[:]), nil
 }
 

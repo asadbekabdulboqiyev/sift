@@ -41,7 +41,7 @@ package twin
 import (
 	"fmt"
 	"math"
-	"math/rand/v2"
+	"math/rand/v2" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used -- deterministic Monte Carlo for capacity planning (caller-seeded PCG), not a security-sensitive source
 	"slices"
 	"strings"
 )

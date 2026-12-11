@@ -579,7 +579,7 @@ func (g *VeriGate) makePassCookie(ip string) *http.Cookie {
 	// operator's deployment setting. A nil value is treated as true as a
 	// second line of defense if the option ever bypasses New.
 	secure := g.opts.SecureCookies == nil || *g.opts.SecureCookies
-	return &http.Cookie{
+	return &http.Cookie{ // nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- Secure defaults to true and is controlled by Options.SecureCookies; HttpOnly and SameSite are always enforced
 		Name:     cookieName,
 		Value:    val,
 		Path:     "/",

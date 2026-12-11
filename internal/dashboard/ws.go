@@ -73,7 +73,7 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { <-s.wsSem }()
 
-	conn, err := s.upgrader.Upgrade(w, r, nil)
+	conn, err := s.upgrader.Upgrade(w, r, nil) // nosemgrep: go.gorilla.security.audit.websocket-missing-origin-check.websocket-missing-origin-check -- the Upgrader's CheckOrigin is sameOrigin (server.go) and the request is checked above
 	if err != nil {
 		return
 	}

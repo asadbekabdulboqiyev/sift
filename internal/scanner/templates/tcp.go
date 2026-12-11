@@ -51,7 +51,14 @@ func runTCP(ctx context.Context, gate *scanner.Guard, address string, inputs []T
 		// A scanner reaches self-signed and legacy endpoints; this probe
 		// sends no credentials, so certificate verification is off by
 		// design (Nuclei behaves the same).
-		tconn := tls.Client(conn, &tls.Config{ServerName: host, InsecureSkipVerify: true}) // #nosec G402 -- scanner probe, no credentials sent
+		tconn := tls.Client(conn, &tls.Config{ // #nosec G402 -- scanner probe, no credentials sent
+			ServerName:         host,
+			InsecureSkipVerify: true, // #nosec G402 -- scanner probe, no credentials sent
+			// Explicit minimum (the Go client default): the dedicated TLS
+			// scanner covers protocol probing; a template probe speaks a
+			// modern TLS version only.
+			MinVersion: tls.VersionTLS12,
+		})
 		_ = tconn.SetDeadline(deadline)
 		if herr := tconn.HandshakeContext(ctx); herr != nil {
 			return "", nil, herr

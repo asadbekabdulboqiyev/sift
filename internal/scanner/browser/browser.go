@@ -384,7 +384,7 @@ func (b *Browser) LoginForm(loginURL, usernameSel, passwordSel, username, passwo
 		}
 		// #nosec G124 -- attributes are copied verbatim from Chromium's cookie
 		// store; forcing Secure/HttpOnly here would break legitimate sessions.
-		cookies = append(cookies, &http.Cookie{
+		cookies = append(cookies, &http.Cookie{ // nosemgrep: go.lang.security.audit.net.cookie-missing-httponly.cookie-missing-httponly, go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure -- attributes are copied verbatim from Chromium's cookie store; forcing them would break legitimate sessions
 			Name:     c.Name,
 			Value:    c.Value,
 			Path:     c.Path,

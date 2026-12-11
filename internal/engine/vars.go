@@ -364,7 +364,7 @@ func extractValue(from, path string, respBody []byte, headerValue string) (strin
 }
 
 func extractJSONPath(body []byte, path string) (string, error) {
-	var value interface{}
+	var value interface{} // nosemgrep: go.lang.security.deserialization.unsafe-deserialization-interface.go-unsafe-deserialization-interface -- plain JSON tree walk for a dotted path; no polymorphic type instantiation
 	if err := json.Unmarshal(body, &value); err != nil {
 		return "", err
 	}
