@@ -24,7 +24,7 @@
 # Exact Go patch + digest, matching the `go 1.26.12` directive in go.mod.
 # GOTOOLCHAIN=local makes a mismatch a hard build error instead of a silent
 # toolchain download from the network during `go mod download`.
-FROM golang:1.26.12@sha256:2c0eaf6743e8e92dbd002be17345b4abe0579a4c76cb393d2bd7cf1c6d23f8bb AS builder
+FROM golang:1.27.0@sha256:4013ae0f9e7994f8535c58c811f8f863fbed38b72e0d51e6592156f758d66146 AS builder
 
 ENV GOTOOLCHAIN=local
 
