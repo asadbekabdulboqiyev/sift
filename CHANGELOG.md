@@ -23,6 +23,8 @@ a promise of future work.
 
 ### Fixed
 
+- **Two error returns in `cmd/sift-scan` lost their cause**: `fmt.Errorf(..., %v)` around a `strconv.Atoi` error became `%w`, so callers can still match it with `errors.Is`. A one-off `errorlint` pass over the repo found no other production issue worth changing (the remaining findings are protocol-level rejections returning a response instead of an error, bodies closed by helpers, or unused parameters kept for API shape).
+
 - **`refreshHistory` rendered the breaking-point panel twice**: a duplicated `bpRenderLatest('bpOut')` line is gone; the battery fails if it comes back.
 
 - **`urlcheck` was dispatched but not advertised**: it worked as a command but was missing from `knownCommands`, so typo suggestions and the unknown-command listing never showed it. Added, and the help ratchet now also reads `main.go` and requires every dispatched command (and every command-group member) to be listed - the reverse direction, proven to catch the drift.

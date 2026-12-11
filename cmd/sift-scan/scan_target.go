@@ -106,7 +106,7 @@ func parseScanTarget(raw string, port int, portSet bool) (host string, portOut i
 		case u.Port() != "":
 			p, convErr := strconv.Atoi(u.Port())
 			if convErr != nil {
-				return "", 0, "", fmt.Errorf("invalid port %q: %v", u.Port(), convErr)
+				return "", 0, "", fmt.Errorf("invalid port %q: %w", u.Port(), convErr)
 			}
 			portOut = p
 		case portSet:
@@ -124,7 +124,7 @@ func parseScanTarget(raw string, port int, portSet bool) (host string, portOut i
 	if h, p, serr := net.SplitHostPort(host); serr == nil {
 		parsedPort, convErr := strconv.Atoi(p)
 		if convErr != nil {
-			return "", 0, "", fmt.Errorf("invalid --target port %q: %v", p, convErr)
+			return "", 0, "", fmt.Errorf("invalid --target port %q: %w", p, convErr)
 		}
 		if parsedPort < 1 || parsedPort > 65535 {
 			return "", 0, "", fmt.Errorf("invalid --target port %d: must be between 1 and 65535", parsedPort)
