@@ -9,6 +9,9 @@ a promise of future work.
 
 ### Security
 
+- **`make secrets` is green again**: gitleaks 8.30.1 flags the dummy JWTs the pentest redaction tests feed to the redactor (an unsigned HS256 header, a `{"sub":"1234"}` payload and a literal test signature). A narrow allowlist now covers exactly that header/payload prefix in those two test files - any other JWT shape there still fails - so both the history and the worktree scan report no leaks.
+
+
 - **Semgrep's Go audit ruleset is clean**: 12 findings were triaged. One was a real improvement (the TCP template probe's TLS client now states `MinVersion: TLS1.2` explicitly, which is the Go client default). The rest are justified and now carry `nosemgrep` with the reason inline: cookies whose `Secure`/`HttpOnly` follow the request TLS state or Chromium's own cookie store, JA3's specification-mandated MD5 (an identifier, not a security hash), caller-seeded Monte Carlo and retry jitter `math/rand`, a plain JSON tree walk, and a WebSocket upgrade whose `CheckOrigin` is already `sameOrigin`. Re-running `semgrep scan --config p/golang` reports 0 findings.
 
 ### Added

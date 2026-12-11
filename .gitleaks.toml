@@ -132,3 +132,19 @@ paths = ['''API_DOCS\.md''']
 regexTarget = "match"
 regexes = ['''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ\.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c''']
 
+
+# ── 8. Dummy JWTs in the pentest redaction fixtures ──────────────────────────
+# graph_test.go and graph_battery_test.go hand the redactor JWT-shaped strings
+# to prove it redacts them: an HS256 header, a {"sub":"1234"} payload and a
+# literal "signature-test" third segment (or an empty one, where the token is
+# concatenated). Nothing is signed and no key exists.
+#
+# Scoped to the two files AND to that exact header/payload prefix: any other
+# JWT shape in them - a real credential, or the same shape with a different
+# payload - still fails the scan.
+[[rules.allowlists]]
+description = "internal/pentest redaction fixtures: unsigned dummy JWTs"
+condition = "AND"
+paths = ['''internal/pentest/graph(_battery)?_test\.go''']
+regexTarget = "match"
+regexes = ['''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0In0\.''']
