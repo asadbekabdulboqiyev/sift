@@ -90,7 +90,7 @@ Sift unifies multiple testing, assessment, and evidence workflows in one toolcha
 - **Performance/load testing:** HTTP/HTTPS, WebSocket, gRPC, TCP, and UDP workloads with configurable profiles and scenarios
 - **Traffic replay:** Re-run captured PCAP/HAR traffic with rate control, filtering, and validation
 - **Security assessment:** TLS/WAF/HTTP scanning, individual scanners, and a multi-phase `pentest` workflow
-- **Capacity planning:** Evidence-based digital-twin fitting and what-if simulation from completed reports
+- **Capacity planning:** Evidence-based digital-twin fitting (multi-point staircase fit when stages exist) and what-if simulation from completed reports, with explicit extrapolation tiers (a prediction past twice the fitted load is labeled out of distribution, not presented as an ordinary estimate)
 - **Host observability correlation:** Opt-in, aggregate host/runtime snapshots correlated with workload signals (no eBPF loading, no privilege escalation)
 - **Bounty/triage evidence:** Verifiable package integrity, attestation replay helpers, and staged human triage workflow
 - **Operational visibility:** Real-time web dashboard, metrics endpoints, structured reports, and dashboard **Insights**/**Report** views
@@ -152,10 +152,11 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 - Deployment assets for Docker, Docker Compose, Kubernetes/Helm, and systemd
 
 ### Evidence & Trust
-- VPMP v1 evidence bundles with Ed25519 signatures and Merkle-based verification
-- `keygen`, `verify`, and `certificate` workflows
+- VPMP v1 evidence bundles with Ed25519 signatures, Merkle-locked samples and an offline verifier that replays every check
+- `keygen`, `verify`, and `certificate` workflows, with a trust-anchor model (a valid signature alone proves self-consistency, not identity)
+- Signed certificates (JSON/HTML/PDF) with revocation and issuer checks, plus a transparency log with witness cosigning and portable inclusion bundles
 - Dashboard-generated attestations/bundles for run verification
-- Independent verifier assets (`docs/VERIFIER.html`, `web/verifier/*`)
+- Independent verifier assets (`docs/VERIFIER.html`, `web/verifier/*`) and a standalone Python bundle verifier (`verify/standalone/`)
 
 ### Developer & CI Integration
 - Go API: `github.com/asadbekabdulboqiyev/sift/api`
@@ -168,9 +169,11 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 ## Quality status (current)
 
 - **Lint:** 0 issues from `golangci-lint run ./...`; CI lints the whole repository on every run with no `only-new-issues` ratchet.
-- **Coverage:** 76.2% overall, 78.0% excluding generated `.pb.go` files; CI floor is 75%.
+- **Coverage:** 77.0% overall, 78.5% excluding generated `.pb.go` files (measured 2026-12-11); CI floor is 75%.
 - **Vulnerabilities:** 0 from `govulncheck` in reachable code.
-- **CI:** 15 jobs, including full-repo lint, the coverage gate and a single `ci-ok` aggregate; every action is SHA-pinned.
+- **CI:** 16 jobs, including full-repo lint, the coverage gate, fuzzing, the Go/JavaScript verifier parity, the container scans and a single `ci-ok` aggregate; every action is SHA-pinned. The olympiad demo and the certificate/evidence flows are CI jobs too, so they cannot rot silently.
+- **Fuzzing:** 16 coverage-guided targets in CI over every parser that reads untrusted bytes: HTTP streams and HAR, JWT/Set-Cookie/CSP, certificates (JSON, markers, PDF), policy files, URL look-alikes, OIDC tokens, template YAML and its DSL, the evidence bundle and its samples sidecar, and the twin fitter.
+- **Independent verifiers:** the same evidence is checked by three implementations that share no code - Go, Python for evidence bundles, JavaScript for certificates - and CI fails when their verdicts disagree.
 - **Modules:** `go mod tidy` reports no changes.
 
 ---
@@ -366,7 +369,7 @@ Sift is an open-core, self-hostable toolkit that combines load testing, replay, 
 | **Load testing** | Multi-protocol load generation, profiles, scenarios, SLA/regression gates, local/CI/self-managed distributed runs | Managed global load generation, hosted analytics, collaboration features (vendor-dependent) | Paid SaaS can simplify very large geographically distributed tests; Sift offers strong control and local/CI integration. |
 | **Replay** | Built-in PCAP/HAR replay with pacing, filters, validation | Often part of broader APM/performance platforms or separate tooling | Sift includes replay as a first-class CLI workflow. |
 | **Security scanning** | Integrated scan/pentest/scanner commands with authorization and audit controls | Commercial DAST platforms with larger managed vuln intelligence, enterprise workflows, vendor SLAs/support | Sift is strong for integrated engineering workflows; commercial platforms may offer broader managed coverage/governance. |
-| **Evidence & verification** | VPMP v1 attestations, signatures, Merkle proofs, CLI/browser verification, bounty evidence packaging/triage | Not always a primary feature in load-testing products; audit features vary in security products | Sift emphasizes reproducible, tamper-evident run/evidence workflows. |
+| **Evidence & verification** | VPMP v1 attestations with Merkle-locked samples, offline replay (independent Go, Python and JavaScript verifiers), a transparency log with witness cosigning, signed certificates with revocation/issuer checks, bounty evidence packaging/triage | Not always a primary feature in load-testing products; audit features vary in security products | Sift emphasizes reproducible, tamper-evident run/evidence workflows, and a third party can verify a result without trusting the operator. |
 | **Planning/observability insights** | Digital twin what-if simulation and opt-in host correlation helpers | Capacity planning/observability often provided by separate APM/SRE platforms | Sift provides lightweight, report/evidence-oriented analysis close to test workflows. |
 | **Operations** | Self-hosted dashboard, metrics endpoints, deploy assets (Docker/K8s/systemd) | Hosted dashboards, team management, SSO/RBAC/governance (plan-dependent) | Paid platforms may reduce ops overhead; Sift provides operator control and portability. |
 | **Extensibility** | Open codebase (core), Go API, YAML scenarios, scripts | Vendor SDKs/plugins/integrations vary | Sift is customizable in-repo; paid ecosystems vary in openness and flexibility. |
@@ -379,7 +382,7 @@ Sift is an open-core, self-hostable toolkit that combines load testing, replay, 
 
 ### Runtime / Usage
 - **Supported OS (source/binaries):** Linux, macOS, Windows (per project tooling and release targets)
-- **Go (for source builds / `go install`):** Go **1.26+**
+- **Go (for source builds / `go install`):** Go **1.26.12+** (the module pins the patch: older 1.26 patches carry reachable stdlib advisories)
 - **Network testing permissions:** Explicit authorization for target systems
 - **File descriptor limits:** High-concurrency tests may require raising OS limits (e.g. `ulimit -n` on Unix-like systems)
 
