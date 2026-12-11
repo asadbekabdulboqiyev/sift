@@ -13,6 +13,8 @@ a promise of future work.
 
 ### Fixed
 
+- **`urlcheck` was dispatched but not advertised**: it worked as a command but was missing from `knownCommands`, so typo suggestions and the unknown-command listing never showed it. Added, and the help ratchet now also reads `main.go` and requires every dispatched command (and every command-group member) to be listed - the reverse direction, proven to catch the drift.
+
 - **The breaking-point curve could emit invalid SVG**: `bpCurveSVG` used the report's numbers unchecked, so a missing or wrongly typed field (or a non-positive users value) produced `NaN` coordinates. It now filters non-finite curve points and coerces the marker values, found by the battery below.
 
 ### Added

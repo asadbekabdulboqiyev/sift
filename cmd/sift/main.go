@@ -21,7 +21,7 @@ var knownCommands = []string{
 	"demo-store", "pentest", "simulate", "xray", "bounty",
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan",
-	"authorize", "audit", "healthcheck", "keygen", "trust", "verify", "certificate", "audit360", "admin",
+	"authorize", "audit", "healthcheck", "keygen", "trust", "verify", "certificate", "audit360", "urlcheck", "admin",
 	"baseline", "translog", "issuer",
 	"test", "secure", "evidence", // alias groups; see commandGroups
 	"help", "version",
