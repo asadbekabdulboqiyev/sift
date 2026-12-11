@@ -104,3 +104,13 @@ func TestBreakingJSBattery(t *testing.T) {
 func TestTrustJSBattery(t *testing.T) {
 	runJSBattery(t, "trust_battery.js", "ok: 100 trust cases")
 }
+
+// TestStateJSBattery runs the node-based battery for the state asset.
+//
+// pushHist is the capped ring every live chart reads, lsGet/lsSet are the only
+// localStorage accessors (they must never throw), scheduleRender coalesces
+// bursts into one frame, and refreshHistory renders each panel once: the
+// battery pins all four, including 100 randomized ring sequences.
+func TestStateJSBattery(t *testing.T) {
+	runJSBattery(t, "state_battery.js", "ok: 100 state cases")
+}

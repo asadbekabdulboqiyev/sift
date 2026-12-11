@@ -278,7 +278,6 @@ function refreshHistory() {
     S.history = h || [];
     renderHistory();
     if (typeof bpRenderLatest === 'function') { bpRenderLatest('bpOut'); bpRenderLatest('runTwinPrediction'); }
-    if (typeof bpRenderLatest === 'function') bpRenderLatest('bpOut');
     syncOnboarding();
   }).catch(function() {});
 }

@@ -17,7 +17,13 @@ a promise of future work.
 
 - **Tests for the audit360 quality gate**: `riskRank` (case, the " risk" suffix, medium/moderate synonyms, unknown values) and the gate itself - pass, pinned key matching and mismatch, min-score, max-risk (below, equal, invalid), a missing report, the usage exit code, the JSON verdict shape and the quiet pass. Previously the whole file was at 0% coverage.
 
+### Added
+
+- **A battery for the state asset**: `pushHist` (the capped ring every live chart reads, over 100 randomized push sequences), `lsGet`/`lsSet` (a throwing localStorage degrades to null / a silent no-op), `scheduleRender` (a burst queues one frame, re-arms, a throwing render is logged not raised) and `refreshHistory` (the locked state is inert and each panel renders exactly once).
+
 ### Fixed
+
+- **`refreshHistory` rendered the breaking-point panel twice**: a duplicated `bpRenderLatest('bpOut')` line is gone; the battery fails if it comes back.
 
 - **`urlcheck` was dispatched but not advertised**: it worked as a command but was missing from `knownCommands`, so typo suggestions and the unknown-command listing never showed it. Added, and the help ratchet now also reads `main.go` and requires every dispatched command (and every command-group member) to be listed - the reverse direction, proven to catch the drift.
 
