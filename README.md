@@ -836,8 +836,9 @@ sift run --url https://api.example.com --users 50 --duration 60 --mode dashboard
 ### Capacity scan (`--find-limit`)
 
 `sift run --url ... --find-limit` turns a run into a staircase that starts at
-`--users` and doubles the user count (up to 8 stages, capped at the user
-maximum) and stops after the first stage that crosses a crash threshold
+`--users` and doubles the user count (8 stages by default, `--stages N` to
+change it, capped at the user maximum) and stops after the first stage that
+crosses a crash threshold
 (p99 > 2000 ms or > 5% errors). Every stage prints its own p99 and error rate
 with a `safe` / `warning` / `crash` verdict, and the report's Breaking Point
 card carries a one-sentence verdict, e.g. *"Measured: breaks at stage 4 (16
@@ -848,7 +849,7 @@ adds the early stop to a hand-written `--steps` plan.
 ### Common `run` Flags (high-level)
 
 - **Target/config:** `--url`, `--config`, `--name`
-- **Load shape:** `--users`, `--duration`, `--ramp-up`, `--profile`, `--target-rps`, `--spike-users`, `--spike-warmup`, `--spike-hold`, `--wave-period`, `--steps`, `--step-duration`, `--find-limit`, `--stop-on-crash`
+- **Load shape:** `--users`, `--duration`, `--ramp-up`, `--profile`, `--target-rps`, `--spike-users`, `--spike-warmup`, `--spike-hold`, `--wave-period`, `--steps`, `--step-duration`, `--find-limit`, `--stages`, `--stop-on-crash`
 - **Request:** `--method`, `--data`, `--header "Key=Value"` (repeatable), `--timeout`, `--keep-alive`
 - **Accuracy/quality:** `--coordinated-omission`
 - **Gates:** `--expect-p99-ms`, `--expect-error-rate`, `--expect-min-rps`, `--compare`, `--regress-pct`
