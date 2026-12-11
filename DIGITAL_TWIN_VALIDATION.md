@@ -171,3 +171,29 @@ bare spread must never be presented as a confidence interval.
   (x0.8/x0.9) and elevated/high network latency inflates the baseline
   (x1.2/x1.5); the result notes state that these are assumptions, not
   measurements.
+
+## Empirical run #3 — a real Node/V8 server (2026-12-11, measured)
+
+The first staged run on a real runtime rather than a purpose-built bounded
+pool: a Node.js HTTP server (one event loop, CPU-bound handler), driven with
+`sift run --steps ... --step-duration 4`. The run exposed a sampler bug: the
+per-second ticker raced the run end, the last held second was missing, and the
+staged fit silently fell back to single-point. Fixed (the elapsed time now
+decides the final complete second; snapshot is ordered by second), and the
+numbers below are post-fix.
+
+Two staircases on the same server:
+
+| Staircase | Staged capacity | Independent reference | Ratio |
+|---|---:|---:|---:|
+| low load: 1,2,4,8 users | 4189 rps | 1-user keep-alive round trip 2658 rps (a lower bound: it includes client overhead) | 1.58x |
+| saturating: 8,16,32,64 users | 3366 rps [3203, 3575] | achieved saturation throughput 3260.75 rps | **+3.2%**, interval contains it |
+
+Reading: the estimator is biased high when the stages never approach
+saturation (the documented limitation, now quantified on a real server), and
+within ~3% once they do. The 1-user reference sits below the saturating fit
+because one outstanding request pays per-request client overhead and the event
+loop batches better under load; it is a lower bound, not ground truth.
+
+Honest status: one more local shape on a real runtime, still a synthetic
+workload on one machine. It does not establish multi-system accuracy.
