@@ -611,6 +611,9 @@ jobs:
           - target: FuzzAnalyzeJWT
             package: ./internal/scanner/
             corpus: internal/scanner
+          - target: FuzzTokenParsing
+            package: ./internal/oidc/
+            corpus: internal/oidc
           - target: FuzzPassiveParseSetCookie
             package: ./internal/scanner/
             corpus: internal/scanner
