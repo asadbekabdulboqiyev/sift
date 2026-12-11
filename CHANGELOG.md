@@ -15,6 +15,8 @@ a promise of future work.
 
 ### Added
 
+- **Tests for the UA / Client-Hint coherence**: `UAFor`, `HeadersFor` and `Resolve` were at 0%. The pair exists so the TLS fingerprint and the HTTP headers tell one story (a WAF cross-checking JA3 against the User-Agent blocks a mismatch), so the tests check the agreement - same browser, same major version, same platform across every profile - rather than exact strings, plus the empty-UA profiles (Default/Golang keep the caller's UA), the unknown-profile fallback, and that Firefox/okhttp send no client hints. `internal/fingerprint` coverage 72.3% -> 84.8%.
+
 - **Tests for the pentest report writer and exit policy**: `pentestExitForReport` is what CI and scripts see, so the precedence is pinned (Critical/High -> 2 even when a write failed, Medium or a failed write -> 1, clean -> 0), and the writer is checked for the files each format produces (`json` only its file, `all` the three standard plus the professional PDF/HTML/Markdown) and for reporting a write into an impossible path while still printing the summary. The file was at 0% coverage; the exit functions are now at 100%.
 
 - **A battery for the attack-surface graph**: the SVG renderer of target-derived pentest data now has a node harness: one node group per node, one edge per existing endpoint pair (an edge to a missing node is dropped), the shared-node `×N` badge, the keyboard contract on weakness nodes, the untruncated label/detail in the `<title>`, no accumulation on re-render, and - the security property - that `innerHTML` is never assigned. Mutation-checked: an `innerHTML` write and a removed endpoint guard both fail it.
