@@ -11,6 +11,10 @@ a promise of future work.
 
 - **The tracing middleware no longer hides the writer beneath it**: `statusRecorder` now forwards `Flush` (SSE/streaming would otherwise buffer), `Hijack` (a WebSocket upgrade behind `Middleware` would fail) and `Unwrap` (for `http.ResponseController`). Its tests also cover the embedding seam (`NewWithExporter`, `Tracer`), the 200 path (no error event) and invalid env booleans: `internal/otel` coverage 74.3% -> 91.0%.
 
+### Added
+
+- **Tests for the audit360 quality gate**: `riskRank` (case, the " risk" suffix, medium/moderate synonyms, unknown values) and the gate itself - pass, pinned key matching and mismatch, min-score, max-risk (below, equal, invalid), a missing report, the usage exit code, the JSON verdict shape and the quiet pass. Previously the whole file was at 0% coverage.
+
 ### Fixed
 
 - **`urlcheck` was dispatched but not advertised**: it worked as a command but was missing from `knownCommands`, so typo suggestions and the unknown-command listing never showed it. Added, and the help ratchet now also reads `main.go` and requires every dispatched command (and every command-group member) to be listed - the reverse direction, proven to catch the drift.
