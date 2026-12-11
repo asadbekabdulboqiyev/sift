@@ -43,7 +43,13 @@ func FuzzVerifyBundle(f *testing.F) {
 			// deeper check; that is the documented order.
 			return
 		}
-		_ = Verify(b, nil)
+		// Two independent code paths must agree: if the verifier calls this
+		// bundle valid, the standalone signature check must too.
+		if res := Verify(b, nil); res.Valid {
+			if err := b.VerifyCoordinatorSig(); err != nil {
+				t.Fatalf("Verify reported valid, but the coordinator signature does not verify: %v", err)
+			}
+		}
 		_ = VerifyStrict(b, nil, nil)
 		_ = VerifyWith(b, nil, VerifyOptions{})
 	})
