@@ -9,6 +9,10 @@ a promise of future work.
 
 ### Added
 
+- **The bundle verifier is fuzzed, in the suite and in CI**: the trust boundary of the invention consumes documents from parties we do not trust, yet it had no fuzz target. `FuzzVerifyBundle` parses arbitrary bytes and runs every verification entry point (Verify, VerifyStrict, VerifyWith), asserting a malformed document is an error, never a panic or a false valid. Seeded with a real two-worker bundle plus hostile shapes; 90 s locally (4.1M execs) found nothing, and the target is now a CI matrix job next to the certificate verifier. The certificate verifier (7.5M execs) and the four translog targets (30 s each) were also run clean.
+
+### Changed
+
 - **Render battery for the status-code panel**: a node battery loads the real render asset into a stubbed DOM and pins that an empty map renders a note (not an empty panel), every key gets one row in the panel's own order, each bar is the key's share of the total with agreeing count/percent text, the colour class follows the status bucket, a zero total renders 0% instead of NaN, and a second render replaces the first. Runs in `go test` (skips without node).
 
 ### Changed

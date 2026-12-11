@@ -14,7 +14,7 @@ import (
 )
 
 // mustKey returns a fresh Ed25519 keypair or fails the test.
-func mustKey(t *testing.T) *Keypair {
+func mustKey(t testing.TB) *Keypair {
 	t.Helper()
 	kp, err := GenerateKeypair()
 	if err != nil {
@@ -24,7 +24,7 @@ func mustKey(t *testing.T) *Keypair {
 }
 
 // mustMilli parses a Decimal into scaled milli units, failing the test on error.
-func mustMilli(t *testing.T, d Decimal) int64 {
+func mustMilli(t testing.TB, d Decimal) int64 {
 	t.Helper()
 	m, err := d.Milli()
 	if err != nil {
@@ -63,7 +63,7 @@ type workerSpec struct {
 // canonical order). co selects the coordinated-omission-corrected percentile
 // set and the bootstrap confidence interval; the uncorrected worker aggregates
 // always publish raw latencies.
-func produceBundle(t *testing.T, coord *Keypair, run Run, specs []workerSpec, co bool) (Bundle, map[string][]Record) {
+func produceBundle(t testing.TB, coord *Keypair, run Run, specs []workerSpec, co bool) (Bundle, map[string][]Record) {
 	t.Helper()
 
 	rpsMilli := mustMilli(t, run.PlannedRPS)
@@ -164,7 +164,7 @@ func produceBundle(t *testing.T, coord *Keypair, run Run, specs []workerSpec, co
 
 // newFixture returns a valid two-worker bundle (40 + 25 = 65 records over 10 s),
 // its sidecar map and the coordinator key so a test can re-sign a mutation.
-func newFixture(t *testing.T, co bool) (Bundle, map[string][]Record, *Keypair) {
+func newFixture(t testing.TB, co bool) (Bundle, map[string][]Record, *Keypair) {
 	t.Helper()
 	coord := mustKey(t)
 	w1 := mustKey(t)
