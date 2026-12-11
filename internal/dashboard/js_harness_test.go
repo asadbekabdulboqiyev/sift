@@ -67,3 +67,15 @@ func TestCertificateJSBattery(t *testing.T) {
 func TestRenderJSBattery(t *testing.T) {
 	runJSBattery(t, "render_battery.js", "ok: 100 render cases")
 }
+
+// TestTranslogJSBattery runs the node-based battery for the translog asset.
+//
+// The browser-side Merkle verification is deliberately an independent RFC 6962
+// reimplementation with no Go counterpart, so nothing else pins it: the
+// battery cross-checks it against a separately written recursive reference
+// (MTH/PATH) over 100 randomized (size, index) pairs and requires tampered
+// leaves, roots and proof nodes, truncated or extended proofs and the wrong
+// index to be rejected. Proven to catch a swapped-hash mutation.
+func TestTranslogJSBattery(t *testing.T) {
+	runJSBattery(t, "translog_battery.js", "ok: 100 translog cases")
+}

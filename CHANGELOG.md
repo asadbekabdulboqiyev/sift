@@ -13,6 +13,8 @@ a promise of future work.
 
 ### Added
 
+- **A battery for the browser-side Merkle verifier**: `app-16-translog.js` reimplements RFC 6962 inclusion verification on purpose (independence from the Go engine), so nothing pinned it. The new node battery cross-checks it against a separately written recursive reference (MTH/PATH) over 100 randomized (size, index) pairs and requires tampered leaves, roots and proof nodes, truncated or extended proofs and the wrong index to be rejected. It was proven to catch a swapped-hash mutation (96/100 cases failed).
+
 - **A CLI help ratchet**: every command the CLI advertises in `knownCommands` must answer `--help` with exit 0 and some text. It found three real UX defects (below).
 
 - **Two more ratchets against silent documentation rot**: every `examples/*.yaml` scenario is loaded by a test (a schema change that invalidates a guide now fails the suite), and every relative markdown link in the repo must resolve (65 checked; proven to catch a deliberately broken one).
