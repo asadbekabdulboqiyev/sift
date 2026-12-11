@@ -39,6 +39,8 @@ func cmdSimulate() {
 		exitProcess(1)
 	}
 	switch os.Args[2] {
+	case "--help", "-h", "help":
+		simulateUsage()
 	case "fit":
 		simulateFit(os.Args[3:])
 	case "run":

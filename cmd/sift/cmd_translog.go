@@ -56,7 +56,11 @@ func cmdTranslog() {
 	}
 	if err := fs.Parse(args); err != nil {
 		usageTranslog()
-		os.Exit(2)
+		if err == flag.ErrHelp {
+			// --help is a request, not a usage error.
+			return
+		}
+		exitProcess(2)
 	}
 	if sub == "" || sub == "help" || sub == "-h" || sub == "--help" {
 		usageTranslog()
@@ -65,7 +69,7 @@ func cmdTranslog() {
 
 	die := func(err error) {
 		fmt.Fprintln(os.Stderr, "translog:", err)
-		os.Exit(1)
+		exitProcess(1)
 	}
 	printJSON := func(v any) {
 		b, err := json.MarshalIndent(v, "", "  ")
@@ -129,7 +133,7 @@ func cmdTranslog() {
 		ok := verifyInclusion(p)
 		if !ok {
 			fmt.Println("FAIL  inclusion proof does not verify")
-			os.Exit(1)
+			exitProcess(1)
 		}
 		fmt.Println("PASS  inclusion proof verifies")
 
@@ -156,7 +160,7 @@ func cmdTranslog() {
 		ok := verifyConsistency(c)
 		if !ok {
 			fmt.Println("FAIL  consistency proof does not verify")
-			os.Exit(1)
+			exitProcess(1)
 		}
 		fmt.Println("PASS  consistency proof verifies")
 
@@ -246,7 +250,7 @@ func cmdTranslog() {
 		}
 		if verr != nil {
 			fmt.Println("FAIL  " + verr.Error())
-			os.Exit(1)
+			exitProcess(1)
 		}
 		fmt.Fprintf(os.Stderr, "PASS  cosignature verifies (size %d)\n", c.TreeSize)
 
@@ -274,10 +278,10 @@ func cmdTranslog() {
 		switch {
 		case !st.Anchored:
 			fmt.Println("FAIL  artifact is not anchored in the log")
-			os.Exit(1)
+			exitProcess(1)
 		case !st.Verified:
 			fmt.Println("FAIL  anchor proof does not verify")
-			os.Exit(1)
+			exitProcess(1)
 		}
 		fmt.Fprintf(os.Stderr, "PASS  anchored at index %d (tree size %d)\n", st.Index, st.TreeHead.TreeSize)
 
@@ -428,7 +432,7 @@ func cmdTranslog() {
 		}
 		if err := translog.VerifyBundle(b, payload, logKey, witnessKey, *requireWitness); err != nil {
 			fmt.Println("FAIL  " + err.Error())
-			os.Exit(1)
+			exitProcess(1)
 		}
 		extra := ""
 		if b.Witnessed() {
@@ -438,7 +442,7 @@ func cmdTranslog() {
 
 	default:
 		usageTranslog()
-		os.Exit(2)
+		exitProcess(2)
 	}
 }
 

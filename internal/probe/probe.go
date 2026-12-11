@@ -62,6 +62,13 @@ func Run(args []string, defaultURL string) int {
 		timeout = fs.Float64("timeout", 3.0, "probe timeout in seconds")
 	)
 	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			// --help is a request, not a usage error: print it and exit 0,
+			// like every other Sift command.
+			fs.SetOutput(os.Stderr)
+			fs.PrintDefaults()
+			return 0
+		}
 		fmt.Fprintf(os.Stderr, "healthcheck: %v\n", err)
 		return UsageError
 	}
