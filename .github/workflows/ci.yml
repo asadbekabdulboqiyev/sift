@@ -631,6 +631,14 @@ jobs:
           - target: FuzzLoadSamples
             package: ./internal/attest/
             corpus: internal/attest
+          # Templates come from operator-supplied files (often a downloaded
+          # corpus): the YAML parser and the DSL evaluator are trust boundaries.
+          - target: FuzzParseTemplate
+            package: ./internal/scanner/templates/
+            corpus: internal/scanner/templates
+          - target: FuzzEvalDSL
+            package: ./internal/scanner/templates/
+            corpus: internal/scanner/templates
           - target: FuzzPolicyUnmarshal
             package: ./internal/authz/
             corpus: internal/authz
