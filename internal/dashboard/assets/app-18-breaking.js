@@ -18,7 +18,13 @@ function bpNum(v, digits) {
 // bpCurveSVG draws the projected response curve with the safe, warning and
 // crash zones, the tested point and the predicted crash threshold.
 function bpCurveSVG(bp) {
-  var curve = (bp && bp.curve) || [];
+  // The report is JSON: numbers can be missing or of the wrong type in an
+  // older or partial block, and a NaN coordinate would make the SVG invalid.
+  function num(v) { return typeof v === 'number' && isFinite(v) ? v : 0; }
+  var curve = ((bp && bp.curve) || []).filter(function(p) {
+    return p && typeof p.users === 'number' && isFinite(p.users) && p.users > 0 &&
+      typeof p.p99_ms === 'number' && isFinite(p.p99_ms) && p.p99_ms >= 0;
+  });
   if (!curve.length) return '';
   var W = 620, H = 190, padL = 44, padR = 14, padT = 14, padB = 26;
   var maxUsers = 0, maxP99 = 0;
@@ -31,9 +37,9 @@ function bpCurveSVG(bp) {
   var iw = W - padL - padR, ih = H - padT - padB;
   function x(u) { return padL + (u / maxUsers) * iw; }
   function y(ms) { return padT + ih - Math.min(ms, maxP99) / maxP99 * ih; }
-  var crashX = x(bp.estimated_crash_users || 0);
-  var safeX = x(bp.max_safe_users || 0);
-  var curX = x(bp.current_users || 0);
+  var crashX = x(Math.max(0, num(bp.estimated_crash_users)));
+  var safeX = x(Math.max(0, num(bp.max_safe_users)));
+  var curX = x(Math.max(0, num(bp.current_users)));
   var pts = curve.map(function(p) { return x(p.users) + ',' + y(p.p99_ms); }).join(' ');
   var svg = '<svg class="bp-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Projected load-to-crash curve">';
   svg += '<rect x="' + padL + '" y="' + padT + '" width="' + Math.max(0, safeX - padL) + '" height="' + ih + '" fill="#dcfce7"></rect>';

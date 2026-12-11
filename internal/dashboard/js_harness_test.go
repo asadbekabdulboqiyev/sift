@@ -79,3 +79,16 @@ func TestRenderJSBattery(t *testing.T) {
 func TestTranslogJSBattery(t *testing.T) {
 	runJSBattery(t, "translog_battery.js", "ok: 100 translog cases")
 }
+
+// TestBreakingJSBattery runs the node-based battery for the breaking-point
+// asset.
+//
+// bpCardHTML interpolates server-derived strings into HTML and bpCurveSVG into
+// SVG attributes, with no Go counterpart: the battery pins bpEsc/bpNum, proves
+// that a hostile payload in every string field leaves the tag structure
+// unchanged, and requires no NaN/Infinity/undefined in the output for
+// JSON-valid (including missing or wrongly typed) fields. It found a real NaN
+// leak in the SVG coordinates, fixed in the asset.
+func TestBreakingJSBattery(t *testing.T) {
+	runJSBattery(t, "breaking_battery.js", "ok: 100 breaking cases")
+}

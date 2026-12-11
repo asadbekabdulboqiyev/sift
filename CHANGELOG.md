@@ -11,7 +11,13 @@ a promise of future work.
 
 - **The tracing middleware no longer hides the writer beneath it**: `statusRecorder` now forwards `Flush` (SSE/streaming would otherwise buffer), `Hijack` (a WebSocket upgrade behind `Middleware` would fail) and `Unwrap` (for `http.ResponseController`). Its tests also cover the embedding seam (`NewWithExporter`, `Tracer`), the 200 path (no error event) and invalid env booleans: `internal/otel` coverage 74.3% -> 91.0%.
 
+### Fixed
+
+- **The breaking-point curve could emit invalid SVG**: `bpCurveSVG` used the report's numbers unchecked, so a missing or wrongly typed field (or a non-positive users value) produced `NaN` coordinates. It now filters non-finite curve points and coerces the marker values, found by the battery below.
+
 ### Added
+
+- **A battery for the breaking-point renderers**: `bpCardHTML` interpolates server-derived strings into HTML and `bpCurveSVG` into SVG attributes with no Go counterpart. The node battery pins `bpEsc`/`bpNum`, proves a hostile payload in every string field leaves the HTML tag structure unchanged, and requires no `NaN`/`Infinity`/`undefined` in the output over 100 randomized cases plus missing/wrongly typed fields. Mutation-checked: dropping the quote escape fails it.
 
 - **A battery for the browser-side Merkle verifier**: `app-16-translog.js` reimplements RFC 6962 inclusion verification on purpose (independence from the Go engine), so nothing pinned it. The new node battery cross-checks it against a separately written recursive reference (MTH/PATH) over 100 randomized (size, index) pairs and requires tampered leaves, roots and proof nodes, truncated or extended proofs and the wrong index to be rejected. It was proven to catch a swapped-hash mutation (96/100 cases failed).
 
