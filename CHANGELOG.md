@@ -13,6 +13,8 @@ a promise of future work.
 
 ### Added
 
+- **A battery for the trust store and lifecycle timeline**: `app-17-trust.js` writes server-derived strings into the DOM with no Go counterpart. The node battery loads the real certificate helpers (with a DOM stub that records every `innerHTML` assignment, which must stay zero), pins the label fallback chain, the fingerprint prefix, the status bits, the `tl-<state>` class and the joined detail line, and repeats the invariants over 100 randomized issuer/stage shapes. Mutation-checked: switching one `textContent` to `innerHTML` fails it.
+
 - **Tests for the audit360 quality gate**: `riskRank` (case, the " risk" suffix, medium/moderate synonyms, unknown values) and the gate itself - pass, pinned key matching and mismatch, min-score, max-risk (below, equal, invalid), a missing report, the usage exit code, the JSON verdict shape and the quiet pass. Previously the whole file was at 0% coverage.
 
 ### Fixed

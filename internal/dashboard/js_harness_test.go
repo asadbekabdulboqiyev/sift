@@ -92,3 +92,15 @@ func TestTranslogJSBattery(t *testing.T) {
 func TestBreakingJSBattery(t *testing.T) {
 	runJSBattery(t, "breaking_battery.js", "ok: 100 breaking cases")
 }
+
+// TestTrustJSBattery runs the node-based battery for the trust store and the
+// lifecycle timeline.
+//
+// Both renderers write server-derived strings into the DOM, so the battery
+// loads the real certificate helpers, records every innerHTML assignment (it
+// must stay zero: everything goes through textContent) and pins the label
+// fallback chain, the fingerprint prefix, the status bits, the tl-<state>
+// class and the joined detail line over 100 randomized shapes.
+func TestTrustJSBattery(t *testing.T) {
+	runJSBattery(t, "trust_battery.js", "ok: 100 trust cases")
+}
