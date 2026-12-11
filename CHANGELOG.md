@@ -17,7 +17,7 @@ a promise of future work.
 
 ### Added
 
-- **The twin labels extrapolation**: every simulation reports `extrapolation_ratio` (offered load / fitted load), a tier (`interpolated` <=1x, `extrapolated` <=2x, `out-of-distribution` >2x), widens its jitter with distance and warns when out of distribution; the CLI prints the tier. Beyond 2x the M/M/1 shape is an assumption, not a fit, and the result says so instead of looking like an ordinary estimate.
+- **The twin labels extrapolation**: every simulation reports `extrapolation_ratio` (offered load / fitted load), a tier (`interpolated` <=1x, `extrapolated` <=2x, `out-of-distribution` >2x), widens its jitter with distance and warns when out of distribution; the CLI and the Markdown artifact print the tier. Beyond 2x the M/M/1 shape is an assumption, not a fit, and the result says so instead of looking like an ordinary estimate.
 - **Resource hints actually change the twin**: the `resource-degradation` preset used to set a hint map nothing read. Degraded CPU/memory now scale effective capacity and elevated network latency inflates the baseline, and the notes state these are assumptions, not measurements.
 
 ### Fixed

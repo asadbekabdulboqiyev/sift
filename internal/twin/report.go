@@ -395,6 +395,9 @@ func renderScenario(b *strings.Builder, res Result) {
 	}
 	fmt.Fprintf(b, "- Achieved throughput: median %.2f rps (p95 %.2f rps).\n", res.Summary.AchievedRPS.P50, res.Summary.AchievedRPS.P95)
 	fmt.Fprintf(b, "- Utilisation: median %.3f (p95 %.3f).\n", res.Summary.Utilization.P50, res.Summary.Utilization.P95)
+	if res.Summary.ExtrapolationTier != "" {
+		fmt.Fprintf(b, "- Extrapolation: %.2fx the fitted load (%s).\n", res.Summary.ExtrapolationRatio, res.Summary.ExtrapolationTier)
+	}
 	fmt.Fprintf(b, "- Predicted p99: median %.2f ms, p95 %.2f ms (range %.2f - %.2f ms).\n",
 		res.Summary.P99MS.P50, res.Summary.P99MS.P95, res.Summary.P99MS.Min, res.Summary.P99MS.Max)
 	fmt.Fprintf(b, "- Predicted error rate: median %.3f%%, p95 %.3f%%.\n", res.Summary.ErrorRatePct.P50, res.Summary.ErrorRatePct.P95)

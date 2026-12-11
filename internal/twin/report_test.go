@@ -204,3 +204,21 @@ func TestLoadModelRejectsGarbage(t *testing.T) {
 		t.Fatal("expected a missing file to be rejected")
 	}
 }
+
+// TestMarkdownCarriesExtrapolationTier: a reader of the artifact must see how
+// far the prediction reaches beyond the fitted evidence.
+func TestMarkdownCarriesExtrapolationTier(t *testing.T) {
+	m := fittedModel(t)
+	if m.Workload.RPS <= 0 {
+		t.Fatalf("fixture has no observed load: %+v", m.Workload)
+	}
+	sc := Scenario{Name: "far", Mode: LoopOpen, TargetRPS: m.Workload.RPS * 10, DurationSeconds: 60, Iterations: 10}
+	res, err := Simulate(m, sc, 42)
+	if err != nil {
+		t.Fatalf("Simulate: %v", err)
+	}
+	md := renderMarkdown(m, []string{"far"}, map[string]Result{"far": res})
+	if !strings.Contains(md, "Extrapolation:") || !strings.Contains(md, ExtrapolationOOD) {
+		t.Errorf("markdown does not report the out-of-distribution tier:\n%s", md)
+	}
+}
