@@ -9,7 +9,13 @@ a promise of future work.
 
 ### Added
 
+- **A CLI help ratchet**: every command the CLI advertises in `knownCommands` must answer `--help` with exit 0 and some text. It found three real UX defects (below).
+
 - **Two more ratchets against silent documentation rot**: every `examples/*.yaml` scenario is loaded by a test (a schema change that invalidates a guide now fails the suite), and every relative markdown link in the repo must resolve (65 checked; proven to catch a deliberately broken one).
+
+### Fixed
+
+- **Three commands had a broken front door**: `simulate --help` exited 1, `healthcheck --help` exited 2, and `translog` used a raw `os.Exit` (9 call sites), which also killed the in-process test binary. All three now treat `--help` as a request (exit 0), and `translog` exits through the testable `exitProcess` hook like every other command.
 
 ### Security
 
