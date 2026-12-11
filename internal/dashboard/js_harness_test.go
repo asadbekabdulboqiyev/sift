@@ -170,3 +170,14 @@ func TestShellJSBattery(t *testing.T) {
 func TestAdminJSBattery(t *testing.T) {
 	runJSBattery(t, "admin_battery.js", "ok: admin cases")
 }
+
+// TestOnboardingJSBattery runs the node-based battery for the onboarding and
+// field-hint logic.
+//
+// The first-run decision reads history, run status and a stored dismissal, and
+// updateFieldHints shows only the fields the selected profile and protocol
+// apply to while keeping the sliders in sync. The battery pins all of it,
+// including the clamp and the non-numeric input path.
+func TestOnboardingJSBattery(t *testing.T) {
+	runJSBattery(t, "onboarding_battery.js", "ok: onboarding cases")
+}

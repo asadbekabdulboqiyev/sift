@@ -13,6 +13,8 @@ a promise of future work.
 
 ### Added
 
+- **A battery for onboarding and field hints**: the first-run decision (dismissed, history, run status), the hint formatters, `reducedMotion` degrading to false, and `updateFieldHints` - the staircase fields only for the step profile, the insecure field only for HTTP/3, the number inputs driving the sliders (clamped) while the hint keeps the typed value, and the non-numeric path.
+
 - **A battery for the admin bypass panel**: the bypass disables authorization, so its display must not lie. The node battery pins the ON/OFF text and class, `seconds_left` as authoritative with `expires_at` only a fallback, no NaN countdown for a malformed timestamp, the padded `Xm SSs left` format, exactly one status refetch at expiry (no request storm) and the two-interval lifecycle (started once, both cleared, restartable).
 
 - **A battery for the view shell**: `showView` is the dashboard's router. The node battery pins that an unknown stored or requested view id is ignored, a throwing localStorage degrades quietly, `silent` navigation does not persist, exactly one view and one sidebar link are active, the per-view loaders and admin tracking fire, and the Alt+<n> shortcut plus the secret-hash and five-click admin reveals behave (including the 1.2s click window).
