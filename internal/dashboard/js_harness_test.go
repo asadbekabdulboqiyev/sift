@@ -136,3 +136,15 @@ func TestActionsJSBattery(t *testing.T) {
 func TestPentestJSBattery(t *testing.T) {
 	runJSBattery(t, "pentest_battery.js", "ok: pentest cases")
 }
+
+// TestScanPanelsJSBattery runs the node-based battery for the OWASP scan panel.
+//
+// The panel writes target-derived strings into the page, so the battery pins
+// the status mapping (NOT TESTED is never a pass), the row shape (four cells,
+// badge class, at most four findings plus a more row, evidence only for a
+// matching title), textContent-only rendering with a hostile payload, and the
+// structural invariant that the findings wrap keeps its children across
+// renders (a past bug orphaned the list after the first scan).
+func TestScanPanelsJSBattery(t *testing.T) {
+	runJSBattery(t, "scan_panels_battery.js", "ok: scan-panel cases")
+}

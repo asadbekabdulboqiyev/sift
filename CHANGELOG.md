@@ -13,6 +13,8 @@ a promise of future work.
 
 ### Added
 
+- **A battery for the OWASP scan panel**: the status mapping (`NOT TESTED` and unknown values are `skip`, never a pass), the row shape (four cells, badge class, at most four findings plus a "+N more" row, evidence only for a matching title), textContent-only rendering with a hostile payload, the gate line, and the structural invariant that the findings wrap keeps its children across renders (an earlier bug orphaned the list after the first scan). Mutation-checked: a status mapping that treats unknown as a pass and one `innerHTML` both fail it.
+
 - **A battery for the run actions**: `saveLastConfig` stores only the whitelisted keys (an unknown field never reaches localStorage) and coerces the insecure flag to a boolean; `restoreLastConfig` ignores corrupt JSON, non-objects and wrongly typed or out-of-range values; `clampSlider`, `selectHasOption` and `syncStageChips` are pinned too.
 
 - **A battery for the trust store and lifecycle timeline**: `app-17-trust.js` writes server-derived strings into the DOM with no Go counterpart. The node battery loads the real certificate helpers (with a DOM stub that records every `innerHTML` assignment, which must stay zero), pins the label fallback chain, the fingerprint prefix, the status bits, the `tl-<state>` class and the joined detail line, and repeats the invariants over 100 randomized issuer/stage shapes. Mutation-checked: switching one `textContent` to `innerHTML` fails it.
