@@ -114,3 +114,14 @@ func TestTrustJSBattery(t *testing.T) {
 func TestStateJSBattery(t *testing.T) {
 	runJSBattery(t, "state_battery.js", "ok: 100 state cases")
 }
+
+// TestActionsJSBattery runs the node-based battery for the run actions.
+//
+// The config round-trip reads localStorage, which the browser shares with
+// anything else on the origin: saveLastConfig must store only the whitelisted
+// keys, and restoreLastConfig must ignore corrupt JSON and wrongly typed or
+// out-of-range values. clampSlider, selectHasOption and syncStageChips are
+// pinned too.
+func TestActionsJSBattery(t *testing.T) {
+	runJSBattery(t, "actions_battery.js", "ok: actions cases")
+}
