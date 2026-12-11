@@ -23,6 +23,10 @@ a promise of future work.
 
 - **A battery for the state asset**: `pushHist` (the capped ring every live chart reads, over 100 randomized push sequences), `lsGet`/`lsSet` (a throwing localStorage degrades to null / a silent no-op), `scheduleRender` (a burst queues one frame, re-arms, a throwing render is logged not raised) and `refreshHistory` (the locked state is inert and each panel renders exactly once).
 
+### Security
+
+- **The pentest capacity note is escaped before it reaches `innerHTML`**: `pentestRender` interpolated the server's capacity note and evidence level into an HTML string unescaped. The Go server sends a constant note today, so there was no live injection, but the renderer must not depend on that. A node battery loads the real shared `esc` helper and requires a hostile note (both capacity branches, both note fields) and evidence level to be escaped, without double-escaping a plain one; mutation-checked by removing the escape.
+
 ### Fixed
 
 - **Two error returns in `cmd/sift-scan` lost their cause**: `fmt.Errorf(..., %v)` around a `strconv.Atoi` error became `%w`, so callers can still match it with `errors.Is`. A one-off `errorlint` pass over the repo found no other production issue worth changing (the remaining findings are protocol-level rejections returning a response instead of an error, bodies closed by helpers, or unused parameters kept for API shape).

@@ -125,3 +125,14 @@ func TestStateJSBattery(t *testing.T) {
 func TestActionsJSBattery(t *testing.T) {
 	runJSBattery(t, "actions_battery.js", "ok: actions cases")
 }
+
+// TestPentestJSBattery runs the node-based battery for the pentest renderer.
+//
+// pentestRender writes server-provided text into innerHTML: the battery loads
+// the real shared esc helper and requires a hostile capacity note and evidence
+// level to be escaped in both capacity branches, without double-escaping a
+// plain note. The Go server sends a constant note today, so the renderer must
+// not depend on that staying true.
+func TestPentestJSBattery(t *testing.T) {
+	runJSBattery(t, "pentest_battery.js", "ok: pentest cases")
+}
