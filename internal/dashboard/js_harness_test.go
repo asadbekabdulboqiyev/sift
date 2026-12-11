@@ -148,3 +148,14 @@ func TestPentestJSBattery(t *testing.T) {
 func TestScanPanelsJSBattery(t *testing.T) {
 	runJSBattery(t, "scan_panels_battery.js", "ok: scan-panel cases")
 }
+
+// TestShellJSBattery runs the node-based battery for the view shell.
+//
+// showView is the dashboard's router: it decides which view is visible, which
+// sidebar link is active and what gets persisted. The battery pins that an
+// unknown stored or requested id is ignored, a throwing localStorage degrades
+// quietly, silent navigation does not persist, the per-view loaders and admin
+// tracking fire, and the Alt+<n> and secret-hash/five-click reveals work.
+func TestShellJSBattery(t *testing.T) {
+	runJSBattery(t, "shell_battery.js", "ok: shell cases")
+}

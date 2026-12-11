@@ -13,6 +13,8 @@ a promise of future work.
 
 ### Added
 
+- **A battery for the view shell**: `showView` is the dashboard's router. The node battery pins that an unknown stored or requested view id is ignored, a throwing localStorage degrades quietly, `silent` navigation does not persist, exactly one view and one sidebar link are active, the per-view loaders and admin tracking fire, and the Alt+<n> shortcut plus the secret-hash and five-click admin reveals behave (including the 1.2s click window).
+
 - **A battery for the OWASP scan panel**: the status mapping (`NOT TESTED` and unknown values are `skip`, never a pass), the row shape (four cells, badge class, at most four findings plus a "+N more" row, evidence only for a matching title), textContent-only rendering with a hostile payload, the gate line, and the structural invariant that the findings wrap keeps its children across renders (an earlier bug orphaned the list after the first scan). Mutation-checked: a status mapping that treats unknown as a pass and one `innerHTML` both fail it.
 
 - **A battery for the run actions**: `saveLastConfig` stores only the whitelisted keys (an unknown field never reaches localStorage) and coerces the insecure flag to a boolean; `restoreLastConfig` ignores corrupt JSON, non-objects and wrongly typed or out-of-range values; `clampSlider`, `selectHasOption` and `syncStageChips` are pinned too.
