@@ -82,3 +82,29 @@ func FuzzParsePentestReport(f *testing.F) {
 		_, _ = ParsePentestReport(data)
 	})
 }
+
+// FuzzVerifyPDF feeds arbitrary documents to the printed-certificate verifier:
+// the marker path, the PDF evidence parser and the page-digest comparison all
+// read attacker-controlled bytes. The marker extractor has its own target; this
+// one exercises everything downstream of it.
+func FuzzVerifyPDF(f *testing.F) {
+	seeds := [][]byte{
+		[]byte("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"),
+		[]byte("not a pdf at all"),
+		[]byte(pdfCertMarkerPrefix + "e30=" + pdfCertMarkerSuffix), // base64("{}")
+		[]byte("%PDF-1.4\n" + pdfCertMarkerPrefix + "eyJzY2hlbWFfdmVyc2lvbiI6InNpZnQuY2VydGlmaWNhdGUvdjIifQ==" + pdfCertMarkerSuffix),
+		[]byte(pdfCertMarkerPrefix), // unterminated marker
+	}
+	for _, s := range seeds {
+		f.Add(s)
+	}
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 1<<20 {
+			t.Skip()
+		}
+		// The result is irrelevant: the contract is "no panic".
+		_, _ = VerifyPDF(data, nil, false)
+		_, _ = VerifyPDF(data, nil, true)
+	})
+}

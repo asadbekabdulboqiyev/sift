@@ -623,6 +623,9 @@ jobs:
           - target: FuzzExtractCertMarker
             package: ./internal/certificate/
             corpus: internal/certificate
+          - target: FuzzVerifyPDF
+            package: ./internal/certificate/
+            corpus: internal/certificate
           # The bundle verifier is the trust boundary of the evidence pack:
           # it consumes documents from parties we do not trust.
           - target: FuzzVerifyBundle
