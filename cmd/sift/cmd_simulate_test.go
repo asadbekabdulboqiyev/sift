@@ -127,7 +127,7 @@ func TestCmdSimulateRun(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("exit = %d, stderr = %s", res.code, res.stderr)
 	}
-	for _, want := range []string{"scenario likely", "breach probability", "Note: these are model-based estimates"} {
+	for _, want := range []string{"scenario likely", "breach probability", "Note: these are model-based estimates", "extrapolation:"} {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("stdout missing %q:\n%s", want, res.stdout)
 		}
@@ -146,6 +146,11 @@ func TestCmdSimulateRun(t *testing.T) {
 	}
 	if len(result.Iterations) != 50 {
 		t.Errorf("iterations = %d, want 50", len(result.Iterations))
+	}
+	// 500 rps against a 1000 rps fixture is inside the evidence.
+	if result.Summary.ExtrapolationTier != twin.ExtrapolationInterpolated || result.Summary.OutOfDistribution {
+		t.Errorf("tier = %q ood = %v at 500 rps on a 1000 rps fixture, want interpolated",
+			result.Summary.ExtrapolationTier, result.Summary.OutOfDistribution)
 	}
 	if _, err := os.Stat(filepath.Join(outDir, twin.MarkdownArtifactName)); err != nil {
 		t.Errorf("markdown artifact missing: %v", err)
@@ -591,5 +596,36 @@ func TestClampUint64ToInt(t *testing.T) {
 		if got := clampUint64ToInt(tc.in); got != tc.want {
 			t.Errorf("clampUint64ToInt(%d) = %d, want %d", tc.in, got, tc.want)
 		}
+	}
+}
+
+// TestCmdSimulateRunLabelsOutOfDistribution: predicting five times past the
+// fitted load is an assumption, not an extrapolation, and both the CLI text
+// and the artifact must say so.
+func TestCmdSimulateRunLabelsOutOfDistribution(t *testing.T) {
+	modelPath := fitModel(t, t.TempDir())
+	outDir := t.TempDir()
+
+	res := runCommandFn(t, cmdSimulate, "simulate", "run",
+		"--model", modelPath,
+		"--scenario", "likely",
+		"--rps", "5000",
+		"--iterations", "20",
+		"--seed", "7",
+		"--out", outDir,
+	)
+	if res.code != 0 {
+		t.Fatalf("exit = %d, stderr = %s", res.code, res.stderr)
+	}
+	if !strings.Contains(res.stdout, "out-of-distribution") {
+		t.Errorf("stdout does not label the prediction out of distribution:\n%s", res.stdout)
+	}
+	result, err := twin.LoadResult(filepath.Join(outDir, "simulation-likely.json"))
+	if err != nil {
+		t.Fatalf("LoadResult: %v", err)
+	}
+	if !result.Summary.OutOfDistribution || result.Summary.ExtrapolationTier != twin.ExtrapolationOOD {
+		t.Errorf("summary tier = %q ood = %v, want out-of-distribution",
+			result.Summary.ExtrapolationTier, result.Summary.OutOfDistribution)
 	}
 }

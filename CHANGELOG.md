@@ -7,7 +7,15 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Added
+
+- **The twin labels extrapolation**: every simulation reports `extrapolation_ratio` (offered load / fitted load), a tier (`interpolated` <=1x, `extrapolated` <=2x, `out-of-distribution` >2x), widens its jitter with distance and warns when out of distribution; the CLI prints the tier. Beyond 2x the M/M/1 shape is an assumption, not a fit, and the result says so instead of looking like an ordinary estimate.
+- **Resource hints actually change the twin**: the `resource-degradation` preset used to set a hint map nothing read. Degraded CPU/memory now scale effective capacity and elevated network latency inflates the baseline, and the notes state these are assumptions, not measurements.
+
 ### Fixed
+
+- **Twin backtest verdicts were too generous**: `OK` was returned for a 3-sample backtest, for all-zero actuals (MAPE unknowable but read as 0) and for a zero-value comparison; one metric over 40% error was also averaged away as OK. `OK` now needs >=5 samples, an available MAPE and no drift, and any metric over 40% is a warning. The tests that pinned the weaker semantics were deliberately updated with the reason.
+
 
 - **The DSL modulo panicked on a fractional divisor**: `%` checked whether the float divisor was zero, then computed `int64(left) % int64(right)` - so `10 % 0.5` passed the check and panicked with `integer divide by zero` (found by the new `FuzzEvalDSL` target on CI). The divisor is now the truncated integer that is actually used. The DSL also gained its first direct unit tests (arithmetic and precedence, comparisons, boolean logic, environment variables, functions, and error cases), since only template-level tests covered it before.
 

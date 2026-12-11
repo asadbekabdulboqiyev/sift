@@ -395,6 +395,9 @@ func printSimulation(res twin.Result) {
 	fmt.Printf("  utilisation:       median %.3f (p95 %.3f)\n", res.Summary.Utilization.P50, res.Summary.Utilization.P95)
 	fmt.Printf("  predicted p99:     median %.2f ms, p95 %.2f ms\n", res.Summary.P99MS.P50, res.Summary.P99MS.P95)
 	fmt.Printf("  predicted errors:  median %.3f%%, p95 %.3f%%\n", res.Summary.ErrorRatePct.P50, res.Summary.ErrorRatePct.P95)
+	if res.Summary.ExtrapolationTier != "" {
+		fmt.Printf("  extrapolation:     %.1fx the fitted load (%s)\n", res.Summary.ExtrapolationRatio, res.Summary.ExtrapolationTier)
+	}
 	fmt.Printf("  breach probability: %.1f%% (latency %.1f%%, errors %.1f%%), risk %s\n",
 		res.Summary.SLAProbabilityBreach*100, res.Summary.P99BreachProbability*100,
 		res.Summary.ErrorBreachProbability*100, res.Summary.RiskLevel)

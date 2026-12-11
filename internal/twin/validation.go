@@ -84,11 +84,15 @@ func ComparePredictionToActual(pred Result, actual report.Report) PredictionVsAc
 
 // BacktestMetrics summarizes validation/backtesting across observations.
 type BacktestMetrics struct {
-	Samples     int      `json:"samples"`
-	MAE         float64  `json:"mae"`
-	RMSE        float64  `json:"rmse"`
-	MAPE        float64  `json:"mape_pct"`
-	Calibration string   `json:"calibration,omitempty"`
+	Samples     int     `json:"samples"`
+	MAE         float64 `json:"mae"`
+	RMSE        float64 `json:"rmse"`
+	MAPE        float64 `json:"mape_pct"`
+	Calibration string  `json:"calibration,omitempty"`
+	// MAPESamples is how many pairs contributed to MAPE. Zero means the
+	// relative error is unknown (every finite actual was zero), which is
+	// not evidence that the model is accurate.
+	MAPESamples int      `json:"mape_samples,omitempty"`
 	Drift       string   `json:"drift_status,omitempty"` // NONE/DETECTED/UNKNOWN
 	OutOfDomain bool     `json:"out_of_domain"`
 	Notes       []string `json:"notes,omitempty"`
@@ -151,11 +155,19 @@ func BacktestErrors(predicted, actual []float64, modelRangeLow, modelRangeHigh f
 	if ood {
 		notes = append(notes, "Out-of-domain observations detected relative to model range.")
 	}
-	return BacktestMetrics{Samples: validPairs, MAE: mae, RMSE: rmse, MAPE: mape, Calibration: cal, Drift: drift, OutOfDomain: ood, Notes: notes}
+	return BacktestMetrics{Samples: validPairs, MAE: mae, RMSE: rmse, MAPE: mape, MAPESamples: mapeCount, Calibration: cal, Drift: drift, OutOfDomain: ood, Notes: notes}
 }
 
+// MinBacktestSamplesForOK is the smallest paired sample a backtest needs
+// before it may call a model OK. Below it the metrics are reported but the
+// verdict is INSUFFICIENT_DATA: a handful of points cannot validate a model,
+// and "OK" is the one status downstream code trusts.
+const MinBacktestSamplesForOK = 5
+
 // ValidationStatus derives canonical model validation/backtest status from
-// backtest metrics (additive helper for P1 integration).
+// backtest metrics (additive helper for P1 integration). OK requires enough
+// samples, an available relative error and no drift: anything less is
+// INSUFFICIENT_DATA or a worse verdict, never a silent pass.
 func (bt BacktestMetrics) ValidationStatus() (backtestStatus, driftStatus string) {
 	if bt.Samples <= 0 {
 		return "INSUFFICIENT_DATA", "UNKNOWN"
@@ -169,6 +181,12 @@ func (bt BacktestMetrics) ValidationStatus() (backtestStatus, driftStatus string
 		return "OOD", "DETECTED"
 	case driftStatus == "DETECTED":
 		return "DRIFT", "DETECTED"
+	case bt.MAPESamples == 0:
+		// Every finite actual was zero: relative error is unknown, so the
+		// absolute metrics alone cannot justify OK.
+		return "INSUFFICIENT_DATA", "UNKNOWN"
+	case bt.Samples < MinBacktestSamplesForOK:
+		return "INSUFFICIENT_DATA", driftStatus
 	case driftStatus == "NONE":
 		return "OK", "NONE"
 	default:
@@ -182,6 +200,16 @@ func (bt BacktestMetrics) ValidationStatus() (backtestStatus, driftStatus string
 func ComparisonValidationStatus(cmp PredictionVsActual) (backtestStatus, driftStatus, note string) {
 	if cmp.Insufficient {
 		return "INSUFFICIENT_DATA", "UNKNOWN", "Comparison had no valid comparable metrics."
+	}
+	// A zero-value comparison has no evidence at all; it must not read as a
+	// perfect one just because every error is zero. A comparison that only
+	// carries error percentages (a caller comparing pre-computed metrics) is
+	// not empty and keeps its verdict.
+	if cmp.PredictedRPS == 0 && cmp.ActualRPS == 0 &&
+		cmp.PredictedP95 == 0 && cmp.ActualP95 == 0 &&
+		cmp.PredictedP99 == 0 && cmp.ActualP99 == 0 &&
+		cmp.RPSErrorPct == 0 && cmp.P95ErrorPct == 0 && cmp.P99ErrorPct == 0 {
+		return "INSUFFICIENT_DATA", "UNKNOWN", "Comparison carries no predicted or actual values."
 	}
 	errs := []float64{cmp.RPSErrorPct, cmp.P95ErrorPct, cmp.P99ErrorPct}
 	valid := 0
@@ -198,7 +226,9 @@ func ComparisonValidationStatus(cmp PredictionVsActual) (backtestStatus, driftSt
 	if valid == 0 {
 		return "INSUFFICIENT_DATA", "UNKNOWN", "Comparison had no valid comparable metrics."
 	}
-	if bad >= 2 {
+	if bad >= 1 {
+		// One metric off by more than 40% is already a warning: averaging it
+		// away with two good ones hid the miss.
 		return "WARN", "DETECTED", fmt.Sprintf("Large prediction-vs-actual error observed (RPS %.2f%%, p95 %.2f%%, p99 %.2f%%).", cmp.RPSErrorPct, cmp.P95ErrorPct, cmp.P99ErrorPct)
 	}
 	return "OK", "NONE", fmt.Sprintf("Prediction-vs-actual comparison recorded (RPS %.2f%%, p95 %.2f%%, p99 %.2f%% error).", cmp.RPSErrorPct, cmp.P95ErrorPct, cmp.P99ErrorPct)

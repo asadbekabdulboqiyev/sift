@@ -59,9 +59,12 @@ func TestPriority3_DigitalTwinPredictionsAgainstHistoricalBenchmarks(t *testing.
 	if len(cmpSame.Notes) == 0 {
 		t.Fatal("comparison should include explanatory notes")
 	}
+	// Latency matches almost exactly, but the predicted RPS is 70% off the
+	// measured one. One metric over 40% is a warning under the hardened rule
+	// (it used to take two), so the comparison is WARN/DETECTED, not OK.
 	statusOK, driftOK, noteOK := ComparisonValidationStatus(cmpSame)
-	if statusOK != "OK" || driftOK != "NONE" {
-		t.Fatalf("expected OK/NONE for aligned historical benchmark, got %s/%s (%s) cmp=%+v", statusOK, driftOK, noteOK, cmpSame)
+	if statusOK != "WARN" || driftOK != "DETECTED" {
+		t.Fatalf("expected WARN/DETECTED for a 70%% RPS miss, got %s/%s (%s) cmp=%+v", statusOK, driftOK, noteOK, cmpSame)
 	}
 
 	// Out-of-domain / materially different actual to verify status behavior.
@@ -523,10 +526,21 @@ func containsAll(s string, parts []string) bool {
 }
 
 func TestPriority3_BacktestValidationRecordLeakageMetadata(t *testing.T) {
-	bt := BacktestErrors([]float64{1, 2, 3}, []float64{1, 2, 3}, 0.5, 3.5)
+	// Five paired samples are the floor for an OK verdict.
+	bt := BacktestErrors([]float64{1, 2, 3, 4, 5}, []float64{1, 2, 3, 4, 5}, 0.5, 5.5)
 	st, dr := bt.ValidationStatus()
 	if st != "OK" || dr != "NONE" {
 		t.Fatalf("expected OK/NONE: %s/%s", st, dr)
+	}
+	// Fewer samples are reported but cannot be called OK.
+	small := BacktestErrors([]float64{1, 2, 3}, []float64{1, 2, 3}, 0.5, 3.5)
+	if st, _ := small.ValidationStatus(); st != "INSUFFICIENT_DATA" {
+		t.Fatalf("3-sample backtest status = %s, want INSUFFICIENT_DATA", st)
+	}
+	// All-zero actuals leave MAPE unknown, which is not evidence of accuracy.
+	zeroActual := BacktestErrors([]float64{1, 2, 3, 4, 5}, make([]float64, 5), 0, 6)
+	if st, _ := zeroActual.ValidationStatus(); st != "INSUFFICIENT_DATA" {
+		t.Fatalf("all-zero actuals status = %s, want INSUFFICIENT_DATA", st)
 	}
 	// Compare status helper insufficient/large error behavior.
 	cmp := PredictionVsActual{RPSErrorPct: 60, P95ErrorPct: 70, P99ErrorPct: 10}
@@ -539,10 +553,12 @@ func TestPriority3_BacktestValidationRecordLeakageMetadata(t *testing.T) {
 	if s2 != "INSUFFICIENT_DATA" || d2 != "UNKNOWN" {
 		t.Fatalf("expected insufficient comparison status for non-comparable metrics: %s/%s", s2, d2)
 	}
+	// A zero-value comparison carries no evidence at all: it must not read
+	// as a perfect one just because every error is zero.
 	cmp3 := PredictionVsActual{}
 	s3, d3, _ := ComparisonValidationStatus(cmp3)
-	if s3 != "OK" || d3 != "NONE" {
-		t.Fatalf("zero-error comparison should be OK/NONE by current semantics: %s/%s", s3, d3)
+	if s3 != "INSUFFICIENT_DATA" || d3 != "UNKNOWN" {
+		t.Fatalf("empty comparison should be INSUFFICIENT_DATA/UNKNOWN: %s/%s", s3, d3)
 	}
 	_ = bt
 }

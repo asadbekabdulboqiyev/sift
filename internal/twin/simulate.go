@@ -210,6 +210,92 @@ type Summary struct {
 	BreachThroughput     BreachAssessment `json:"breach_throughput,omitempty"`
 	ThresholdsConfigured bool             `json:"thresholds_configured"`
 	OverallBreachCI      Interval         `json:"overall_breach_confidence_interval,omitempty"`
+	// Extrapolation says how far the scenario reaches beyond the evidence the
+	// model was fitted on. A prediction many times past the observed load is
+	// out of distribution: the M/M/1 shape is an assumption there, not a fit,
+	// so the estimate must never be presented as an ordinary one.
+	ExtrapolationRatio float64 `json:"extrapolation_ratio,omitempty"`
+	ExtrapolationTier  string  `json:"extrapolation_tier,omitempty"`
+	OutOfDistribution  bool    `json:"out_of_distribution,omitempty"`
+}
+
+// resourceHintFactors turns a scenario's resource hints into the explicit
+// assumptions they stand for: degraded CPU/memory shrink effective capacity,
+// an elevated network inflates latency. Unknown hint values change nothing.
+// These are ASSUMPTIONS, not measurements - the notes say so.
+func resourceHintFactors(hints map[string]string) (capacityFactor, latencyFactor float64) {
+	capacityFactor, latencyFactor = 1, 1
+	for key, value := range hints {
+		switch key + "=" + strings.ToLower(strings.TrimSpace(value)) {
+		case "cpu=degraded", "cpu=constrained":
+			capacityFactor *= 0.80
+		case "memory=degraded", "memory=constrained":
+			capacityFactor *= 0.90
+		case "network_latency=elevated":
+			latencyFactor *= 1.20
+		case "network_latency=high":
+			latencyFactor *= 1.50
+		}
+	}
+	return capacityFactor, latencyFactor
+}
+
+// Extrapolation tier names. Interpolated is within the evidence, extrapolated
+// is up to twice the observed load, out of distribution is beyond it.
+const (
+	ExtrapolationInterpolated = "interpolated"
+	ExtrapolationExtended     = "extrapolated"
+	ExtrapolationOOD          = "out-of-distribution"
+	// MaxInDistributionRatio is where the estimate stops being an
+	// extrapolation of the fitted shape and becomes an assumption.
+	MaxInDistributionRatio = 2.0
+)
+
+// ExtrapolationRatio is the scenario's offered load divided by the load the
+// model was fitted on (1 = at the observed load). Zero when the observed load
+// is unknown (legacy artifacts), which is treated as in-distribution.
+func ExtrapolationRatio(m Model, sc Scenario) float64 {
+	observed := m.Workload.RPS
+	if m.Capacity != nil && m.Capacity.ObservedRPS > observed {
+		observed = m.Capacity.ObservedRPS
+	}
+	if !finite(observed) || observed <= 0 {
+		return 0
+	}
+	target := sc.TargetRPS
+	if sc.Mode == LoopClosed {
+		// The offered rate of N users with no queueing is users / service
+		// time; the baseline mean sojourn is the best service-time estimate.
+		if avg := m.Curve.Baseline.AvgMS; finite(avg) && avg > 0 {
+			target = sc.TargetUsers * 1000 / avg
+		}
+	}
+	if !finite(target) || target <= 0 {
+		return 0
+	}
+	return target / observed
+}
+
+// ExtrapolationTier labels a ratio (see ExtrapolationRatio).
+func ExtrapolationTier(ratio float64) string {
+	switch {
+	case ratio <= 1:
+		return ExtrapolationInterpolated
+	case ratio <= MaxInDistributionRatio:
+		return ExtrapolationExtended
+	default:
+		return ExtrapolationOOD
+	}
+}
+
+// extrapolationJitterScale widens the per-draw noise with distance: an
+// assumption farther from the evidence deserves a wider band, capped so a
+// single draw cannot explode.
+func extrapolationJitterScale(ratio float64) float64 {
+	if ratio <= 1 {
+		return 1
+	}
+	return math.Min(4, 1+math.Log2(ratio))
 }
 
 // Result is the full simulation output: the scenario that was run, the
@@ -430,6 +516,13 @@ func Simulate(m Model, sc Scenario, seed int64) (Result, error) {
 	base := m.Curve.Baseline
 	ref := m.Curve.ReferenceUtilization
 	capacitySigma := math.Max(minCapacityUncertainty, m.Curve.CapacityRelativeUncertainty*capacityJitterFraction)
+	extrapRatio := ExtrapolationRatio(m, sc)
+	extrapTier := ExtrapolationTier(extrapRatio)
+	jitterScale := extrapolationJitterScale(extrapRatio)
+	// Resource hints are the scenario's stated assumptions about a constrained
+	// host. They used to be decoration; now they actually scale the model and
+	// the result says which factors were applied.
+	resCapacity, resLatency := resourceHintFactors(sc.ResourceHint)
 
 	// #nosec G404 G115 -- deterministic Monte Carlo for capacity planning, not a security-sensitive random source.
 	rng := rand.New(rand.NewPCG(uint64(seed), 0x9E3779B97F4A7C15))
@@ -451,9 +544,9 @@ func Simulate(m Model, sc Scenario, seed int64) (Result, error) {
 
 	for i := 0; i < sc.Iterations; i++ {
 		capacityFactor := 1 + truncNormal(rng, capacitySigma)
-		capacity := m.Curve.CapacityRPS * capacityFactor
-		latencyNoise := math.Exp(rng.NormFloat64() * latencyJitterSigma)
-		errorNoise := math.Exp(rng.NormFloat64() * errorJitterSigma)
+		capacity := m.Curve.CapacityRPS * capacityFactor * resCapacity
+		latencyNoise := math.Exp(rng.NormFloat64() * latencyJitterSigma * jitterScale)
+		errorNoise := math.Exp(rng.NormFloat64() * errorJitterSigma * jitterScale)
 
 		achievedRPS := sc.TargetRPS
 		if sc.Mode == LoopClosed {
@@ -463,7 +556,7 @@ func Simulate(m Model, sc Scenario, seed int64) (Result, error) {
 		if capacity > 0 {
 			rho = achievedRPS / capacity
 		}
-		amp := amplification(rho, ref) * latencyNoise
+		amp := amplification(rho, ref) * latencyNoise * resLatency
 
 		p50 := base.P50MS * amp
 		p95 := base.P95MS * amp
@@ -546,6 +639,9 @@ func Simulate(m Model, sc Scenario, seed int64) (Result, error) {
 		BreachP99:              breachAssessment("p99_ms", sc.SLAP99MS, p99Breaches, n, hasP99, "P99 latency must be <= threshold"),
 		BreachErrorRate:        breachAssessment("error_rate_pct", sc.MaxErrorRatePct, errBreaches, n, hasErr, "Error rate must be <= threshold"),
 		BreachThroughput:       breachAssessment("min_throughput_rps", sc.MinThroughputRPS, thrBreaches, n, hasThr, "Achieved throughput must be >= threshold"),
+		ExtrapolationRatio:     round2(extrapRatio),
+		ExtrapolationTier:      extrapTier,
+		OutOfDistribution:      extrapTier == ExtrapolationOOD,
 	}
 	if configured {
 		summary.OverallBreachCI = wilsonInterval(slaBreaches, n, 0.95)
@@ -769,6 +865,16 @@ func simulationNotes(sc Scenario, s Summary) []string {
 	}
 	if s.SaturationProbability > 0 {
 		notes = append(notes, fmt.Sprintf("the ramp crosses the latency objective in %.1f%% of draws; the reported saturation time is the median of those draws", s.SaturationProbability*100))
+	}
+	if sc.ResourceHint != nil {
+		if cf, lf := resourceHintFactors(sc.ResourceHint); cf != 1 || lf != 1 {
+			notes = append(notes, fmt.Sprintf("resource hints applied as ASSUMPTIONS (not measurements): capacity x%.2f, latency x%.2f; collect real resource metrics for evidence", cf, lf))
+		}
+	}
+	if s.OutOfDistribution {
+		notes = append(notes, fmt.Sprintf("OUT OF DISTRIBUTION: the scenario offers %.1fx the load the model was fitted on; beyond %.1fx the M/M/1 shape is an assumption, not a fit, and the band was widened accordingly", s.ExtrapolationRatio, MaxInDistributionRatio))
+	} else if s.ExtrapolationTier == ExtrapolationExtended {
+		notes = append(notes, fmt.Sprintf("extrapolated: the scenario offers %.1fx the fitted load (up to %.1fx is treated as an extrapolation of the fitted shape)", s.ExtrapolationRatio, MaxInDistributionRatio))
 	}
 	return notes
 }
