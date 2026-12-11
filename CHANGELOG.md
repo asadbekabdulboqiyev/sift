@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A staircase could lose its final stage to a ticker race**: the per-second sampler raced the run end, so a 16.0s run could end with held seconds 1-15 and a partial record at 17 - the stage analyzer then saw stage 4 as never held and the twin fell back to a single-point fit. On the done signal the sampler now records the complete second the elapsed time proves is missing (the elapsed time decides, not the tick), and the snapshot is ordered by second because the sampler and the final partial record append concurrently. Found by an empirical Node/V8 staircase run: the staged fit now takes the 4-stage path.
+
 ### Added
 
 - **The twin labels extrapolation**: every simulation reports `extrapolation_ratio` (offered load / fitted load), a tier (`interpolated` <=1x, `extrapolated` <=2x, `out-of-distribution` >2x), widens its jitter with distance and warns when out of distribution; the CLI prints the tier. Beyond 2x the M/M/1 shape is an assumption, not a fit, and the result says so instead of looking like an ordinary estimate.
