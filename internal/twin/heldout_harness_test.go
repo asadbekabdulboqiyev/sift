@@ -277,12 +277,13 @@ func TestStagedCapacityIntervalCoverage(t *testing.T) {
 		widthPct := width / float64(ran) * 100
 		t.Logf("sigma=%.0f%%: coverage=%.1f%% mean_width=%.1f%% of mu (%d/%d fits)",
 			sigma*100, cov, widthPct, ran, trials)
-		// Floors pinned from the measured run: the range is an approximate
-		// 92% interval, not a calibrated 95% one, and the test keeps it from
-		// silently regressing back to the bare spread (80.5%) or the
-		// max-biased estimate (0.5%).
-		if cov < 90 {
-			t.Errorf("sigma=%.0f%%: coverage %.1f%% below the measured 90%% floor", sigma*100, cov)
+		// Floors pinned from the measured run: with the small-sample t
+		// quantile the range covers 98.5% (was 92% with z=1.96), so the
+		// ratchet holds it at 95 instead of regressing to the bare spread
+		// (80.5%) or the max-biased estimate (0.5%). It is still an
+		// approximate interval, not a calibrated 95% one.
+		if cov < 95 {
+			t.Errorf("sigma=%.0f%%: coverage %.1f%% below the measured 95%% floor", sigma*100, cov)
 		}
 		if widthPct > 8 {
 			t.Errorf("sigma=%.0f%%: mean width %.1f%% of mu is wider than 8%%", sigma*100, widthPct)

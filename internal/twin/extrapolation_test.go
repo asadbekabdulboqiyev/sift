@@ -106,3 +106,20 @@ func TestSimulateReportsExtrapolation(t *testing.T) {
 		t.Errorf("same seed produced a different summary: %+v vs %+v", again.Summary.P99MS, resFar.Summary.P99MS)
 	}
 }
+
+func TestTQuantile975(t *testing.T) {
+	if got := tQuantile975(0); got != 12.706 {
+		t.Errorf("df=0 = %v, want the df=1 entry (clamped)", got)
+	}
+	prev := tQuantile975(1)
+	for df := 2; df <= 10; df++ {
+		got := tQuantile975(df)
+		if got >= prev {
+			t.Errorf("df=%d = %v, not below df=%d (%v): the t quantile must shrink", df, got, df-1, prev)
+		}
+		prev = got
+	}
+	if got := tQuantile975(1000); got != 1.96 {
+		t.Errorf("df=1000 = %v, want the normal limit 1.96", got)
+	}
+}

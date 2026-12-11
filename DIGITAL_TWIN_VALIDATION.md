@@ -166,6 +166,13 @@ bare spread must never be presented as a confidence interval.
   jitter with distance (capped 4x) and adds a warning note when OOD; the CLI
   prints the tier. Beyond 2x the M/M/1 shape is an assumption, not a fit — this
   is a label, not a calibrated error model.
+- **The capacity range uses a small-sample quantile.** The median's standard
+  error is itself estimated from a handful of stages, so the normal 1.96
+  under-covers. With the Student-t quantile (3.182 at 4 stages) the measured
+  coverage on the analytic harness is 98.5% (was 92.0/92.0/91.5%) with mean
+  width 1.3/3.3/6.6% of mu at 2/5/10% stage noise - still inside the 8% width
+  bound and now conservative rather than optimistic. It remains an
+  approximate interval, not a calibrated 95% one.
 - **Resource hints are real.** The `resource-degradation` preset used to set a
   hint map nothing read. Degraded CPU/memory now scale effective capacity
   (x0.8/x0.9) and elevated/high network latency inflates the baseline

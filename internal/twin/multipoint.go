@@ -14,8 +14,9 @@ package twin
 //
 // Capacity is the median of the per-stage mu estimates; the range across
 // stages, extended by the asymptotic standard error of that median, is the
-// uncertainty (measured ~92% coverage on the analytic harness - see
-// DIGITAL_TWIN_VALIDATION.md, never a calibrated 95% interval). The stage p50
+// uncertainty (measured ~98.5% coverage on the analytic harness with a
+// small-sample t quantile - see DIGITAL_TWIN_VALIDATION.md; it is an
+// approximate interval, never a calibrated 95% one). The stage p50
 // used here is the median of its seconds, not the worst one: the maximum is
 // biased upward by noise and biases the service rate low. Crash/unknown
 // stages are excluded (their latencies measure collapse dynamics, not
@@ -56,15 +57,20 @@ func FitStaged(rep report.Report, opts FitOptions) (Model, bool, error) {
 	// Extend the bare stage range by the sampling error of the median
 	// estimate (asymptotic SE of a median = 1.253*sd/sqrt(n)): four points
 	// give a range that is too optimistic on its own (measured coverage
-	// 80.5% on the analytic harness), and the extended range is what the
-	// coverage test checks.
+	// 80.5% on the analytic harness). The multiplier is the t quantile for
+	// n-1 degrees of freedom, not 1.96: the SE is itself estimated from a
+	// handful of stages, and the normal quantile under-covers (measured
+	// 92% with z=1.96 vs 98.5% with t, mean width 1.3-6.6% of mu).
 	if len(muEsts) >= 2 && capacity > 0 {
 		var ss float64
 		for _, e := range muEsts {
 			ss += (e - capacity) * (e - capacity)
 		}
 		sd := math.Sqrt(ss / float64(len(muEsts)-1))
-		margin := 1.96 * 1.253 * sd / math.Sqrt(float64(len(muEsts)))
+		// t(0.975, df=n-1): 3.182 for the usual 4 stages, approaching 1.96
+		// as stages grow.
+		tQuantile := tQuantile975(len(muEsts) - 1)
+		margin := tQuantile * 1.253 * sd / math.Sqrt(float64(len(muEsts)))
 		low = math.Min(low, capacity-margin)
 		high = math.Max(high, capacity+margin)
 	}
@@ -176,6 +182,19 @@ func lowestStageRPS(rep report.Report) float64 {
 		return 0
 	}
 	return lowest
+}
+
+// tQuantile975 is the two-sided 97.5% Student-t quantile for df degrees of
+// freedom (a lookup for the small df a staircase has; 1.96 beyond the table).
+func tQuantile975(df int) float64 {
+	table := [...]float64{0, 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228}
+	if df < 1 {
+		return table[1]
+	}
+	if df < len(table) {
+		return table[df]
+	}
+	return 1.96
 }
 
 func medianFloat(xs []float64) float64 {

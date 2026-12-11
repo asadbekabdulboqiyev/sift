@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Changed
+
+- **The twin's capacity range uses a small-sample t quantile**: the median's standard error is itself estimated from a handful of stages, so 1.96 under-covered. Measured on the analytic harness: coverage 92% -> 98.5% with mean width 1.3/3.3/6.6% of mu (still under the 8% bound), i.e. now conservative instead of optimistic. It remains an approximate interval, not a calibrated 95% one, and the coverage ratchet is raised from 90 to 95.
+
 ### Fixed
 
 - **A staircase could lose its final stage to a ticker race**: the per-second sampler raced the run end, so a 16.0s run could end with held seconds 1-15 and a partial record at 17 - the stage analyzer then saw stage 4 as never held and the twin fell back to a single-point fit. On the done signal the sampler now records the complete second the elapsed time proves is missing (the elapsed time decides, not the tick), and the snapshot is ordered by second because the sampler and the final partial record append concurrently. Found by an empirical Node/V8 staircase run: the staged fit now takes the 4-stage path.
