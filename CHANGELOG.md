@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Added
+
+- **A real staged-report fixture for the twin**: `testdata/node_staircase.json` is the first staged report in the repo measured on a real server (Node/V8, 8-64 users, recorded 2026-12-11 after the sampler fix). The regression test takes the staged path, requires the capacity estimate within [0.95, 1.2] of the top stage's measured throughput and requires its interval to contain it (measured: 3366 vs 3261 rps, +3.2%, contained).
+
 ### Changed
 
 - **The twin's capacity range uses a small-sample t quantile**: the median's standard error is itself estimated from a handful of stages, so 1.96 under-covered. Measured on the analytic harness: coverage 92% -> 98.5% with mean width 1.3/3.3/6.6% of mu (still under the 8% bound), i.e. now conservative instead of optimistic. It remains an approximate interval, not a calibrated 95% one, and the coverage ratchet is raised from 90 to 95.

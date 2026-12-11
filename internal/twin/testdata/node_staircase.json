@@ -1,0 +1,437 @@
+{
+  "name": "quick-test",
+  "base_url": "http://127.0.0.1:18115/",
+  "load_profile": "step",
+  "started_at": "2026-12-11T11:27:27.181744+05:00",
+  "ended_at": "2026-12-11T11:27:43.201499667+05:00",
+  "duration": 16019755667,
+  "active_users": 64,
+  "total_requests": 52140,
+  "total_errors": 0,
+  "error_rate_pct": 0,
+  "rps": 3254.7312882808906,
+  "status_codes": {
+    "200": 52140
+  },
+  "errors": {},
+  "gate": false,
+  "overall": {
+    "name": "overall",
+    "requests": 52140,
+    "errors": 0,
+    "status_codes": {
+      "200": 52140
+    },
+    "error_types": {},
+    "min": 752166,
+    "avg": 9217017,
+    "max": 513176875,
+    "p50": 9232383,
+    "p95": 19447807,
+    "p99": 19562495
+  },
+  "steps": [
+    {
+      "name": "request",
+      "requests": 52140,
+      "errors": 0,
+      "status_codes": {
+        "200": 52140
+      },
+      "error_types": {},
+      "min": 748916,
+      "avg": 9215477,
+      "max": 513174791,
+      "p50": 9232383,
+      "p95": 19447807,
+      "p99": 19562495
+    }
+  ],
+  "timeline": [
+    {
+      "second": 1,
+      "requests": 3252,
+      "errors": 0,
+      "active_users": 8,
+      "p50_ms": 2.156543,
+      "p99_ms": 4.374527
+    },
+    {
+      "second": 2,
+      "requests": 6508,
+      "errors": 0,
+      "active_users": 8,
+      "p50_ms": 2.154495,
+      "p99_ms": 4.366335
+    },
+    {
+      "second": 3,
+      "requests": 9759,
+      "errors": 0,
+      "active_users": 8,
+      "p50_ms": 2.160639,
+      "p99_ms": 4.370431
+    },
+    {
+      "second": 4,
+      "requests": 13014,
+      "errors": 0,
+      "active_users": 8,
+      "p50_ms": 2.156543,
+      "p99_ms": 4.374527
+    },
+    {
+      "second": 5,
+      "requests": 16273,
+      "errors": 0,
+      "active_users": 16,
+      "p50_ms": 4.603903,
+      "p99_ms": 9.289727
+    },
+    {
+      "second": 6,
+      "requests": 19540,
+      "errors": 0,
+      "active_users": 16,
+      "p50_ms": 4.599807,
+      "p99_ms": 9.273343
+    },
+    {
+      "second": 7,
+      "requests": 22797,
+      "errors": 0,
+      "active_users": 16,
+      "p50_ms": 4.612095,
+      "p99_ms": 9.289727
+    },
+    {
+      "second": 8,
+      "requests": 26057,
+      "errors": 0,
+      "active_users": 16,
+      "p50_ms": 4.603903,
+      "p99_ms": 9.297919
+    },
+    {
+      "second": 9,
+      "requests": 29293,
+      "errors": 0,
+      "active_users": 32,
+      "p50_ms": 9.560063,
+      "p99_ms": 19.202047
+    },
+    {
+      "second": 10,
+      "requests": 32542,
+      "errors": 0,
+      "active_users": 32,
+      "p50_ms": 9.551871,
+      "p99_ms": 19.169279
+    },
+    {
+      "second": 11,
+      "requests": 35797,
+      "errors": 0,
+      "active_users": 32,
+      "p50_ms": 9.527295,
+      "p99_ms": 19.120127
+    },
+    {
+      "second": 12,
+      "requests": 39052,
+      "errors": 0,
+      "active_users": 32,
+      "p50_ms": 9.527295,
+      "p99_ms": 19.103743
+    },
+    {
+      "second": 13,
+      "requests": 42300,
+      "errors": 0,
+      "active_users": 64,
+      "p50_ms": 19.152895,
+      "p99_ms": 38.961151
+    },
+    {
+      "second": 14,
+      "requests": 45552,
+      "errors": 0,
+      "active_users": 64,
+      "p50_ms": 19.398655,
+      "p99_ms": 38.731775
+    },
+    {
+      "second": 15,
+      "requests": 48809,
+      "errors": 0,
+      "active_users": 64,
+      "p50_ms": 19.365887,
+      "p99_ms": 38.666239
+    },
+    {
+      "second": 16,
+      "requests": 52075,
+      "errors": 0,
+      "active_users": 64,
+      "p50_ms": 19.283967,
+      "p99_ms": 38.502399
+    },
+    {
+      "second": 17,
+      "requests": 52140,
+      "errors": 0,
+      "active_users": 64,
+      "partial": true
+    }
+  ],
+  "breaking_point": {
+    "status": "measurable",
+    "current_users": 64,
+    "current_rps": 3254.73,
+    "p99_ms": 19.56,
+    "p95_ms": 19.45,
+    "p50_ms": 9.23,
+    "error_rate_pct": 0,
+    "max_safe_users": 195,
+    "max_safe_rps": 9927.07,
+    "estimated_crash_users": 199,
+    "estimated_crash_rps": 10130.84,
+    "headroom_multiplier": 3.11,
+    "headroom_label": "3.1x current load before crash",
+    "bottleneck_signal": "Latency saturation (queue buildup)",
+    "verdict": "Measured: no crash up to 64 users.",
+    "curve": [
+      {
+        "users": 9,
+        "rps": 451.79,
+        "p99_ms": 13.94,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 18,
+        "rps": 903.59,
+        "p99_ms": 14.61,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 27,
+        "rps": 1355.38,
+        "p99_ms": 15.36,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 36,
+        "rps": 1807.18,
+        "p99_ms": 16.19,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 44,
+        "rps": 2258.97,
+        "p99_ms": 17.11,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 53,
+        "rps": 2710.76,
+        "p99_ms": 18.14,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 62,
+        "rps": 3162.56,
+        "p99_ms": 19.31,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 71,
+        "rps": 3614.35,
+        "p99_ms": 20.63,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 80,
+        "rps": 4066.14,
+        "p99_ms": 22.15,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 89,
+        "rps": 4517.94,
+        "p99_ms": 23.91,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 98,
+        "rps": 4969.73,
+        "p99_ms": 25.98,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 107,
+        "rps": 5421.53,
+        "p99_ms": 28.44,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 115,
+        "rps": 5873.32,
+        "p99_ms": 31.41,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 124,
+        "rps": 6325.11,
+        "p99_ms": 35.07,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 133,
+        "rps": 6776.91,
+        "p99_ms": 39.7,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 142,
+        "rps": 7228.7,
+        "p99_ms": 45.74,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 151,
+        "rps": 7680.49,
+        "p99_ms": 53.94,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 160,
+        "rps": 8132.29,
+        "p99_ms": 65.74,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 169,
+        "rps": 8584.08,
+        "p99_ms": 84.13,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 178,
+        "rps": 9035.88,
+        "p99_ms": 116.82,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 187,
+        "rps": 9487.67,
+        "p99_ms": 191.03,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 195,
+        "rps": 9939.46,
+        "p99_ms": 523.89,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 204,
+        "rps": 10147.76,
+        "p99_ms": 2663.9,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 213,
+        "rps": 10147.76,
+        "p99_ms": 2663.9,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 222,
+        "rps": 10147.76,
+        "p99_ms": 2663.9,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 231,
+        "rps": 10147.76,
+        "p99_ms": 2663.9,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 240,
+        "rps": 10147.76,
+        "p99_ms": 2663.9,
+        "error_rate_pct": 0
+      },
+      {
+        "users": 249,
+        "rps": 10147.76,
+        "p99_ms": 2663.9,
+        "error_rate_pct": 0
+      }
+    ],
+    "model": "M/M/1 tail approximation",
+    "stages": [
+      {
+        "stage": 1,
+        "users": 8,
+        "rps": 3253.5,
+        "p50_ms": 2.160639,
+        "p50_median_ms": 2.156543,
+        "p99_ms": 4.374527,
+        "error_rate_pct": 0,
+        "requests": 13014,
+        "errors": 0,
+        "verdict": "safe"
+      },
+      {
+        "stage": 2,
+        "users": 16,
+        "rps": 3260.75,
+        "p50_ms": 4.612095,
+        "p50_median_ms": 4.603903,
+        "p99_ms": 9.297919,
+        "error_rate_pct": 0,
+        "requests": 13043,
+        "errors": 0,
+        "verdict": "safe"
+      },
+      {
+        "stage": 3,
+        "users": 32,
+        "rps": 3248.75,
+        "p50_ms": 9.560063,
+        "p50_median_ms": 9.551871,
+        "p99_ms": 19.202047,
+        "error_rate_pct": 0,
+        "requests": 12995,
+        "errors": 0,
+        "verdict": "safe"
+      },
+      {
+        "stage": 4,
+        "users": 64,
+        "rps": 3255.75,
+        "p50_ms": 19.398655,
+        "p50_median_ms": 19.365887,
+        "p99_ms": 38.961151,
+        "error_rate_pct": 0,
+        "requests": 13023,
+        "errors": 0,
+        "verdict": "safe"
+      }
+    ],
+    "measured_safe_users": 64,
+    "measured_safe_rps": 3255.75,
+    "no_crash_up_to_users": 64
+  },
+  "capacity_plan": {
+    "steps": [
+      8,
+      16,
+      32,
+      64
+    ],
+    "step_duration": 4
+  }
+}
