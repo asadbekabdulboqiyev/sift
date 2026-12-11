@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Security
+
+- **Semgrep's Go audit ruleset is clean**: 12 findings were triaged. One was a real improvement (the TCP template probe's TLS client now states `MinVersion: TLS1.2` explicitly, which is the Go client default). The rest are justified and now carry `nosemgrep` with the reason inline: cookies whose `Secure`/`HttpOnly` follow the request TLS state or Chromium's own cookie store, JA3's specification-mandated MD5 (an identifier, not a security hash), caller-seeded Monte Carlo and retry jitter `math/rand`, a plain JSON tree walk, and a WebSocket upgrade whose `CheckOrigin` is already `sameOrigin`. Re-running `semgrep scan --config p/golang` reports 0 findings.
+
 ### Added
 
 - **A real staged-report fixture for the twin**: `testdata/node_staircase.json` is the first staged report in the repo measured on a real server (Node/V8, 8-64 users, recorded 2026-12-11 after the sampler fix). The regression test takes the staged path, requires the capacity estimate within [0.95, 1.2] of the top stage's measured throughput and requires its interval to contain it (measured: 3366 vs 3261 rps, +3.2%, contained).
