@@ -17,6 +17,8 @@ a promise of future work.
 
 ### Added
 
+- **Every fuzz target now fuzzes in CI**: nine targets existed but only ran their seed corpus in `go test` - including the transparency log's inclusion/consistency verifiers, tree-head signature verification and on-disk log parser, plus the pentest report parser, authorization rule unmarshaler, confusable-character detector and two scanner probes. All nine passed a local smoke fuzz and were added to the CI matrix (16 -> 25 targets); the stale "nine targets" comment now matches.
+
 - **A battery for the breaking-point renderers**: `bpCardHTML` interpolates server-derived strings into HTML and `bpCurveSVG` into SVG attributes with no Go counterpart. The node battery pins `bpEsc`/`bpNum`, proves a hostile payload in every string field leaves the HTML tag structure unchanged, and requires no `NaN`/`Infinity`/`undefined` in the output over 100 randomized cases plus missing/wrongly typed fields. Mutation-checked: dropping the quote escape fails it.
 
 - **A battery for the browser-side Merkle verifier**: `app-16-translog.js` reimplements RFC 6962 inclusion verification on purpose (independence from the Go engine), so nothing pinned it. The new node battery cross-checks it against a separately written recursive reference (MTH/PATH) over 100 randomized (size, index) pairs and requires tampered leaves, roots and proof nodes, truncated or extended proofs and the wrong index to be rejected. It was proven to catch a swapped-hash mutation (96/100 cases failed).

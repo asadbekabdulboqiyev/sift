@@ -172,7 +172,7 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 - **Coverage:** 79.0% overall, 80.2% excluding generated `.pb.go` files (measured 2026-12-11); CI floor is 75%.
 - **Vulnerabilities:** 0 from `govulncheck` in reachable code.
 - **CI:** 16 jobs, including full-repo lint, the coverage gate, fuzzing, the Go/JavaScript verifier parity, the container scans and a single `ci-ok` aggregate; every action is SHA-pinned. The olympiad demo and the certificate/evidence flows are CI jobs too, so they cannot rot silently.
-- **Fuzzing:** 16 coverage-guided targets in CI over every parser that reads untrusted bytes: HTTP streams and HAR, JWT/Set-Cookie/CSP, certificates (JSON, markers, PDF), policy files, URL look-alikes, OIDC tokens, template YAML and its DSL, the evidence bundle and its samples sidecar, and the twin fitter.
+- **Fuzzing:** 25 coverage-guided targets in CI over every parser that reads untrusted bytes: HTTP streams and HAR, JWT/Set-Cookie/CSP, certificates (JSON, markers, PDF), pentest reports, policy and authorization rules, URL look-alikes and confusables, OIDC tokens, template YAML and its DSL, the evidence bundle and its samples sidecar, the twin fitter, and the transparency log (inclusion/consistency proofs, tree-head signatures, the on-disk log parser).
 - **Independent verifiers:** the same evidence is checked by three implementations that share no code - Go, Python for evidence bundles, JavaScript for certificates - and CI fails when their verdicts disagree.
 - **Modules:** `go mod tidy` reports no changes.
 

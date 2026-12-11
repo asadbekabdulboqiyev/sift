@@ -592,8 +592,8 @@ jobs:
   # A security scanner's input is hostile by construction, and the replay tool
   # parses capture files and TCP streams nobody controls. Table tests sample
   # those parsers; this job explores them. Each target runs for 180s (three
-  # minutes; 45s mostly re-ran the seed corpus). The nine targets run in
-  # parallel, so the job still fits in its 20-minute budget. The corpus is
+  # minutes; 45s mostly re-ran the seed corpus). The twenty-five targets run
+  # in parallel, so the job still fits in its 20-minute budget. The corpus is
   # cached across runs instead of restarting from the seed set.
   fuzz:
     name: Fuzz ${{ matrix.target }}
@@ -657,6 +657,39 @@ jobs:
           - target: FuzzDetectBrandLookalike
             package: ./internal/urlcheck/
             corpus: internal/urlcheck
+          # The transparency log is the evidence anchor: proof and signature
+          # verification are trust boundaries, and the on-disk parser reads
+          # whatever is in the log directory.
+          - target: FuzzVerifyInclusion
+            package: ./internal/translog/
+            corpus: internal/translog
+          - target: FuzzVerifyConsistency
+            package: ./internal/translog/
+            corpus: internal/translog
+          - target: FuzzTreeHeadSignature
+            package: ./internal/translog/
+            corpus: internal/translog
+          - target: FuzzParseNew
+            package: ./internal/translog/
+            corpus: internal/translog
+          # Pentest report JSON and authorization rules are operator input.
+          - target: FuzzParsePentestReport
+            package: ./internal/certificate/
+            corpus: internal/certificate
+          - target: FuzzRuleUnmarshal
+            package: ./internal/authz/
+            corpus: internal/authz
+          # URL look-alike detection and the scanner's arithmetic/body probes
+          # parse target-controlled strings.
+          - target: FuzzConfusableChars
+            package: ./internal/urlcheck/
+            corpus: internal/urlcheck
+          - target: FuzzArithmeticInQuery
+            package: ./internal/scanner/
+            corpus: internal/scanner
+          - target: FuzzIntrusiveBodyHasNumber
+            package: ./internal/scanner/
+            corpus: internal/scanner
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
