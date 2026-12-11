@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Added
+
+- **Two more ratchets against silent documentation rot**: every `examples/*.yaml` scenario is loaded by a test (a schema change that invalidates a guide now fails the suite), and every relative markdown link in the repo must resolve (65 checked; proven to catch a deliberately broken one).
+
 ### Security
 
 - **hadolint is clean**: the apk package pinning and the deliberate separate version-check layers are now justified inline (`# hadolint ignore=` directly above each), so `hadolint Dockerfile Dockerfile.master Dockerfile.worker` reports nothing.
