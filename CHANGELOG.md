@@ -13,6 +13,8 @@ a promise of future work.
 
 ### Added
 
+- **A battery for the admin bypass panel**: the bypass disables authorization, so its display must not lie. The node battery pins the ON/OFF text and class, `seconds_left` as authoritative with `expires_at` only a fallback, no NaN countdown for a malformed timestamp, the padded `Xm SSs left` format, exactly one status refetch at expiry (no request storm) and the two-interval lifecycle (started once, both cleared, restartable).
+
 - **A battery for the view shell**: `showView` is the dashboard's router. The node battery pins that an unknown stored or requested view id is ignored, a throwing localStorage degrades quietly, `silent` navigation does not persist, exactly one view and one sidebar link are active, the per-view loaders and admin tracking fire, and the Alt+<n> shortcut plus the secret-hash and five-click admin reveals behave (including the 1.2s click window).
 
 - **A battery for the OWASP scan panel**: the status mapping (`NOT TESTED` and unknown values are `skip`, never a pass), the row shape (four cells, badge class, at most four findings plus a "+N more" row, evidence only for a matching title), textContent-only rendering with a hostile payload, the gate line, and the structural invariant that the findings wrap keeps its children across renders (an earlier bug orphaned the list after the first scan). Mutation-checked: a status mapping that treats unknown as a pass and one `innerHTML` both fail it.

@@ -159,3 +159,14 @@ func TestScanPanelsJSBattery(t *testing.T) {
 func TestShellJSBattery(t *testing.T) {
 	runJSBattery(t, "shell_battery.js", "ok: shell cases")
 }
+
+// TestAdminJSBattery runs the node-based battery for the admin bypass panel.
+//
+// The bypass disables authorization, so its display must not lie: the battery
+// pins the ON/OFF text and class, seconds_left as authoritative with
+// expires_at only a fallback, no NaN countdown for a malformed timestamp, the
+// padded countdown format, exactly one status refetch at expiry (no request
+// storm) and the interval lifecycle.
+func TestAdminJSBattery(t *testing.T) {
+	runJSBattery(t, "admin_battery.js", "ok: admin cases")
+}
