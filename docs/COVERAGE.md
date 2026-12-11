@@ -12,6 +12,12 @@ This document tracks test coverage status and policy for Sift.
 | Uncovered/low-covered areas (real code) | `store/memstore` 0%, `tenant` 0%, `version` 0%, `auditdb` 0%, parts of `replay/pcap`, engine internals | Requires targeted tests |
 | CLI entrypoints (`cmd/*/main.go`) | 0.0% | Expected; `main()` is typically not exercised by unit tests |
 
+## Current measurement (2026-12-11, local)
+
+| Metric | Value | How it was measured |
+|---|---:|---|
+| Aggregate suite | **79.0%** overall; **80.2%** excluding generated `.pb.go` files | `go test -p 1 -count=1 -covermode=atomic -coverpkg=./... -coverprofile=... ./...` (local, no `-race`; CI adds `-race`) |
+
 ## Current measurement (2026-12-08, local)
 
 | Metric | Value | How it was measured |

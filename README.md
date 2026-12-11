@@ -169,7 +169,7 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 ## Quality status (current)
 
 - **Lint:** 0 issues from `golangci-lint run ./...`; CI lints the whole repository on every run with no `only-new-issues` ratchet.
-- **Coverage:** 77.0% overall, 78.5% excluding generated `.pb.go` files (measured 2026-12-11); CI floor is 75%.
+- **Coverage:** 79.0% overall, 80.2% excluding generated `.pb.go` files (measured 2026-12-11); CI floor is 75%.
 - **Vulnerabilities:** 0 from `govulncheck` in reachable code.
 - **CI:** 16 jobs, including full-repo lint, the coverage gate, fuzzing, the Go/JavaScript verifier parity, the container scans and a single `ci-ok` aggregate; every action is SHA-pinned. The olympiad demo and the certificate/evidence flows are CI jobs too, so they cannot rot silently.
 - **Fuzzing:** 16 coverage-guided targets in CI over every parser that reads untrusted bytes: HTTP streams and HAR, JWT/Set-Cookie/CSP, certificates (JSON, markers, PDF), policy files, URL look-alikes, OIDC tokens, template YAML and its DSL, the evidence bundle and its samples sidecar, and the twin fitter.
