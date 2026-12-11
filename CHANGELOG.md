@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The DSL modulo panicked on a fractional divisor**: `%` checked whether the float divisor was zero, then computed `int64(left) % int64(right)` - so `10 % 0.5` passed the check and panicked with `integer divide by zero` (found by the new `FuzzEvalDSL` target on CI). The divisor is now the truncated integer that is actually used. The DSL also gained its first direct unit tests (arithmetic and precedence, comparisons, boolean logic, environment variables, functions, and error cases), since only template-level tests covered it before.
+
 ### Security
 
 - **A ratchet keeps the Go pin consistent**: an archguard test compares the patch-level `go` directive in go.mod with every `golang:X.Y.Z` builder image in the three Dockerfiles, so the mismatch that turned the Docker and Trivy jobs red is a local test failure now (proven by temporarily reverting one pin).

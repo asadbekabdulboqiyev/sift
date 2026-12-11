@@ -562,10 +562,13 @@ func evalDSLBinary(n *dslNode, env dslEnv) (dslValue, error) {
 			}
 			return numVal(lf / rf), nil
 		case "%":
-			if rf == 0 {
+			// The divisor is the truncated integer, not the float: 0.5 is
+			// non-zero as a float but int64(0.5) is 0, and x % 0 panics.
+			li, ri := int64(lf), int64(rf)
+			if ri == 0 {
 				return dslValue{}, fmt.Errorf("modulo by zero")
 			}
-			return numVal(float64(int64(lf) % int64(rf))), nil
+			return numVal(float64(li % ri)), nil
 		}
 	case "==", "!=", ">", "<", ">=", "<=":
 		return boolVal(compareDSL(left, right, n.op)), nil
