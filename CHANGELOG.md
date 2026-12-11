@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Security
+
+- **Zero reachable vulnerabilities again**: `govulncheck` flagged 5 stdlib advisories in Go 1.26.11 (net/http, mime/multipart, x/net IDNA) and 2 in golang.org/x/net v0.62.0. The module now pins Go 1.26.12 and x/net v0.64.0 (with the x/sync, x/sys, x/text versions they require); `govulncheck ./...` reports 0 affecting our code, and the CI govulncheck job that had been red goes green.
+
 ### Added
 
 - **The olympiad demo runs in CI**: `scripts/olympiad-demo.sh` (seal -> verify -> tamper one byte -> verifier refuses -> restore, plus the URL-safety check) is the live pitch, and nothing kept it from rotting. A new `Olympiad demo` job runs it on every push and feeds `ci-ok`. Verified locally first: exit 0, the honest bundle passed with 16 checks and the tampered one was refused with 3 of 15 checks failed.

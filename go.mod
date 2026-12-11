@@ -3,10 +3,12 @@ module github.com/asadbekabdulboqiyev/sift
 // Patch-pinned on purpose. A `go 1.26` or `go 1.26.0` directive lets any
 // 1.26.x toolchain build this module, including 1.26.10, which carries
 // GO-2026-6859 (net/http: MaxBytesReader header race reachable by a remote
-// peer). CI already pins the same version; pinning it here makes the local
-// build use it too, so `go build` on a developer machine cannot silently
-// produce a binary with a known reachable advisory.
-go 1.26.11
+// peer); 1.26.11 still carries GO-2026-7037/7039/7049/7051/7052 (net/http,
+// mime/multipart and x/net IDNA), which govulncheck flags as reachable.
+// 1.26.12 fixes all of them. CI pins the same version; pinning it here makes
+// the local build use it too, so `go build` on a developer machine cannot
+// silently produce a binary with a known reachable advisory.
+go 1.26.12
 
 require (
 	github.com/antchfx/htmlquery v1.3.5
@@ -22,9 +24,9 @@ require (
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
-	golang.org/x/crypto v0.58.0
-	golang.org/x/net v0.62.0
-	golang.org/x/sys v0.49.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
+	golang.org/x/sys v0.50.0
 	google.golang.org/grpc v1.83.2
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
@@ -51,8 +53,8 @@ require (
 	go.opentelemetry.io/otel/log v1.47.0 // indirect
 	go.opentelemetry.io/otel/metric v1.47.0 // indirect
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
-	golang.org/x/sync v0.24.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
 )
