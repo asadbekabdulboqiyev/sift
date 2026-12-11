@@ -10,10 +10,10 @@
 #     -e SS_TOKEN="$TOKEN" \
 #     ghcr.io/asadbekabdulboqiyev/sift-master:0.18.1
 
-# Exact Go patch + digest, matching the `go 1.26.11` directive in go.mod.
+# Exact Go patch + digest, matching the `go 1.26.12` directive in go.mod.
 # GOTOOLCHAIN=local makes a mismatch a hard build error instead of a silent
 # toolchain download from the network during `go mod download`.
-FROM golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f AS builder
+FROM golang:1.26.12@sha256:2c0eaf6743e8e92dbd002be17345b4abe0579a4c76cb393d2bd7cf1c6d23f8bb AS builder
 
 ENV GOTOOLCHAIN=local
 

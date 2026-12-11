@@ -22,10 +22,11 @@ permissions:
 # comment and still proposes upgrades. Resolved with `git ls-remote --tags
 # <repo>`; do not replace a pin with a bare tag to "simplify" it.
 env:
-  # Go is patch-pinned in ONE place: the `go 1.26.11` directive in go.mod, which
+  # Go is patch-pinned in ONE place: the `go 1.26.12` directive in go.mod, which
   # every setup-go step below reads via `go-version-file: go.mod`. A "1.26" pin
-  # could silently select 1.26.10, which carries GO-2026-6859 (a reachable
-  # net/http MaxBytesReader header-race crash fixed in 1.26.11).
+  # could silently select an older patch with reachable stdlib advisories
+  # (GO-2026-6859 in 1.26.10; GO-2026-7037/7039/7049/7051/7052 in 1.26.11 - all
+  # fixed in 1.26.12).
   # Pinned tool versions so CI failures are never caused by a tool auto-update.
   # Must be built with a Go >= the module's, or the linter refuses to load the
   # config: "the Go language version (go1.24) used to build golangci-lint is

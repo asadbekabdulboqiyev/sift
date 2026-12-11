@@ -22,11 +22,11 @@
 ###############################################################################
 
 # ── Stage 1: build ──────────────────────────────────────────────────────────
-# Exact Go patch + digest, matching the `go 1.26.11` directive in go.mod.
+# Exact Go patch + digest, matching the `go 1.26.12` directive in go.mod.
 # The old `golang:1.26-alpine` tag floated to any 1.26.x; with GOTOOLCHAIN=auto
 # a lower patch made the builder silently download a toolchain during the
 # build. Pinning both sides removes that hidden network/supply-chain step.
-FROM golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS builder
+FROM golang:1.26.12-alpine@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674 AS builder
 
 # Fail loudly if go.mod ever moves ahead of the pinned builder instead of
 # pulling a different compiler behind the build's back.

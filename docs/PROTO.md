@@ -18,7 +18,7 @@ regeneration into a diff unrelated to the schema. The versions are pinned in
 | `protoc` | 36.0 (generated header: `protoc v7.36.0`) |
 | `protoc-gen-go` | v1.36.12 |
 | `protoc-gen-go-grpc` | v1.6.2 |
-| Go | 1.26.11 (from `go.mod` / CI) |
+| Go | 1.26.12 (from `go.mod` / CI) |
 
 Install them locally:
 

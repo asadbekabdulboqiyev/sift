@@ -19,9 +19,9 @@ permissions:
   packages: write
 
 env:
-  # Go is patch-pinned in one place only: `go 1.26.11` in go.mod, read by every
-  # setup-go step through `go-version-file`. "1.26" could silently select the
-  # vulnerable 1.26.10 toolchain (GO-2026-6859).
+  # Go is patch-pinned in one place only: `go 1.26.12` in go.mod, read by every
+  # setup-go step through `go-version-file`. "1.26" could silently select an
+  # older patch with reachable stdlib advisories (see the go.mod comment).
   GORELEASER_VERSION: "v2.5.1"
 
 jobs:

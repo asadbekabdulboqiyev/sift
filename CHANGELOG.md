@@ -9,6 +9,9 @@ a promise of future work.
 
 ### Security
 
+- **The container builders match the Go pin**: the Dockerfiles pinned `golang:1.26.11`, so with `GOTOOLCHAIN=local` every image build failed once go.mod required 1.26.12 (`go.mod requires go >= 1.26.12`), and the Trivy scans failed with it. All three Dockerfiles now pin `golang:1.26.12` (alpine and debian, digest-pinned) and the comments in go.mod, the workflows and PROTO.md agree on one version.
+
+
 - **Zero reachable vulnerabilities again**: `govulncheck` flagged 5 stdlib advisories in Go 1.26.11 (net/http, mime/multipart, x/net IDNA) and 2 in golang.org/x/net v0.62.0. The module now pins Go 1.26.12 and x/net v0.64.0 (with the x/sync, x/sys, x/text versions they require); `govulncheck ./...` reports 0 affecting our code, and the CI govulncheck job that had been red goes green.
 
 ### Added
