@@ -221,3 +221,106 @@ func TestNilProviderSafe(t *testing.T) {
 	}
 	_ = time.Second
 }
+
+// The tracing wrapper must not hide the capabilities of the writer beneath it:
+// streaming responses need Flusher, WebSocket upgrades need Hijacker, and
+// http.ResponseController needs Unwrap.
+func TestMiddlewarePreservesWriterCapabilities(t *testing.T) {
+	p, _ := withInMemory(t, Config{})
+	flushed := false
+	under := &flushWriter{ResponseRecorder: httptest.NewRecorder(), onFlush: func() { flushed = true }}
+	h := p.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := w.(http.Flusher); !ok {
+			t.Error("wrapped writer lost http.Flusher")
+		}
+		w.(http.Flusher).Flush()
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			t.Error("wrapped writer lost Unwrap")
+			return
+		}
+		if u.Unwrap() != under {
+			t.Error("Unwrap did not return the underlying writer")
+		}
+	}))
+	h.ServeHTTP(under, httptest.NewRequest(http.MethodGet, "/stream", nil))
+	if !flushed {
+		t.Error("Flush did not reach the underlying writer")
+	}
+}
+
+// A recorder cannot hijack; the wrapper reports that as an error instead of
+// panicking or silently succeeding.
+func TestStatusRecorderHijackUnsupported(t *testing.T) {
+	rec := &statusRecorder{ResponseWriter: httptest.NewRecorder(), status: http.StatusOK}
+	if _, _, err := rec.Hijack(); err == nil {
+		t.Fatal("Hijack on a non-hijackable writer should fail")
+	}
+}
+
+// NewWithExporter and Tracer are the embedding seam: both must work without a
+// network collector.
+func TestNewWithExporterTracer(t *testing.T) {
+	exp := tracetest.NewInMemoryExporter()
+	p := NewWithExporter(Config{ServiceName: "embed"}, exp)
+	t.Cleanup(func() {
+		_ = p.Shutdown(context.Background())
+		SetGlobal(nil)
+	})
+	if p.Tracer() == nil {
+		t.Fatal("Tracer() = nil")
+	}
+	_, sp := p.Start(context.Background(), "seam")
+	if !sp.IsRecording() {
+		t.Error("span from the seam should record")
+	}
+	sp.End()
+	if err := p.ForceFlush(context.Background()); err != nil {
+		t.Fatalf("flush: %v", err)
+	}
+	if got := len(exp.GetSpans()); got != 1 {
+		t.Errorf("got %d spans, want 1", got)
+	}
+}
+
+func TestEnvBoolInvalidFallsBack(t *testing.T) {
+	t.Setenv("SIFT_TEST_BOOL", "not-a-bool")
+	if envBool("SIFT_TEST_BOOL", true) != true {
+		t.Error("invalid value should return the default")
+	}
+	t.Setenv("SIFT_TEST_BOOL", "false")
+	if envBool("SIFT_TEST_BOOL", true) != false {
+		t.Error("valid value should win over the default")
+	}
+}
+
+// A 2xx response must not be recorded as an error, and a handler that writes
+// without an explicit WriteHeader is traced as 200.
+func TestMiddlewareOKStatus(t *testing.T) {
+	p, exp := withInMemory(t, Config{})
+	h := p.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/ok", nil))
+	if err := p.ForceFlush(context.Background()); err != nil {
+		t.Fatalf("flush: %v", err)
+	}
+	spans := exp.GetSpans()
+	if len(spans) != 1 {
+		t.Fatalf("got %d spans, want 1", len(spans))
+	}
+	if v, _ := attr(spans[0], "http.status_code"); v != "200" {
+		t.Errorf("http.status_code = %q, want 200", v)
+	}
+	if len(spans[0].Events) != 0 {
+		t.Errorf("2xx recorded %d events, want none", len(spans[0].Events))
+	}
+}
+
+// flushWriter is an httptest recorder that also implements http.Flusher.
+type flushWriter struct {
+	*httptest.ResponseRecorder
+	onFlush func()
+}
+
+func (f *flushWriter) Flush() { f.onFlush() }

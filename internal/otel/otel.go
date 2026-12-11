@@ -6,8 +6,10 @@
 package otel
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -287,6 +289,31 @@ type statusRecorder struct {
 	http.ResponseWriter
 	status      int
 	wroteHeader bool
+}
+
+// Unwrap exposes the underlying writer to http.ResponseController, so code
+// that uses it (deadline, flush, hijack) still reaches the real connection
+// through the tracing wrapper.
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
+// Flush forwards to the underlying writer when it can flush. Without this an
+// SSE or streaming response wrapped by Middleware would buffer until the
+// handler returns.
+func (r *statusRecorder) Flush() {
+	if f, ok := r.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// Hijack forwards to the underlying writer when it can hijack, which is what
+// a WebSocket upgrade needs. httptest recorders cannot, and return an error
+// like they would without the wrapper.
+func (r *statusRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	h, ok := r.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, fmt.Errorf("otel: underlying %T cannot hijack", r.ResponseWriter)
+	}
+	return h.Hijack()
 }
 
 func (r *statusRecorder) WriteHeader(code int) {

@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The tracing middleware no longer hides the writer beneath it**: `statusRecorder` now forwards `Flush` (SSE/streaming would otherwise buffer), `Hijack` (a WebSocket upgrade behind `Middleware` would fail) and `Unwrap` (for `http.ResponseController`). Its tests also cover the embedding seam (`NewWithExporter`, `Tracer`), the 200 path (no error event) and invalid env booleans: `internal/otel` coverage 74.3% -> 91.0%.
+
 ### Added
 
 - **A CLI help ratchet**: every command the CLI advertises in `knownCommands` must answer `--help` with exit 0 and some text. It found three real UX defects (below).
