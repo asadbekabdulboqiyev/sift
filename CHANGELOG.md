@@ -9,6 +9,7 @@ a promise of future work.
 
 ### Security
 
+- **A ratchet keeps the Go pin consistent**: an archguard test compares the patch-level `go` directive in go.mod with every `golang:X.Y.Z` builder image in the three Dockerfiles, so the mismatch that turned the Docker and Trivy jobs red is a local test failure now (proven by temporarily reverting one pin).
 - **The container builders match the Go pin**: the Dockerfiles pinned `golang:1.26.11`, so with `GOTOOLCHAIN=local` every image build failed once go.mod required 1.26.12 (`go.mod requires go >= 1.26.12`), and the Trivy scans failed with it. All three Dockerfiles now pin `golang:1.26.12` (alpine and debian, digest-pinned) and the comments in go.mod, the workflows and PROTO.md agree on one version.
 
 
