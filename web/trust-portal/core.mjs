@@ -9,7 +9,7 @@
 // delegated to web/verifier/vpmp.mjs, the same module the Go<=>JS parity test
 // compares check by check with the Go verifier.
 
-import { verifyBundle, sha256, bytesToHex, hexToBytes } from '../verifier/vpmp.mjs';
+import { verifyBundle, sha256, bytesToHex, hexToBytes, bundleDigestHex, parseJSONStrict } from '../verifier/vpmp.mjs';
 
 export const TRUST_FORMAT = 'sift-trust/v1';
 export const BUNDLE_FORMAT = 'vpmp/v1';
@@ -340,6 +340,52 @@ function matchJsonEnd(s, start) {
     }
   }
   return -1;
+}
+
+/* ------------------------------------------------------------------------- */
+/* display data that is re-derived from the signed bundle                      */
+/* ------------------------------------------------------------------------- */
+
+// digestOf recomputes the canonical bundle digest from the text. The verifier
+// reports the digest it checked; this helper lets the demo show the *original*
+// digest next to the tampered one, so the failure is visible and not asserted.
+export function digestOf(bundleText) {
+  try {
+    return bundleDigestHex(parseJSONStrict(String(bundleText)));
+  } catch {
+    return '';
+  }
+}
+
+// latencyHistogram merges the workers' committed latency histograms into one
+// ascending list of {upperNs, count}. Both values are BigInt: the histogram is
+// part of the signed evidence and must not lose precision in a float.
+export function latencyHistogram(bundleText) {
+  let b;
+  try {
+    b = parseJSONStrict(String(bundleText));
+  } catch {
+    return [];
+  }
+  const merged = new Map();
+  for (const w of Array.isArray(b?.workers) ? b.workers : []) {
+    const hist = w?.aggregate?.hist;
+    if (!hist || typeof hist !== 'object') continue;
+    for (const [k, v] of Object.entries(hist)) {
+      let upper;
+      let count;
+      try {
+        upper = BigInt(k);
+        count = typeof v === 'bigint' ? v : BigInt(v);
+      } catch {
+        continue;
+      }
+      merged.set(upper, (merged.get(upper) || 0n) + count);
+    }
+  }
+  return [...merged.entries()]
+    .sort((a, b2) => (a[0] < b2[0] ? -1 : a[0] > b2[0] ? 1 : 0))
+    .map(([upperNs, count]) => ({ upperNs, count }));
 }
 
 /* ------------------------------------------------------------------------- */

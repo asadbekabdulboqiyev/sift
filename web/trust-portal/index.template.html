@@ -13,13 +13,11 @@
 <body>
 <div class="app">
 
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">S</div>
-      <div>
-        <div class="brand-name">Sift</div>
-        <div class="brand-sub" data-i18n="app.tagline">Sift · Trust Portal</div>
-      </div>
+  <header class="masthead">
+    <div class="wordmark">
+      <span class="wordmark-glyph" aria-hidden="true">S</span>
+      <span class="wordmark-name">SIFT</span>
+      <span class="wordmark-sub">TRUST PORTAL</span>
     </div>
     <div class="controls">
       <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle theme" title="Toggle theme">◐</button>
@@ -31,99 +29,153 @@
   </header>
 
   <section class="hero">
-    <div class="eyebrow">vpmp/v1 · web crypto · client-side</div>
-    <h1 data-i18n="app.title">Cryptographic Trust Verifier</h1>
-    <p data-i18n="app.lead">Verify a Sift certificate completely offline. Every check runs in this page with the Web Crypto API: the signature, the canonical digest and the Merkle commitments are recomputed from the file itself. Nothing is uploaded.</p>
-    <div class="offline-pill"><span class="dot" aria-hidden="true"></span><span data-i18n="app.offline">zero backend · works offline</span></div>
-  </section>
-
-  <section class="verdict" id="verdict" data-state="idle" aria-live="polite">
-    <div class="verdict-icon" id="verdictIcon" aria-hidden="true">◇</div>
-    <div class="verdict-main">
-      <span class="verdict-badge" id="verdictBadge" data-i18n="verdict.awaiting">AWAITING EVIDENCE</span>
-      <div class="verdict-title" id="verdictTitle" data-i18n="verdict.awaitingTitle">No certificate loaded</div>
-      <div class="verdict-sub" id="verdictSub" data-i18n="verdict.awaitingSub">Scan a QR code, drop a certificate file, or load the sample to see the proof pipeline.</div>
-      <div class="verdict-reason hidden" id="verdictReason"></div>
-      <dl class="verdict-meta hidden" id="verdictMeta"></dl>
+    <div class="hero-kicker">
+      <span class="pulse" aria-hidden="true"></span>
+      <span data-i18n="app.kicker">vpmp/v1 · web crypto · zero backend</span>
+    </div>
+    <h1 data-i18n="app.title">Trust, recomputed.</h1>
+    <p class="hero-lead" data-i18n="app.lead">Verify a Sift certificate completely offline. Every check runs in this page with the Web Crypto API: the signature, the canonical digest and the Merkle commitments are recomputed from the file itself. Nothing is uploaded.</p>
+    <div class="hero-meta">
+      <span class="offline-pill"><span class="dot" aria-hidden="true"></span><span data-i18n="app.offline">works offline</span></span>
+      <span class="hero-note" data-i18n="app.standards">RFC 6962 · RFC 8032 · canonical JSON</span>
     </div>
   </section>
 
-  <section class="grid">
+  <section class="verdict" id="verdict" data-state="idle" aria-live="polite">
+    <div class="seal" id="verdictSeal" aria-hidden="true"></div>
+    <div class="verdict-copy">
+      <span class="verdict-badge" id="verdictBadge" data-i18n="verdict.awaiting">AWAITING EVIDENCE</span>
+      <h2 class="verdict-title" id="verdictTitle" data-i18n="verdict.awaitingTitle">No certificate loaded</h2>
+      <p class="verdict-sub" id="verdictSub" data-i18n="verdict.awaitingSub">Scan a QR code, drop a certificate file, or load the sample to see the proof pipeline.</p>
+      <div class="verdict-reason" id="verdictReason" hidden></div>
+      <dl class="verdict-meta" id="verdictMeta"></dl>
+    </div>
+  </section>
 
-    <article class="card">
-      <h2><span class="num">1</span><span data-i18n="qr.title">QR / link payload</span></h2>
-      <p data-i18n="qr.hint">Paste a verification URL or the payload from a printed certificate, or scan it with the camera.</p>
-      <input class="field" id="qrInput" type="text" spellcheck="false" autocomplete="off" data-i18n-ph="qr.placeholder" placeholder="https://…/verify/#vpmp=…  or  #vpmp=…">
-      <div class="btn-row">
+  <section class="section" id="intake">
+    <div class="section-head">
+      <span class="section-num">01</span>
+      <h2 data-i18n="section.intake">Evidence intake</h2>
+      <span class="rule" aria-hidden="true"></span>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Evidence intake">
+      <button class="tab" id="tabScan" type="button" role="tab" aria-selected="true" aria-controls="panelScan" data-tab="scan" data-i18n="tabs.scan">Scan / link</button>
+      <button class="tab" id="tabFile" type="button" role="tab" aria-selected="false" aria-controls="panelFile" data-tab="file" data-i18n="tabs.file">Certificate file</button>
+      <button class="tab" id="tabDemo" type="button" role="tab" aria-selected="false" aria-controls="panelDemo" data-tab="demo" data-i18n="tabs.demo">Demo</button>
+    </div>
+
+    <div class="tab-panel" id="panelScan" role="tabpanel" aria-labelledby="tabScan">
+      <p class="panel-hint" data-i18n="qr.hint">Paste a verification URL or the payload from a printed certificate, or scan it with the camera.</p>
+      <div class="input-row">
+        <input class="field" id="qrInput" type="text" spellcheck="false" autocomplete="off" data-i18n-ph="qr.placeholder" placeholder="https://…/verify/#vpmp=…  or  #vpmp=…">
         <button class="btn primary" id="qrVerify" type="button" data-i18n="qr.verify">Verify payload</button>
+      </div>
+      <div class="btn-row">
         <button class="btn" id="qrScan" type="button" data-i18n="qr.scan">Scan certificate QR</button>
+        <button class="btn danger hidden" id="qrStop" type="button" data-i18n="qr.stop">Stop camera</button>
       </div>
-      <div id="cameraWrap">
+      <div class="viewfinder" id="cameraWrap">
         <video id="camera" autoplay playsinline muted></video>
-        <div class="camera-note" id="cameraNote" data-i18n="qr.scanning">Point the camera at the QR code…</div>
-        <button class="btn danger" id="qrStop" type="button" data-i18n="qr.stop">Stop camera</button>
+        <span class="vf-corner tl" aria-hidden="true"></span>
+        <span class="vf-corner tr" aria-hidden="true"></span>
+        <span class="vf-corner bl" aria-hidden="true"></span>
+        <span class="vf-corner br" aria-hidden="true"></span>
       </div>
-      <div class="file-note" id="qrStatus"></div>
-      <div class="spacer"></div>
-    </article>
+      <div class="micro-note" id="cameraNote" data-i18n="qr.scanning">Point the camera at the QR code…</div>
+      <div class="micro-note" id="qrStatus"></div>
+    </div>
 
-    <article class="card">
-      <h2><span class="num">2</span><span data-i18n="drop.title">Drop a certificate</span></h2>
-      <p data-i18n="drop.hint">VPMP bundle (.json), certificate (.html) or signed PDF. The embedded attestation is extracted locally.</p>
+    <div class="tab-panel hidden" id="panelFile" role="tabpanel" aria-labelledby="tabFile">
+      <p class="panel-hint" data-i18n="drop.hint">VPMP bundle (.json), certificate (.html) or signed PDF. The embedded attestation is extracted locally.</p>
       <div class="dropzone" id="dropzone" tabindex="0" role="button">
-        <span data-i18n="drop.choose">Choose files</span>
+        <span class="drop-glyph" aria-hidden="true">↓</span>
+        <span class="drop-label" data-i18n="drop.choose">Choose files</span>
+        <span class="drop-sub" data-i18n="drop.samples">Raw request log (.jsonl, optional)</span>
         <input id="fileInput" type="file" multiple accept=".json,.jsonl,.html,.htm,.pdf,application/json,application/pdf,text/html">
       </div>
-      <div class="file-note" id="dropNote"></div>
-      <p data-i18n="drop.samples">Raw request log (.jsonl, optional)</p>
-      <div class="spacer"></div>
-    </article>
+      <div class="micro-note" id="dropNote"></div>
+    </div>
 
-    <article class="card">
-      <h2><span class="num">3</span><span data-i18n="demo.title">One-click demo</span></h2>
-      <p data-i18n="demo.hint">A real bundle signed by the demo issuer, with its raw request log. Then change one byte of signed content.</p>
-      <button class="btn primary" id="loadSample" type="button" data-i18n="demo.load">Load sample certificate</button>
+    <div class="tab-panel hidden" id="panelDemo" role="tabpanel" aria-labelledby="tabDemo">
+      <p class="panel-hint" data-i18n="demo.hint">A real bundle signed by the demo issuer, with its raw request log. Then change one byte of signed content.</p>
+      <div class="btn-row">
+        <button class="btn primary" id="loadSample" type="button" data-i18n="demo.load">Load sample certificate</button>
+      </div>
       <div class="toggle-row">
         <label class="switch">
           <input id="tamperToggle" type="checkbox">
           <span class="slider" aria-hidden="true"></span>
         </label>
-        <label for="tamperToggle" data-i18n="demo.tamper">Simulate tampering (modify 1 byte)</label>
+        <label class="toggle-label" for="tamperToggle" data-i18n="demo.tamper">Simulate tampering (modify 1 byte)</label>
       </div>
-      <div class="file-note" id="demoNote"></div>
-      <div class="spacer"></div>
-    </article>
-
-  </section>
-
-  <section class="inspector" id="inspector" data-open="true" hidden>
-    <header id="inspectorHeader">
-      <h2 data-i18n="inspector.title">Cryptographic proof inspector</h2>
-      <span class="chev" aria-hidden="true">›</span>
-    </header>
-    <div class="inspector-body">
-      <div class="section-label" data-i18n="inspector.pipeline">Verification pipeline</div>
-      <ol class="steps" id="steps"></ol>
-      <div class="section-label" data-i18n="inspector.checks">Checks</div>
-      <div class="check-list" id="checks"></div>
-      <div id="errorsWrap" hidden>
-        <div class="section-label" data-i18n="inspector.errors">Failures</div>
-        <div class="error-list" id="errors"></div>
-      </div>
-      <div id="warningsWrap" hidden>
-        <div class="section-label" data-i18n="inspector.warnings">Warnings</div>
-        <div class="error-list" id="warnings"></div>
-      </div>
-      <div class="pin-row" id="pinRow" hidden></div>
+      <div class="micro-note" id="demoNote"></div>
     </div>
   </section>
 
-  <footer>
-    <p><strong data-i18n="footer.offline">This page makes no network requests.</strong></p>
-    <p><strong data-i18n="footer.honesty">Honesty limits:</strong> <span data-i18n="footer.honestyBody"></span></p>
-    <p><span data-i18n="footer.standards"></span></p>
-    <p class="mono"><span data-i18n="footer.module">Verifier module SHA-256</span>: {{MOD_HASH}}<br>
-    <span data-i18n="footer.page">Page interface SHA-256</span>: {{APP_HASH}}</p>
+  <section class="section" id="inspector" hidden>
+    <div class="section-head">
+      <span class="section-num">02</span>
+      <h2 data-i18n="section.pipeline">Proof pipeline</h2>
+      <span class="rule" aria-hidden="true"></span>
+    </div>
+
+    <div class="dossier">
+      <ol class="rail" id="steps"></ol>
+
+      <aside class="facts">
+        <div class="facts-empty" id="factsEmpty" data-i18n="facts.empty">No verified certificate yet.</div>
+        <div id="factsBody" hidden>
+          <dl class="fact-table" id="factTable"></dl>
+          <div class="hist-wrap" id="histWrap" hidden>
+            <div class="micro-label" data-i18n="facts.latency">Committed latency distribution</div>
+            <div class="hist" id="hist"></div>
+            <div class="hist-axis" id="histAxis"></div>
+            <p class="micro-note" data-i18n="facts.histogramHint">Merged from the workers' signed histograms; the markers are the published p50/p95/p99.</p>
+          </div>
+          <button class="btn ghost" id="downloadVerdict" type="button" data-i18n="facts.download">Download verdict JSON</button>
+        </div>
+      </aside>
+    </div>
+
+    <div class="section-head sub">
+      <span class="section-num">03</span>
+      <h2 data-i18n="section.ledger">Check ledger</h2>
+      <span class="rule" aria-hidden="true"></span>
+      <span class="ledger-summary" id="ledgerSummary"></span>
+    </div>
+    <div class="check-list" id="checks"></div>
+
+    <div id="errorsWrap" hidden>
+      <div class="micro-label" data-i18n="inspector.errors">Failures</div>
+      <div class="error-list" id="errors"></div>
+    </div>
+    <div id="warningsWrap" hidden>
+      <div class="micro-label" data-i18n="inspector.warnings">Warnings</div>
+      <div class="error-list" id="warnings"></div>
+    </div>
+    <div class="pin-row" id="pinRow" hidden></div>
+  </section>
+
+  <footer class="colophon">
+    <div class="colophon-grid">
+      <div>
+        <div class="micro-label" data-i18n="footer.about">About this page</div>
+        <p data-i18n="footer.offline">This page makes no network requests. Verification uses the browser's own SHA-256 and Ed25519 via Web Crypto.</p>
+      </div>
+      <div>
+        <div class="micro-label" data-i18n="footer.honesty">Honesty limits</div>
+        <p data-i18n="footer.honestyBody"></p>
+      </div>
+      <div>
+        <div class="micro-label" data-i18n="footer.standards">Standards</div>
+        <p>RFC 6962 · RFC 8032 · RFC 8785-style canonical JSON</p>
+      </div>
+    </div>
+    <div class="colophon-hashes">
+      <span><span data-i18n="footer.module">Verifier module SHA-256</span>: <code>{{MOD_HASH}}</code></span>
+      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>{{APP_HASH}}</code></span>
+    </div>
   </footer>
 
 </div>

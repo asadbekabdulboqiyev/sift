@@ -29,7 +29,10 @@ import {
   evaluate,
   evaluateDetached,
   tamperBundle,
+  digestOf,
+  latencyHistogram,
 } from './core.mjs';
+import { STRINGS } from './i18n.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bundleText = readFileSync(join(here, 'sample', 'sift-demo-certificate.json'), 'utf8').trim();
@@ -184,6 +187,32 @@ test('detached digest+sig+issuer URL is checked as a weaker verdict', async () =
 
   const half = parseUrlPayload(`https://sift.example/verify/?digest=${digest.toString('hex')}`);
   assert.match(half.error, /needs all three/);
+});
+
+/* ------------------------- display data + i18n --------------------------- */
+
+test('the digest and latency histogram are re-derived from the signed bundle', () => {
+  const d = digestOf(bundleText);
+  assert.match(d, /^[0-9a-f]{64}$/);
+  assert.notEqual(digestOf(tamperBundle(bundleText).text), d, 'one byte must move the canonical digest');
+
+  const hist = latencyHistogram(bundleText);
+  assert.ok(hist.length >= 2, 'the demo has several latency buckets');
+  assert.equal(hist.reduce((n, b) => n + b.count, 0n), 10n, 'the merged histogram must hold every sample');
+  for (let i = 1; i < hist.length; i++) assert.ok(hist[i - 1].upperNs < hist[i].upperNs, 'buckets ascend');
+});
+
+test('every static i18n key exists in both languages', () => {
+  const tpl = readFileSync(join(here, 'index.template.html'), 'utf8');
+  const app = readFileSync(join(here, 'app.mjs'), 'utf8');
+  const keys = new Set();
+  for (const m of tpl.matchAll(/data-i18n(?:-ph)?="([^"]+)"/g)) keys.add(m[1]);
+  for (const m of app.matchAll(/t\(state\.lang,\s*'([^']+)'\)/g)) keys.add(m[1]);
+  assert.ok(keys.size > 40, 'the scan must actually find the keys');
+  for (const k of keys) {
+    assert.notEqual(STRINGS.en[k], undefined, `missing en: ${k}`);
+    assert.notEqual(STRINGS.uz[k], undefined, `missing uz: ${k}`);
+  }
 });
 
 /* ------------------------------- hardening ------------------------------- */

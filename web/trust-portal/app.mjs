@@ -10,6 +10,8 @@ import {
   evaluateDetached,
   tamperBundle,
   keyFingerprint,
+  digestOf,
+  latencyHistogram,
 } from './core.mjs';
 import { t } from './i18n.mjs';
 
@@ -22,11 +24,12 @@ const state = {
   sourceName: '',
   result: null,
   originalBundle: null,
-  tampered: false,
+  originalDigest: '',
   sessionPins: [],
   trustStore: { format: 'sift-trust/v1', issuers: [] },
   stream: null,
   scanFrame: 0,
+  lastDurationMs: 0,
 };
 
 /* ------------------------------- helpers -------------------------------- */
@@ -46,11 +49,27 @@ function shortKey(v, head = 10, tail = 6) {
 
 function fmtNs(v) {
   const s = String(v ?? '');
+  if (!/^-?\d+$/.test(s)) return s || '—';
+  const n = Number(s);
+  if (!Number.isSafeInteger(n)) return `${s} ns`;
+  const a = Math.abs(n);
+  if (a < 1_000_000) return `${n} ns`;
+  if (a < 1_000_000_000) return `${(n / 1_000_000).toFixed(2)} ms`;
+  return `${(n / 1_000_000_000).toFixed(2)} s`;
+}
+
+function fmtDurationNs(v) {
+  const s = String(v ?? '');
   if (!/^\d+$/.test(s)) return s || '—';
   const n = Number(s);
   if (!Number.isSafeInteger(n)) return `${s} ns`;
-  if (n < 1_000_000) return `${n} ns`;
-  return `${(n / 1_000_000).toFixed(2)} ms`;
+  return `${(n / 1_000_000_000).toFixed(2)} s`;
+}
+
+function fmtPpm(v) {
+  const s = String(v ?? '');
+  if (!/^-?\d+$/.test(s)) return s || '—';
+  return `${(Number(s) / 10_000).toFixed(2)}%`;
 }
 
 function readEmbedded(id) {
@@ -59,10 +78,7 @@ function readEmbedded(id) {
 }
 
 function mergedTrust() {
-  return {
-    format: 'sift-trust/v1',
-    issuers: [...state.trustStore.issuers, ...state.sessionPins],
-  };
+  return { format: 'sift-trust/v1', issuers: [...state.trustStore.issuers, ...state.sessionPins] };
 }
 
 function hasKey(lang, key) {
@@ -74,10 +90,12 @@ function hasKey(lang, key) {
 function applyI18n() {
   document.documentElement.lang = state.lang;
   for (const node of document.querySelectorAll('[data-i18n]')) {
-    node.textContent = t(state.lang, node.dataset.i18n);
+    const key = node.dataset.i18n;
+    if (hasKey(state.lang, key)) node.textContent = t(state.lang, key);
   }
   for (const node of document.querySelectorAll('[data-i18n-ph]')) {
-    node.placeholder = t(state.lang, node.dataset.i18nPh);
+    const key = node.dataset.i18nPh;
+    if (hasKey(state.lang, key)) node.placeholder = t(state.lang, key);
   }
   for (const b of document.querySelectorAll('[data-lang]')) {
     b.setAttribute('aria-pressed', b.dataset.lang === state.lang ? 'true' : 'false');
@@ -85,7 +103,7 @@ function applyI18n() {
   $('themeToggle').title = t(state.lang, 'app.theme');
 }
 
-/* ------------------------------- render --------------------------------- */
+/* -------------------------------- seal ---------------------------------- */
 
 const VERDICT_STATE = {
   verified: 'verified',
@@ -96,7 +114,7 @@ const VERDICT_STATE = {
   error: 'error',
 };
 
-const VERDICT_ICON = {
+const SEAL_GLYPH = {
   verified: '✓',
   unpinned: '!',
   invalid: '✕',
@@ -105,11 +123,34 @@ const VERDICT_ICON = {
   error: '?',
 };
 
+function sealSvg(kind) {
+  const glyph = SEAL_GLYPH[kind] || '◇';
+  let ticks = '';
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    const r1 = 45.5;
+    const r2 = i % 4 === 0 ? 41 : 43.5;
+    const x1 = (50 + r1 * Math.cos(a)).toFixed(2);
+    const y1 = (50 + r1 * Math.sin(a)).toFixed(2);
+    const x2 = (50 + r2 * Math.cos(a)).toFixed(2);
+    const y2 = (50 + r2 * Math.sin(a)).toFixed(2);
+    ticks += `<line class="seal-tick" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+  }
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle class="seal-ring" cx="50" cy="50" r="47"/>
+    ${ticks}
+    <circle class="seal-ring-inner" cx="50" cy="50" r="34"/>
+    <text class="seal-glyph" x="50" y="51" text-anchor="middle">${glyph}</text>
+  </svg>`;
+}
+
+/* ------------------------------- render --------------------------------- */
+
 function render(r) {
   const verdict = $('verdict');
   const kind = r?.kind || '';
   verdict.dataset.state = VERDICT_STATE[kind] || 'idle';
-  $('verdictIcon').textContent = VERDICT_ICON[kind] || '◇';
+  $('verdictSeal').innerHTML = sealSvg(kind);
 
   const badgeKey = kind ? `verdict.${kind}` : 'verdict.awaiting';
   const titleKey = kind ? `verdict.${kind}Title` : 'verdict.awaitingTitle';
@@ -121,10 +162,10 @@ function render(r) {
   const reason = $('verdictReason');
   if (r && (kind === 'invalid' || kind === 'error' || kind === 'detached-invalid') && r.reason) {
     reason.textContent = r.reason;
-    reason.classList.remove('hidden');
+    reason.hidden = false;
   } else {
     reason.textContent = '';
-    reason.classList.add('hidden');
+    reason.hidden = true;
   }
 
   renderMeta(r);
@@ -147,8 +188,8 @@ function metaEntries(r) {
     out.push([t(state.lang, 'meta.samples'), r.report.samples_absent ? r.report.aggregate.count : r.report.samples_total]);
     out.push([t(state.lang, 'meta.proofs'), String(r.report.proofs_verified || 0)]);
   }
-  if (r.meta?.digest) out.push([t(state.lang, 'meta.digest'), shortKey(r.meta.digest, 14, 10)]);
   if (r.report?.workers_count !== undefined) out.push([t(state.lang, 'meta.workers'), String(r.report.workers_count)]);
+  if (state.lastDurationMs) out.push([t(state.lang, 'meta.verifyTime'), `${state.lastDurationMs.toFixed(1)} ms`]);
   if (r.kind === 'unpinned') out.push([t(state.lang, 'meta.fingerprint'), shortKey(issuer.fingerprint)]);
   return out;
 }
@@ -157,16 +198,12 @@ function renderMeta(r) {
   const dl = $('verdictMeta');
   dl.textContent = '';
   const entries = r ? metaEntries(r) : [];
-  if (!entries.length) {
-    dl.classList.add('hidden');
-    return;
-  }
+  if (!entries.length) return;
   for (const [k, v] of entries) {
     const box = el('div');
     box.append(el('dt', null, k), el('dd', null, v || '—'));
     dl.append(box);
   }
-  dl.classList.remove('hidden');
 }
 
 /* ----------------------------- inspector -------------------------------- */
@@ -174,7 +211,7 @@ function renderMeta(r) {
 function stepShell(num, titleKey) {
   const li = el('li', 'step');
   const head = el('div', 'step-head');
-  head.append(el('span', 'step-num', String(num)), el('span', 'step-title', t(state.lang, titleKey)));
+  head.append(el('span', 'step-num', String(num).padStart(2, '0')), el('span', 'step-title', t(state.lang, titleKey)));
   li.append(head);
   return { li, head };
 }
@@ -202,8 +239,7 @@ function hashLine(value) {
 }
 
 function findCheck(report, name) {
-  const list = report?.checks || [];
-  return list.find((c) => c.name === name) || null;
+  return (report?.checks || []).find((c) => c.name === name) || null;
 }
 
 function renderSteps(r) {
@@ -213,10 +249,11 @@ function renderSteps(r) {
   const report = r.report || null;
   const meta = r.meta || {};
 
-  // 1. canonical digest
+  // 01 canonical digest
   {
     const { li, head } = stepShell(1, 'step.digest');
     const digest = report?.bundle_digest || meta.digest || '';
+    li.dataset.status = digest ? 'ok' : 'na';
     head.append(statusChip(digest ? 'ok' : 'na', digest ? t(state.lang, 'inspector.pass') : t(state.lang, 'inspector.na')));
     const body = el('div', 'step-body');
     body.append(el('p', 'step-hint', t(state.lang, 'step.digestHint')), hashLine(digest));
@@ -224,7 +261,7 @@ function renderSteps(r) {
     list.append(li);
   }
 
-  // 2. Ed25519 signature
+  // 02 Ed25519 signature
   {
     const { li, head } = stepShell(2, 'step.signature');
     const sigCheck = findCheck(report, 'bundle-signature');
@@ -237,6 +274,7 @@ function renderSteps(r) {
       kind = r.kind === 'detached-valid' ? 'ok' : 'bad';
       label = kind === 'ok' ? t(state.lang, 'inspector.pass') : t(state.lang, 'inspector.fail');
     }
+    li.dataset.status = kind;
     head.append(statusChip(kind, label));
     const body = el('div', 'step-body');
     body.append(
@@ -250,7 +288,7 @@ function renderSteps(r) {
     list.append(li);
   }
 
-  // 3. Merkle commitment
+  // 03 Merkle commitment
   {
     const { li, head } = stepShell(3, 'step.merkle');
     const proofs = report?.proofs_verified || 0;
@@ -265,11 +303,11 @@ function renderSteps(r) {
       kind = 'ok';
       label = t(state.lang, 'inspector.pass');
     }
+    li.dataset.status = kind;
     head.append(statusChip(kind, label));
     const body = el('div', 'step-body');
     body.append(el('p', 'step-hint', t(state.lang, 'step.merkleHint')));
-    if (absent) body.append(el('p', 'step-hint', t(state.lang, 'inspector.noSidecar')));
-    else body.append(el('p', 'step-hint', `${proofs} ${t(state.lang, 'inspector.proofsOk')}`));
+    body.append(el('p', 'step-hint', absent ? t(state.lang, 'inspector.noSidecar') : `${proofs} ${t(state.lang, 'inspector.proofsOk')}`));
 
     const workers = meta.workers || [];
     if (workers.length) {
@@ -283,12 +321,7 @@ function renderSteps(r) {
       const tbody = el('tbody');
       for (const w of workers) {
         const tr = el('tr');
-        tr.append(
-          el('td', null, w.id),
-          el('td', null, shortKey(w.root, 12, 8)),
-          el('td', null, w.treeSize),
-          el('td', null, `${w.windowStart}–${w.windowEnd}`),
-        );
+        tr.append(el('td', null, w.id), el('td', null, shortKey(w.root, 12, 8)), el('td', null, w.treeSize), el('td', null, `${w.windowStart}–${w.windowEnd}`));
         tbody.append(tr);
       }
       table.append(thead, tbody);
@@ -298,13 +331,13 @@ function renderSteps(r) {
     list.append(li);
   }
 
-  // 4. witness cosignature
+  // 04 witness cosignature
   {
     const { li, head } = stepShell(4, 'step.witness');
-    const hasWitnessField = (meta.witnessFields || []).length > 0;
+    li.dataset.status = 'na';
     head.append(statusChip('na', t(state.lang, 'inspector.na')));
     const body = el('div', 'step-body');
-    body.append(el('p', 'step-hint', hasWitnessField ? t(state.lang, 'step.witnessNA') : t(state.lang, 'step.witnessNA')));
+    body.append(el('p', 'step-hint', t(state.lang, 'step.witnessNA')));
     li.append(body);
     list.append(li);
   }
@@ -323,16 +356,21 @@ function renderInspector(r) {
   }
   box.hidden = false;
   renderSteps(r);
+  renderFacts(r);
 
   const checks = $('checks');
   checks.textContent = '';
+  let ok = 0;
+  let bad = 0;
   for (const c of r.report?.checks || []) {
+    if (c.ok) ok++;
+    else bad++;
     const row = el('div', `check ${c.ok ? 'ok' : 'bad'}`);
-    row.append(el('span', 'mark', c.ok ? '✓' : '✗'), el('span', 'name', checkLabel(c.name)));
-    if (c.worker) row.append(el('span', 'name', `[${c.worker}]`));
-    row.append(el('span', 'detail', c.detail));
+    const name = checkLabel(c.name) + (c.worker ? ` [${c.worker}]` : '');
+    row.append(el('span', 'mark', c.ok ? '✓' : '✗'), el('span', 'name', name), el('span', 'detail', c.detail));
     checks.append(row);
   }
+  $('ledgerSummary').textContent = r.report ? `${ok} ${t(state.lang, 'inspector.pass')} · ${bad} ${t(state.lang, 'inspector.fail')}` : '';
 
   const errors = $('errors');
   errors.textContent = '';
@@ -365,15 +403,121 @@ function renderInspector(r) {
   }
 }
 
+/* -------------------------------- facts --------------------------------- */
+
+function factRows(r) {
+  const rows = [];
+  const meta = r.meta || {};
+  const issuer = r.issuer || {};
+  if (issuer.fingerprint) rows.push([t(state.lang, 'meta.fingerprint'), issuer.fingerprint]);
+  if (issuer.key) rows.push([t(state.lang, 'facts.key'), issuer.key]);
+  if (meta.createdAt) rows.push([t(state.lang, 'meta.timestamp'), meta.createdAt]);
+  if (meta.target) rows.push([t(state.lang, 'meta.target'), meta.target]);
+  if (meta.profile) rows.push([t(state.lang, 'facts.profile'), meta.profile]);
+  if (meta.durationNs) rows.push([t(state.lang, 'facts.duration'), fmtDurationNs(meta.durationNs)]);
+  if (meta.tool) rows.push([t(state.lang, 'facts.tool'), meta.tool]);
+  if (r.report?.workers_count !== undefined) rows.push([t(state.lang, 'meta.workers'), String(r.report.workers_count)]);
+  if (r.report?.aggregate) {
+    const a = r.report.aggregate;
+    rows.push([t(state.lang, 'facts.samples'), r.report.samples_absent ? a.count : String(r.report.samples_total)]);
+    rows.push([t(state.lang, 'facts.p50'), fmtNs(a.p50_ns)]);
+    rows.push([t(state.lang, 'facts.p95'), fmtNs(a.p95_ns)]);
+    rows.push([t(state.lang, 'facts.p99'), fmtNs(a.p99_ns)]);
+    if (!r.report.samples_absent) rows.push([t(state.lang, 'meta.proofs'), String(r.report.proofs_verified || 0)]);
+    rows.push([t(state.lang, 'facts.co'), r.report.co_corrected ? t(state.lang, 'facts.coYes') : t(state.lang, 'facts.coNo')]);
+  }
+  if (meta.integrity) {
+    if (meta.integrity.scheduleAccuracyPpm) rows.push([t(state.lang, 'facts.schedule'), fmtPpm(meta.integrity.scheduleAccuracyPpm)]);
+    if (meta.integrity.droppedSamples !== '') rows.push([t(state.lang, 'facts.dropped'), meta.integrity.droppedSamples]);
+  }
+  if (state.lastDurationMs) rows.push([t(state.lang, 'meta.verifyTime'), `${state.lastDurationMs.toFixed(1)} ms`]);
+
+  // The tamper demo: show both real digests, not just the failure.
+  if (r.kind === 'invalid' && state.originalBundle && state.originalBundle !== state.bundleText) {
+    const before = state.originalDigest || digestOf(state.originalBundle);
+    const after = r.report?.bundle_digest || '';
+    if (before && after && before !== after) {
+      rows.push([t(state.lang, 'facts.digestShift'), `${shortKey(before, 12, 8)} → ${shortKey(after, 12, 8)}`]);
+    }
+  }
+  return rows;
+}
+
+function renderFacts(r) {
+  const empty = $('factsEmpty');
+  const body = $('factsBody');
+  if (!r || (!r.meta && !r.report)) {
+    empty.hidden = false;
+    body.hidden = true;
+    return;
+  }
+  empty.hidden = true;
+  body.hidden = false;
+
+  const table = $('factTable');
+  table.textContent = '';
+  for (const [k, v] of factRows(r)) {
+    const row = el('div');
+    row.append(el('dt', null, k), el('dd', null, v || '—'));
+    table.append(row);
+  }
+  renderHistogram(r);
+}
+
+function renderHistogram(r) {
+  const wrap = $('histWrap');
+  const agg = r.meta?.aggregate || {};
+  const buckets = r.meta ? latencyHistogram(state.bundleText) : [];
+  if (!buckets.length || !agg.p99) {
+    wrap.hidden = true;
+    return;
+  }
+  wrap.hidden = false;
+  const hist = $('hist');
+  hist.textContent = '';
+
+  let maxCount = 0n;
+  for (const b of buckets) if (b.count > maxCount) maxCount = b.count;
+  const maxUpper = buckets[buckets.length - 1].upperNs;
+
+  for (const b of buckets) {
+    const bar = el('div', 'bar');
+    const pct = maxCount > 0n ? Number((b.count * 100n) / maxCount) : 0;
+    bar.style.height = `${Math.max(2, pct)}%`;
+    bar.title = `≤ ${fmtNs(b.upperNs.toString())} · ${b.count}`;
+    hist.append(bar);
+  }
+
+  const marks = [
+    ['p50', agg.p50],
+    ['p95', agg.p95],
+    ['p99', agg.p99],
+  ];
+  for (const [name, value] of marks) {
+    if (!value || maxUpper === 0n) continue;
+    const pct = Number((BigInt(value) * 100n) / maxUpper);
+    const marker = el('span', 'marker');
+    marker.style.left = `${Math.min(97, Math.max(0, pct))}%`;
+    marker.append(el('span', null, name));
+    hist.append(marker);
+  }
+
+  const axis = $('histAxis');
+  axis.textContent = '';
+  axis.append(el('span', null, '0'), el('span', null, fmtNs(maxUpper.toString())));
+}
+
 /* ------------------------------ verifying -------------------------------- */
 
 async function verifyNow() {
   if (!state.bundleText) return;
+  const started = performance.now();
   state.result = await evaluate({
     bundleText: state.bundleText,
     samplesText: state.samplesText,
     trustStore: mergedTrust(),
   });
+  state.lastDurationMs = performance.now() - started;
   render(state.result);
 }
 
@@ -392,7 +536,7 @@ async function handlePayload(text) {
   state.bundleText = parsed.bundleText;
   state.samplesText = parsed.samplesText;
   state.originalBundle = parsed.bundleText;
-  state.tampered = false;
+  state.originalDigest = digestOf(parsed.bundleText);
   $('tamperToggle').checked = false;
   $('demoNote').textContent = '';
   await verifyNow();
@@ -436,8 +580,8 @@ async function handleFiles(fileList) {
   if (foundBundle) {
     state.bundleText = foundBundle;
     state.originalBundle = foundBundle;
+    state.originalDigest = digestOf(foundBundle);
     state.samplesText = foundSamples;
-    state.tampered = false;
     $('tamperToggle').checked = false;
     $('demoNote').textContent = '';
     state.sourceName = files.map((f) => f.name).join(', ');
@@ -462,6 +606,7 @@ function stopCamera() {
     state.stream = null;
   }
   $('cameraWrap').classList.remove('on');
+  $('qrStop').classList.add('hidden');
   $('camera').srcObject = null;
 }
 
@@ -477,6 +622,7 @@ async function startCamera() {
     video.srcObject = stream;
     await video.play();
     $('cameraWrap').classList.add('on');
+    $('qrStop').classList.remove('hidden');
 
     let detector = null;
     if ('BarcodeDetector' in window) {
@@ -527,8 +673,45 @@ async function startCamera() {
   } catch (e) {
     stopCamera();
     $('cameraNote').textContent = `${t(state.lang, 'qr.cameraError')}: ${e?.message || e}`;
-    $('cameraWrap').classList.add('on');
   }
+}
+
+/* --------------------------------- tabs --------------------------------- */
+
+const TABS = { scan: 'Scan', file: 'File', demo: 'Demo' };
+
+function selectTab(name) {
+  for (const [key, suffix] of Object.entries(TABS)) {
+    $(`tab${suffix}`).setAttribute('aria-selected', key === name ? 'true' : 'false');
+    $(`panel${suffix}`).classList.toggle('hidden', key !== name);
+  }
+}
+
+/* -------------------------------- export -------------------------------- */
+
+function downloadVerdict() {
+  const r = state.result;
+  if (!r) return;
+  const payload = {
+    format: 'sift-trust-portal-verdict/v1',
+    generated_at: new Date().toISOString(),
+    kind: r.kind,
+    pinned: !!r.pinned,
+    issuer: r.issuer || null,
+    meta: r.meta || null,
+    reason: r.reason || '',
+    report: r.report || null,
+  };
+  const text = JSON.stringify(payload, (k, v) => (typeof v === 'bigint' ? v.toString() : v), 2);
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `sift-verdict-${(r.report?.bundle_digest || 'detached').slice(0, 12)}.json`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /* --------------------------------- theme -------------------------------- */
@@ -584,6 +767,10 @@ function init() {
     applyTheme(effective === 'dark' ? 'light' : 'dark');
   });
 
+  for (const tab of document.querySelectorAll('[data-tab]')) {
+    tab.addEventListener('click', () => selectTab(tab.dataset.tab));
+  }
+
   $('qrVerify').addEventListener('click', () => {
     const value = $('qrInput').value.trim();
     if (value) handlePayload(value);
@@ -626,7 +813,7 @@ function init() {
     state.bundleText = readEmbedded('sample-bundle').trim();
     state.samplesText = readEmbedded('sample-samples').trim() || null;
     state.originalBundle = state.bundleText;
-    state.tampered = false;
+    state.originalDigest = digestOf(state.bundleText);
     $('tamperToggle').checked = false;
     $('demoNote').textContent = '';
     await verifyNow();
@@ -645,10 +832,7 @@ function init() {
     await verifyNow();
   });
 
-  $('inspectorHeader').addEventListener('click', () => {
-    const box = $('inspector');
-    box.dataset.open = box.dataset.open === 'true' ? 'false' : 'true';
-  });
+  $('downloadVerdict').addEventListener('click', downloadVerdict);
 
   $('inspector').addEventListener('click', async (e) => {
     const btn = e.target.closest('.copy-btn');
