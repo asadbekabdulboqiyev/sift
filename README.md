@@ -27,7 +27,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 - [Key Capabilities](#key-capabilities)
 - [What's Included in 0.20.0](#whats-included-in-0200)
 - [What's Included in 0.19.0](#whats-included-in-0190)
-- [What's Included in 0.18.7](#whats-included-in-0185)
+- [What's Included in 0.18.7](#whats-included-in-0187)
 - [What's Included in 0.18.4](#whats-included-in-0184)
 - [Comparison with Paid Alternatives](#comparison-with-paid-alternatives)
 - [System Requirements](#system-requirements)
