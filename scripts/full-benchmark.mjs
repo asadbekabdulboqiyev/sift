@@ -65,6 +65,12 @@ const suites = [
     giant: 'internal/sealqr',
     cmd: 'node scripts/qr-matrix-compare.mjs 200 1',
   },
+  // ── Giants: Go time.Parse / time.ParseDuration vs the portal parsers ─────
+  {
+    name: 'Timestamp and duration parsing vs Go time',
+    giant: 'Go time.Parse / ParseDuration',
+    cmd: 'node scripts/time-parse-compare.mjs 300 3',
+  },
   // ── Giants: certificate-transparency-go semantics (RFC 6962) ─────────────
   {
     name: 'RFC 6962 Merkle property tests (independent reference)',
@@ -177,6 +183,10 @@ lines.push('- **QR encoder**: every module matrix (version choice, mask choice,'
 lines.push('  format/version bits, data placement) must equal Go sealqr. This found and');
 lines.push('  fixed a real bug: the format bits used the rsBlockTable column instead of');
 lines.push('  the ECLevel value.');
+lines.push('- **Go time**: timestamps and durations must be accepted or rejected exactly as');
+lines.push('  `time.Parse` / `ParseDuration` do. This found and fixed real divergences:');
+lines.push('  leap second (60) acceptance, lowercase `t`/`z`, surrounding-space trimming,');
+lines.push('  years below 100, comma fractions, 1-digit hours, and duration int64 overflow.');
 lines.push('- **RFC 6962**: the Merkle tree is re-derived from the RFC definition inside the');
 lines.push('  test (independent of the shipped code) and checked on random trees, every');
 lines.push('  inclusion proof and every consistency proof.');

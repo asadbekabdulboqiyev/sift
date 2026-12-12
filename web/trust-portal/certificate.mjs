@@ -285,9 +285,13 @@ function certificateID(c) {
   return `ss-cert-${sha256Hex(input).slice(0, 16)}`;
 }
 
-// parseRFC3339Nano parses RFC3339 into exact nanoseconds since the epoch.
+// parseRFC3339Nano parses RFC3339 into exact nanoseconds since the epoch,
+// accepting exactly what Go's time.Parse(time.RFC3339Nano) accepts:
+// no surrounding whitespace, uppercase T and Z, a 4-digit year, 2-digit
+// month/day/minute/second, a 1-2 digit hour, '.' or ',' before the fraction
+// (truncated to nanoseconds), and no leap second (60 is rejected).
 export function parseRFC3339Nano(s) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?([Zz]|[+-]\d{2}:\d{2})$/.exec(String(s || '').trim());
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{1,2}):(\d{2}):(\d{2})(?:[.,](\d+))?(Z|[+-]\d{2}:\d{2})$/.exec(String(s ?? ''));
   if (!m) return null;
   const [, Y, Mo, D, h, mi, sec, frac, zone] = m;
   const y = Number(Y);
@@ -296,13 +300,15 @@ export function parseRFC3339Nano(s) {
   const hh = Number(h);
   const mm = Number(mi);
   const ss = Number(sec);
-  if (mo < 1 || mo > 12 || day < 1 || day > 31 || hh > 23 || mm > 59 || ss > 60) return null;
-  const base = Date.UTC(y, mo - 1, day, hh, mm, ss);
-  const check = new Date(base);
-  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== day) return null;
-  let ns = BigInt(base) * 1_000_000n;
-  if (frac) ns += BigInt(frac.padEnd(9, '0'));
-  if (zone !== 'Z' && zone !== 'z') {
+  if (mo < 1 || mo > 12 || day < 1 || hh > 23 || mm > 59 || ss > 59) return null;
+  // setUTCFullYear keeps years 0..99 literal (Date.UTC would map them to 1900+).
+  const d = new Date(0);
+  d.setUTCFullYear(y, mo - 1, day);
+  d.setUTCHours(hh, mm, ss, 0);
+  if (d.getUTCFullYear() !== y || d.getUTCMonth() !== mo - 1 || d.getUTCDate() !== day) return null;
+  let ns = BigInt(d.getTime()) * 1_000_000n;
+  if (frac) ns += BigInt(frac.slice(0, 9).padEnd(9, '0'));
+  if (zone !== 'Z') {
     const sign = zone[0] === '-' ? -1n : 1n;
     const [oh, om] = zone.slice(1).split(':').map(Number);
     ns -= sign * BigInt(oh * 3600 + om * 60) * 1_000_000_000n;
@@ -341,7 +347,10 @@ export function parseGoDuration(s) {
     total += BigInt(whole || '0') * mult + (BigInt(frac || '0') * mult) / scale;
     i = k;
   }
-  return neg ? -total : total;
+  const out = neg ? -total : total;
+  // Go's ParseDuration returns an int64 of nanoseconds and rejects overflow.
+  if (out > 9_223_372_036_854_775_807n || out < -9_223_372_036_854_775_808n) return null;
+  return out;
 }
 
 function validateAssessment(a) {

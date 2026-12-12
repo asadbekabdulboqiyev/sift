@@ -6,7 +6,7 @@ result was produced by running the comparison, not by asserting it.
 
 - Date: 2026-12-12
 - Environment: Node v26.7.0, Go go1.26.12 darwin/arm64, darwin arm64
-- Built page SHA-256: `dfc6ea37428076cbab241a0303a9a425d64c7ec2416c8c12611eac968d7db0c2`
+- Built page SHA-256: `99569bac3e805527b7b896e797acd64e61137317c7c1754a0a0eb4aef46fbeb8`
 - VPMP verifier SHA-256: `705783bdace5ae5bc297fed395cd1c0e0327f942f8d00630c2e230c98b350ec3`
 
 | # | Comparison | Giant / reference | Result | Time | Evidence |
@@ -14,13 +14,14 @@ result was produced by running the comparison, not by asserting it.
 | 1 | JSON string/float encoding vs Go encoding/json | Go encoding/json | ✅ PASS | 0.2s | `json-enc-compare: OK — 68528 values encode identically (5000 random floats)` |
 | 2 | HTML renderer differential fuzz vs Go | internal/certificate.RenderHTMLMeta | ✅ PASS | 0.5s | `fuzz-cert-render: OK — 150 random certificates render byte-identically in Go and JS (seed 42)` |
 | 3 | QR encoder matrices vs Go sealqr (versions, masks, format bits) | internal/sealqr | ✅ PASS | 0.7s | `qr-matrix-compare: OK — 234 QR matrices are identical to Go, and 40 scan back with jsQR (seed 1)` |
-| 4 | RFC 6962 Merkle property tests (independent reference) | RFC 6962 / certificate-transparency-go | ✅ PASS | 0.3s | `ℹ tests 32 ℹ pass 32 ℹ fail 0` |
-| 5 | Ed25519 malleability / small-order key (Go and JS) | Wycheproof / RFC 8032 | ✅ PASS | 0.1s | `genuine=true malleated=false zeroKey=false` |
-| 6 | Go↔JS certificate verdict parity (payload, verdicts, trust, translog) | internal/certificate (Go reference) | ✅ PASS | 4.7s | `                    on every case, including the HTML renderer.` |
-| 7 | Go certificate package tests | internal/certificate | ✅ PASS | 0.1s | `ok  	github.com/asadbekabdulboqiyev/sift/internal/certificate	(cached)` |
-| 8 | Reproducible build (two builds, one hash) | — | ✅ PASS | 0.2s | `reproducible-build: OK — two builds hash to dfc6ea37428076cbab241a0303a9a425d64c7ec2416c8c12611eac968d7db0c2` |
+| 4 | Timestamp and duration parsing vs Go time | Go time.Parse / ParseDuration | ✅ PASS | 0.1s | `time-parse-compare: OK — 801 inputs parse identically (300 random, seed 3)` |
+| 5 | RFC 6962 Merkle property tests (independent reference) | RFC 6962 / certificate-transparency-go | ✅ PASS | 0.4s | `ℹ tests 32 ℹ pass 32 ℹ fail 0` |
+| 6 | Ed25519 malleability / small-order key (Go and JS) | Wycheproof / RFC 8032 | ✅ PASS | 0.1s | `genuine=true malleated=false zeroKey=false` |
+| 7 | Go↔JS certificate verdict parity (payload, verdicts, trust, translog) | internal/certificate (Go reference) | ✅ PASS | 5.1s | `                    on every case, including the HTML renderer.` |
+| 8 | Go certificate package tests | internal/certificate | ✅ PASS | 0.1s | `ok  	github.com/asadbekabdulboqiyev/sift/internal/certificate	(cached)` |
+| 9 | Reproducible build (two builds, one hash) | — | ✅ PASS | 0.2s | `reproducible-build: OK — two builds hash to 99569bac3e805527b7b896e797acd64e61137317c7c1754a0a0eb4aef46fbeb8` |
 
-**8/8 suites pass.**
+**9/9 suites pass.**
 
 ## Notes on the comparisons
 
@@ -37,6 +38,10 @@ result was produced by running the comparison, not by asserting it.
   format/version bits, data placement) must equal Go sealqr. This found and
   fixed a real bug: the format bits used the rsBlockTable column instead of
   the ECLevel value.
+- **Go time**: timestamps and durations must be accepted or rejected exactly as
+  `time.Parse` / `ParseDuration` do. This found and fixed real divergences:
+  leap second (60) acceptance, lowercase `t`/`z`, surrounding-space trimming,
+  years below 100, comma fractions, 1-digit hours, and duration int64 overflow.
 - **RFC 6962**: the Merkle tree is re-derived from the RFC definition inside the
   test (independent of the shipped code) and checked on random trees, every
   inclusion proof and every consistency proof.
