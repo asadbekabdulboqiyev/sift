@@ -183,6 +183,7 @@ function rerenderAll() {
   else render(state.result);
   renderRegistry();
   renderBatch();
+  renderQrParts();
   document.dispatchEvent(new CustomEvent('sift:render'));
 }
 
@@ -912,6 +913,41 @@ function renderCertPinRow({ cert, pinned, trustLabel }) {
   }
 }
 
+// renderQrParts shows partially collected multi-code payloads, so a scan
+// session can be inspected and abandoned without reloading the page.
+function renderQrParts() {
+  const box = $('qrParts');
+  if (!box) return;
+  box.textContent = '';
+  const groups = [...state.qrParts.entries()];
+  if (!groups.length) {
+    box.hidden = true;
+    return;
+  }
+  box.hidden = false;
+  for (const [group, g] of groups) {
+    const row = el('div', 'qr-part-row');
+    row.append(el('span', 'qr-part-label', `${shortKey(group, 8, 0)} · ${g.parts.size}/${g.total}`));
+    const reset = el('button', 'copy-btn', t(state.lang, 'qr.reset'));
+    reset.type = 'button';
+    reset.dataset.reset = group;
+    reset.addEventListener('click', () => {
+      state.qrParts.delete(group);
+      renderQrParts();
+    });
+    row.append(reset);
+    box.append(row);
+  }
+  const all = el('button', 'copy-btn', t(state.lang, 'qr.resetAll'));
+  all.type = 'button';
+  all.dataset.reset = 'all';
+  all.addEventListener('click', () => {
+    state.qrParts.clear();
+    renderQrParts();
+  });
+  box.append(all);
+}
+
 /* -------------------------- issuer statements ---------------------------- */
 
 // trustSource names where a pinned key came from. Exact key equality is the
@@ -1406,15 +1442,18 @@ async function handlePayload(text) {
     }
     group.parts.set(part.index, part);
     state.qrParts.set(part.group, group);
+    renderQrParts();
     const joined = joinQrParts([...group.parts.values()]);
     if (joined.bytes) {
       state.qrParts.delete(part.group);
+      renderQrParts();
       $('qrStatus').textContent = `${t(state.lang, 'qr.decoded')} · ${group.parts.size}/${group.total}`;
       await handlePayload(new TextDecoder().decode(joined.bytes));
       return;
     }
     if (!joined.incomplete) {
       state.qrParts.delete(part.group);
+      renderQrParts();
       $('qrStatus').textContent = joined.error;
       return;
     }

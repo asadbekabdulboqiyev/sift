@@ -77,7 +77,7 @@ the key was usable at `signed_at`.
   reaches VERIFIED.
 - Add the refusal test: more than 64 parts is rejected before assembly.
 
-### 3. Collected-parts tray
+### 3. Collected-parts tray — delivered
 
 - Show which groups are partially collected, with a reset action, so a scan
   session can be abandoned without reloading the page.

@@ -296,6 +296,22 @@ f.addEventListener('load', async () => {
         out.qrCertificateParts = v.dataset.state + '|' + badge();
       }
       {
+        // Five parts are collected, shown in the tray, then abandoned.
+        const dt = new DataTransfer();
+        for (const [i, b64] of ${JSON.stringify(chainParts)}.entries()) {
+          if (i >= 5) break;
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          dt.items.add(new File([bytes], 'qr-chain-' + i + '.png', { type: 'image/png' }));
+        }
+        const input = d.getElementById('fileInput');
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await waitUntil(() => (d.getElementById('qrParts').textContent || '').includes('5/14'));
+        out.qrTray = 'have=' + d.getElementById('qrParts').textContent.includes('5/14');
+        d.querySelector('#qrParts [data-reset]')?.click();
+        out.qrTrayReset = d.getElementById('qrParts').hidden;
+      }
+      {
         const dt = new DataTransfer();
         for (const [i, b64] of ${JSON.stringify(chainParts)}.entries()) {
           const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -486,6 +502,8 @@ try {
     ['qrChain=exact', 'a version-26 QR must round-trip a whole issuer chain byte for byte'],
     ['qrChainVerdict=verified|TRUSTED CHAIN', 'the issuer chain from a QR must verify and be pinned'],
     ['qrChainParts=verified|TRUSTED CHAIN', 'fourteen QR parts must reassemble into a verified chain'],
+    ['qrTray=have=true', 'partial QR groups must be shown with their progress'],
+    ['qrTrayReset=true', 'a partial group must be abandonable'],
     ['qrCertificateParts=verified|VERIFIED', 'fifty QR parts must reassemble into a verified certificate'],
     ['uzTab=Skan / havola', 'the Uzbek switch must translate the interface'],
   ]);

@@ -73,6 +73,8 @@ export const STRINGS = {
     'qr.noCodeInImage': 'No QR code found in the image',
     'qr.parts': 'QR parts collected:',
     'qr.partsMismatch': 'These QR parts belong to a different payload.',
+    'qr.reset': 'Reset',
+    'qr.resetAll': 'Clear all',
 
     'drop.title': 'Drop a certificate',
     'drop.hint': 'VPMP bundle (.json), certificate (.html) or signed PDF. The embedded attestation is extracted locally.',
@@ -393,6 +395,8 @@ export const STRINGS = {
     'qr.noCodeInImage': 'Rasmda QR kod topilmadi',
     'qr.parts': 'Yig\'ilgan QR qismlari:',
     'qr.partsMismatch': 'Bu QR qismlari boshqa payload\'ga tegishli.',
+    'qr.reset': 'Tozalash',
+    'qr.resetAll': 'Hammasini tozalash',
 
     'drop.title': 'Sertifikatni tashlang',
     'drop.hint': 'VPMP bundle (.json), sertifikat (.html) yoki imzolangan PDF. Ichki attestatsiya mahalliy ajratib olinadi.',
