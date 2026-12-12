@@ -61,6 +61,7 @@ function harness(mode, payload) {
   const loggedRevocation = fixture('translog-revocation.json');
   const badWitness = fixture('translog-bad-witness.json');
   const qrBase64 = (name) => readFileSync(join(here, 'sample', 'certificates', name)).toString('base64');
+  const chainPayload = fixture('issuer-chain-fresh.json');
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>pending</title></head>
 <body>
@@ -240,6 +241,27 @@ f.addEventListener('load', async () => {
       const blankExplained = await waitUntil(() => d.getElementById('dropNote').textContent.includes('No QR code'));
       out.qrBlank = blankExplained + '|unchanged=' + (v.dataset.state === beforeBlank);
 
+      // A version-26 code carrying a whole issuer chain: the in-repo encoders
+      // stop at version 10, so this one fixture was made with python-qrcode.
+      // First prove the image round-trips the payload byte for byte, then drop
+      // it: the portal must parse, verify and pin the chain.
+      {
+        const img = new Image();
+        img.src = 'data:image/png;base64,' + ${JSON.stringify(qrBase64('qr-issuer-chain.png'))};
+        await img.decode();
+        const cv = document.createElement('canvas');
+        cv.width = img.width;
+        cv.height = img.height;
+        const cx = cv.getContext('2d');
+        cx.drawImage(img, 0, 0);
+        const px = cx.getImageData(0, 0, cv.width, cv.height);
+        const code = f.contentWindow.jsQR ? f.contentWindow.jsQR(px.data, px.width, px.height) : null;
+        out.qrChain = !code ? 'no-code' : code.data === ${JSON.stringify(chainPayload)} ? 'exact' : 'diff';
+      }
+      dropPng(${JSON.stringify(qrBase64('qr-issuer-chain.png'))}, 'qr-issuer-chain.png');
+      await waitUntil(() => badge() === 'TRUSTED CHAIN');
+      out.qrChainVerdict = v.dataset.state + '|' + badge();
+
       p = once('sift:render');
       d.querySelector('[data-lang="uz"]').click();
       await p;
@@ -412,6 +434,8 @@ try {
     ['qrDetachedBad=detached-invalid|SIGNATURE INVALID', 'a flipped signature nibble must fail'],
     ['qrGarbage=error|ERROR|reason=unrecognized', 'unparseable QR text must be an explained error'],
     ['qrBlank=true|unchanged=true', 'a QR-less PNG must be reported without changing the verdict'],
+    ['qrChain=exact', 'a version-26 QR must round-trip a whole issuer chain byte for byte'],
+    ['qrChainVerdict=verified|TRUSTED CHAIN', 'the issuer chain from a QR must verify and be pinned'],
     ['uzTab=Skan / havola', 'the Uzbek switch must translate the interface'],
   ]);
 } finally {
