@@ -9,6 +9,8 @@ a promise of future work.
 
 ### Fixed
 
+- **Every completed crawl failed while rendering its panel**: `crawlRender` wrote to `crawlGate`, but the element variable is `_crawlGate`, so the ReferenceError skipped the gate line, the notes and the completion toast and the run surfaced as an error. Found by the new scanner-panel battery, which now drives all nine renderers with hostile payloads (no throw, no `innerHTML`, payload shown literally).
+
 - **The certificate verify panel crashed on a VALID response without `document_sha`**: the fact line dereferenced an undefined `obj`, so the exception was caught by the generic handler and shown as "Could not reach the dashboard API". It now uses the response's own assessment fallback and renders an em dash when neither is present. Covered by a battery that also pins the upload Content-Type decision (PDF/HTML/JSON, unsupported sends nothing) and the VALID/REVOKED/INVALID/transport branches; the bug was re-introduced to prove the battery catches it.
 
 - **The tracing middleware no longer hides the writer beneath it**: `statusRecorder` now forwards `Flush` (SSE/streaming would otherwise buffer), `Hijack` (a WebSocket upgrade behind `Middleware` would fail) and `Unwrap` (for `http.ResponseController`). Its tests also cover the embedding seam (`NewWithExporter`, `Tracer`), the 200 path (no error event) and invalid env booleans: `internal/otel` coverage 74.3% -> 91.0%.

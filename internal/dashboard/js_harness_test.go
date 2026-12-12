@@ -220,3 +220,14 @@ func TestCertificateVerifyJSBattery(t *testing.T) {
 func TestAttestationJSBattery(t *testing.T) {
 	runJSBattery(t, "attestation_battery.js", "ok: attestation cases")
 }
+
+// TestScannersJSBattery runs the node-based battery for the scanner panels.
+//
+// All nine renderers (crawl, fuzz, subdomain, portscan, dirbust, sslscan, jwt,
+// graphql, websocket) are driven with hostile payloads and must not throw,
+// must never assign innerHTML and must show the payload literally. It found a
+// real ReferenceError: crawlRender wrote 'crawlGate' instead of '_crawlGate',
+// so every completed crawl failed after rendering most of the panel.
+func TestScannersJSBattery(t *testing.T) {
+	runJSBattery(t, "scanners_battery.js", "ok: scanner cases")
+}
