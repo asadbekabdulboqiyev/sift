@@ -14,10 +14,9 @@
 #      (signature, signed risk score, envelope validity, document body, seal);
 #   3. asserts the expected verdict for each file, so two verifiers that both
 #      wrongly accept everything cannot pass;
-#   4. records one known divergence: a certificate whose findings were
-#      reordered has the same signed payload, but Go re-renders the page and
-#      rejects it, while JS does not port the HTML renderer. It is asserted (Go
-#      FAIL, JS PASS, payload equal) so it cannot silently grow.
+#   4. checks the reordered-findings case: the signed payload is unchanged,
+#      but the stored page no longer matches a fresh rendering. Both Go and JS
+#      port the HTML renderer and must reject it (payload equal, both FAIL).
 #
 # Usage:  bash scripts/verify-cert-parity.sh
 # Exit:   0 when every case agrees, 1 otherwise.
@@ -175,15 +174,14 @@ for f in translog-consistency translog-consistency-bad; do
   fi
 done
 
-# 4. Known divergence closed: reordered findings sign the same bytes, but the
-#    stored page lists findings in a different order than the signed assessment.
-#    Both verifiers now detect this: Go via page re-render, JS via finding-ID
-#    order check in the rendered body.
+# 4. Reordered findings sign the same bytes, but the stored page lists findings
+#    in a different order than the signed assessment. Both verifiers re-render
+#    the page and must reject it.
 reordered_payload=$(node "$cli" --payload "$fixtures/reordered.json" 2>/dev/null)
 reordered_go=$(go run "$tool" verify "$fixtures/reordered.json" 2>/dev/null | awk '{print $2}')
 reordered_js=$(node "$cli" "$fixtures/reordered.json" 2>/dev/null | awk '{print $2}')
 if [[ "$reordered_payload" == "$js_payload" && "$reordered_go" == FAIL && "$reordered_js" == FAIL ]]; then
-  ok "reordered findings: same payload, both verifiers FAIL (page re-render / finding order mismatch)"
+  ok "reordered findings: same payload, both verifiers FAIL (page re-render)"
 else
   bad "reordered findings changed behaviour: payload_equal=$([[ "$reordered_payload" == "$js_payload" ]] && echo yes || echo no) go=$reordered_go js=$reordered_js"
 fi
@@ -192,5 +190,5 @@ if [[ "$failed" -ne 0 ]]; then
   echo "verify-cert-parity: FAILED ($failed case(s))"
   exit 1
 fi
-echo "verify-cert-parity: OK — the Go and JavaScript certificate verifiers agree,"
-echo "                    and the one unported check is asserted, not hidden."
+echo "verify-cert-parity: OK — the Go and JavaScript certificate verifiers agree"
+echo "                    on every case, including the HTML renderer."

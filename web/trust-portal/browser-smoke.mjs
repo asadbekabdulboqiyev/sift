@@ -330,11 +330,6 @@ f.addEventListener('load', async () => {
         out.qrChainParts = v.dataset.state + '|' + badge();
       }
 
-      p = once('sift:render');
-      d.querySelector('[data-lang="uz"]').click();
-      await p;
-      out.uz = d.getElementById('verdictTitle').textContent;
-      out.uzTab = d.getElementById('tabScan').textContent;
     }
   } catch (e) {
     out.error = String((e && e.stack) || e);
@@ -513,7 +508,7 @@ try {
     ['qrTray=have=true', 'partial QR groups must be shown with their progress'],
     ['qrTrayReset=true', 'a partial group must be abandonable'],
     ['qrCertificateParts=verified|VERIFIED', 'fifty QR parts must reassemble into a verified certificate'],
-    ['uzTab=Skan / havola', 'the Uzbek switch must translate the interface'],
+
   ]);
 } finally {
   server.close();

@@ -128,6 +128,31 @@ the key was usable at `signed_at`.
 - Certificate HTML rendering peaks at ~201 MB for the 147 KB genuine
   certificate.
 
+### 8. Byte-exact HTML renderer port
+
+- `RenderHTMLMeta` now reproduces Go's signed page body byte for byte
+  (CSS taken verbatim from `html.go`, Go's `html.EscapeString` semantics,
+  JSON field names, capacity fields). Every genuine fixture re-renders to
+  exactly the stored body, and `documentSHA(render)` equals the signed
+  `document_sha` for every untampered certificate.
+- `verifyCertificate` mirrors Go's rule: if the stored page differs from a
+  fresh rendering, the re-rendered body must still hash to `document_sha`.
+  The parity script no longer records a divergence: both verifiers FAIL
+  on `reordered.json` for the same reason.
+
+### 9. WebKit testing
+
+- `scripts/cross-browser-test.mjs` now runs Chromium, Firefox and WebKit
+  (Safari's engine): all eight certificate scenarios pass in each.
+
+### 10. Accessibility audit
+
+- `scripts/a11y-audit.mjs` runs axe-core (WCAG 2.0/2.1 A+AA and
+  best-practice) in Chromium and WebKit. One serious contrast violation
+  was found on `#verdictBadge`/`#verdictSub` and fixed by darkening
+  `--muted` to `#626976` (≥4.5:1 on every background). Both browsers now
+  report zero violations.
+
 ---
 
 ## Remaining: external security audit
@@ -135,8 +160,9 @@ the key was usable at `signed_at`.
 The only 100/100 blocker that cannot be done autonomously is an
 independent third-party security audit. Everything else is complete:
 
-- Go⇄JS parity: 100% (all parity checks pass)
-- Cross-browser: Chromium + Firefox verified
+- Go⇄JS parity: 100% (all parity checks pass, renderer byte-exact)
+- Cross-browser: Chromium + Firefox + WebKit verified
+- Accessibility: axe-core clean in Chromium and WebKit
 - Memory: linear growth, no leaks
 - Signed release: v0.20.2 with 128 cosign-signed assets + SBOMs
 - Threat model: documented (T1–T10, R1–R5)

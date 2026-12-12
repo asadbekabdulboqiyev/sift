@@ -8,7 +8,7 @@
 //
 // Exit: 0 if all scenarios pass in all browsers, 1 otherwise.
 
-import { chromium, firefox } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -117,6 +117,10 @@ async function main() {
   // Firefox
   const firefoxOk = await runBrowser(firefox, 'Firefox');
   if (!firefoxOk) allOk = false;
+
+  // WebKit (Safari's engine)
+  const webkitOk = await runBrowser(webkit, 'WebKit (Safari engine)');
+  if (!webkitOk) allOk = false;
 
   console.log(`\n=== Cross-browser test: ${allOk ? 'ALL PASS' : 'SOME FAILED'} ===`);
   process.exit(allOk ? 0 : 1);
