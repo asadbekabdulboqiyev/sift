@@ -68,7 +68,7 @@ the key was usable at `signed_at`.
 - Tests: wrong pinned log key, wrong pinned witness key, uppercase key
   strings, a bundle with a witness and no witness pin; Go and JS must agree.
 
-### 2. Carry a full certificate across multi-part QRs
+### 2. Carry a full certificate across multi-part QRs — delivered 2eb2228
 
 - The assembler accepts any payload and caps at `MAX_QR_PARTS = 64`; a
   version-26 code holds ~2.9 KB, so `genuine.json` needs roughly 34 parts.
