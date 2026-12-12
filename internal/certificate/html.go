@@ -218,6 +218,31 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 	}
 
 	total := a.Counts.Critical + a.Counts.High + a.Counts.Medium + a.Counts.Low + a.Counts.Info
+	// Capacity is printed only when a load test measured it; an empty block is
+	// better than a row of dashes that could be mistaken for a measurement.
+	capacityHTML := ""
+	if a.Capacity != nil {
+		cap := a.Capacity
+		basis := "extrapolated"
+		if cap.Measured {
+			basis = "measured"
+		}
+		capNum := func(v float64) string {
+			if v <= 0 {
+				return "&mdash;"
+			}
+			return fmt.Sprintf("%.0f", v)
+		}
+		capacityHTML = `
+  <h2>Measured capacity</h2>
+  <div class="counts">
+    <div><div class="n">` + capNum(cap.MaxSafeRPS) + `</div><div class="c">Safe limit &middot; req/s</div></div>
+    <div><div class="n">` + capNum(cap.CrashRPS) + `</div><div class="c">Crash point &middot; req/s (` + basis + `)</div></div>
+    <div><div class="n">` + fmt.Sprintf("%d", cap.CrashUsers) + `</div><div class="c">Users at crash</div></div>
+    <div><div class="n">` + html.EscapeString(displayOrDash(cap.Source)) + `</div><div class="c">Source</div></div>
+  </div>
+  <p class="dim">` + html.EscapeString(cap.Verdict) + `</p>`
+	}
 	owaspText := fmt.Sprintf("%d/10", a.OWASPPass)
 	if version == VersionV3 && a.Profile == "templates" {
 		// A template run does not exercise the OWASP Top 10; 0 would read
@@ -536,6 +561,7 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
     <div><div class="n` + zeroClass(a.Counts.Info) + `">` + fmt.Sprintf("%d", a.Counts.Info) + `</div><div class="c">Info</div></div>
     <div><div class="n">` + fmt.Sprintf("%d", total) + `</div><div class="c">Total</div></div>
   </div>
+` + capacityHTML + `
 
   <div class="spacer"></div>
 

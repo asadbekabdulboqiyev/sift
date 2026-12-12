@@ -83,6 +83,14 @@ func PDFLines(a Assessment, cert *Certificate) []string {
 		"Certificate ID: " + pdfTextOrDash(certID),
 		"Validity: " + pdfTextOrDash(validity),
 	}
+	if a.Capacity != nil {
+		basis := "extrapolated"
+		if a.Capacity.Measured {
+			basis = "measured"
+		}
+		lines = append(lines, fmt.Sprintf("Capacity: safe ~%.0f req/s, crash ~%.0f req/s at %d users (%s; %s)",
+			a.Capacity.MaxSafeRPS, a.Capacity.CrashRPS, a.Capacity.CrashUsers, basis, pdfTextOrDash(a.Capacity.Source)))
+	}
 
 	// The findings and the compliance mapping belong in the printed copy too: a
 	// PDF that only carries the header is not a certificate, it is a stub.
@@ -494,6 +502,16 @@ func buildStyledCertPDFWithOptions(c *Certificate, seal []byte, fixSealPageBreak
 	p.TextAt("F1", 8, fx, y-38, "ISSUER")
 	p.SetFillRGB(ink[0], ink[1], ink[2])
 	p.TextAt("F2", 9, fx, y-50, truncatePDF(pdfTextOrDash(a.Issuer), 30))
+	if a.Capacity != nil {
+		basis := "est."
+		if a.Capacity.Measured {
+			basis = "measured"
+		}
+		p.SetFillRGB(muted[0], muted[1], muted[2])
+		p.TextAt("F1", 8, fx, y-62, "CRASH POINT ("+strings.ToUpper(basis)+")")
+		p.SetFillRGB(ink[0], ink[1], ink[2])
+		p.TextAt("F2", 9, fx, y-74, truncatePDF(fmt.Sprintf("~%.0f req/s at %d users", a.Capacity.CrashRPS, a.Capacity.CrashUsers), 30))
+	}
 
 	// Severity boxes
 	y -= 85
@@ -525,6 +543,12 @@ func buildStyledCertPDFWithOptions(c *Certificate, seal []byte, fixSealPageBreak
 		{"Tool", pdfTextOrDash(strings.TrimSpace(a.Tool + " " + a.ToolVersion))},
 		{"Coverage", pdfTextList(a.Covered)},
 		{"Validity", pdfTextOrDash(c.ValidityPeriod)},
+	}
+	if a.Capacity != nil {
+		details = append(details,
+			[2]string{"Capacity", truncatePDF(fmt.Sprintf("safe ~%.0f req/s · crash ~%.0f req/s at %d users", a.Capacity.MaxSafeRPS, a.Capacity.CrashRPS, a.Capacity.CrashUsers), 70)},
+			[2]string{"Capacity source", truncatePDF(pdfTextOrDash(a.Capacity.Source), 70)},
+		)
 	}
 	for i, d := range details {
 		dy := y - float64(i)*16

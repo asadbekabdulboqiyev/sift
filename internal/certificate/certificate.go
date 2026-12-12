@@ -129,6 +129,20 @@ type Counts struct {
 	Info     int `json:"info"`
 }
 
+// Capacity records measured load capacity for the certificate's target. It is
+// attached only when a load test actually measured it - a security scan does
+// not - and it is part of the signed assessment, so it cannot be edited after
+// sealing. The numbers are copied verbatim from the run's breaking-point
+// block; nothing here is re-estimated.
+type Capacity struct {
+	Source     string  `json:"source"`   // what produced the numbers
+	Measured   bool    `json:"measured"` // true when a staircase stage actually crashed
+	MaxSafeRPS float64 `json:"max_safe_rps,omitempty"`
+	CrashRPS   float64 `json:"crash_rps,omitempty"`
+	CrashUsers int64   `json:"estimated_crash_users,omitempty"`
+	Verdict    string  `json:"verdict,omitempty"`
+}
+
 // Assessment is the signed payload of a certificate. Only structs and slices
 // are used (no maps) so JSON encoding is deterministic across runs.
 type Assessment struct {
@@ -150,11 +164,17 @@ type Assessment struct {
 	// Profile names what was assessed ("templates" for a template-engine
 	// run). Empty means a pentest report, the pre-v3 default, so existing
 	// certificates keep their exact bytes.
-	Profile     string             `json:"profile,omitempty"`
-	Findings    []Finding          `json:"findings,omitempty"`
-	Compliance  []ComplianceResult `json:"compliance,omitempty"`
-	Covered     []string           `json:"covered,omitempty"` // scanner families that ran
-	DocumentSHA string             `json:"document_sha"`      // sha256 of rendered document body (seal excluded)
+	Profile    string             `json:"profile,omitempty"`
+	Findings   []Finding          `json:"findings,omitempty"`
+	Compliance []ComplianceResult `json:"compliance,omitempty"`
+	Covered    []string           `json:"covered,omitempty"` // scanner families that ran
+	// Capacity is the measured load capacity of the same target, when a load
+	// test measured one. It is omitted when no measurement was available: a
+	// certificate never estimates it (the capacity note says why a pentest
+	// alone does not provide one). It is part of the signed payload, so it
+	// cannot be edited after sealing.
+	Capacity    *Capacity `json:"capacity,omitempty"`
+	DocumentSHA string    `json:"document_sha"` // sha256 of rendered document body (seal excluded)
 	// Issuance.
 	Issuer   string `json:"issuer"`
 	SignedAt string `json:"signed_at"`
