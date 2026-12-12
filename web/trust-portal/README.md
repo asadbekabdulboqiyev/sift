@@ -10,6 +10,8 @@ GitHub Pages or any static CDN.
 The deployed page is `docs/verify/index.html` (generated, committed).
 `https://<domain>/verify/` serves it directly.
 
+**Live: <https://asadbekabdulboqiyev.github.io/verify/>**
+
 ## Layout
 
 | Path | What it is |
@@ -87,6 +89,24 @@ The drop zone extracts the bundle from the file, in this order:
   browser's own `DecompressionStream` and searches them, so no PDF library is
   needed on either side. Embedding the markers as a PDF annotation or metadata
   string is enough.
+
+## Deployment
+
+The `sift` repository is private, and GitHub Pages on a private repository
+needs a paid GitHub plan, so the generated page is published from the public
+user-site repository instead:
+
+```sh
+node web/trust-portal/build.mjs
+cp docs/verify/index.html ~/asadbekabdulboqiyev.github.io/verify/index.html
+cd ~/asadbekabdulboqiyev.github.io && git add verify/index.html && git commit -m "Update the Sift Trust Portal" && git push
+```
+
+That repository serves `main` at `https://asadbekabdulboqiyev.github.io/`, so
+the portal lands at `/verify/`. If the Sift repository ever moves to a plan (or
+a visibility) that allows Pages, enabling Pages with `docs/` as the source
+publishes the same file at `https://<domain>/sift/verify/` with no code change.
+A custom domain only needs to point at the same static file.
 
 ## Trust
 
