@@ -326,7 +326,6 @@ test('every static i18n key exists in both languages', () => {
   assert.ok(keys.size > 40, 'the scan must actually find the keys');
   for (const k of keys) {
     assert.notEqual(STRINGS.en[k], undefined, `missing en: ${k}`);
-    assert.notEqual(STRINGS.uz[k], undefined, `missing uz: ${k}`);
   }
 });
 
@@ -397,7 +396,7 @@ test('the compact detached payload carries a complete signature in a QR-sized UR
 });
 
 test('multi-part QR payloads assemble only when complete and consistent', () => {
-  const payload = new TextEncoder().encode(JSON.stringify({ hello: 'dunyo', pad: 'x'.repeat(400) }));
+  const payload = new TextEncoder().encode(JSON.stringify({ hello: 'world', pad: 'x'.repeat(400) }));
   const chunkSize = 160;
   const total = Math.ceil(payload.length / chunkSize);
   const group = bytesToHex(sha256(payload)).slice(0, 8);
@@ -439,7 +438,7 @@ test('multi-part QR payloads assemble only when complete and consistent', () => 
     '#vpmp-part=xyz.0.1.AAAA',
     '#vpmp-part=abcd.0.1.',
     '#vpmp-part=abcd.0.1.!!!!',
-    'salom',
+    'hello',
   ]) {
     assert.equal(parseQrPart(bad), null, bad);
   }

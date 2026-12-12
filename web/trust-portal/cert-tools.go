@@ -429,7 +429,7 @@ func main() {
 		qrSig := hex.EncodeToString(ed25519.Sign(kp.Private, mustHex(qrDigest)))
 		writeQR(dir, "qr-detached.png", "#det="+qrDigest+qrSig+hex.EncodeToString(kp.Public))
 		writeQR(dir, "qr-detached-bad.png", "#det="+qrDigest+flipHex(qrSig)+hex.EncodeToString(kp.Public))
-		writeQR(dir, "qr-garbage.png", "salom dunyo")
+		writeQR(dir, "qr-garbage.png", "hello world")
 		writePNG(dir, "qr-blank.png", image.NewGray(image.Rect(0, 0, 132, 132)))
 
 		// Multi-part QR: issuer-chain.json split across version-10 codes,
