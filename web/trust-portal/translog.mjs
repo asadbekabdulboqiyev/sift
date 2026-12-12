@@ -255,6 +255,27 @@ export async function verifyCosignature(c, pinnedKey = null) {
   return crypto.subtle.verify('Ed25519', key, hexToBytes(c.signature.toLowerCase()), cosignatureSignedBytes(c));
 }
 
+// resolveTranslogPins decides which identity keys to hand the verifier. With
+// no pins the bundle's own keys are used (trust on first use, reported as
+// such). With pins the carried key must match exactly; on a mismatch the first
+// pinned key is passed anyway, so the signature check fails closed against the
+// user's key instead of silently falling back to TOFU.
+export function resolveTranslogPins(bundle, { logPins = [], witnessPins = [] } = {}) {
+  const norm = (x) => String(x || '').toLowerCase();
+  const carriedLog = norm(bundle?.treeHead?.publicKey);
+  const carriedWitness = norm(bundle?.witness?.witnessKey);
+  const firstLog = logPins.map(norm)[0] || null;
+  const firstWitness = witnessPins.map(norm)[0] || null;
+  const logMatched = logPins.length ? logPins.map(norm).includes(carriedLog) : null;
+  const witnessMatched = !bundle?.witness || !witnessPins.length ? null : witnessPins.map(norm).includes(carriedWitness);
+  return {
+    logKey: logPins.length ? (logMatched ? carriedLog : firstLog) : null,
+    witnessKey: !bundle?.witness || !witnessPins.length ? null : witnessMatched ? carriedWitness : firstWitness,
+    logMatched,
+    witnessMatched,
+  };
+}
+
 // verifyTranslogBundle mirrors translog.VerifyBundle: it proves artifact is the
 // leaf at leaf_index in the tree committed by the signed head, and checks the
 // witness cosignature when one is present. logKey/witnessKey pin the signers;

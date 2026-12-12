@@ -23,7 +23,7 @@ import {
   rfc6962LeafHash, rfc6962NodeHash, rfc6962Root, rfc6962EmptyRoot,
   verifyInclusion, inclusionTrace, verifyConsistency,
   parseTranslogBundle, verifyTranslogBundle, verifyTranslogBundlePinned,
-  parseConsistency, verifyConsistencyDocument,
+  parseConsistency, verifyConsistencyDocument, resolveTranslogPins,
 } from './translog.mjs';
 import { utf8, bytesToHex } from '../verifier/vpmp.mjs';
 
@@ -606,4 +606,28 @@ test('a revocation bundle obeys the same pinned-key rules', async () => {
   assert.equal(wrong.revoked, true, 'the revocation itself is still valid');
   assert.equal(wrong.logged, false, 'an unpinned log must not be counted as a proof');
   assert.ok(wrong.checks.some((c) => c.name === 'revocation-logged' && !c.ok));
+});
+
+test('translog pins are resolved fail-closed', () => {
+  const bundle = parseTranslogBundle(load('translog-issuer.json').bundle);
+  const log = bundle.treeHead.publicKey;
+  const wit = bundle.witness.witnessKey;
+
+  assert.deepEqual(resolveTranslogPins(bundle, {}), { logKey: null, witnessKey: null, logMatched: null, witnessMatched: null });
+
+  const match = resolveTranslogPins(bundle, { logPins: [log], witnessPins: [wit] });
+  assert.equal(match.logKey, log);
+  assert.equal(match.witnessKey, wit);
+  assert.equal(match.logMatched, true);
+
+  // A pinned key that differs is still handed to the verifier, so the
+  // signature check fails against the user's key instead of falling back to
+  // trust on first use.
+  const wrong = resolveTranslogPins(bundle, { logPins: ['ff'.repeat(32)], witnessPins: ['ee'.repeat(32)] });
+  assert.equal(wrong.logKey, 'ff'.repeat(32));
+  assert.equal(wrong.witnessKey, 'ee'.repeat(32));
+  assert.equal(wrong.logMatched, false);
+
+  // No witness in the bundle: no witness pin is applied.
+  assert.equal(resolveTranslogPins({ ...bundle, witness: null }, { witnessPins: [wit] }).witnessKey, null);
 });

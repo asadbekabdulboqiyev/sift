@@ -317,6 +317,12 @@ export const STRINGS = {
     'translog.stepHint': 'Each row folds one sibling hash into the running root; the last value must equal the signed root.',
     'translog.computedRoot': 'Recomputed root',
     'translog.tofuNote': 'No log key is pinned in this page, so the tree head and witness keys are read from the proof itself (trust on first use). The inclusion proof is still checked against the signed root.',
+    'translog.pinLog': 'Pin this log key',
+    'translog.pinWitness': 'Pin this witness key',
+    'translog.keyPinned': 'Pinned',
+    'translog.keyTofu': 'not pinned (trust on first use)',
+    'translog.keyMismatch': 'a different key is pinned: this proof must fail',
+    'translog.clearPins': 'Forget pinned keys',
   },
 
   uz: {
@@ -631,6 +637,12 @@ export const STRINGS = {
     'translog.stepHint': 'Har bir qator bitta sibling hash\'ni joriy ildizga qo\'shadi; oxirgi qiymat imzolangan ildizga teng bo\'lishi shart.',
     'translog.computedRoot': 'Qayta hisoblangan ildiz',
     'translog.tofuNote': 'Bu sahifada log kaliti mahkamlanmagan, shuning uchun tree head va witness kalitlari isbotning o\'zidan olinadi (birinchi ko\'rishda ishonch). Inclusion isboti baribir imzolangan ildizga tekshiriladi.',
+    'translog.pinLog': 'Bu log kalitini mahkamla',
+    'translog.pinWitness': 'Bu witness kalitini mahkamla',
+    'translog.keyPinned': 'Mahkamlangan',
+    'translog.keyTofu': 'mahkamlanmagan (birinchi ko\'rishda ishonch)',
+    'translog.keyMismatch': 'boshqa kalit mahkamlangan: bu isbot muvaffaqiyatsiz bo\'lishi shart',
+    'translog.clearPins': 'Mahkamlangan kalitlarni unut',
   },
 };
 

@@ -29,7 +29,7 @@ import {
   pinTrust, trustEntries, trustStoreDocument, lookupTrustAt, issuerDigest,
   issuerKeyUsableAt, marshalIssuerStatement,
 } from './issuer.mjs';
-import { parseTranslogBundle, verifyTranslogBundle } from './translog.mjs';
+import { parseTranslogBundle, verifyTranslogBundle, resolveTranslogPins } from './translog.mjs';
 import { utf8, bytesToHex } from '../verifier/vpmp.mjs';
 import { t } from './i18n.mjs';
 
@@ -42,6 +42,7 @@ const MAX_FILE_BYTES = 64 * 1024 * 1024;
 // JavaScript before the build and simply falls back to in-thread verification.
 const WORKER_SOURCE = '';
 const LS_PINS = 'sift-trust-pins';
+const LS_TRANSLOG = 'sift-translog-pins';
 
 const state = {
   lang: 'en',
@@ -63,6 +64,8 @@ const state = {
   issuer: null,
   issuerAt: '',
   qrParts: new Map(),
+  logPins: [],
+  witnessPins: [],
   worker: null,
   workerUrl: '',
   workerSeq: 0,
@@ -675,8 +678,17 @@ function verifyInWorker(bundleText, samplesText) {
 async function handleCertificate(cert) {
   const result = await verifyCertificate(cert);
   // A revocation is attached outside the signed payload: an invalid one is
-  // reported but never obeyed, a valid one overrides the seal.
-  const revocation = await checkAttachedRevocation(cert);
+  // reported but never obeyed, a valid one overrides the seal. If the bundle's
+  // log identity is pinned, the proof is verified against that pin.
+  let revPins = null;
+  try {
+    if (cert.revocation?.bundle) {
+      revPins = resolveTranslogPins(parseTranslogBundle(cert.revocation.bundle), { logPins: state.logPins, witnessPins: state.witnessPins });
+    }
+  } catch {
+    revPins = null;
+  }
+  const revocation = await checkAttachedRevocation(cert, revPins ? { logKey: revPins.logKey, witnessKey: revPins.witnessKey } : {});
   result.checks.push(...revocation.checks);
   if (revocation.revoked) {
     const detail = `${t(state.lang, 'cert.revokedAt')} ${revocation.revokedAt}${revocation.reason ? ` · ${revocation.reason}` : ''}`;
@@ -919,7 +931,8 @@ async function handleIssuerChain(value) {
     if (looksLikeIssuerProof(value)) {
       chain = [parseIssuerStatement(value.statement)];
       const bundle = parseTranslogBundle(value.bundle);
-      translog = await verifyTranslogBundle(bundle, utf8(marshalIssuerStatement(chain[0])));
+      const pins = resolveTranslogPins(bundle, { logPins: state.logPins, witnessPins: state.witnessPins });
+      translog = await verifyTranslogBundle(bundle, utf8(marshalIssuerStatement(chain[0])), { logKey: pins.logKey, witnessKey: pins.witnessKey });
       if (translog.ok && bundle.anchor.kind !== 'issuer') {
         translog.ok = false;
         translog.error = 'the inclusion proof is not an issuer anchor';
@@ -956,7 +969,7 @@ async function handleIssuerChain(value) {
     if (!translog.ok) result.valid = false;
   }
 
-  state.issuer = { chain, result, translog, decision: pinDecision(allTrust(), chain) };
+  state.issuer = { chain, result, translog, proof: looksLikeIssuerProof(value) ? value : null, decision: pinDecision(allTrust(), chain) };
   state.mode = 'issuer';
   if (!state.issuerAt && chain.length) state.issuerAt = chain[chain.length - 1].issuedAt;
   renderIssuerChain();
@@ -1278,6 +1291,73 @@ function renderTranslogCard(bundle, kind) {
     statusChip(bundle.ok ? 'ok' : 'bad', t(state.lang, bundle.ok ? 'translog.verified' : 'translog.unverified')),
   );
   card.append(head, translogRows(bundle));
+
+  const d = bundle.detail;
+  const bar = el('div', 'pin-row');
+  const norm = (x) => String(x || '').toLowerCase();
+  const keyPin = (role, carried) => {
+    const key = norm(carried);
+    if (!key) return;
+    const pins = role === 'log' ? state.logPins : state.witnessPins;
+    const label = role === 'log' ? 'translog.pinLog' : 'translog.pinWitness';
+    if (pins.map(norm).includes(key)) {
+      bar.append(el('span', 'pin-note', `${t(state.lang, 'translog.keyPinned')} · ${role} ${shortKey(key)}`));
+      return;
+    }
+    const btn = el('button', 'btn ghost', t(state.lang, label));
+    btn.type = 'button';
+    btn.dataset.pin = role;
+    btn.addEventListener('click', () => pinTranslogKey(role, key));
+    bar.append(btn, el('span', 'pin-note', t(state.lang, pins.length ? 'translog.keyMismatch' : 'translog.keyTofu')));
+  };
+  keyPin('log', d.treeHeadKey);
+  if (d.witness !== 'absent') keyPin('witness', d.witnessKey);
+  if (state.logPins.length || state.witnessPins.length) {
+    const clear = el('button', 'copy-btn', t(state.lang, 'translog.clearPins'));
+    clear.type = 'button';
+    clear.addEventListener('click', async () => {
+      state.logPins = [];
+      state.witnessPins = [];
+      saveTranslogPins();
+      await reverifyCurrent();
+    });
+    bar.append(clear);
+  }
+  if (bar.childNodes.length) card.append(bar);
+}
+
+function loadTranslogPins() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LS_TRANSLOG) || '{}');
+    const list = (x) => (Array.isArray(x) ? x.filter((k) => /^[0-9a-f]{64}$/i.test(String(k))) : []);
+    return { log: list(v.log), witness: list(v.witness) };
+  } catch {
+    return { log: [], witness: [] };
+  }
+}
+
+function saveTranslogPins() {
+  try {
+    localStorage.setItem(LS_TRANSLOG, JSON.stringify({ log: state.logPins, witness: state.witnessPins }));
+  } catch {
+    /* storage is optional */
+  }
+}
+
+async function pinTranslogKey(role, key) {
+  const pins = role === 'log' ? state.logPins : state.witnessPins;
+  if (!pins.some((k) => k.toLowerCase() === key)) pins.push(key);
+  saveTranslogPins();
+  await reverifyCurrent();
+}
+
+// reverifyCurrent re-runs whichever artifact is on screen after a pin moved.
+async function reverifyCurrent() {
+  if (state.mode === 'cert' && state.cert) await handleCertificate(state.cert.cert);
+  else if (state.mode === 'issuer' && state.issuer) {
+    if (state.issuer.proof) await handleIssuerChain(state.issuer.proof);
+    else renderIssuerChain();
+  }
 }
 
 /* ------------------------------ verifying -------------------------------- */
@@ -1890,6 +1970,9 @@ function init() {
     state.trustStore = { format: 'sift-trust/v1', issuers: [] };
   }
   state.rememberedPins = loadRememberedPins();
+  const translogPins = loadTranslogPins();
+  state.logPins = translogPins.log;
+  state.witnessPins = translogPins.witness;
 
   try {
     const savedLang = localStorage.getItem('sift-trust-lang');

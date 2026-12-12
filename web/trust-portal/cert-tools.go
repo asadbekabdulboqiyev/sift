@@ -376,6 +376,17 @@ func main() {
 			panic(err)
 		}
 		writeJSON(filepath.Join(dir, "translog-revocation-wrong-id.json"), revocation.Proof{Statement: st, Bundle: &nrb})
+		// A genuine issuer proof from the OTHER log: its identity key differs
+		// from the first log's, so a pinned key must refuse it.
+		if _, _, err := nlg.Anchor("issuer", ist.Issuer, ist.Marshal()); err != nil {
+			panic(err)
+		}
+		nhead3 := nlg.TreeHead()
+		nib3, err := nlg.Bundle(2, &nhead3, nil)
+		if err != nil {
+			panic(err)
+		}
+		writeJSON(filepath.Join(dir, "translog-issuer-other-log.json"), issuer.Proof{Statement: ist, Bundle: &nib3})
 		badCons := cons
 		badCons.Proof = append([]string(nil), cons.Proof...)
 		badCons.Proof[len(badCons.Proof)-1] = flipHex(badCons.Proof[len(badCons.Proof)-1])

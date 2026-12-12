@@ -62,6 +62,8 @@ function harness(mode, payload) {
   const badWitness = fixture('translog-bad-witness.json');
   const qrBase64 = (name) => readFileSync(join(here, 'sample', 'certificates', name)).toString('base64');
   const chainPayload = fixture('issuer-chain-fresh.json');
+  const otherLogProof = fixture('translog-issuer-other-log.json');
+  const sameLogProof = fixture('translog-issuer.json');
   const chainParts = Array.from({ length: 14 }, (_, i) => readFileSync(join(here, 'sample', 'certificates', `qr-chain-${String(i).padStart(2, '0')}.png`)).toString('base64'));
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>pending</title></head>
@@ -87,6 +89,14 @@ f.addEventListener('load', async () => {
   try {
     const v = d.getElementById('verdict');
     const badge = () => d.getElementById('verdictBadge').textContent;
+    const waitUntil = async (fn, ms = 10000) => {
+      const t0 = Date.now();
+      while (Date.now() - t0 < ms) {
+        if (fn()) return true;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return false;
+    };
     if (${urlMode}) {
       const done = once('sift:verify');
       if (v.dataset.state !== 'verified') await done;
@@ -182,19 +192,21 @@ f.addEventListener('load', async () => {
       await dropJson(JSON.stringify(logged), 'revoked-logged.json');
       out.revokedLogged = v.dataset.state + '|' + badge() + '|translog=' + !d.getElementById('translogCard').hidden + '|path=' + d.querySelectorAll('#translogCard .merkle-path li').length;
 
+      // Pin the log key shown on the card, then prove the pin decides:
+      // a genuine proof from a different log is refused, the same log is not.
+      d.querySelector('#translogCard [data-pin="log"]')?.click();
+      await waitUntil(() => !d.querySelector('#translogCard [data-pin="log"]'));
+      out.pinLog = 'pinned=' + !d.querySelector('#translogCard [data-pin="log"]');
+      await dropJson(${JSON.stringify(otherLogProof)}, 'other-log.json');
+      out.pinnedOtherLog = v.dataset.state + '|' + badge();
+      await dropJson(${JSON.stringify(sameLogProof)}, 'same-log.json');
+      out.pinnedSameLog = v.dataset.state + '|' + badge();
+
       // A bundle whose witness signature is broken must be refused.
       await dropJson(${JSON.stringify(badWitness)}, 'bad-witness.json');
       out.badProof = v.dataset.state + '|' + badge() + '|translog=' + !d.getElementById('translogCard').hidden;
 
       // Real QR images, decoded by jsQR and routed like a camera scan.
-      const waitUntil = async (fn, ms = 10000) => {
-        const t0 = Date.now();
-        while (Date.now() - t0 < ms) {
-          if (fn()) return true;
-          await new Promise((r) => setTimeout(r, 50));
-        }
-        return false;
-      };
       const dropPng = (b64, name) => {
         const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
         const dt = new DataTransfer();
@@ -445,6 +457,9 @@ try {
     ['issuer=unpinned|VALID CHAIN', 'a valid chain with no pin is UNPINNED, never trusted'],
     ['issuerPin=verified|TRUSTED CHAIN', 'pinning the chain must flip it to trusted'],
     ['revokedLogged=invalid|REVOKED|translog=true|path=2', 'a logged revocation must show its verified Merkle path'],
+    ['pinLog=pinned=true', 'pinning the log key must update the card'],
+    ['pinnedOtherLog=invalid|INVALID CHAIN', 'a genuine proof from another log must be refused once a key is pinned'],
+    ['pinnedSameLog=verified|TRUSTED CHAIN', 'the pinned log must still verify'],
     ['badProof=invalid|INVALID CHAIN|translog=true', 'a broken witness must be refused and still explained'],
     ['qrVpmp=invalid|INVALID|reason=', 'a real QR image must decode into the VPMP verifier'],
     ['qrDetached=detached-valid|SIGNATURE VALID', 'a complete signature in a QR code must verify'],
