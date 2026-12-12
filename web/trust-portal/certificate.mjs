@@ -26,6 +26,8 @@ export function goQuote(s) {
       case 0x0a: out += '\\n'; break;
       case 0x0d: out += '\\r'; break;
       case 0x09: out += '\\t'; break;
+      case 0x08: out += '\\b'; break;
+      case 0x0c: out += '\\f'; break;
       case 0x3c: out += '\\u003c'; break;
       case 0x3e: out += '\\u003e'; break;
       case 0x26: out += '\\u0026'; break;
@@ -53,7 +55,7 @@ export function goQuote(s) {
 // goFloat matches encoding/json's float64 encoding (shortest round-trip form,
 // 'f' below 1e21 and above 1e-6, 'e' outside; JavaScript's Number#toString uses
 // the same thresholds and shortest representation).
-function goFloat(f) {
+export function goFloat(f) {
   if (!Number.isFinite(f)) throw new Error('certificate: non-finite number');
   if (Object.is(f, -0)) return '-0';
   return String(f);

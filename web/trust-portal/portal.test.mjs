@@ -561,3 +561,41 @@ test('consistency proofs accept a real prefix and reject a mutated one', () => {
     }
   }
 });
+
+/* ------------------- Ed25519 edge cases (Wycheproof-style) ---------------- */
+// Compared against Go (scripts/ed25519-malleability-tool.go): the genuine
+// triple must verify, a malleated signature (S + L) must be rejected because
+// RFC 8032 requires S < L, and a zero/small-order public key must not verify.
+
+test('Ed25519 rejects malleated S and a zero public key, like Go', async () => {
+  const { signedPayload } = await import('./certificate.mjs');
+  const { hexToBytes } = await import('../verifier/vpmp.mjs');
+  const cert = JSON.parse(readFileSync(join(here, 'sample', 'certificates', 'genuine.json'), 'utf8'));
+  const msg = new TextEncoder().encode(signedPayload(cert));
+  const pub = hexToBytes(cert.public_key);
+  const sig = hexToBytes(cert.signature);
+
+  const key = await crypto.subtle.importKey('raw', pub, { name: 'Ed25519' }, false, ['verify']);
+  assert.equal(await crypto.subtle.verify('Ed25519', key, sig, msg), true, 'the genuine signature must verify');
+
+  // S' = S + L (little-endian), L = the group order.
+  const order = hexToBytes('edd3f55c1a631258d69cf7a2def9de1400000000000000000000000000000010');
+  const mal = Uint8Array.from(sig);
+  let carry = 0;
+  for (let i = 0; i < 32; i++) {
+    const v = mal[32 + i] + order[i] + carry;
+    mal[32 + i] = v & 0xff;
+    carry = v >> 8;
+  }
+  assert.equal(await crypto.subtle.verify('Ed25519', key, mal, msg), false, 'S + L must be rejected');
+
+  // A zero public key is a small-order point: never a valid signer.
+  let zeroOk = false;
+  try {
+    const zk = await crypto.subtle.importKey('raw', new Uint8Array(32), { name: 'Ed25519' }, false, ['verify']);
+    zeroOk = await crypto.subtle.verify('Ed25519', zk, sig, msg);
+  } catch {
+    zeroOk = false;
+  }
+  assert.equal(zeroOk, false, 'a zero public key must not verify');
+});
