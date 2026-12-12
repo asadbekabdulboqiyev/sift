@@ -1,0 +1,379 @@
+{
+ "spdxVersion": "SPDX-2.3",
+ "dataLicense": "CC0-1.0",
+ "SPDXID": "SPDXRef-DOCUMENT",
+ "name": "Sift-replay_windows_arm64_v8.0.zip",
+ "documentNamespace": "https://anchore.com/syft/file/Sift-replay_windows_arm64_v8.0.zip-fa454dc9-520e-4335-ae36-bb9a2f6b1b33",
+ "creationInfo": {
+  "licenseListVersion": "3.22",
+  "creators": [
+   "Organization: Anchore, Inc",
+   "Tool: syft-0.97.0"
+  ],
+  "created": "2026-12-12T11:03:24Z"
+ },
+ "packages": [
+  {
+   "name": "github.com/andybalholm/brotli",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-andybalholm-brotli-5093911a63781330",
+   "versionInfo": "v1.2.7",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "52069f44f18c6a6e724877d1921b6132a38503a205a1e1770fb9962032e31b90"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-replay.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:andybalholm:brotli:v1.2.7:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/andybalholm/brotli@v1.2.7"
+    }
+   ]
+  },
+  {
+   "name": "github.com/asadbekabdulboqiyev/sift",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-asadbekabdulboqiyev-sift-36ae6184664ad512",
+   "versionInfo": "v0.20.2+dirty",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "sourceInfo": "acquired package info from go module information: Sift-replay.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:asadbekabdulboqiyev:sift:v0.20.2\\+dirty:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/asadbekabdulboqiyev/sift@v0.20.2+dirty"
+    }
+   ]
+  },
+  {
+   "name": "github.com/google/gopacket",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-google-gopacket-d8fa3fbf959c262c",
+   "versionInfo": "v1.1.19",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "bdeb3c4671593c68859d34b4b8f412b63c2bbbab8eea1fa796bf63e9f2fb905f"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-replay.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:google:gopacket:v1.1.19:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/google/gopacket@v1.1.19"
+    }
+   ]
+  },
+  {
+   "name": "github.com/klauspost/compress",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-klauspost-compress-ca9018b771215238",
+   "versionInfo": "v1.20.4",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "743d2ffdbbf1b63081a90bbab31d5335691a94463994d4c87be1d8f70f1378d2"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-replay.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:klauspost:compress:v1.20.4:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/klauspost/compress@v1.20.4"
+    }
+   ]
+  },
+  {
+   "name": "github.com/refraction-networking/utls",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-refraction-networking-utls-8e7abd2dc263ab1e",
+   "versionInfo": "v1.8.2",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "8f84358098f4c6781d787f8ec7fa8d0f5d5a11f86982812f57e4bd889d88750a"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-replay.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:refraction-networking:utls:v1.8.2:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:refraction_networking:utls:v1.8.2:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:refraction:utls:v1.8.2:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/refraction-networking/utls@v1.8.2"
+    }
+   ]
+  },
+  {
+   "name": "golang.org/x/crypto",
+   "SPDXID": "SPDXRef-Package-go-module-golang.org-x-crypto-ddfa3e56cb96ccdd",
+   "versionInfo": "v0.60.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "65930a7384c94c1ef75d4e87ddc7c0948e5b3964e79f8ec3530028a79d95bff2"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-replay.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:x\\/crypto:v0.60.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/golang.org/x/crypto@v0.60.0"
+    }
+   ]
+  },
+  {
+   "name": "golang.org/x/sys",
+   "SPDXID": "SPDXRef-Package-go-module-golang.org-x-sys-541083bd643b4495",
+   "versionInfo": "v0.50.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "7642991054c429a2ebd6c8e1b345a22aaa22f098f99c76d2dcd8e6c75528309b"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-replay.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:x\\/sys:v0.50.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/golang.org/x/sys@v0.50.0"
+    }
+   ]
+  },
+  {
+   "name": "stdlib",
+   "SPDXID": "SPDXRef-Package-go-module-stdlib-786bba4ce58b6270",
+   "versionInfo": "go1.26.12",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "sourceInfo": "acquired package info from go module information: Sift-replay.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "BSD-3-Clause",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:go:1.26.12:-:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/stdlib@1.26.12"
+    }
+   ]
+  },
+  {
+   "name": "Sift-replay_windows_arm64_v8.0.zip",
+   "SPDXID": "SPDXRef-DocumentRoot-File-Sift-replay-windows-arm64-v8.0.zip",
+   "versionInfo": "sha256:326bbac1704d8f8c92e7ec4125dbbaba455377f7fe588cd667728cf879d36d92",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "326bbac1704d8f8c92e7ec4125dbbaba455377f7fe588cd667728cf879d36d92"
+    }
+   ],
+   "primaryPackagePurpose": "FILE"
+  }
+ ],
+ "files": [
+  {
+   "fileName": "Sift-replay.exe",
+   "SPDXID": "SPDXRef-File-Sift-replay.exe-3c4e606454510c55",
+   "checksums": [
+    {
+     "algorithm": "SHA1",
+     "checksumValue": "0000000000000000000000000000000000000000"
+    }
+   ],
+   "licenseConcluded": "NOASSERTION",
+   "copyrightText": ""
+  }
+ ],
+ "relationships": [
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-asadbekabdulboqiyev-sift-36ae6184664ad512",
+   "relatedSpdxElement": "SPDXRef-File-Sift-replay.exe-3c4e606454510c55",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-andybalholm-brotli-5093911a63781330",
+   "relatedSpdxElement": "SPDXRef-File-Sift-replay.exe-3c4e606454510c55",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-golang.org-x-sys-541083bd643b4495",
+   "relatedSpdxElement": "SPDXRef-File-Sift-replay.exe-3c4e606454510c55",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-stdlib-786bba4ce58b6270",
+   "relatedSpdxElement": "SPDXRef-File-Sift-replay.exe-3c4e606454510c55",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-refraction-networking-utls-8e7abd2dc263ab1e",
+   "relatedSpdxElement": "SPDXRef-File-Sift-replay.exe-3c4e606454510c55",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-klauspost-compress-ca9018b771215238",
+   "relatedSpdxElement": "SPDXRef-File-Sift-replay.exe-3c4e606454510c55",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-google-gopacket-d8fa3fbf959c262c",
+   "relatedSpdxElement": "SPDXRef-File-Sift-replay.exe-3c4e606454510c55",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-golang.org-x-crypto-ddfa3e56cb96ccdd",
+   "relatedSpdxElement": "SPDXRef-File-Sift-replay.exe-3c4e606454510c55",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-replay-windows-arm64-v8.0.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-andybalholm-brotli-5093911a63781330",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-replay-windows-arm64-v8.0.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-asadbekabdulboqiyev-sift-36ae6184664ad512",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-replay-windows-arm64-v8.0.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-google-gopacket-d8fa3fbf959c262c",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-replay-windows-arm64-v8.0.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-klauspost-compress-ca9018b771215238",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-replay-windows-arm64-v8.0.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-refraction-networking-utls-8e7abd2dc263ab1e",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-replay-windows-arm64-v8.0.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-golang.org-x-crypto-ddfa3e56cb96ccdd",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-replay-windows-arm64-v8.0.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-golang.org-x-sys-541083bd643b4495",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-replay-windows-arm64-v8.0.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-stdlib-786bba4ce58b6270",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DOCUMENT",
+   "relatedSpdxElement": "SPDXRef-DocumentRoot-File-Sift-replay-windows-arm64-v8.0.zip",
+   "relationshipType": "DESCRIBES"
+  }
+ ]
+}

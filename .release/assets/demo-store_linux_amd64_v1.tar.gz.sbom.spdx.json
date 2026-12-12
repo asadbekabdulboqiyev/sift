@@ -1,0 +1,205 @@
+{
+ "spdxVersion": "SPDX-2.3",
+ "dataLicense": "CC0-1.0",
+ "SPDXID": "SPDXRef-DOCUMENT",
+ "name": "demo-store_linux_amd64_v1.tar.gz",
+ "documentNamespace": "https://anchore.com/syft/file/demo-store_linux_amd64_v1.tar.gz-5603567e-2962-4717-b086-b88e48c2c894",
+ "creationInfo": {
+  "licenseListVersion": "3.22",
+  "creators": [
+   "Organization: Anchore, Inc",
+   "Tool: syft-0.97.0"
+  ],
+  "created": "2026-12-12T11:02:55Z"
+ },
+ "packages": [
+  {
+   "name": "github.com/asadbekabdulboqiyev/sift",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-asadbekabdulboqiyev-sift-be1cbceb463d7989",
+   "versionInfo": "v0.20.2+dirty",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "sourceInfo": "acquired package info from go module information: demo-store",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:asadbekabdulboqiyev:sift:v0.20.2\\+dirty:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/asadbekabdulboqiyev/sift@v0.20.2+dirty"
+    }
+   ]
+  },
+  {
+   "name": "golang.org/x/crypto",
+   "SPDXID": "SPDXRef-Package-go-module-golang.org-x-crypto-91fbea05f3d7dd8d",
+   "versionInfo": "v0.60.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "65930a7384c94c1ef75d4e87ddc7c0948e5b3964e79f8ec3530028a79d95bff2"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: demo-store",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:x\\/crypto:v0.60.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/golang.org/x/crypto@v0.60.0"
+    }
+   ]
+  },
+  {
+   "name": "golang.org/x/sys",
+   "SPDXID": "SPDXRef-Package-go-module-golang.org-x-sys-efddfb7472520c69",
+   "versionInfo": "v0.50.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "7642991054c429a2ebd6c8e1b345a22aaa22f098f99c76d2dcd8e6c75528309b"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: demo-store",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:x\\/sys:v0.50.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/golang.org/x/sys@v0.50.0"
+    }
+   ]
+  },
+  {
+   "name": "stdlib",
+   "SPDXID": "SPDXRef-Package-go-module-stdlib-6c9f6ba9f7118190",
+   "versionInfo": "go1.26.12",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "sourceInfo": "acquired package info from go module information: demo-store",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "BSD-3-Clause",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:go:1.26.12:-:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/stdlib@1.26.12"
+    }
+   ]
+  },
+  {
+   "name": "demo-store_linux_amd64_v1.tar.gz",
+   "SPDXID": "SPDXRef-DocumentRoot-File-demo-store-linux-amd64-v1.tar.gz",
+   "versionInfo": "sha256:b1c6632b72d991f470b741ed291787495bac45dc1479402bbdd8d4de358b18f5",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "b1c6632b72d991f470b741ed291787495bac45dc1479402bbdd8d4de358b18f5"
+    }
+   ],
+   "primaryPackagePurpose": "FILE"
+  }
+ ],
+ "files": [
+  {
+   "fileName": "demo-store",
+   "SPDXID": "SPDXRef-File-demo-store-b52a8d3aec907760",
+   "checksums": [
+    {
+     "algorithm": "SHA1",
+     "checksumValue": "0000000000000000000000000000000000000000"
+    }
+   ],
+   "licenseConcluded": "NOASSERTION",
+   "copyrightText": ""
+  }
+ ],
+ "relationships": [
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-stdlib-6c9f6ba9f7118190",
+   "relatedSpdxElement": "SPDXRef-File-demo-store-b52a8d3aec907760",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-golang.org-x-crypto-91fbea05f3d7dd8d",
+   "relatedSpdxElement": "SPDXRef-File-demo-store-b52a8d3aec907760",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-asadbekabdulboqiyev-sift-be1cbceb463d7989",
+   "relatedSpdxElement": "SPDXRef-File-demo-store-b52a8d3aec907760",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-golang.org-x-sys-efddfb7472520c69",
+   "relatedSpdxElement": "SPDXRef-File-demo-store-b52a8d3aec907760",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-demo-store-linux-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-asadbekabdulboqiyev-sift-be1cbceb463d7989",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-demo-store-linux-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-golang.org-x-crypto-91fbea05f3d7dd8d",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-demo-store-linux-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-golang.org-x-sys-efddfb7472520c69",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-demo-store-linux-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-stdlib-6c9f6ba9f7118190",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DOCUMENT",
+   "relatedSpdxElement": "SPDXRef-DocumentRoot-File-demo-store-linux-amd64-v1.tar.gz",
+   "relationshipType": "DESCRIBES"
+  }
+ ]
+}

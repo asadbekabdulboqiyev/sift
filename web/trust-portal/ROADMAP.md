@@ -91,3 +91,22 @@ the key was usable at `signed_at`.
 
 - Show which groups are partially collected, with a reset action, so a scan
   session can be abandoned without reloading the page.
+
+### 4. Signed release + SBOM — delivered 02543fe / v0.20.2
+
+- `v0.20.2` tag pushed; 128 release assets published locally via
+  `scripts/release-local.sh` (CI billing blocked the GitHub Actions pipeline).
+- 42 archives (darwin/linux/windows × amd64/arm64, tar.gz + zip), each with
+  LICENSE + NOTICE + README (+ SECURITY.md for the main Sift archive).
+- 42 SPDX SBOMs generated with syft, one per archive.
+- checksums.txt signed with cosign (bundle v0.3); every SBOM signed with its
+  own bundle; all 84 signatures verified before upload.
+- GitHub release `v0.20.2` created with all assets; `gh auth` required.
+
+### 5. Trust Portal threat model — delivered
+
+- `web/trust-portal/THREAT_MODEL.md`: assets & trust boundaries, attack vectors
+  T1–T10 (tampered body, compromised key, superseded key, rollback, reordered
+  findings, oversized QR, XSS, trust-store exfiltration, log fork, mid-chain),
+  mitigations, residual risks R1–R5, and verification gates.
+- Supports the external security audit requirement for 100/100.

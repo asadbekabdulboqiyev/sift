@@ -1,0 +1,1433 @@
+{
+ "spdxVersion": "SPDX-2.3",
+ "dataLicense": "CC0-1.0",
+ "SPDXID": "SPDXRef-DOCUMENT",
+ "name": "Sift-master_windows_amd64_v1.zip",
+ "documentNamespace": "https://anchore.com/syft/file/Sift-master_windows_amd64_v1.zip-8cecf039-ec28-44b7-a2bc-ffa17020207c",
+ "creationInfo": {
+  "licenseListVersion": "3.22",
+  "creators": [
+   "Organization: Anchore, Inc",
+   "Tool: syft-0.97.0"
+  ],
+  "created": "2026-12-12T11:03:17Z"
+ },
+ "packages": [
+  {
+   "name": "github.com/andybalholm/brotli",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-andybalholm-brotli-36897ab27b0d65d9",
+   "versionInfo": "v1.2.7",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "52069f44f18c6a6e724877d1921b6132a38503a205a1e1770fb9962032e31b90"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:andybalholm:brotli:v1.2.7:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/andybalholm/brotli@v1.2.7"
+    }
+   ]
+  },
+  {
+   "name": "github.com/asadbekabdulboqiyev/sift",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-asadbekabdulboqiyev-sift-3d5e5f2ca1742e2a",
+   "versionInfo": "v0.20.2+dirty",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:asadbekabdulboqiyev:sift:v0.20.2\\+dirty:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/asadbekabdulboqiyev/sift@v0.20.2+dirty"
+    }
+   ]
+  },
+  {
+   "name": "github.com/cenkalti/backoff/v5",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-cenkalti-backoff-v5-f0e2d508eb22a82e",
+   "versionInfo": "v5.0.3",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "64df8831aef9dca7d7e6177cbd568c8b18e7a91677cbc0ae24a44a8f5c5cb123"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:cenkalti:backoff\\/v5:v5.0.3:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/cenkalti/backoff/v5@v5.0.3"
+    }
+   ]
+  },
+  {
+   "name": "github.com/cespare/xxhash/v2",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-cespare-xxhash-v2-0dd8fa5eda0572d1",
+   "versionInfo": "v2.3.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "50bf35e7153d4aab059626f3ba08338d786883b6cbea85fd05b3599cbd9416fb"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:cespare:xxhash\\/v2:v2.3.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/cespare/xxhash/v2@v2.3.0"
+    }
+   ]
+  },
+  {
+   "name": "github.com/go-logr/logr",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-go-logr-logr-eac29f09364524c1",
+   "versionInfo": "v1.4.4",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "b46e3187dc8cb110808a874b553c72ae4cd267dfa8d0bd4a83ff9c3d571b3fff"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:go-logr:logr:v1.4.4:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:go_logr:logr:v1.4.4:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:go:logr:v1.4.4:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/go-logr/logr@v1.4.4"
+    }
+   ]
+  },
+  {
+   "name": "github.com/go-logr/stdr",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-go-logr-stdr-7d315213e16e92a3",
+   "versionInfo": "v1.2.2",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "8525b11e8a93816d92daa19cd0b4c0239eb7299e582984614f730529931b8da8"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:go-logr:stdr:v1.2.2:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:go_logr:stdr:v1.2.2:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:go:stdr:v1.2.2:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/go-logr/stdr@v1.2.2"
+    }
+   ]
+  },
+  {
+   "name": "github.com/google/uuid",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-google-uuid-57de9acfd7de4702",
+   "versionInfo": "v1.6.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "348bda24330eb231c0f27d630212d2833ac0cf2d4782bfa136b6f9edefbde05d"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:google:uuid:v1.6.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/google/uuid@v1.6.0"
+    }
+   ]
+  },
+  {
+   "name": "github.com/gorilla/websocket",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-gorilla-websocket-ef310852c07e00c8",
+   "versionInfo": "v1.5.4-0.20240701034025-d67f41855da4",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "3d82b39621202138cb26826a6d5f744b4611686f0b340b08087e9fa7a300a42d"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:gorilla:websocket:v1.5.4-0.20240701034025-d67f41855da4:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/gorilla/websocket@v1.5.4-0.20240701034025-d67f41855da4"
+    }
+   ]
+  },
+  {
+   "name": "github.com/grpc-ecosystem/grpc-gateway/v2",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-grpc-ecosystem-grpc-gateway-v2-f10d45378dddbd90",
+   "versionInfo": "v2.30.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "fd39e971bd84d0fcffb4df6cddb7c463643c78f0845fd8ae4be727794c27727c"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:grpc-ecosystem:grpc-gateway\\/v2:v2.30.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:grpc-ecosystem:grpc_gateway\\/v2:v2.30.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:grpc_ecosystem:grpc-gateway\\/v2:v2.30.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:grpc_ecosystem:grpc_gateway\\/v2:v2.30.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:grpc:grpc-gateway\\/v2:v2.30.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:grpc:grpc_gateway\\/v2:v2.30.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/grpc-ecosystem/grpc-gateway/v2@v2.30.0"
+    }
+   ]
+  },
+  {
+   "name": "github.com/klauspost/compress",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-klauspost-compress-83b7bdadac11a36a",
+   "versionInfo": "v1.20.4",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "743d2ffdbbf1b63081a90bbab31d5335691a94463994d4c87be1d8f70f1378d2"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:klauspost:compress:v1.20.4:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/klauspost/compress@v1.20.4"
+    }
+   ]
+  },
+  {
+   "name": "github.com/quic-go/qpack",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-quic-go-qpack-f817e7c43ad25993",
+   "versionInfo": "v0.6.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "83b5be04c6329c2d4b6d82d2a91b7c3c18394e0c319f6d78659477e1520e8f3f"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic-go:qpack:v0.6.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic_go:qpack:v0.6.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic:qpack:v0.6.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/quic-go/qpack@v0.6.0"
+    }
+   ]
+  },
+  {
+   "name": "github.com/quic-go/quic-go",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-quic-go-quic-go-4a142d2fad5223dd",
+   "versionInfo": "v0.59.1",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "d069ae6b41d6d53bfb00d47b8546304720f4306e4e25f82f61265ab066730627"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic-go:quic-go:v0.59.1:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic-go:quic_go:v0.59.1:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic_go:quic-go:v0.59.1:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic_go:quic_go:v0.59.1:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic:quic-go:v0.59.1:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic:quic_go:v0.59.1:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/quic-go/quic-go@v0.59.1"
+    }
+   ]
+  },
+  {
+   "name": "github.com/refraction-networking/utls",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-refraction-networking-utls-9ed492393f79ae39",
+   "versionInfo": "v1.8.2",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "8f84358098f4c6781d787f8ec7fa8d0f5d5a11f86982812f57e4bd889d88750a"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:refraction-networking:utls:v1.8.2:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:refraction_networking:utls:v1.8.2:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:refraction:utls:v1.8.2:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/refraction-networking/utls@v1.8.2"
+    }
+   ]
+  },
+  {
+   "name": "go.opentelemetry.io/auto/sdk",
+   "SPDXID": "SPDXRef-Package-go-module-go.opentelemetry.io-auto-sdk-c2215e6d522ae12a",
+   "versionInfo": "v1.2.1",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "8d7b272782e69ea775d64c24055d8b80ba053192a2cdb0a2e5f359fe2a5a67ae"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:auto:sdk:v1.2.1:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/go.opentelemetry.io/auto/sdk@v1.2.1"
+    }
+   ]
+  },
+  {
+   "name": "go.opentelemetry.io/otel",
+   "SPDXID": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-55c37c0d5c66fd56",
+   "versionInfo": "v1.47.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "8fb00b27fce0912ed9e9a7895b4f69f150bdf34e1b0be3e97937c20f85cf9ce3"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/go.opentelemetry.io/otel@v1.47.0"
+    }
+   ]
+  },
+  {
+   "name": "go.opentelemetry.io/otel/exporters/otlp/otlptrace",
+   "SPDXID": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-exporters-otlp-otlptrace-03a03fc0d93b41b4",
+   "versionInfo": "v1.47.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "8ee9618cf7941ffabfee18a76d274376ab7987b670f585a6465591848d23779e"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:otel:exporters\\/otlp\\/otlptrace:v1.47.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/go.opentelemetry.io/otel/exporters/otlp/otlptrace@v1.47.0"
+    }
+   ]
+  },
+  {
+   "name": "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp",
+   "SPDXID": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-exporters-otlp-otlptrace-otlptracehttp-f07270140f784402",
+   "versionInfo": "v1.47.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "697657b19d35db03a0564a9a890bfe67f77c574c4a8e683bd05ea6e0213de257"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:otel:exporters\\/otlp\\/otlptrace\\/otlptracehttp:v1.47.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.47.0"
+    }
+   ]
+  },
+  {
+   "name": "go.opentelemetry.io/otel/log",
+   "SPDXID": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-log-6417bfac188f2716",
+   "versionInfo": "v1.47.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "70e4d2d4270b6d241e64a6a7189fb426917ffade0f10b8b73b76db97696a09c2"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:otel:log:v1.47.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/go.opentelemetry.io/otel/log@v1.47.0"
+    }
+   ]
+  },
+  {
+   "name": "go.opentelemetry.io/otel/metric",
+   "SPDXID": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-metric-10397f73baf6798a",
+   "versionInfo": "v1.47.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "e0fa6d6a5757c7711ab755e3319ebca4f244b39c2b8657a672d644f5add47566"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:otel:metric:v1.47.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/go.opentelemetry.io/otel/metric@v1.47.0"
+    }
+   ]
+  },
+  {
+   "name": "go.opentelemetry.io/otel/sdk",
+   "SPDXID": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-sdk-015c100ace5ade4a",
+   "versionInfo": "v1.47.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "cd65c4af88f694579f1bced353a620f1aee781fa2120a1591caa741dfe610ba2"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:otel:sdk:v1.47.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/go.opentelemetry.io/otel/sdk@v1.47.0"
+    }
+   ]
+  },
+  {
+   "name": "go.opentelemetry.io/otel/trace",
+   "SPDXID": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-trace-e27912c1002ec675",
+   "versionInfo": "v1.47.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "24e8d7fce722f0af7840775da3e6db7f26bf022fe77fafddb7d65fac53564ab3"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:otel:trace:v1.47.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/go.opentelemetry.io/otel/trace@v1.47.0"
+    }
+   ]
+  },
+  {
+   "name": "go.opentelemetry.io/proto/otlp",
+   "SPDXID": "SPDXRef-Package-go-module-go.opentelemetry.io-proto-otlp-9c9264284bc93dda",
+   "versionInfo": "v1.11.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "e6bad8b34624ca3e74b1d53f254d31f1eb54f8bb9b5d66fe8040fa4db11d3089"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:proto:otlp:v1.11.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/go.opentelemetry.io/proto/otlp@v1.11.0"
+    }
+   ]
+  },
+  {
+   "name": "golang.org/x/crypto",
+   "SPDXID": "SPDXRef-Package-go-module-golang.org-x-crypto-8780b2f51eb9324a",
+   "versionInfo": "v0.60.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "65930a7384c94c1ef75d4e87ddc7c0948e5b3964e79f8ec3530028a79d95bff2"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:x\\/crypto:v0.60.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/golang.org/x/crypto@v0.60.0"
+    }
+   ]
+  },
+  {
+   "name": "golang.org/x/net",
+   "SPDXID": "SPDXRef-Package-go-module-golang.org-x-net-2f9777aa3d0fdf91",
+   "versionInfo": "v0.64.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "e7789fae1133a7e38d2b7d2c9010a98ecd2e719ca7fde22959486a4108eb14d3"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:x\\/net:v0.64.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/golang.org/x/net@v0.64.0"
+    }
+   ]
+  },
+  {
+   "name": "golang.org/x/sys",
+   "SPDXID": "SPDXRef-Package-go-module-golang.org-x-sys-d708cbc1d80fe929",
+   "versionInfo": "v0.50.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "7642991054c429a2ebd6c8e1b345a22aaa22f098f99c76d2dcd8e6c75528309b"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:x\\/sys:v0.50.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/golang.org/x/sys@v0.50.0"
+    }
+   ]
+  },
+  {
+   "name": "golang.org/x/text",
+   "SPDXID": "SPDXRef-Package-go-module-golang.org-x-text-3f45f4c080456a67",
+   "versionInfo": "v0.44.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "608b5da7f9903469ec9ab82971d039c90ddb9d1c427e8fd38ff881c865bd186a"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:x\\/text:v0.44.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/golang.org/x/text@v0.44.0"
+    }
+   ]
+  },
+  {
+   "name": "google.golang.org/genproto/googleapis/api",
+   "SPDXID": "SPDXRef-Package-go-module-google.golang.org-genproto-googleapis-api-f035cf80e4b05ef1",
+   "versionInfo": "v0.0.0-20260928230214-8a89bd6388cc",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "ad91d1cf4a20ab83e277520ab40fe2bc78bc5ce355179b6a5105c0d93b60a641"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:google:genproto:v0.0.0-20260928230214-8a89bd6388cc:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/google.golang.org/genproto/googleapis/api@v0.0.0-20260928230214-8a89bd6388cc"
+    }
+   ]
+  },
+  {
+   "name": "google.golang.org/genproto/googleapis/rpc",
+   "SPDXID": "SPDXRef-Package-go-module-google.golang.org-genproto-googleapis-rpc-5c87c79aa1a7fe34",
+   "versionInfo": "v0.0.0-20260928230214-8a89bd6388cc",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "e1b3536e76f8e04a86572f47690c526368e769f494760577a87b5e76f3690ca8"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:google:genproto:v0.0.0-20260928230214-8a89bd6388cc:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/google.golang.org/genproto/googleapis/rpc@v0.0.0-20260928230214-8a89bd6388cc"
+    }
+   ]
+  },
+  {
+   "name": "google.golang.org/grpc",
+   "SPDXID": "SPDXRef-Package-go-module-google.golang.org-grpc-4e955f8e76c0580b",
+   "versionInfo": "v1.83.2",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "10c6a7791a264ce6c0d0153b23cbd7820ffbf2e139309f4cf01dfd117d96b1c5"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:google:grpc:v1.83.2:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/google.golang.org/grpc@v1.83.2"
+    }
+   ]
+  },
+  {
+   "name": "google.golang.org/protobuf",
+   "SPDXID": "SPDXRef-Package-go-module-google.golang.org-protobuf-5ce5ca062db5fcbd",
+   "versionInfo": "v1.36.12",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "a4938a0c33b279712b52ba028a11407792d0bb05c14a9567286ae3e68fdfc317"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:google:protobuf:v1.36.12:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/google.golang.org/protobuf@v1.36.12"
+    }
+   ]
+  },
+  {
+   "name": "gopkg.in/yaml.v3",
+   "SPDXID": "SPDXRef-Package-go-module-gopkg.in-yaml.v3-5a59a32a45cf0b26",
+   "versionInfo": "v3.0.1",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "7f1566fc6cc0cc45aa2c7baf72d23dd4a4bd8613669963a85aed174d8252ec20"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/gopkg.in/yaml.v3@v3.0.1"
+    }
+   ]
+  },
+  {
+   "name": "stdlib",
+   "SPDXID": "SPDXRef-Package-go-module-stdlib-e1fc599f5f144162",
+   "versionInfo": "go1.26.12",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "sourceInfo": "acquired package info from go module information: Sift-master.exe",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "BSD-3-Clause",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:go:1.26.12:-:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/stdlib@1.26.12"
+    }
+   ]
+  },
+  {
+   "name": "Sift-master_windows_amd64_v1.zip",
+   "SPDXID": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "versionInfo": "sha256:f0d77b58498fa2a97a63dc90b0d5e46c3a71f61119c51d89de8cc53fb14053fa",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "f0d77b58498fa2a97a63dc90b0d5e46c3a71f61119c51d89de8cc53fb14053fa"
+    }
+   ],
+   "primaryPackagePurpose": "FILE"
+  }
+ ],
+ "files": [
+  {
+   "fileName": "Sift-master.exe",
+   "SPDXID": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "checksums": [
+    {
+     "algorithm": "SHA1",
+     "checksumValue": "0000000000000000000000000000000000000000"
+    }
+   ],
+   "licenseConcluded": "NOASSERTION",
+   "copyrightText": ""
+  }
+ ],
+ "relationships": [
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-sdk-015c100ace5ade4a",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-exporters-otlp-otlptrace-03a03fc0d93b41b4",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-cespare-xxhash-v2-0dd8fa5eda0572d1",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-metric-10397f73baf6798a",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-golang.org-x-net-2f9777aa3d0fdf91",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-andybalholm-brotli-36897ab27b0d65d9",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-asadbekabdulboqiyev-sift-3d5e5f2ca1742e2a",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-golang.org-x-text-3f45f4c080456a67",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-quic-go-quic-go-4a142d2fad5223dd",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-google.golang.org-grpc-4e955f8e76c0580b",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-55c37c0d5c66fd56",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-google-uuid-57de9acfd7de4702",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-gopkg.in-yaml.v3-5a59a32a45cf0b26",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-google.golang.org-genproto-googleapis-rpc-5c87c79aa1a7fe34",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-google.golang.org-protobuf-5ce5ca062db5fcbd",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-log-6417bfac188f2716",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-go-logr-stdr-7d315213e16e92a3",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-klauspost-compress-83b7bdadac11a36a",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-golang.org-x-crypto-8780b2f51eb9324a",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-go.opentelemetry.io-proto-otlp-9c9264284bc93dda",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-refraction-networking-utls-9ed492393f79ae39",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-go.opentelemetry.io-auto-sdk-c2215e6d522ae12a",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-golang.org-x-sys-d708cbc1d80fe929",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-stdlib-e1fc599f5f144162",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-trace-e27912c1002ec675",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-go-logr-logr-eac29f09364524c1",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-gorilla-websocket-ef310852c07e00c8",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-google.golang.org-genproto-googleapis-api-f035cf80e4b05ef1",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-exporters-otlp-otlptrace-otlptracehttp-f07270140f784402",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-cenkalti-backoff-v5-f0e2d508eb22a82e",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-grpc-ecosystem-grpc-gateway-v2-f10d45378dddbd90",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-quic-go-qpack-f817e7c43ad25993",
+   "relatedSpdxElement": "SPDXRef-File-Sift-master.exe-4d7c6dc9f158686d",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-andybalholm-brotli-36897ab27b0d65d9",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-asadbekabdulboqiyev-sift-3d5e5f2ca1742e2a",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-cenkalti-backoff-v5-f0e2d508eb22a82e",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-cespare-xxhash-v2-0dd8fa5eda0572d1",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-go-logr-logr-eac29f09364524c1",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-go-logr-stdr-7d315213e16e92a3",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-google-uuid-57de9acfd7de4702",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-gorilla-websocket-ef310852c07e00c8",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-grpc-ecosystem-grpc-gateway-v2-f10d45378dddbd90",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-klauspost-compress-83b7bdadac11a36a",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-quic-go-qpack-f817e7c43ad25993",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-quic-go-quic-go-4a142d2fad5223dd",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-refraction-networking-utls-9ed492393f79ae39",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-go.opentelemetry.io-auto-sdk-c2215e6d522ae12a",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-55c37c0d5c66fd56",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-exporters-otlp-otlptrace-03a03fc0d93b41b4",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-exporters-otlp-otlptrace-otlptracehttp-f07270140f784402",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-log-6417bfac188f2716",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-metric-10397f73baf6798a",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-sdk-015c100ace5ade4a",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-go.opentelemetry.io-otel-trace-e27912c1002ec675",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-go.opentelemetry.io-proto-otlp-9c9264284bc93dda",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-golang.org-x-crypto-8780b2f51eb9324a",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-golang.org-x-net-2f9777aa3d0fdf91",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-golang.org-x-sys-d708cbc1d80fe929",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-golang.org-x-text-3f45f4c080456a67",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-google.golang.org-genproto-googleapis-api-f035cf80e4b05ef1",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-google.golang.org-genproto-googleapis-rpc-5c87c79aa1a7fe34",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-google.golang.org-grpc-4e955f8e76c0580b",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-google.golang.org-protobuf-5ce5ca062db5fcbd",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-gopkg.in-yaml.v3-5a59a32a45cf0b26",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-stdlib-e1fc599f5f144162",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DOCUMENT",
+   "relatedSpdxElement": "SPDXRef-DocumentRoot-File-Sift-master-windows-amd64-v1.zip",
+   "relationshipType": "DESCRIBES"
+  }
+ ]
+}

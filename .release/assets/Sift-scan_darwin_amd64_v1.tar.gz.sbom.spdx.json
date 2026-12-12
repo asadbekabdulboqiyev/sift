@@ -1,0 +1,757 @@
+{
+ "spdxVersion": "SPDX-2.3",
+ "dataLicense": "CC0-1.0",
+ "SPDXID": "SPDXRef-DOCUMENT",
+ "name": "Sift-scan_darwin_amd64_v1.tar.gz",
+ "documentNamespace": "https://anchore.com/syft/file/Sift-scan_darwin_amd64_v1.tar.gz-abe5bf71-5466-4e4e-b7ea-5bda6dc8cef2",
+ "creationInfo": {
+  "licenseListVersion": "3.22",
+  "creators": [
+   "Organization: Anchore, Inc",
+   "Tool: syft-0.97.0"
+  ],
+  "created": "2026-12-12T11:03:25Z"
+ },
+ "packages": [
+  {
+   "name": "github.com/andybalholm/brotli",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-andybalholm-brotli-9a8b03c846fac496",
+   "versionInfo": "v1.2.7",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "52069f44f18c6a6e724877d1921b6132a38503a205a1e1770fb9962032e31b90"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:andybalholm:brotli:v1.2.7:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/andybalholm/brotli@v1.2.7"
+    }
+   ]
+  },
+  {
+   "name": "github.com/asadbekabdulboqiyev/sift",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-asadbekabdulboqiyev-sift-903524a47223f656",
+   "versionInfo": "v0.20.2+dirty",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:asadbekabdulboqiyev:sift:v0.20.2\\+dirty:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/asadbekabdulboqiyev/sift@v0.20.2+dirty"
+    }
+   ]
+  },
+  {
+   "name": "github.com/chromedp/cdproto",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-chromedp-cdproto-3dedc3c28d84aa55",
+   "versionInfo": "v0.159.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "c1ea5368aab90064f02315e1ea1e5b11241cbdc7e749bd88b67142840eb6fdbf"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:chromedp:cdproto:v0.159.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/chromedp/cdproto@v0.159.0"
+    }
+   ]
+  },
+  {
+   "name": "github.com/chromedp/chromedp",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-chromedp-chromedp-b0693d36568efd63",
+   "versionInfo": "v0.23.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "88d1b3173f9ec55806e0eca74b60a76339408c788e156fbe7d43db6e64b0cb4c"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:chromedp:chromedp:v0.23.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/chromedp/chromedp@v0.23.0"
+    }
+   ]
+  },
+  {
+   "name": "github.com/go-json-experiment/json",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-go-json-experiment-json-1d978bea9688c683",
+   "versionInfo": "v0.0.0-20260213210345-44df1a37e875",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "5c63ed8f1aa9d054bc8e3d59ed019c48e4a0caad5f50f8cdc895ef8b729f2380"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:go-json-experiment:json:v0.0.0-20260213210345-44df1a37e875:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:go_json_experiment:json:v0.0.0-20260213210345-44df1a37e875:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:go-json:json:v0.0.0-20260213210345-44df1a37e875:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:go_json:json:v0.0.0-20260213210345-44df1a37e875:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:go:json:v0.0.0-20260213210345-44df1a37e875:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/go-json-experiment/json@v0.0.0-20260213210345-44df1a37e875"
+    }
+   ]
+  },
+  {
+   "name": "github.com/gorilla/websocket",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-gorilla-websocket-39d1d889400c9fba",
+   "versionInfo": "v1.5.4-0.20240701034025-d67f41855da4",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "3d82b39621202138cb26826a6d5f744b4611686f0b340b08087e9fa7a300a42d"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:gorilla:websocket:v1.5.4-0.20240701034025-d67f41855da4:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/gorilla/websocket@v1.5.4-0.20240701034025-d67f41855da4"
+    }
+   ]
+  },
+  {
+   "name": "github.com/klauspost/compress",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-klauspost-compress-03f3d64075b0dde4",
+   "versionInfo": "v1.20.4",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "743d2ffdbbf1b63081a90bbab31d5335691a94463994d4c87be1d8f70f1378d2"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:klauspost:compress:v1.20.4:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/klauspost/compress@v1.20.4"
+    }
+   ]
+  },
+  {
+   "name": "github.com/quic-go/qpack",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-quic-go-qpack-7bdbd71da154baac",
+   "versionInfo": "v0.6.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "83b5be04c6329c2d4b6d82d2a91b7c3c18394e0c319f6d78659477e1520e8f3f"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic-go:qpack:v0.6.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic_go:qpack:v0.6.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic:qpack:v0.6.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/quic-go/qpack@v0.6.0"
+    }
+   ]
+  },
+  {
+   "name": "github.com/quic-go/quic-go",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-quic-go-quic-go-cdb8c2f150e18961",
+   "versionInfo": "v0.59.1",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "d069ae6b41d6d53bfb00d47b8546304720f4306e4e25f82f61265ab066730627"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic-go:quic-go:v0.59.1:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic-go:quic_go:v0.59.1:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic_go:quic-go:v0.59.1:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic_go:quic_go:v0.59.1:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic:quic-go:v0.59.1:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:quic:quic_go:v0.59.1:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/quic-go/quic-go@v0.59.1"
+    }
+   ]
+  },
+  {
+   "name": "github.com/refraction-networking/utls",
+   "SPDXID": "SPDXRef-Package-go-module-github.com-refraction-networking-utls-80227c399648d2e7",
+   "versionInfo": "v1.8.2",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "8f84358098f4c6781d787f8ec7fa8d0f5d5a11f86982812f57e4bd889d88750a"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:refraction-networking:utls:v1.8.2:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:refraction_networking:utls:v1.8.2:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:refraction:utls:v1.8.2:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/github.com/refraction-networking/utls@v1.8.2"
+    }
+   ]
+  },
+  {
+   "name": "golang.org/x/crypto",
+   "SPDXID": "SPDXRef-Package-go-module-golang.org-x-crypto-b7692ef230d7dc33",
+   "versionInfo": "v0.60.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "65930a7384c94c1ef75d4e87ddc7c0948e5b3964e79f8ec3530028a79d95bff2"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:x\\/crypto:v0.60.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/golang.org/x/crypto@v0.60.0"
+    }
+   ]
+  },
+  {
+   "name": "golang.org/x/net",
+   "SPDXID": "SPDXRef-Package-go-module-golang.org-x-net-0c70c294955b6921",
+   "versionInfo": "v0.64.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "e7789fae1133a7e38d2b7d2c9010a98ecd2e719ca7fde22959486a4108eb14d3"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:x\\/net:v0.64.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/golang.org/x/net@v0.64.0"
+    }
+   ]
+  },
+  {
+   "name": "golang.org/x/sys",
+   "SPDXID": "SPDXRef-Package-go-module-golang.org-x-sys-7aaa361f8280fea9",
+   "versionInfo": "v0.50.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "7642991054c429a2ebd6c8e1b345a22aaa22f098f99c76d2dcd8e6c75528309b"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:x\\/sys:v0.50.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/golang.org/x/sys@v0.50.0"
+    }
+   ]
+  },
+  {
+   "name": "golang.org/x/text",
+   "SPDXID": "SPDXRef-Package-go-module-golang.org-x-text-2729c0ff87c9b4cd",
+   "versionInfo": "v0.44.0",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "608b5da7f9903469ec9ab82971d039c90ddb9d1c427e8fd38ff881c865bd186a"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:x\\/text:v0.44.0:*:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/golang.org/x/text@v0.44.0"
+    }
+   ]
+  },
+  {
+   "name": "gopkg.in/yaml.v3",
+   "SPDXID": "SPDXRef-Package-go-module-gopkg.in-yaml.v3-8f570a61c7b1305d",
+   "versionInfo": "v3.0.1",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "7f1566fc6cc0cc45aa2c7baf72d23dd4a4bd8613669963a85aed174d8252ec20"
+    }
+   ],
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "NOASSERTION",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/gopkg.in/yaml.v3@v3.0.1"
+    }
+   ]
+  },
+  {
+   "name": "stdlib",
+   "SPDXID": "SPDXRef-Package-go-module-stdlib-908931853a6e2a50",
+   "versionInfo": "go1.26.12",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "sourceInfo": "acquired package info from go module information: Sift-scan",
+   "licenseConcluded": "NOASSERTION",
+   "licenseDeclared": "BSD-3-Clause",
+   "copyrightText": "NOASSERTION",
+   "externalRefs": [
+    {
+     "referenceCategory": "SECURITY",
+     "referenceType": "cpe23Type",
+     "referenceLocator": "cpe:2.3:a:golang:go:1.26.12:-:*:*:*:*:*:*"
+    },
+    {
+     "referenceCategory": "PACKAGE-MANAGER",
+     "referenceType": "purl",
+     "referenceLocator": "pkg:golang/stdlib@1.26.12"
+    }
+   ]
+  },
+  {
+   "name": "Sift-scan_darwin_amd64_v1.tar.gz",
+   "SPDXID": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "versionInfo": "sha256:a4e1089a24ecba21d6203eb371dee0be600994540aa06e4c8fd659cd614c4d6a",
+   "supplier": "NOASSERTION",
+   "downloadLocation": "NOASSERTION",
+   "filesAnalyzed": false,
+   "checksums": [
+    {
+     "algorithm": "SHA256",
+     "checksumValue": "a4e1089a24ecba21d6203eb371dee0be600994540aa06e4c8fd659cd614c4d6a"
+    }
+   ],
+   "primaryPackagePurpose": "FILE"
+  }
+ ],
+ "files": [
+  {
+   "fileName": "Sift-scan",
+   "SPDXID": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "checksums": [
+    {
+     "algorithm": "SHA1",
+     "checksumValue": "0000000000000000000000000000000000000000"
+    }
+   ],
+   "licenseConcluded": "NOASSERTION",
+   "copyrightText": ""
+  }
+ ],
+ "relationships": [
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-klauspost-compress-03f3d64075b0dde4",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-golang.org-x-net-0c70c294955b6921",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-go-json-experiment-json-1d978bea9688c683",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-golang.org-x-text-2729c0ff87c9b4cd",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-gorilla-websocket-39d1d889400c9fba",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-chromedp-cdproto-3dedc3c28d84aa55",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-golang.org-x-sys-7aaa361f8280fea9",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-quic-go-qpack-7bdbd71da154baac",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-refraction-networking-utls-80227c399648d2e7",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-gopkg.in-yaml.v3-8f570a61c7b1305d",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-asadbekabdulboqiyev-sift-903524a47223f656",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-stdlib-908931853a6e2a50",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-andybalholm-brotli-9a8b03c846fac496",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-chromedp-chromedp-b0693d36568efd63",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-golang.org-x-crypto-b7692ef230d7dc33",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-Package-go-module-github.com-quic-go-quic-go-cdb8c2f150e18961",
+   "relatedSpdxElement": "SPDXRef-File-Sift-scan-a84c2a2b4ebbd16c",
+   "relationshipType": "OTHER",
+   "comment": "evident-by: indicates the package's existence is evident by the given file"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-andybalholm-brotli-9a8b03c846fac496",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-asadbekabdulboqiyev-sift-903524a47223f656",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-chromedp-cdproto-3dedc3c28d84aa55",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-chromedp-chromedp-b0693d36568efd63",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-go-json-experiment-json-1d978bea9688c683",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-gorilla-websocket-39d1d889400c9fba",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-klauspost-compress-03f3d64075b0dde4",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-quic-go-qpack-7bdbd71da154baac",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-quic-go-quic-go-cdb8c2f150e18961",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-github.com-refraction-networking-utls-80227c399648d2e7",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-golang.org-x-crypto-b7692ef230d7dc33",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-golang.org-x-net-0c70c294955b6921",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-golang.org-x-sys-7aaa361f8280fea9",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-golang.org-x-text-2729c0ff87c9b4cd",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-gopkg.in-yaml.v3-8f570a61c7b1305d",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relatedSpdxElement": "SPDXRef-Package-go-module-stdlib-908931853a6e2a50",
+   "relationshipType": "CONTAINS"
+  },
+  {
+   "spdxElementId": "SPDXRef-DOCUMENT",
+   "relatedSpdxElement": "SPDXRef-DocumentRoot-File-Sift-scan-darwin-amd64-v1.tar.gz",
+   "relationshipType": "DESCRIBES"
+  }
+ ]
+}
