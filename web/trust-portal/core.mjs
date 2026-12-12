@@ -89,6 +89,22 @@ export function parseUrlPayload(raw, depth = 0) {
     }
   }
 
+  // Compact detached form: one 256-hex field (digest|signature|issuer).
+  // It is the only complete signature that fits in a version-10 QR code
+  // (261 bytes against a 268-byte byte-mode capacity), so a printed code can
+  // carry a real Ed25519 signature instead of a truncated one.
+  const compact = get('det');
+  if (compact) {
+    const clean = String(compact).trim().toLowerCase();
+    if (!/^[0-9a-f]{256}$/.test(clean)) {
+      return { error: 'compact detached payload needs 256 hex characters: 32-byte digest, 64-byte signature, 32-byte issuer key' };
+    }
+    return {
+      detached: { digestHex: clean.slice(0, 64), sigHex: clean.slice(64, 192), issuerHex: clean.slice(192) },
+      source: 'url-detached-compact',
+    };
+  }
+
   const digest = get('digest');
   const sig = get('sig');
   const issuer = get('issuer');

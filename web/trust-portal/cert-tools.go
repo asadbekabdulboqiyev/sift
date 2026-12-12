@@ -142,6 +142,14 @@ func writeQR(dir, name, text string) {
 	writePNG(dir, name, img)
 }
 
+func mustHex(s string) []byte {
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
 func writePNG(dir, name string, img image.Image) {
 	f, err := os.Create(filepath.Join(dir, name))
 	if err != nil {
@@ -405,7 +413,10 @@ func main() {
 		// contains no QR code at all.
 		vpmpPayload := "#vpmp=" + base64.RawURLEncoding.EncodeToString([]byte(`{"bundle":{"format":"vpmp/v1"}}`))
 		writeQR(dir, "qr-vpmp.png", vpmpPayload)
-		writeQR(dir, "qr-detached.png", "?digest="+strings.Repeat("a", 64)+"&sig=0&issuer="+strings.Repeat("c", 64))
+		qrDigest := strings.Repeat("ab", 32)
+		qrSig := hex.EncodeToString(ed25519.Sign(kp.Private, mustHex(qrDigest)))
+		writeQR(dir, "qr-detached.png", "#det="+qrDigest+qrSig+hex.EncodeToString(kp.Public))
+		writeQR(dir, "qr-detached-bad.png", "#det="+qrDigest+flipHex(qrSig)+hex.EncodeToString(kp.Public))
 		writeQR(dir, "qr-garbage.png", "salom dunyo")
 		writePNG(dir, "qr-blank.png", image.NewGray(image.Rect(0, 0, 132, 132)))
 

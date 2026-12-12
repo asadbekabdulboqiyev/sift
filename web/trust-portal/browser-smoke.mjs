@@ -207,11 +207,29 @@ f.addEventListener('load', async () => {
       await waitUntil(() => badge() === 'INVALID' && d.getElementById('dropNote').textContent.includes('qr-vpmp.png'));
       out.qrVpmp = v.dataset.state + '|' + badge() + '|reason=' + (d.getElementById('verdictReason').textContent || '').slice(0, 24);
 
-      // A detached URL: routed, refused because a full signature cannot fit
-      // in a version-10 QR code (the encoders stop there).
+      // A compact detached URL carries a complete Ed25519 signature inside
+      // a version-10 QR code: the Web Crypto check must accept it.
+      {
+        const img = new Image();
+        img.src = 'data:image/png;base64,' + ${JSON.stringify(qrBase64('qr-detached.png'))};
+        await img.decode();
+        const cv = document.createElement('canvas');
+        cv.width = img.width;
+        cv.height = img.height;
+        const cx = cv.getContext('2d');
+        cx.drawImage(img, 0, 0);
+        const px = cx.getImageData(0, 0, cv.width, cv.height);
+        const code = f.contentWindow.jsQR ? f.contentWindow.jsQR(px.data, px.width, px.height) : null;
+        out.qrRaw = code ? code.data.slice(0, 12) + '|len=' + code.data.length : 'no-code';
+      }
       dropPng(${JSON.stringify(qrBase64('qr-detached.png'))}, 'qr-detached.png');
-      await waitUntil(() => badge() === 'ERROR' && (d.getElementById('verdictReason').textContent || '').includes('sig'));
-      out.qrDetached = v.dataset.state + '|' + badge() + '|reason=' + (d.getElementById('verdictReason').textContent || '').slice(0, 24);
+      await waitUntil(() => badge() === 'SIGNATURE VALID');
+      out.qrDetached = v.dataset.state + '|' + badge();
+
+      // The same payload with one signature nibble flipped must fail.
+      dropPng(${JSON.stringify(qrBase64('qr-detached-bad.png'))}, 'qr-detached-bad.png');
+      await waitUntil(() => badge() === 'SIGNATURE INVALID');
+      out.qrDetachedBad = v.dataset.state + '|' + badge();
 
       // Unparseable text, and a PNG with no QR code: explained, never a crash.
       dropPng(${JSON.stringify(qrBase64('qr-garbage.png'))}, 'qr-garbage.png');
@@ -390,7 +408,8 @@ try {
     ['revokedLogged=invalid|REVOKED|translog=true|path=2', 'a logged revocation must show its verified Merkle path'],
     ['badProof=invalid|INVALID CHAIN|translog=true', 'a broken witness must be refused and still explained'],
     ['qrVpmp=invalid|INVALID|reason=', 'a real QR image must decode into the VPMP verifier'],
-    ['qrDetached=error|ERROR|reason=sig', 'a detached QR URL must be routed and refused'],
+    ['qrDetached=detached-valid|SIGNATURE VALID', 'a complete signature in a QR code must verify'],
+    ['qrDetachedBad=detached-invalid|SIGNATURE INVALID', 'a flipped signature nibble must fail'],
     ['qrGarbage=error|ERROR|reason=unrecognized', 'unparseable QR text must be an explained error'],
     ['qrBlank=true|unchanged=true', 'a QR-less PNG must be reported without changing the verdict'],
     ['uzTab=Skan / havola', 'the Uzbek switch must translate the interface'],

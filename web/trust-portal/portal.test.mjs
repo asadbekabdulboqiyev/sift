@@ -370,3 +370,25 @@ test('evaluate never throws on garbage input', async () => {
     assert.ok(['invalid', 'error'].includes(r.kind), `input ${JSON.stringify(input)} gave ${r.kind}`);
   }
 });
+
+test('the compact detached payload carries a complete signature in a QR-sized URL', async () => {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const issuerHex = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex');
+  const digestHex = 'ab'.repeat(32);
+  const sigHex = sign(null, Buffer.from(digestHex, 'hex'), privateKey).toString('hex');
+
+  const url = `#det=${digestHex}${sigHex}${issuerHex}`;
+  assert.equal(url.length, 261, 'must fit the 268-byte version-10 QR capacity');
+  const parsed = parseUrlPayload(url);
+  assert.equal(parsed.source, 'url-detached-compact');
+  assert.deepEqual(parsed.detached, { digestHex, sigHex, issuerHex });
+
+  const good = await evaluateDetached(parsed.detached);
+  assert.equal(good.kind, 'detached-valid');
+
+  const bad = await evaluateDetached({ ...parsed.detached, sigHex: (sigHex[0] === '0' ? '1' : '0') + sigHex.slice(1) });
+  assert.equal(bad.kind, 'detached-invalid');
+
+  assert.match(parseUrlPayload('#det=abcd').error, /256 hex/);
+  assert.match(parseUrlPayload('#det=' + 'zz'.repeat(128)).error, /256 hex/);
+});

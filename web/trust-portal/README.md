@@ -86,6 +86,20 @@ detached form `?digest=<sha256-hex>&sig=<ed25519-hex>&issuer=<public-key-hex>`.
 The detached form proves the issuer signed that digest; because no bundle is
 present it is reported as a weaker verdict and never as VERIFIED.
 
+For a QR code there is also a compact detached form:
+
+```
+#det=<256 hex: digest(64) | signature(128) | issuer key(64)>
+```
+
+It is exactly the same three values concatenated, 261 bytes in total, so it
+fits the 268-byte byte-mode capacity of a version-10 QR code (the largest the
+in-repo encoders produce). That is what makes a printed QR able to carry a
+*complete* Ed25519 signature: the browser decodes the image, verifies the
+signature with Web Crypto and reports SIGNATURE VALID (or SIGNATURE INVALID).
+The three-field form cannot fit in a version-10 code together with a real
+signature, and a signed certificate or issuer statement cannot fit at all.
+
 ### Embedding the attestation in HTML and PDF certificates
 
 The drop zone extracts the bundle from the file, in this order:
