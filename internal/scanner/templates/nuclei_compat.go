@@ -100,6 +100,10 @@ type nucleiRequestBlock struct {
 	Condition         string               `yaml:"condition"`
 	Matchers          []Matcher            `yaml:"matchers"`
 	Extractors        []nucleiExtractor    `yaml:"extractors"`
+	// Fuzzing marks a DAST-style block: it has no fixed request, it fuzzes a
+	// part with payloads. Detected so the template fails with a reason an
+	// operator can act on instead of "at least one request is required".
+	Fuzzing []yaml.Node `yaml:"fuzzing"`
 }
 
 type nucleiDNSBlock struct {
@@ -149,6 +153,32 @@ type nucleiDoc struct {
 	SSL  []nucleiSSLBlock     `yaml:"ssl"`
 }
 
+// unsupportedFamilyHint names the Nuclei protocol block a document carries
+// when the compatibility layer cannot lower it. Without it the operator sees
+// the strict decoder's "field author not found in type templates.Info", which
+// suggests a metadata problem when the real one is an unsupported protocol.
+func unsupportedFamilyHint(data []byte) string {
+	var doc map[string]any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return ""
+	}
+	for _, f := range []struct{ key, needs string }{
+		{"file", "a local-file target model"},
+		{"javascript", "a JavaScript engine"},
+		{"code", "a signed sandbox to run code"},
+		{"headless", "a browser"},
+		{"workflows", "workflow orchestration"},
+		{"cloud", "cloud-provider credentials"},
+		{"network", "raw network requests in templates"},
+		{"websocket", "WebSocket requests in templates"},
+	} {
+		if _, ok := doc[f.key]; ok {
+			return fmt.Sprintf("unsupported protocol block %q: it needs %s", f.key, f.needs)
+		}
+	}
+	return ""
+}
+
 // parseNucleiCompat decodes the Nuclei subset leniently and lowers it to
 // a native Template (not yet validated; callers run Validate). ok=false
 // means the document has no `http:` blocks and is not Nuclei-shaped.
@@ -183,6 +213,9 @@ func parseNucleiCompat(data []byte) (Template, bool, error) {
 		},
 	}
 	for _, block := range doc.HTTP {
+		if len(block.Fuzzing) > 0 {
+			return Template{}, false, fmt.Errorf("templates: %s: DAST/fuzzing http blocks are not supported (they need a fuzzing engine, not a fixed request)", strings.ToLower(doc.ID))
+		}
 		condition := block.MatchersCondition
 		if condition == "" {
 			condition = block.Condition

@@ -579,3 +579,101 @@ func TestPayloadCombosBatteringram(t *testing.T) {
 		t.Fatalf("short-list combos = %v", got)
 	}
 }
+
+// TestUnsupportedFamiliesFailWithAReason pins the error an operator sees when
+// a Nuclei document uses a protocol the compat layer cannot lower. It used to
+// be the strict decoder's "field author not found in type templates.Info",
+// which points at metadata instead of the real cause.
+func TestUnsupportedFamiliesFailWithAReason(t *testing.T) {
+	cases := []struct {
+		name string
+		doc  string
+		want string
+	}{
+		{
+			"file",
+			"id: file-check\ninfo:\n  name: f\n  author: x\n  severity: low\nfile:\n  - extensions: [\"txt\"]\n    max-size: 1024\n",
+			`unsupported protocol block "file"`,
+		},
+		{
+			"headless",
+			"id: headless-check\ninfo:\n  name: h\n  author: x\n  severity: low\nheadless:\n  - steps:\n      - args:\n          url: \"{{BaseURL}}\"\n        action: navigate\n",
+			`unsupported protocol block "headless"`,
+		},
+		{
+			"javascript",
+			"id: js-check\ninfo:\n  name: j\n  author: x\n  severity: low\njavascript:\n  - code: \"log('x')\"\n",
+			`unsupported protocol block "javascript"`,
+		},
+		{
+			"code",
+			"id: code-check\ninfo:\n  name: c\n  author: x\n  severity: low\ncode:\n  - engine: [\"python3\"]\n    source: \"print(1)\"\n",
+			`unsupported protocol block "code"`,
+		},
+		{
+			"workflows",
+			"id: wf\ninfo:\n  name: w\n  author: x\n  severity: low\nworkflows:\n  - template: a.yaml\n",
+			`unsupported protocol block "workflows"`,
+		},
+	}
+	for _, c := range cases {
+		c := c
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Parse([]byte(c.doc))
+			if err == nil {
+				t.Fatalf("%s document parsed; it cannot run without extra machinery", c.name)
+			}
+			if !strings.Contains(err.Error(), c.want) {
+				t.Errorf("error = %q, want %q", err, c.want)
+			}
+		})
+	}
+}
+
+// A DAST-style http block has payloads and fuzzing but no fixed request. It
+// must say so instead of "at least one request is required".
+func TestDASTBlockFailsWithAReason(t *testing.T) {
+	_, err := Parse([]byte(`
+id: dast-check
+info:
+  name: d
+  author: x
+  severity: high
+http:
+  - pre-condition:
+      - type: dsl
+        dsl:
+          - 'method == "GET"'
+    payloads:
+      injection:
+        - "'"
+    fuzzing:
+      - part: query
+        type: replace
+        fuzz:
+          - "{{injection}}"
+    matchers:
+      - type: word
+        words: ["SQL syntax"]
+`))
+	if err == nil {
+		t.Fatal("a fuzzing-only http block parsed")
+	}
+	if !strings.Contains(err.Error(), "DAST/fuzzing") {
+		t.Errorf("error = %q, want a DAST reason", err)
+	}
+}
+
+// A malformed document with no recognizable family keeps the strict error,
+// and a native typo still fails strictly.
+func TestMalformedKeepsTheStrictError(t *testing.T) {
+	_, err := Parse([]byte("id: [unclosed\n"))
+	if err == nil || !strings.Contains(err.Error(), "templates: parse:") {
+		t.Errorf("malformed YAML error = %v", err)
+	}
+
+	_, err = Parse([]byte("id: x\ninfo:\n  name: n\n  severity: low\n  nonsense_field: 1\nrequests:\n  - path: /\n"))
+	if err == nil || !strings.Contains(err.Error(), "nonsense_field") {
+		t.Errorf("a native typo must stay a strict error, got %v", err)
+	}
+}

@@ -7,6 +7,10 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Changed
+
+- **Unsupported Nuclei protocol blocks now fail with an actionable reason**: a document using `file:`, `javascript:`, `code:`, `headless:`, `workflows:`, `cloud:`, `network:` or `websocket:` used to fail with the strict decoder's misleading "field author not found in type templates.Info" (a metadata error for a protocol problem). The parser now names the block and what it would need, DAST/fuzzing http blocks say they need a fuzzing engine, and a real compatibility-layer error is no longer discarded in favor of the strict one. Re-measured on the local checkout: 12,811/14,655 parse (87.4%) and every remaining failure is an unsupported family or a malformed document - plain `http/` is 99.9% (12,216/12,230) and tcp/ssl/dns are 100%; two mixed http+fuzzing templates now fail loudly instead of silently dropping their fuzzing requests.
+
 ### Fixed
 
 - **Every completed crawl failed while rendering its panel**: `crawlRender` wrote to `crawlGate`, but the element variable is `_crawlGate`, so the ReferenceError skipped the gate line, the notes and the completion toast and the run surfaced as an error. Found by the new scanner-panel battery, which now drives all nine renderers with hostile payloads (no throw, no `innerHTML`, payload shown literally).

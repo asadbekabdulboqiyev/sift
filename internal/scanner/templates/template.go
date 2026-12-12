@@ -201,7 +201,19 @@ func Parse(data []byte) (Template, error) {
 	dec.KnownFields(true)
 	if err := dec.Decode(&t); err != nil {
 		converted, ok, cerr := parseNucleiCompat(data)
-		if cerr != nil || !ok {
+		if cerr != nil {
+			// The compat layer understood the document better than the
+			// strict decoder, so its error names the real obstacle; dropping
+			// it would report the misleading strict field error instead.
+			if strings.HasPrefix(cerr.Error(), "templates:") {
+				return Template{}, cerr
+			}
+			return Template{}, fmt.Errorf("templates: parse: %w", cerr)
+		}
+		if !ok {
+			if hint := unsupportedFamilyHint(data); hint != "" {
+				return Template{}, fmt.Errorf("templates: %s", hint)
+			}
 			return Template{}, fmt.Errorf("templates: parse: %w", err)
 		}
 		if verr := converted.Validate(); verr != nil {
