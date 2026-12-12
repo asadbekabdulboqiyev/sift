@@ -186,6 +186,15 @@ else
   bad "reordered findings changed behaviour: payload_equal=$([[ "$reordered_payload" == "$js_payload" ]] && echo yes || echo no) go=$reordered_go js=$reordered_js"
 fi
 
+# 5. Differential fuzz of the HTML renderer: random assessments must render
+#    byte-identically in Go and JS. One fixture only proves one document.
+if node scripts/fuzz-cert-render.mjs 120 42 >"$work/fuzz.txt" 2>&1; then
+  ok "$(tail -n 1 "$work/fuzz.txt")"
+else
+  bad "HTML renderer fuzz differs: $(tail -n 1 "$work/fuzz.txt")"
+  sed 's/^/       /' "$work/fuzz.txt" | head -n 12
+fi
+
 if [[ "$failed" -ne 0 ]]; then
   echo "verify-cert-parity: FAILED ($failed case(s))"
   exit 1

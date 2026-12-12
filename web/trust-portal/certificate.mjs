@@ -816,14 +816,21 @@ function RenderHTMLMeta(a, m) {
   if (a.capacity) {
     const cap = a.capacity;
     const basis = cap.measured ? 'measured' : 'extrapolated';
-    const capNum = (v) => (v <= 0 ? '&mdash;' : String(Math.floor(v)));
+    // capNum reproduces Go's fmt.Sprintf("%.0f", v): nearest, ties to even.
+    const capNum = (v) => {
+      if (v <= 0) return '&mdash;';
+      const f = Math.floor(v);
+      const d = v - f;
+      const n = d > 0.5 ? f + 1 : d < 0.5 ? f : f % 2 === 0 ? f : f + 1;
+      return String(n);
+    };
     capacityHTML = `
   <h2>Measured capacity</h2>
   <div class="counts">
     <div><div class="n">${capNum(cap.max_safe_rps)}</div><div class="c">Safe limit &middot; req/s</div></div>
     <div><div class="n">${capNum(cap.crash_rps)}</div><div class="c">Crash point &middot; req/s (${basis})</div></div>
     <div><div class="n">${cap.estimated_crash_users}</div><div class="c">Users at crash</div></div>
-    <div><div class="n">${escapeHtml(cap.source)}</div><div class="c">Source</div></div>
+    <div><div class="n">${escapeHtml(displayOrDash(cap.source))}</div><div class="c">Source</div></div>
   </div>
   <p class="dim">${escapeHtml(cap.verdict)}</p>`;
   }
