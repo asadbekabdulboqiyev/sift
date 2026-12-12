@@ -118,7 +118,8 @@ settings (100 users, 5s, 3 reps, fresh demo server per rep, median):
 | wrk2 | 193,806 | 0 |
 | Locust | 3,911 | 0 |
 
-Reading honestly: on a trivial loopback endpoint Sift now sits ~2.9×
+Reading honestly (this run predates the direct-transport fix below,
+which superseded it): on a trivial loopback endpoint Sift sat ~2.9×
 behind k6 and ~6× behind wrk2 (both median-of-3, host load above core
 count during the runs), and ~8× ahead of Locust. The remaining gap is
 the safety architecture's price — every request additionally traverses
