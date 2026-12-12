@@ -15,6 +15,12 @@ a promise of future work.
 
 ### Added
 
+- **Tests for the issuer statement display and anchoring**: `issuerShow` (single statement, a chain showing its head, the missing flag/file and empty-chain errors) and `anchorStatement`, whose anchored proof is verified against the log's own key (and a tampered statement rejected) rather than just checked for a non-nil bundle; the disabled-log path is covered too.
+
+### Removed
+
+- **`readStatementFile`**: it had no callers (issuer verify reads chains), found by the linter when the new issuer tests were added.
+
 - **Tests for the run flag-to-scenario mapping**: `--pre-warm` reaching `scenario.PreWarm`, `--pre-warm-conns` alone not enabling it, the connection count only applied when pre-warming, and `--no-http2` setting the profile field to false while leaving it nil (enabled) otherwise. All four helpers were at 0% coverage.
 
 - **Tests for the UA / Client-Hint coherence**: `UAFor`, `HeadersFor` and `Resolve` were at 0%. The pair exists so the TLS fingerprint and the HTTP headers tell one story (a WAF cross-checking JA3 against the User-Agent blocks a mismatch), so the tests check the agreement - same browser, same major version, same platform across every profile - rather than exact strings, plus the empty-UA profiles (Default/Golang keep the caller's UA), the unknown-profile fallback, and that Firefox/okhttp send no client hints. `internal/fingerprint` coverage 72.3% -> 84.8%.

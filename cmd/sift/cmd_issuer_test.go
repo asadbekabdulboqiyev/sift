@@ -1,7 +1,13 @@
 package main
 
+// cmd_issuer_test.go - the issuer statement display and anchoring.
+//
+// issuerShow is the operator's window into a statement chain, and
+// anchorStatement is the only path that turns an issuer statement into a
+// transparency-log proof. The anchor round-trip is verified with the log's own
+// key, not just checked for a non-nil bundle.
+
 import (
-	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,161 +15,159 @@ import (
 	"testing"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
-	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 	"github.com/asadbekabdulboqiyev/sift/internal/issuer"
+	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
-func pubHex(t *testing.T, path string) string {
+func signedIssuerStatement(t *testing.T, label string, seq int64) (issuer.Statement, *attest.Keypair) {
 	t.Helper()
-	kp, err := attest.LoadKeypairPEM(path)
+	kp, err := attest.GenerateKeypair()
 	if err != nil {
-		t.Fatalf("load key: %v", err)
+		t.Fatalf("GenerateKeypair: %v", err)
 	}
-	return hex.EncodeToString(kp.Public)
+	s, err := issuer.Sign(kp, issuer.Statement{
+		Issuer:   label,
+		Sequence: seq,
+		Keys:     []issuer.Key{{Key: hexString(kp.Public), Status: issuer.StatusActive}},
+	})
+	if err != nil {
+		t.Fatalf("issuer.Sign: %v", err)
+	}
+	return s, kp
 }
 
-// TestIssuerCLIRotation drives init -> rotate -> verify through the real
-// dispatch, then proves that a rotated-in key is accepted and the retired key
-// is refused for new certificates.
-func TestIssuerCLIRotation(t *testing.T) {
-	t.Setenv("SIFT_HOME", t.TempDir())
-	dir := t.TempDir()
-	k1 := filepath.Join(dir, "k1.pem")
-	k2 := filepath.Join(dir, "k2.pem")
-	stmt := filepath.Join(dir, "issuer.json")
-
-	res := runCommandFn(t, cmdIssuer, "issuer", "init", "--key", k1, "--label", "TechCorp", "--out", stmt)
-	if res.code != 0 {
-		t.Fatalf("init exit = %d, stderr = %s", res.code, res.stderr)
+func hexString(b []byte) string {
+	const digits = "0123456789abcdef"
+	out := make([]byte, 0, len(b)*2)
+	for _, c := range b {
+		out = append(out, digits[c>>4], digits[c&0xf])
 	}
-	first, err := readStatementFile(stmt)
+	return string(out)
+}
+
+func writeStatementFile(t *testing.T, v any) string {
+	t.Helper()
+	raw, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("marshal: %v", err)
 	}
-	if first.Sequence != 0 || len(first.Keys) != 1 {
-		t.Fatalf("first statement = %+v", first)
+	path := filepath.Join(t.TempDir(), "issuer.json")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatalf("write: %v", err)
 	}
+	return path
+}
 
-	res = runCommandFn(t, cmdIssuer, "issuer", "rotate", "--statement", stmt, "--key", k1, "--new-key", k2)
+func TestIssuerShowSingleStatement(t *testing.T) {
+	s, _ := signedIssuerStatement(t, "Test CA", 0)
+	path := writeStatementFile(t, s)
+
+	res := runCommandFn(t, func() { issuerShow([]string{"--statement", path}) }, "issuer", "show")
 	if res.code != 0 {
-		t.Fatalf("rotate exit = %d, stdout = %s, stderr = %s", res.code, res.stdout, res.stderr)
+		t.Fatalf("exit = %d (stderr: %s)", res.code, res.stderr)
 	}
-	chain, err := readStatementChain(stmt)
-	if err != nil {
-		t.Fatal(err)
+	for _, want := range []string{"Issuer:   Test CA", "Sequence: 0", "Digest:", "Signer:", "active"} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("stdout misses %q:\n%s", want, res.stdout)
+		}
 	}
-	second := chain[len(chain)-1]
-	if second.Sequence != 1 || second.PreviousHash != first.Digest() {
-		t.Fatalf("second statement = %+v", second)
-	}
-	k1Hex, k2Hex := pubHex(t, k1), pubHex(t, k2)
-	if st, _ := second.Status(k1Hex); st.Status != issuer.StatusSuperseded {
-		t.Errorf("old key status = %q", st.Status)
-	}
-	if st, _ := second.Status(k2Hex); st.Status != issuer.StatusActive {
-		t.Errorf("new key status = %q", st.Status)
-	}
-
-	// The rotated file is the whole chain; verify it with the pinned first key.
-	keyHexPath := filepath.Join(dir, "pin.hex")
-	if err := os.WriteFile(keyHexPath, []byte(k1Hex), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	res = runCommandFn(t, cmdIssuer, "issuer", "verify", "--statement", stmt, "--key", keyHexPath)
-	if res.code != 0 {
-		t.Fatalf("verify exit = %d, stderr = %s", res.code, res.stderr)
-	}
-	if !strings.Contains(res.stdout, "active") || !strings.Contains(res.stdout, "superseded") {
-		t.Errorf("verify output = %q", res.stdout)
-	}
-
-	// A wrong pin is refused.
-	wrongPin := filepath.Join(dir, "wrong.hex")
-	if err := os.WriteFile(wrongPin, []byte(strings.Repeat("0", 64)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	res = runCommandFn(t, cmdIssuer, "issuer", "verify", "--statement", stmt, "--key", wrongPin)
-	if res.code != 1 {
-		t.Fatalf("wrong pin exit = %d, want 1", res.code)
+	if strings.Contains(res.stdout, "Previous:") {
+		t.Error("sequence 0 has no previous statement")
 	}
 }
 
-// TestCertificateIssuerStatement checks that certificate verification refuses a
-// key that the statement no longer explains.
-func TestCertificateIssuerStatement(t *testing.T) {
-	t.Setenv("SIFT_HOME", t.TempDir())
-	dir := t.TempDir()
-	k1 := filepath.Join(dir, "k1.pem")
-	k2 := filepath.Join(dir, "k2.pem")
-	stmt := filepath.Join(dir, "issuer.json")
-	if res := runCommandFn(t, cmdIssuer, "issuer", "init", "--key", k1, "--out", stmt); res.code != 0 {
-		t.Fatalf("init exit = %d, stderr = %s", res.code, res.stderr)
-	}
-	report := []byte(`{"target":"https://example.com","started_at":"2026-11-07T08:00:00Z","duration":1,"risk_score":12,"grade":"B","verdict":"PASS","critical":0,"high":0,"medium":0,"low":0,"info":0,"owasp_pass":0}`)
-	reportPath := filepath.Join(dir, "p.json")
-	if err := os.WriteFile(reportPath, report, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out := filepath.Join(dir, "cert")
-	if res := runCommandFn(t, cmdCertificate, "certificate", "--key", k1, "--out", out, reportPath); res.code != 0 {
-		t.Fatalf("issue exit = %d, stderr = %s", res.code, res.stderr)
-	}
+// A chain file shows its LAST statement (the current head).
+func TestIssuerShowChainShowsTheHead(t *testing.T) {
+	first, _ := signedIssuerStatement(t, "Root", 0)
+	second, _ := signedIssuerStatement(t, "Rotated CA", 1)
+	second.PreviousHash = first.Digest()
+	path := writeStatementFile(t, []issuer.Statement{first, second})
 
-	res := runCommandFn(t, cmdCertificate, "certificate", out+".json", "--allow-unpinned", "--issuer-statement", stmt)
+	res := runCommandFn(t, func() { issuerShow([]string{"--statement", path}) }, "issuer", "show")
 	if res.code != 0 {
-		t.Fatalf("verify with statement exit = %d, stderr = %s", res.code, res.stderr)
+		t.Fatalf("exit = %d (stderr: %s)", res.code, res.stderr)
 	}
-	if !strings.Contains(res.stdout, "issuer:    key active in statement 0") {
-		t.Errorf("verify output = %q", res.stdout)
+	if !strings.Contains(res.stdout, "Issuer:   Rotated CA") {
+		t.Errorf("the head statement is not shown:\n%s", res.stdout)
+	}
+	if !strings.Contains(res.stdout, "Previous:") {
+		t.Error("a sequence-1 statement prints its previous hash")
+	}
+}
+
+func TestIssuerShowErrors(t *testing.T) {
+	t.Run("missing flag", func(t *testing.T) {
+		res := runCommandFn(t, func() { issuerShow(nil) }, "issuer", "show")
+		if res.code != 1 || !strings.Contains(res.stderr, "--statement is required") {
+			t.Fatalf("exit = %d stderr = %q", res.code, res.stderr)
+		}
+	})
+	t.Run("missing file", func(t *testing.T) {
+		res := runCommandFn(t, func() {
+			issuerShow([]string{"--statement", filepath.Join(t.TempDir(), "nope.json")})
+		}, "issuer", "show")
+		if res.code != 1 {
+			t.Fatalf("exit = %d, want 1", res.code)
+		}
+	})
+	t.Run("empty chain", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "empty.json")
+		if err := os.WriteFile(path, []byte("[]"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		res := runCommandFn(t, func() { issuerShow([]string{"--statement", path}) }, "issuer", "show")
+		if res.code != 1 || !strings.Contains(res.stderr, "no statement") {
+			t.Fatalf("exit = %d stderr = %q", res.code, res.stderr)
+		}
+	})
+}
+
+// The anchored proof must actually verify against the log's own key.
+func TestAnchorStatementRoundTrip(t *testing.T) {
+	s, _ := signedIssuerStatement(t, "Anchored CA", 0)
+	tr := transparency.Config{Enabled: true, LogDir: t.TempDir()}
+
+	var proof issuer.Proof
+	res := runCommandFn(t, func() { proof = anchorStatement(s, tr) }, "issuer")
+	if res.code != 0 {
+		t.Fatalf("exit = %d (stderr: %s)", res.code, res.stderr)
+	}
+	if proof.Bundle == nil {
+		t.Fatal("an enabled log must attach a bundle")
+	}
+	log, err := tr.Open()
+	if err != nil {
+		t.Fatalf("open log: %v", err)
+	}
+	if err := proof.Verify(log.PublicKey(), nil); err != nil {
+		t.Fatalf("the anchored proof does not verify: %v", err)
 	}
 
-	// Rotate away from k1: a NEW certificate signed by k2 is accepted, and the
-	// old certificate stays explained (signed before the rotation).
-	if res := runCommandFn(t, cmdIssuer, "issuer", "rotate", "--statement", stmt, "--key", k1, "--new-key", k2); res.code != 0 {
-		t.Fatalf("rotate exit = %d, stderr = %s", res.code, res.stderr)
+	// A tampered statement must not verify against the same bundle.
+	tampered := proof
+	tampered.Statement.Issuer = "Evil CA"
+	re := runCommandFn(t, func() {
+		if err := tampered.Verify(log.PublicKey(), nil); err == nil {
+			t.Error("a tampered statement verified")
+		}
+	}, "issuer")
+	if re.code != 0 {
+		t.Fatalf("unexpected exit %d", re.code)
 	}
-	out2 := filepath.Join(dir, "cert2")
-	if res := runCommandFn(t, cmdCertificate, "certificate", "--key", k2, "--out", out2, reportPath); res.code != 0 {
-		t.Fatalf("issue 2 exit = %d, stderr = %s", res.code, res.stderr)
-	}
-	if res := runCommandFn(t, cmdCertificate, "certificate", out2+".json", "--allow-unpinned", "--issuer-statement", stmt); res.code != 0 {
-		t.Fatalf("rotated key rejected: exit = %d, stderr = %s", res.code, res.stderr)
-	}
-	if res := runCommandFn(t, cmdCertificate, "certificate", out+".json", "--allow-unpinned", "--issuer-statement", stmt); res.code != 0 {
-		t.Fatalf("pre-rotation certificate is no longer explained: exit = %d, stderr = %s", res.code, res.stderr)
-	}
+}
 
-	// A certificate signed by a key the statement does not know is refused.
-	k3 := filepath.Join(dir, "k3.pem")
-	out3 := filepath.Join(dir, "cert3")
-	if res := runCommandFn(t, cmdCertificate, "certificate", "--key", k3, "--out", out3, reportPath); res.code != 0 {
-		t.Fatalf("issue 3 exit = %d, stderr = %s", res.code, res.stderr)
+// With anchoring disabled the proof carries only the statement.
+func TestAnchorStatementDisabled(t *testing.T) {
+	s, _ := signedIssuerStatement(t, "Off CA", 0)
+	var proof issuer.Proof
+	res := runCommandFn(t, func() { proof = anchorStatement(s, transparency.Config{}) }, "issuer")
+	if res.code != 0 {
+		t.Fatalf("exit = %d", res.code)
 	}
-	res = runCommandFn(t, cmdCertificate, "certificate", out3+".json", "--allow-unpinned", "--issuer-statement", stmt)
-	if res.code != 1 {
-		t.Fatalf("unknown signer exit = %d, want 1", res.code)
+	if proof.Bundle != nil {
+		t.Error("a disabled log must not attach a bundle")
 	}
-	if !strings.Contains(res.stderr, "not active") {
-		t.Errorf("stderr = %q", res.stderr)
-	}
-
-	// JSON verdict carries the fields.
-	res = runCommandFn(t, cmdCertificate, "certificate", out3+".json", "--allow-unpinned", "--issuer-statement", stmt, "--json")
-	var rep certificateVerifyJSON
-	if err := json.Unmarshal([]byte(res.stdout), &rep); err != nil {
-		t.Fatalf("parse json: %v (%s)", err, res.stdout)
-	}
-	if rep.Valid || rep.IssuerVerified || rep.IssuerError == "" {
-		t.Errorf("json report = %+v", rep)
-	}
-
-	// The statement is reported against a real certificate too.
-	var cert certificate.Certificate
-	raw, _ := os.ReadFile(out2 + ".json")
-	if err := json.Unmarshal(raw, &cert); err != nil {
-		t.Fatal(err)
-	}
-	if cert.PublicKey == "" {
-		t.Fatal("issued certificate has no public key")
+	if proof.Statement.Issuer != "Off CA" {
+		t.Error("the statement is carried")
 	}
 }

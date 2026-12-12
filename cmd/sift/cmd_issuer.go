@@ -414,14 +414,6 @@ func issuerShow(args []string) {
 	}
 }
 
-func readStatementFile(path string) (issuer.Statement, error) {
-	data, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- operator-selected statement
-	if err != nil {
-		return issuer.Statement{}, err
-	}
-	return issuer.Parse(data)
-}
-
 // readStatementChain accepts a JSON array of statements, a single statement,
 // or a JSONL file of statements.
 func readStatementChain(path string) ([]issuer.Statement, error) {
