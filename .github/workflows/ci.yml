@@ -975,6 +975,11 @@ jobs:
       - name: Go and JavaScript verifiers agree on real evidence
         run: bash scripts/verify-html-parity.sh
 
+      # A signed 100k-record bundle plus a corrupted root: the sweep used to be
+      # O(n^2) and would blow this job's timeout, so a regression cannot pass.
+      - name: Scale check on signed bundles
+        run: bash scripts/verify-scale.sh 10000 100000
+
       - name: Upload the offline verifier page
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

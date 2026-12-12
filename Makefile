@@ -75,6 +75,10 @@ verifier: ## Verify the browser verifier: unit tests + drift guard + Go<=>JS par
 	node web/trust-portal/build.mjs --check
 	bash scripts/verify-html-parity.sh
 
+.PHONY: verifier-scale
+verifier-scale: ## Measure the JavaScript verifier on signed 1k/10k/100k bundles
+	bash scripts/verify-scale.sh
+
 .PHONY: verifier-page
 verifier-page: ## Regenerate docs/VERIFIER.html from the tested verifier module
 	node web/verifier/build-html.mjs

@@ -353,6 +353,44 @@ say ""
 compare_shape "worker without commit" "$work/hard-nocommit.json" ""
 say ""
 
+# ── Seeded differential fuzzing ───────────────────────────────────────────────
+# The hand-written cases cover known bugs. This one keeps the two
+# implementations honest about mutations nobody thought of: a fixed seed makes
+# the corpus reproducible, and every case must produce the same verdict, the
+# same counts and the same failing check names from both verifiers.
+say "verify-html-parity: seeded differential fuzzing"
+say ""
+python3 - "$work" <<'PY'
+import json, random, sys
+work = sys.argv[1]
+src = open(f"{work}/gen.json").read()
+rng = random.Random(20261212)
+
+def flip_hex(s):
+    i = rng.randrange(len(s))
+    c = s[i]
+    return s[:i] + ("0" if c != "0" else "1") + s[i+1:]
+
+mutations = []
+def add(fn):
+    j = json.loads(src)
+    fn(j)
+    mutations.append(j)
+
+add(lambda j: j["signature"].update(sig=flip_hex(j["signature"]["sig"])))
+add(lambda j: j["run"].update(target=j["run"]["target"] + "/x"))
+add(lambda j: j["aggregate"].update(p95_ns=j["aggregate"]["p95_ns"] + 1))
+add(lambda j: j["aggregate"].update(rps="999.999" if j["aggregate"]["rps"] != "999.999" else "998.998"))
+add(lambda j: j["workers"][0]["commit"].update(signature=flip_hex(j["workers"][0]["commit"]["signature"])))
+add(lambda j: j["workers"][-1].update(public_key=flip_hex(j["workers"][-1]["public_key"])))
+add(lambda j: j["integrity"].update(dropped_samples=j["integrity"]["dropped_samples"] + 1))
+add(lambda j: j["workers"][0]["aggregate"].update(max_ns=j["workers"][0]["aggregate"]["max_ns"] + 1))
+for i, j in enumerate(mutations):
+    open(f"{work}/fuzz-{i}.json", "w").write(json.dumps(j))
+PY
+for i in $(seq 0 7); do compare "mutation $i" "$work/fuzz-$i.json" "$work/gen.samples.jsonl"; done
+say ""
+
 # ── The Trust Portal's own demo certificate, pinned ──────────────────────────
 # The portal ships a signed sample and a trust store. Both verifiers must accept
 # it, agree on every reported count and digest, and the Go verifier must confirm
