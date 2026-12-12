@@ -20,6 +20,7 @@ package main
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -419,6 +420,25 @@ func main() {
 		writeQR(dir, "qr-detached-bad.png", "#det="+qrDigest+flipHex(qrSig)+hex.EncodeToString(kp.Public))
 		writeQR(dir, "qr-garbage.png", "salom dunyo")
 		writePNG(dir, "qr-blank.png", image.NewGray(image.Rect(0, 0, 132, 132)))
+
+		// Multi-part QR: issuer-chain.json split across version-10 codes,
+		// each carrying one base64url slice and a shared group id.
+		chainBytes, err := os.ReadFile(filepath.Join(dir, "issuer-chain.json"))
+		if err != nil {
+			panic(err)
+		}
+		const chunkSize = 160
+		sum := sha256.Sum256(chainBytes)
+		group := hex.EncodeToString(sum[:])[:8]
+		total := (len(chainBytes) + chunkSize - 1) / chunkSize
+		for i := 0; i < total; i++ {
+			end := i*chunkSize + chunkSize
+			if end > len(chainBytes) {
+				end = len(chainBytes)
+			}
+			chunk := base64.RawURLEncoding.EncodeToString(chainBytes[i*chunkSize : end])
+			writeQR(dir, fmt.Sprintf("qr-chain-%02d.png", i), fmt.Sprintf("#vpmp-part=%s.%d.%d.%s", group, i, total, chunk))
+		}
 
 		// Reversing the findings changes the file bytes but not the signed
 		// payload: the canonical form sorts them.

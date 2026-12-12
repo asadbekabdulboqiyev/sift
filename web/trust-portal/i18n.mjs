@@ -71,6 +71,8 @@ export const STRINGS = {
     'qr.noDecoder': 'This browser has neither BarcodeDetector nor the bundled jsQR decoder.',
     'qr.decoded': 'QR decoded',
     'qr.noCodeInImage': 'No QR code found in the image',
+    'qr.parts': 'QR parts collected:',
+    'qr.partsMismatch': 'These QR parts belong to a different payload.',
 
     'drop.title': 'Drop a certificate',
     'drop.hint': 'VPMP bundle (.json), certificate (.html) or signed PDF. The embedded attestation is extracted locally.',
@@ -383,6 +385,8 @@ export const STRINGS = {
     'qr.noDecoder': 'Bu brauzerda na BarcodeDetector, na ichki jsQR dekoderi bor.',
     'qr.decoded': 'QR o\'qildi',
     'qr.noCodeInImage': 'Rasmda QR kod topilmadi',
+    'qr.parts': 'Yig\'ilgan QR qismlari:',
+    'qr.partsMismatch': 'Bu QR qismlari boshqa payload\'ga tegishli.',
 
     'drop.title': 'Sertifikatni tashlang',
     'drop.hint': 'VPMP bundle (.json), sertifikat (.html) yoki imzolangan PDF. Ichki attestatsiya mahalliy ajratib olinadi.',

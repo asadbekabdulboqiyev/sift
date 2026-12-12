@@ -68,6 +68,68 @@ export function parsePayloadText(raw, depth = 0) {
   return { error: 'unrecognized payload: not a URL, JSON bundle or base64url bundle' };
 }
 
+// A QR part carries one slice of a larger artifact, so an artifact bigger
+// than one QR code can be scanned as several codes. The generator splits the
+// UTF-8 bytes, base64url-encodes each slice, and uses the first 8 hex of
+// SHA-256 over the whole payload as the group id: parts of different artifacts
+// can never be mixed silently.
+const QR_PART = /^#?vpmp-part=([0-9a-f]{8})\.(\d{1,2})\.(\d{1,2})\.([A-Za-z0-9_-]+)$/;
+export const MAX_QR_PARTS = 64;
+const MAX_QR_BYTES = 64 * 1024 * 1024;
+
+function qrBase64Bytes(text) {
+  const b64 = String(text).replace(/-/g, '+').replace(/_/g, '/');
+  const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+  const bin = atob(padded);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function parseQrPart(raw) {
+  const m = QR_PART.exec(String(raw ?? '').trim());
+  if (!m) return null;
+  const index = Number(m[2]);
+  const total = Number(m[3]);
+  if (total < 1 || total > MAX_QR_PARTS || index >= total) return null;
+  let bytes;
+  try {
+    bytes = qrBase64Bytes(m[4]);
+  } catch {
+    return null;
+  }
+  if (!bytes.length) return null;
+  return { group: m[1], index, total, bytes };
+}
+
+// joinQrParts assembles a complete set of parts and checks it against the
+// group id. It reports what is missing instead of guessing or padding.
+export function joinQrParts(parts) {
+  if (!Array.isArray(parts) || parts.length === 0) return { error: 'no QR parts' };
+  const group = parts[0].group;
+  const total = parts[0].total;
+  const byIndex = new Map();
+  let size = 0;
+  for (const part of parts) {
+    if (!part || part.group !== group || part.total !== total) return { error: 'QR parts are from different payloads' };
+    if (part.index < 0 || part.index >= total) return { error: 'QR part index is outside the payload' };
+    if (byIndex.has(part.index)) return { error: `QR part ${part.index} was supplied twice` };
+    byIndex.set(part.index, part.bytes);
+    size += part.bytes.length;
+    if (size > MAX_QR_BYTES) return { error: 'QR payload is too large' };
+  }
+  if (byIndex.size !== total) return { error: `QR payload is incomplete: ${byIndex.size} of ${total} parts`, incomplete: true, have: byIndex.size, total };
+  const out = new Uint8Array(size);
+  let off = 0;
+  for (let i = 0; i < total; i++) {
+    out.set(byIndex.get(i), off);
+    off += byIndex.get(i).length;
+  }
+  const digest = bytesToHex(sha256(out));
+  if (!digest.startsWith(group)) return { error: 'QR payload does not match its group id (mixed or corrupted parts)' };
+  return { bytes: out };
+}
+
 export function parseUrlPayload(raw, depth = 0) {
   let url;
   try {

@@ -62,6 +62,7 @@ function harness(mode, payload) {
   const badWitness = fixture('translog-bad-witness.json');
   const qrBase64 = (name) => readFileSync(join(here, 'sample', 'certificates', name)).toString('base64');
   const chainPayload = fixture('issuer-chain-fresh.json');
+  const chainParts = Array.from({ length: 14 }, (_, i) => readFileSync(join(here, 'sample', 'certificates', `qr-chain-${String(i).padStart(2, '0')}.png`)).toString('base64'));
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>pending</title></head>
 <body>
@@ -262,6 +263,22 @@ f.addEventListener('load', async () => {
       await waitUntil(() => badge() === 'TRUSTED CHAIN');
       out.qrChainVerdict = v.dataset.state + '|' + badge();
 
+      // The same chain split across fourteen version-10 codes: every part is
+      // decoded, collected, and only the complete, digest-checked payload is
+      // verified.
+      {
+        const dt = new DataTransfer();
+        for (const [i, b64] of ${JSON.stringify(chainParts)}.entries()) {
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          dt.items.add(new File([bytes], 'qr-chain-' + i + '.png', { type: 'image/png' }));
+        }
+        const input = d.getElementById('fileInput');
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await waitUntil(() => badge() === 'TRUSTED CHAIN', 20000);
+        out.qrChainParts = v.dataset.state + '|' + badge();
+      }
+
       p = once('sift:render');
       d.querySelector('[data-lang="uz"]').click();
       await p;
@@ -436,6 +453,7 @@ try {
     ['qrBlank=true|unchanged=true', 'a QR-less PNG must be reported without changing the verdict'],
     ['qrChain=exact', 'a version-26 QR must round-trip a whole issuer chain byte for byte'],
     ['qrChainVerdict=verified|TRUSTED CHAIN', 'the issuer chain from a QR must verify and be pinned'],
+    ['qrChainParts=verified|TRUSTED CHAIN', 'fourteen QR parts must reassemble into a verified chain'],
     ['uzTab=Skan / havola', 'the Uzbek switch must translate the interface'],
   ]);
 } finally {

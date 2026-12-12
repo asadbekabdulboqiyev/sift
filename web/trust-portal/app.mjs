@@ -19,6 +19,8 @@ import {
   encodeBase64Url,
   findTrustedIssuer,
   verifyLocally,
+  parseQrPart,
+  joinQrParts,
 } from './core.mjs';
 import { verifyCertificate, signedPayload, parseRFC3339Nano } from './certificate.mjs';
 import { checkAttachedRevocation } from './revocation.mjs';
@@ -60,6 +62,7 @@ const state = {
   cert: null,
   issuer: null,
   issuerAt: '',
+  qrParts: new Map(),
   worker: null,
   workerUrl: '',
   workerSeq: 0,
@@ -1312,6 +1315,32 @@ async function verifyNow() {
 }
 
 async function handlePayload(text) {
+  // One part of a multi-code artifact: collect it and verify only when the
+  // whole payload is present and matches its group digest.
+  const part = parseQrPart(text);
+  if (part) {
+    const group = state.qrParts.get(part.group) || { total: part.total, parts: new Map() };
+    if (group.total !== part.total) {
+      $('qrStatus').textContent = t(state.lang, 'qr.partsMismatch');
+      return;
+    }
+    group.parts.set(part.index, part);
+    state.qrParts.set(part.group, group);
+    const joined = joinQrParts([...group.parts.values()]);
+    if (joined.bytes) {
+      state.qrParts.delete(part.group);
+      $('qrStatus').textContent = `${t(state.lang, 'qr.decoded')} · ${group.parts.size}/${group.total}`;
+      await handlePayload(new TextDecoder().decode(joined.bytes));
+      return;
+    }
+    if (!joined.incomplete) {
+      state.qrParts.delete(part.group);
+      $('qrStatus').textContent = joined.error;
+      return;
+    }
+    $('qrStatus').textContent = `${t(state.lang, 'qr.parts')} ${group.parts.size}/${group.total}`;
+    return;
+  }
   try {
     const v = JSON.parse(text);
     if (looksLikeIssuerChain(v) || looksLikeIssuerProof(v)) {

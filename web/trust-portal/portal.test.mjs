@@ -26,6 +26,8 @@ import {
   findBundleJson,
   findTrustedIssuer,
   normalizeTrustStore,
+  parseQrPart,
+  joinQrParts,
   keyFingerprint,
   bundleMeta,
   evaluate,
@@ -39,6 +41,7 @@ import {
   removeTrustedIssuer,
 } from './core.mjs';
 import { STRINGS } from './i18n.mjs';
+import { sha256, bytesToHex } from '../verifier/vpmp.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bundleText = readFileSync(join(here, 'sample', 'sift-demo-certificate.json'), 'utf8').trim();
@@ -391,4 +394,48 @@ test('the compact detached payload carries a complete signature in a QR-sized UR
 
   assert.match(parseUrlPayload('#det=abcd').error, /256 hex/);
   assert.match(parseUrlPayload('#det=' + 'zz'.repeat(128)).error, /256 hex/);
+});
+
+test('multi-part QR payloads assemble only when complete and consistent', () => {
+  const payload = new TextEncoder().encode(JSON.stringify({ hello: 'dunyo', pad: 'x'.repeat(400) }));
+  const chunkSize = 160;
+  const total = Math.ceil(payload.length / chunkSize);
+  const group = bytesToHex(sha256(payload)).slice(0, 8);
+  const parts = [];
+  for (let i = 0; i < total; i++) {
+    const b64 = Buffer.from(payload.slice(i * chunkSize, (i + 1) * chunkSize)).toString('base64url');
+    const part = parseQrPart(`#vpmp-part=${group}.${i}.${total}.${b64}`);
+    assert.notEqual(part, null, `part ${i} must parse`);
+    assert.equal(part.index, i);
+    assert.equal(part.total, total);
+    parts.push(part);
+  }
+
+  assert.deepEqual(joinQrParts(parts).bytes, payload);
+  // Order of arrival does not matter; the index does.
+  assert.deepEqual(joinQrParts([...parts].reverse()).bytes, payload);
+
+  const missing = joinQrParts(parts.slice(0, -1));
+  assert.equal(missing.incomplete, true);
+  assert.equal(missing.have, total - 1);
+  assert.equal(missing.total, total);
+
+  assert.match(joinQrParts([...parts, parts[0]]).error, /supplied twice/);
+  assert.match(joinQrParts([parts[0], { ...parts[1], group: 'ffffffff' }]).error, /different payloads/);
+
+  const corrupted = parts.map((x) => ({ ...x, bytes: x.bytes.slice() }));
+  corrupted[1].bytes[0] ^= 0xff;
+  assert.match(joinQrParts(corrupted).error, /does not match its group id/);
+
+  for (const bad of [
+    '#vpmp-part=abcd.0.0.AAAA',
+    '#vpmp-part=abcd.1.1.AAAA',
+    '#vpmp-part=abcd.0.65.AAAA',
+    '#vpmp-part=xyz.0.1.AAAA',
+    '#vpmp-part=abcd.0.1.',
+    '#vpmp-part=abcd.0.1.!!!!',
+    'salom',
+  ]) {
+    assert.equal(parseQrPart(bad), null, bad);
+  }
 });
