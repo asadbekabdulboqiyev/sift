@@ -353,6 +353,66 @@ say ""
 compare_shape "worker without commit" "$work/hard-nocommit.json" ""
 say ""
 
+# ── The Trust Portal's own demo certificate, pinned ──────────────────────────
+# The portal ships a signed sample and a trust store. Both verifiers must accept
+# it, agree on every reported count and digest, and the Go verifier must confirm
+# the demo issuer is pinned by that store: this is the exact certificate a
+# visitor sees when they press "Load sample certificate".
+say "verify-html-parity: the Trust Portal demo certificate, pinned in both verifiers"
+say ""
+portal_bundle=web/trust-portal/sample/sift-demo-certificate.json
+portal_samples=web/trust-portal/sample/sift-demo-certificate.samples.jsonl
+portal_trust=web/trust-portal/trust-store.json
+
+"$work/Sift" verify --bundle "$portal_bundle" --samples "$portal_samples" --trust-store "$portal_trust" --json >"$work/go-pin.json" 2>/dev/null
+go_pin_rc=$?
+node web/verifier/verify-cli.mjs --bundle "$portal_bundle" --samples "$portal_samples" --json >"$work/js-pin.json" 2>/dev/null
+js_pin_rc=$?
+
+if python3 - "$work/go-pin.json" "$work/js-pin.json" "$go_pin_rc" "$js_pin_rc" <<'PY'
+import json, sys
+go_path, js_path, go_rc, js_rc = sys.argv[1:5]
+bad = []
+if go_rc != "0":
+    bad.append(f"go exit {go_rc}, want 0 (the trust store pins the issuer)")
+if js_rc != "0":
+    bad.append(f"js exit {js_rc}, want 0")
+
+def load(p):
+    try:
+        return json.load(open(p))
+    except Exception:
+        return {}
+
+g = load(go_path)
+j = load(js_path)
+# Go consults the trust store inside Verify and records one extra check
+# ("issuer-trust"); the JS engine verifies the evidence and the portal decides
+# trust around it. Every other number must match exactly.
+for field in ("valid", "checks_failed", "samples_total", "bundle_digest"):
+    if g.get(field) != j.get(field):
+        bad.append(f"{field}: go={g.get(field)!r} js={j.get(field)!r}")
+if g.get("checks_run") != (j.get("checks_run") or 0) + 1:
+    bad.append(f"checks_run: go={g.get('checks_run')} js={j.get('checks_run')} (go adds issuer-trust)")
+g_fails = sorted(e["check"] for e in g.get("errors", []))
+j_fails = sorted(e["check"] for e in j.get("errors", []))
+if g_fails != j_fails:
+    bad.append(f"failing checks: go={g_fails} js={j_fails}")
+if g.get("issuer_trust") != "pinned":
+    bad.append(f"go issuer_trust={g.get('issuer_trust')!r}, want 'pinned'")
+tag = "ok  " if not bad else "DIFF"
+print(f"  {tag} {'portal demo pinned':22} verdict={'PASS' if g.get('valid') else 'FAIL'} checks={g.get('checks_run')}/{g.get('checks_failed')} trust={g.get('issuer_trust')}")
+for b in bad:
+    print(f"         {b}")
+sys.exit(1 if bad else 0)
+PY
+then
+  : # the portal certificate is agreed on, and pinned by both trust decisions
+else
+  failures=$((failures + 1))
+fi
+say ""
+
 if [[ "$failures" -eq 0 ]]; then
   say "verify-html-parity: OK — the two independent verifiers agree on every case,"
   say "                     and neither accepts nor crashes on the hostile inputs."
