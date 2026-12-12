@@ -71,6 +71,7 @@ verifier: ## Verify the browser verifier: unit tests + drift guard + Go<=>JS par
 	@command -v node >/dev/null || { echo "verifier: node is required (the JavaScript verifier runs on it)"; exit 1; }
 	node --test web/verifier/vpmp.test.mjs
 	node --test web/trust-portal/portal.test.mjs
+	node web/trust-portal/coverage.mjs
 	node web/verifier/build-html.mjs --check
 	node web/trust-portal/build.mjs --check
 	bash scripts/verify-html-parity.sh
@@ -78,6 +79,10 @@ verifier: ## Verify the browser verifier: unit tests + drift guard + Go<=>JS par
 .PHONY: verifier-scale
 verifier-scale: ## Measure the JavaScript verifier on signed 1k/10k/100k bundles
 	bash scripts/verify-scale.sh
+
+.PHONY: verifier-coverage
+verifier-coverage: ## Fail if the JavaScript verifier's coverage drops below the ratchet
+	node web/trust-portal/coverage.mjs
 
 .PHONY: verifier-browser
 verifier-browser: ## End-to-end check of the built portal page in headless Chrome

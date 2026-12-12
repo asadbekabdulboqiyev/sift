@@ -20,6 +20,7 @@ import {
   parseUrlPayload,
   decodeBase64Url,
   encodeBase64Url,
+  extractAttestation,
   extractFromHtml,
   extractFromPdf,
   findBundleJson,
@@ -184,6 +185,28 @@ test('payload parsing accepts URLs, raw JSON, base64url and rejects junk', () =>
   assert.match(parsePayloadText('hello world').error, /unrecognized payload/);
   assert.match(parsePayloadText('').error, /empty payload/);
   assert.equal(decodeBase64Url(encodeBase64Url('é—😀')), 'é—😀');
+});
+
+test('malformed inputs are refused with a reason, never an exception', () => {
+  assert.throws(() => decodeBase64Url('a'), /invalid base64 length/);
+  assert.match(parseUrlPayload('http://[::1').error, /invalid URL payload/);
+  assert.match(parsePayloadText('{not json').error, /invalid JSON/);
+  assert.match(parsePayloadText('{"hello": 1}').error, /not a vpmp\/v1 bundle/);
+
+  const untouched = tamperBundle('{"a":1}');
+  assert.equal(untouched.text, '{"a":1}');
+  assert.match(untouched.note, /no tamperable field/);
+});
+
+test('extractAttestation refuses an unknown file type', async () => {
+  const r = await extractAttestation('notes.txt', new TextEncoder().encode('hello'));
+  assert.match(r.error, /unsupported file type/);
+});
+
+test('evaluateDetached rejects malformed hex before touching WebCrypto', async () => {
+  const r = await evaluateDetached({ digestHex: 'zz', sigHex: '00', issuerHex: '11' });
+  assert.equal(r.kind, 'error');
+  assert.match(r.reason, /digest/);
 });
 
 /* -------------------------- detached signatures -------------------------- */
