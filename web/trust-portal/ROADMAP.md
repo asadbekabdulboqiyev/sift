@@ -54,7 +54,7 @@ the key was usable at `signed_at`.
 
 ## Next session (queued 2026-12-12)
 
-### 1. Pin log and witness identity keys (remove TOFU from the UI)
+### 1. Pin log and witness identity keys (remove TOFU from the UI) — delivered aeedd27
 
 - JS already supports it: `verifyTranslogBundle(bundle, artifact, {logKey,
   witnessKey})` and `verifyTranslogBundlePinned` in `translog.mjs`; the page
