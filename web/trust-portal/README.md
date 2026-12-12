@@ -38,7 +38,14 @@ node --test web/trust-portal/portal.test.mjs   # smoke tests
 node web/trust-portal/build.mjs                # regenerate docs/verify/index.html
 node web/trust-portal/build.mjs --check        # fail if the page is stale
 make verifier                                 # both verifiers + parity
+bash scripts/verify-scale.sh                   # signed 1k/10k/100k bundles, timed
 ```
+
+The scale check is the one that keeps the page usable at industrial evidence
+sizes: it builds deterministic signed bundles with `web/verifier/gen-scale.go`
+and prints the wall time per size. It caught the quadratic Merkle sweep that
+made a 100,000-record bundle take 94.77 s (now 1.26 s); the numbers are in
+`docs/BENCHMARKS.md`.
 
 ## The QR URL format (for the certificate generator)
 
@@ -131,6 +138,21 @@ so it is a real signed artifact, not a hand-written mock. Loading it shows
 **VERIFIED (PINNED TRUST)**; flipping the tamper toggle changes exactly one
 byte of signed content and the verdict becomes **INVALID**, naming the failed
 Ed25519 check.
+
+## Security posture
+
+- **No network access.** The page has no `fetch`/XHR calls and loads no remote
+  code or fonts; everything is inlined at build time.
+- **Untrusted content never becomes markup.** Bundle content is rendered with
+  `textContent`; the only `innerHTML` sink is the verdict seal, built from a
+  fixed glyph table.
+- **Bounded work on hostile input.** Files are capped at 64 MiB, PDF streams
+  are inflated under a byte and stream budget so a decompression bomb stops
+  early, the JSON scanner is bounded, and `verifyBundle`'s own sample and size
+  limits apply.
+- **Trust is never inferred.** A valid signature from a key outside the
+  registry is amber `VALID (UNPINNED)`, never green; only exact key equality
+  with a registry entry yields `VERIFIED`.
 
 ## Honesty limits
 

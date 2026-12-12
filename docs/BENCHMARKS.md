@@ -173,6 +173,43 @@ the client and target share this machine, pacing differs by tool culture, and
 this is a consumer laptop - quote direction only. Sift is ~1.6x behind wrk2 (a
 minimal C client), ~18% ahead of k6, and ~30x ahead of Locust.
 
+## 2026-12-12 — vpmp/v1 JavaScript verifier at scale
+
+CPU-bound, not network-bound: no server is involved, so loopback caveats do
+not apply. Fixtures are real signed bundles produced by the package's own
+producer with fixed keys and records (`web/verifier/gen-scale.go`, 4 workers),
+verified by `web/verifier/verify-cli.mjs`. Reproduce with:
+
+```bash
+bash scripts/verify-scale.sh            # sizes 1000 10000 100000
+```
+
+Machine: Apple silicon laptop, macOS, Node v26.7.0, Go 1.26.12. Wall time
+includes ~40 ms of Node startup.
+
+| Records | Genuine bundle | One corrupted worker root (every-leaf sweep) |
+|---:|---:|---:|
+| 1,000 | 0.108 s | — |
+| 10,000 | 0.212 s | — |
+| 100,000 | **1.262 s** | **1.820 s** |
+
+Before the Merkle levels were shared (`8b4b07d`), the same 100,000-record
+bundle took **94.77 s**, and the corrupted-root case was effectively
+unbounded (O(n²): 10¹⁰ hashes at that size, i.e. hours). At 2,000 records the
+old code took 1.58 s genuine / 1.95 s corrupted versus 0.11 s / 0.10 s now.
+
+Honest notes:
+
+- The verifier uses a pure-JavaScript SHA-256 so it runs identically in any
+  browser with no dependencies. The Go verifier is faster per hash; the
+  numbers above are about the JS implementation staying *usable*, not about
+  beating Go.
+- The 100,000-record case checks 256 sampled inclusion proofs per worker plus
+  the full root recomputation; the corrupted-root case sweeps all 25,000
+  leaves of the affected worker.
+- These are single-run wall times on one machine. Treat them as an order of
+  magnitude and a regression tripwire, not a lab result.
+
 ## Pending
 
 - Cross-tool runs with wrk2/Gatling/Locust installed; over-the-network

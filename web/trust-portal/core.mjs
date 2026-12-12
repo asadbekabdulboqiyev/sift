@@ -215,7 +215,7 @@ function extractMarkers(text) {
 // then inside every FlateDecode stream it can inflate with the browser's own
 // DecompressionStream. No PDF parser and no third-party code is involved: it
 // only searches for the attestation the certificate generator wrote.
-export async function extractFromPdf(bytes) {
+export async function extractFromPdf(bytes, opts = {}) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   const latin1 = bytesToLatin1(data);
 
@@ -226,15 +226,29 @@ export async function extractFromPdf(bytes) {
     return { error: 'no VPMP attestation in the uncompressed PDF data, and this browser cannot inflate PDF streams' };
   }
 
+  // A PDF is attacker-supplied input and a FlateDecode stream can expand a few
+  // kilobytes into gigabytes (a decompression bomb). The budget bounds both
+  // the number of streams and the total inflated bytes, so searching a hostile
+  // PDF can never exhaust the page's memory.
+  const budget = {
+    maxInflated: Number(opts.maxInflatedBytes) > 0 ? Number(opts.maxInflatedBytes) : 128 * 1024 * 1024,
+    maxStreams: Number(opts.maxStreams) > 0 ? Number(opts.maxStreams) : 1024,
+    inflated: 0,
+    streams: 0,
+  };
   for (const chunk of pdfStreams(latin1)) {
+    if (budget.streams >= budget.maxStreams || budget.inflated >= budget.maxInflated) break;
+    budget.streams++;
     const streamBytes = latin1ToBytes(chunk);
     for (const mode of ['deflate', 'deflate-raw']) {
       let inflated;
       try {
-        inflated = await inflate(streamBytes, mode);
+        inflated = await inflate(streamBytes, mode, budget.maxInflated - budget.inflated);
       } catch {
         continue;
       }
+      if (!inflated) break; // over budget: stop inflating this stream
+      budget.inflated += inflated.length;
       const hit = scanTextForAttestation(bytesToLatin1(inflated));
       if (hit) return { ...hit, source: 'pdf-stream' };
     }
@@ -254,11 +268,31 @@ function* pdfStreams(text) {
   }
 }
 
-async function inflate(bytes, mode) {
+// inflate returns the decompressed bytes, or null when the output would
+// exceed `limit`. It reads incrementally so a bomb is stopped early instead of
+// being fully materialized first.
+async function inflate(bytes, mode, limit) {
   const ds = new DecompressionStream(mode);
-  const stream = new Blob([bytes]).stream().pipeThrough(ds);
-  const buf = await new Response(stream).arrayBuffer();
-  return new Uint8Array(buf);
+  const reader = new Blob([bytes]).stream().pipeThrough(ds).getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > limit) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
 }
 
 function scanTextForAttestation(text) {

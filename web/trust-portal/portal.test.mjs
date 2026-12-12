@@ -161,6 +161,22 @@ test('PDF: raw marker and FlateDecode stream are both searched', async () => {
   assert.match((await extractFromPdf(new Uint8Array(Buffer.from('%PDF-1.4\nnothing\n%%EOF', 'latin1')))).error, /no VPMP attestation/);
 });
 
+test('a decompression bomb in a PDF is stopped by the inflate budget', async () => {
+  // 4 MiB of zeros compress to a few kilobytes. With a 1 KiB budget the page
+  // must stop inflating instead of materializing the whole stream.
+  const bomb = deflateSync(Buffer.alloc(4 * 1024 * 1024));
+  const pdf = Buffer.concat([
+    Buffer.from('%PDF-1.5\n1 0 obj\n<</Length 1 /Filter /FlateDecode>>\nstream\n', 'latin1'),
+    bomb,
+    Buffer.from('\nendstream\nendobj\n%%EOF', 'latin1'),
+  ]);
+  const started = Date.now();
+  const r = await extractFromPdf(new Uint8Array(pdf), { maxInflatedBytes: 1024 });
+  const elapsed = Date.now() - started;
+  assert.match(r.error, /no VPMP attestation/);
+  assert.ok(elapsed < 2000, `the bomb was not stopped early (${elapsed} ms)`);
+});
+
 test('payload parsing accepts URLs, raw JSON, base64url and rejects junk', () => {
   assert.equal(parsePayloadText(bundleText).bundleText, bundleText);
   assert.equal(parsePayloadText(encodeBase64Url(bundleText)).bundleText, bundleText);
