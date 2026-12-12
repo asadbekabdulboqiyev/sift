@@ -7,8 +7,8 @@
 // may be trusted at a given instant. Chain verification (VerifyChain, PinTrust)
 // is the policy layer and is not ported yet.
 
-import { utf8, hexToBytes } from '../verifier/vpmp.mjs';
-import { parseRFC3339Nano } from './certificate.mjs';
+import { sha256, utf8, bytesToHex, hexToBytes } from '../verifier/vpmp.mjs';
+import { parseRFC3339Nano, goQuote } from './certificate.mjs';
 
 export const ISSUER_VERSION = 'sift-issuer/v1';
 export const KEY_ACTIVE = 'active';
@@ -125,4 +125,84 @@ export function issuerKeyUsableAt(s, keyHex, t) {
     if (issued === null || !(t < issued)) return false;
   }
   return withinWindow(k, t);
+}
+
+/* --------------------------- chain verification --------------------------- */
+
+// marshalIssuerStatement reproduces Go's json.Marshal of the Statement struct:
+// declaration order, omitempty on previous_hash and the optional key fields.
+export function marshalIssuerStatement(s) {
+  const parts = [
+    `"version":${goQuote(ISSUER_VERSION)}`,
+    `"issuer":${goQuote(s.issuer)}`,
+    `"sequence":${String(s.sequence)}`,
+  ];
+  if (s.previousHash) parts.push(`"previous_hash":${goQuote(s.previousHash)}`);
+  const keys = s.keys
+    .map((k) => {
+      const kp = [`"key":${goQuote(k.key)}`, `"status":${goQuote(k.status)}`];
+      if (k.notBefore) kp.push(`"not_before":${goQuote(k.notBefore)}`);
+      if (k.notAfter) kp.push(`"not_after":${goQuote(k.notAfter)}`);
+      if (k.note) kp.push(`"note":${goQuote(k.note)}`);
+      return `{${kp.join(',')}}`;
+    })
+    .join(',');
+  parts.push(`"keys":[${keys}]`);
+  parts.push(`"issued_at":${goQuote(s.issuedAt)}`, `"signer_key":${goQuote(s.signerKey)}`, `"signature":${goQuote(s.signature)}`);
+  return `{${parts.join(',')}}`;
+}
+
+// issuerDigest is the hex SHA-256 of the canonical JSON a next statement's
+// previous_hash commits to.
+export function issuerDigest(s) {
+  return bytesToHex(sha256(utf8(marshalIssuerStatement(s))));
+}
+
+// verifyIssuerChain proves an ordered, oldest-first chain is append-only:
+// every statement is valid, sequences are consecutive, each links to its
+// predecessor's digest and is signed by a key the predecessor had usable, and
+// key status only moves forward (compromised is terminal, superseded cannot
+// become active again). It does NOT establish that the first statement is
+// yours: that is an out-of-band pin, which is not ported.
+export async function verifyIssuerChain(chain) {
+  if (!Array.isArray(chain) || chain.length === 0) throw new Error('issuer: empty statement chain');
+  const first = chain[0];
+  await validateIssuerStatement(first);
+  if (first.sequence !== 0n) throw new Error(`issuer: the chain must start at sequence 0, got ${first.sequence}`);
+  if (!issuerSignerUsable(first)) throw new Error('issuer: statement 0 is not signed by an active key');
+
+  const final = new Map();
+  for (const k of first.keys) final.set(k.key, k.status);
+
+  for (let i = 1; i < chain.length; i++) {
+    const cur = chain[i];
+    const prev = chain[i - 1];
+    await validateIssuerStatement(cur);
+    if (cur.sequence !== prev.sequence + 1n) {
+      throw new Error(`issuer: statement ${i} has sequence ${cur.sequence}, want ${prev.sequence + 1n}`);
+    }
+    if (cur.previousHash !== issuerDigest(prev)) throw new Error(`issuer: statement ${i} does not chain to statement ${i - 1}`);
+    const issuedAt = parseRFC3339Nano(cur.issuedAt);
+    if (issuedAt === null) throw new Error(`issuer: statement ${i}: bad issued_at`);
+    if (!issuerKeyUsableAt(prev, cur.signerKey, issuedAt)) {
+      throw new Error(`issuer: statement ${i} is signed by a key that was not active in statement ${i - 1}`);
+    }
+    for (const k of cur.keys) {
+      const was = final.get(k.key);
+      if (was === KEY_COMPROMISED && k.status !== KEY_COMPROMISED) {
+        throw new Error(`issuer: compromised key ${k.key.slice(0, 8)}… is reintroduced as ${JSON.stringify(k.status)}`);
+      }
+      if (was === KEY_SUPERSEDED && k.status === KEY_ACTIVE) {
+        throw new Error(`issuer: superseded key ${k.key.slice(0, 8)}… is reactivated`);
+      }
+      final.set(k.key, k.status);
+    }
+  }
+}
+
+// issuerKeyUsable answers for the LAST statement of a chain VerifyChain has
+// already accepted.
+export function issuerKeyUsable(chain, keyHex, t) {
+  if (!chain.length) return false;
+  return issuerKeyUsableAt(chain[chain.length - 1], keyHex, t);
 }

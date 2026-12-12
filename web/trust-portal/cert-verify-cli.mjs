@@ -14,10 +14,21 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { verifyCertificate, signedPayload } from './certificate.mjs';
 import { checkAttachedRevocation } from './revocation.mjs';
-import { parseIssuerStatement, validateIssuerStatement, issuerSignerUsable, issuerKeyUsableAt } from './issuer.mjs';
+import { parseIssuerStatement, validateIssuerStatement, issuerSignerUsable, issuerKeyUsableAt, verifyIssuerChain } from './issuer.mjs';
 import { parseRFC3339Nano } from './certificate.mjs';
 
 const args = process.argv.slice(2);
+if (args[0] === '--chain') {
+  const chain = JSON.parse(readFileSync(args[1], 'utf8')).map(parseIssuerStatement);
+  let verdict = 'VALID';
+  try {
+    await verifyIssuerChain(chain);
+  } catch {
+    verdict = 'INVALID';
+  }
+  console.log(`${basename(args[1])} ${verdict}`);
+  process.exit(0);
+}
 if (args[0] === '--issuer') {
   const st = parseIssuerStatement(JSON.parse(readFileSync(args[1], 'utf8')));
   const at = parseRFC3339Nano(args[2]);

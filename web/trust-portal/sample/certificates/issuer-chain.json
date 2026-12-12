@@ -1,0 +1,60 @@
+[
+  {
+    "version": "sift-issuer/v1",
+    "issuer": "Sift Demo Issuer",
+    "sequence": 0,
+    "keys": [
+      {
+        "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+        "status": "active",
+        "not_before": "2026-01-01T00:00:00Z",
+        "not_after": "2027-01-01T00:00:00Z"
+      },
+      {
+        "key": "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
+        "status": "active"
+      }
+    ],
+    "issued_at": "2026-05-01T00:00:00Z",
+    "signer_key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+    "signature": "56dd41a82cb157bdce94efcc0653fb657c3f2fd111da3310be6dbb75033ec73830371f02464a9c7140434fbd22c4b21fc4bc70503881df0944c4e28bc24a1200"
+  },
+  {
+    "version": "sift-issuer/v1",
+    "issuer": "Sift Demo Issuer",
+    "sequence": 1,
+    "previous_hash": "d7c0ff2d457eaecc40b6723be6b1a5c4e636eea8b6c162cb4056e099b8d69152",
+    "keys": [
+      {
+        "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+        "status": "superseded"
+      },
+      {
+        "key": "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
+        "status": "active"
+      }
+    ],
+    "issued_at": "2026-06-01T00:00:00Z",
+    "signer_key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+    "signature": "52854bda29956ff640e95a08c37e544a0cf6dd8b0d18066e747ab823ca7766a23b2bb7d7f645db69fed109f85184a01455d597a3af04f9da9574054419f3ec07"
+  },
+  {
+    "version": "sift-issuer/v1",
+    "issuer": "Sift Demo Issuer",
+    "sequence": 2,
+    "previous_hash": "aa5aaddb8b3e24d33af37a49c0837ed4a48a959d97dd64f1a6e122ea345eb397",
+    "keys": [
+      {
+        "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+        "status": "compromised"
+      },
+      {
+        "key": "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
+        "status": "active"
+      }
+    ],
+    "issued_at": "2026-07-01T00:00:00Z",
+    "signer_key": "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
+    "signature": "eb6867c2bdb12d4c44b59a31cff90e85891df37e02653aece5b972b47915fa6ea92a5f30c99e1e6c7bbe43944b53fe15d00a404ea4ee946f9a6f5c5a5c610304"
+  }
+]

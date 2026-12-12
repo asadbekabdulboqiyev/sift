@@ -95,6 +95,17 @@ func save(path string, c certificate.Certificate) {
 	fmt.Println("wrote", path)
 }
 
+func writeJSON(path string, v any) {
+	raw, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		panic(err)
+	}
+	if err := os.WriteFile(path, append(raw, '\n'), 0o600); err != nil {
+		panic(err)
+	}
+	fmt.Println("wrote", path)
+}
+
 func flipHex(s string) string {
 	if s == "" {
 		return "0"
@@ -165,6 +176,49 @@ func main() {
 		}
 		fmt.Println("wrote", filepath.Join(dir, "issuer.json"))
 
+		// A three-statement chain: rotate A out, then mark it compromised
+		// from B. The broken copy drops the middle statement. It starts from
+		// its own statement 0 (both keys active), not the one above, whose B
+		// is already superseded.
+		st0 := issuer.Statement{
+			Issuer: "Sift Demo Issuer", Sequence: 0,
+			Keys: []issuer.Key{
+				{Key: hex.EncodeToString(kp.Public), Status: issuer.StatusActive, NotBefore: "2026-01-01T00:00:00Z", NotAfter: "2027-01-01T00:00:00Z"},
+				{Key: hex.EncodeToString(keyB.Public), Status: issuer.StatusActive},
+			},
+			IssuedAt: "2026-05-01T00:00:00Z",
+		}
+		st0, err = issuer.Sign(kp, st0)
+		if err != nil {
+			panic(err)
+		}
+		st1 := issuer.Statement{
+			Issuer: "Sift Demo Issuer", Sequence: 1, PreviousHash: st0.Digest(),
+			Keys: []issuer.Key{
+				{Key: hex.EncodeToString(kp.Public), Status: issuer.StatusSuperseded},
+				{Key: hex.EncodeToString(keyB.Public), Status: issuer.StatusActive},
+			},
+			IssuedAt: "2026-06-01T00:00:00Z",
+		}
+		st1, err = issuer.Sign(kp, st1)
+		if err != nil {
+			panic(err)
+		}
+		st2 := issuer.Statement{
+			Issuer: "Sift Demo Issuer", Sequence: 2, PreviousHash: st1.Digest(),
+			Keys: []issuer.Key{
+				{Key: hex.EncodeToString(kp.Public), Status: issuer.StatusCompromised},
+				{Key: hex.EncodeToString(keyB.Public), Status: issuer.StatusActive},
+			},
+			IssuedAt: "2026-07-01T00:00:00Z",
+		}
+		st2, err = issuer.Sign(keyB, st2)
+		if err != nil {
+			panic(err)
+		}
+		writeJSON(filepath.Join(dir, "issuer-chain.json"), []issuer.Statement{st0, st1, st2})
+		writeJSON(filepath.Join(dir, "issuer-chain-broken.json"), []issuer.Statement{st0, st2})
+
 		// Reversing the findings changes the file bytes but not the signed
 		// payload: the canonical form sorts them.
 		reordered := load(filepath.Join(dir, "genuine.json"))
@@ -217,6 +271,22 @@ func main() {
 		if failed > 0 {
 			os.Exit(1)
 		}
+
+	case "chain":
+		raw, err := os.ReadFile(os.Args[2])
+		if err != nil {
+			panic(err)
+		}
+		var chain []issuer.Statement
+		if err := json.Unmarshal(raw, &chain); err != nil {
+			panic(err)
+		}
+		verdict := "VALID"
+		if err := issuer.VerifyChain(chain); err != nil {
+			verdict = "INVALID"
+			fmt.Fprintln(os.Stderr, "chain:", err)
+		}
+		fmt.Printf("%s %s\n", filepath.Base(os.Args[2]), verdict)
 
 	case "issuer":
 		raw, err := os.ReadFile(os.Args[2])

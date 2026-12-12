@@ -99,6 +99,19 @@ for at in 2026-04-01T00:00:00Z 2026-06-01T00:00:00Z; do
   fi
 done
 
+# 4c. Issuer chains: append-only consistency, and a truncated chain refused.
+for f in issuer-chain.json issuer-chain-broken.json; do
+  want=VALID
+  [[ "$f" == *broken* ]] && want=INVALID
+  go_c=$(go run "$tool" chain "$fixtures/$f" 2>/dev/null)
+  js_c=$(node "$cli" --chain "$fixtures/$f" 2>/dev/null)
+  if [[ "$go_c" == "$js_c" && "$go_c" == "$f $want" ]]; then
+    ok "$f: both verifiers say $want"
+  else
+    bad "chain differs: go='$go_c' js='$js_c' (want $want)"
+  fi
+done
+
 # 4. Known divergence, asserted: reordered findings sign the same bytes, but the
 #    stored page no longer equals a fresh rendering, which Go checks and JS
 #    cannot (the HTML renderer is not ported).

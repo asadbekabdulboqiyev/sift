@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path';
 
 import { verifyCertificate, signedPayload, documentSHA, parseGoDuration, parseRFC3339Nano } from './certificate.mjs';
 import { checkAttachedRevocation } from './revocation.mjs';
-import { parseIssuerStatement, validateIssuerStatement, issuerSignerUsable, issuerKeyUsableAt } from './issuer.mjs';
+import { parseIssuerStatement, validateIssuerStatement, issuerSignerUsable, issuerKeyUsableAt, verifyIssuerChain, issuerDigest } from './issuer.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = join(here, 'sample', 'certificates');
@@ -103,6 +103,19 @@ test('a signed issuer statement validates and its key windows are enforced', asy
   assert.equal(issuerKeyUsableAt(st, superseded.key, at('2026-06-01T00:00:00Z')), false, 'after retirement');
   assert.equal(issuerKeyUsableAt(st, compromised.key, at('2026-06-01T00:00:00Z')), false, 'never usable');
   assert.equal(issuerKeyUsableAt(st, 'aa'.repeat(32), at('2026-06-01T00:00:00Z')), false, 'unknown key');
+});
+
+test('an issuer chain verifies and a truncated one is refused', async () => {
+  const chain = load('issuer-chain.json').map(parseIssuerStatement);
+  await verifyIssuerChain(chain);
+  assert.match(issuerDigest(chain[0]), /^[0-9a-f]{64}$/);
+
+  await assert.rejects(() => verifyIssuerChain([chain[0], chain[2]]), /sequence/);
+
+  // Status only moves forward: a compromised key cannot come back as active.
+  const regressed = load('issuer-chain.json').map(parseIssuerStatement);
+  regressed[2].keys[0].status = 'active';
+  await assert.rejects(() => verifyIssuerChain(regressed));
 });
 
 test('a tampered issuer statement is refused', async () => {

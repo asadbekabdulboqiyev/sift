@@ -16,7 +16,7 @@ const V3 = 'ss-cert/v3';
 // goQuote reproduces encoding/json's string encoding with SetEscapeHTML(true):
 // C0 controls, quote and backslash escaped, <, >, & and U+2028/2029 escaped,
 // invalid UTF-16 replaced by U+FFFD exactly like Go's UTF-8 decoding does.
-function goQuote(s) {
+export function goQuote(s) {
   let out = '"';
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
