@@ -1005,7 +1005,8 @@ async function handleIssuerChain(value) {
     if (!translog.ok) result.valid = false;
   }
 
-  state.issuer = { chain, result, translog, proof: looksLikeIssuerProof(value) ? value : null, decision: pinDecision(allTrust(), chain) };
+  const incomplete = chain.length === 1 && chain[0].sequence > 0n;
+  state.issuer = { chain, result, translog, incomplete, proof: looksLikeIssuerProof(value) ? value : null, decision: pinDecision(allTrust(), chain) };
   state.mode = 'issuer';
   if (!state.issuerAt && chain.length) state.issuerAt = chain[chain.length - 1].issuedAt;
   renderIssuerChain();
@@ -1014,13 +1015,14 @@ async function handleIssuerChain(value) {
 function renderIssuerChain() {
   const s = state.issuer;
   if (!s) return;
-  const { chain, result, decision } = s;
+  const { chain, result, decision, incomplete } = s;
   const head = chain[chain.length - 1];
-  const stateName = result.valid ? (decision.pinned ? 'verified' : 'unpinned') : 'invalid';
+  const stateName = result.valid ? (incomplete ? 'incomplete' : decision.pinned ? 'verified' : 'unpinned') : 'invalid';
+  const sealState = stateName === 'incomplete' ? 'unpinned' : stateName;
 
   const verdict = $('verdict');
-  verdict.dataset.state = stateName;
-  $('verdictSeal').innerHTML = sealSvg(stateName);
+  verdict.dataset.state = sealState;
+  $('verdictSeal').innerHTML = sealSvg(sealState);
   $('verdictBadge').textContent = t(state.lang, `issuer.${stateName}`);
   $('verdictTitle').textContent = t(state.lang, `issuer.${stateName}Title`);
   $('verdictSub').textContent = t(state.lang, `issuer.${stateName}Sub`);
@@ -1182,9 +1184,14 @@ function renderIssuerChecks({ result }) {
   $('warningsWrap').hidden = true;
 }
 
-function renderIssuerPinRow({ chain, decision }) {
+function renderIssuerPinRow({ decision, incomplete }) {
   const pinRow = $('pinRow');
   pinRow.textContent = '';
+  if (incomplete) {
+    pinRow.append(el('span', 'pin-note', t(state.lang, 'issuer.incompletePin')));
+    pinRow.hidden = false;
+    return;
+  }
   if (!decision.pinned) {
     const btn = el('button', 'btn', t(state.lang, 'issuer.pinSession'));
     btn.type = 'button';

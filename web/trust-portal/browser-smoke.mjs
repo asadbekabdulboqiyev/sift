@@ -191,6 +191,11 @@ f.addEventListener('load', async () => {
       out.issuerPin = v.dataset.state + '|' + badge();
       out.registryStatement = d.getElementById('registryList').textContent.includes('superseded');
 
+      // A mid-chain statement alone is valid but its history is not: it must
+      // say so and offer no pin.
+      await dropJson(JSON.stringify(${JSON.stringify(JSON.parse(fixture('issuer-chain.json'))[2])}), 'mid-statement.json');
+      out.midStatement = v.dataset.state + '|' + badge() + '|pin=' + !!d.querySelector('#pinRow button');
+
       // A certificate whose revocation carries a real transparency-log proof.
       const logged = JSON.parse(d.getElementById('sample-revoked-certificate').textContent);
       logged.revocation.bundle = JSON.parse(${JSON.stringify(loggedRevocation)}).bundle;
@@ -491,6 +496,7 @@ try {
     ['issuer=unpinned|VALID CHAIN', 'a valid chain with no pin is UNPINNED, never trusted'],
     ['issuerPin=verified|TRUSTED CHAIN', 'pinning the chain must flip it to trusted'],
     ['registryStatement=true', 'the registry must show the pinned statement status'],
+    ['midStatement=unpinned|INCOMPLETE CHAIN|pin=false', 'a mid-chain statement must not look complete or pinnable'],
     ['revokedLogged=invalid|REVOKED|translog=true|path=2', 'a logged revocation must show its verified Merkle path'],
     ['pinLog=pinned=true', 'pinning the log key must update the card'],
     ['pinnedOtherLog=invalid|INVALID CHAIN', 'a genuine proof from another log must be refused once a key is pinned'],
