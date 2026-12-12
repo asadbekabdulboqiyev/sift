@@ -248,18 +248,24 @@ function extractSealBlock(html) {
 function sealDisplaysSignedValues(c) {
   const seal = extractSealBlock(c.html || '');
   if (!seal) return false;
-  const hexOnly = (seal.toLowerCase().match(/[0-9a-f]/g) || []).join('');
-  const key = String(c.public_key || '').toLowerCase();
-  const sig = String(c.signature || '').toLowerCase();
-  if (key && !hexOnly.includes(key)) return false;
-  if (sig && !hexOnly.includes(sig)) return false;
-  for (const want of [
+  // Exactly the checks Go's sealDisplaysSignedValues performs: every critical
+  // signed/displayed value must still be present in the stored seal.
+  const checks = [
+    String(c.signature || '').trim(),
     String(c.certificate_id || '').trim(),
-    String(c.validity_period || '').trim(),
-    String(c.assessment?.issuer || '').trim() || '—',
-    String(c.signed_at || '').trim(),
-  ]) {
-    if (want && !seal.includes(want)) return false;
+    displayOrDash(c.assessment?.issuer),
+  ];
+  const signedAt = displayTime(c.signed_at);
+  if (signedAt !== '') checks.push(signedAt);
+  const validity = String(c.validity_period || '').trim();
+  if (validity !== '') checks.push(validity);
+  const previous = String(c.previous_certificate_hash || '').trim();
+  if (previous !== '') checks.push(shortHexGrouped(previous, 16));
+  const publicKey = String(c.public_key || '').trim();
+  if (publicKey !== '') checks.push(groupHex(publicKey, 4));
+  for (const want of checks) {
+    if (want === '') continue;
+    if (!seal.includes(want)) return false;
   }
   return true;
 }

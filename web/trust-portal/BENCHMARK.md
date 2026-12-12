@@ -6,19 +6,19 @@ result was produced by running the comparison, not by asserting it.
 
 - Date: 2026-12-12
 - Environment: Node v26.7.0, Go go1.26.12 darwin/arm64, darwin arm64
-- Built page SHA-256: `c6ccfb476fa5c1585c70249ed64a1d00bbaac40ec94d8b1f1d43050a570237ef`
+- Built page SHA-256: `dfc6ea37428076cbab241a0303a9a425d64c7ec2416c8c12611eac968d7db0c2`
 - VPMP verifier SHA-256: `705783bdace5ae5bc297fed395cd1c0e0327f942f8d00630c2e230c98b350ec3`
 
 | # | Comparison | Giant / reference | Result | Time | Evidence |
 |---|---|---|---|---|---|
-| 1 | JSON string/float encoding vs Go encoding/json | Go encoding/json | ✅ PASS | 0.4s | `json-enc-compare: OK — 68528 values encode identically (5000 random floats)` |
-| 2 | HTML renderer differential fuzz vs Go | internal/certificate.RenderHTMLMeta | ✅ PASS | 0.6s | `fuzz-cert-render: OK — 150 random certificates render byte-identically in Go and JS (seed 42)` |
+| 1 | JSON string/float encoding vs Go encoding/json | Go encoding/json | ✅ PASS | 0.2s | `json-enc-compare: OK — 68528 values encode identically (5000 random floats)` |
+| 2 | HTML renderer differential fuzz vs Go | internal/certificate.RenderHTMLMeta | ✅ PASS | 0.5s | `fuzz-cert-render: OK — 150 random certificates render byte-identically in Go and JS (seed 42)` |
 | 3 | QR encoder matrices vs Go sealqr (versions, masks, format bits) | internal/sealqr | ✅ PASS | 0.7s | `qr-matrix-compare: OK — 234 QR matrices are identical to Go, and 40 scan back with jsQR (seed 1)` |
 | 4 | RFC 6962 Merkle property tests (independent reference) | RFC 6962 / certificate-transparency-go | ✅ PASS | 0.3s | `ℹ tests 32 ℹ pass 32 ℹ fail 0` |
 | 5 | Ed25519 malleability / small-order key (Go and JS) | Wycheproof / RFC 8032 | ✅ PASS | 0.1s | `genuine=true malleated=false zeroKey=false` |
-| 6 | Go↔JS certificate verdict parity (payload, verdicts, trust, translog) | internal/certificate (Go reference) | ✅ PASS | 4.6s | `                    on every case, including the HTML renderer.` |
-| 7 | Go certificate package tests | internal/certificate | ✅ PASS | 0.2s | `ok  	github.com/asadbekabdulboqiyev/sift/internal/certificate	(cached)` |
-| 8 | Reproducible build (two builds, one hash) | — | ✅ PASS | 0.2s | `reproducible-build: OK — two builds hash to c6ccfb476fa5c1585c70249ed64a1d00bbaac40ec94d8b1f1d43050a570237ef` |
+| 6 | Go↔JS certificate verdict parity (payload, verdicts, trust, translog) | internal/certificate (Go reference) | ✅ PASS | 4.7s | `                    on every case, including the HTML renderer.` |
+| 7 | Go certificate package tests | internal/certificate | ✅ PASS | 0.1s | `ok  	github.com/asadbekabdulboqiyev/sift/internal/certificate	(cached)` |
+| 8 | Reproducible build (two builds, one hash) | — | ✅ PASS | 0.2s | `reproducible-build: OK — two builds hash to dfc6ea37428076cbab241a0303a9a425d64c7ec2416c8c12611eac968d7db0c2` |
 
 **8/8 suites pass.**
 
