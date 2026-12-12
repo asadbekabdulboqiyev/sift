@@ -175,14 +175,15 @@ for f in translog-consistency translog-consistency-bad; do
   fi
 done
 
-# 4. Known divergence, asserted: reordered findings sign the same bytes, but the
-#    stored page no longer equals a fresh rendering, which Go checks and JS
-#    cannot (the HTML renderer is not ported).
+# 4. Known divergence closed: reordered findings sign the same bytes, but the
+#    stored page lists findings in a different order than the signed assessment.
+#    Both verifiers now detect this: Go via page re-render, JS via finding-ID
+#    order check in the rendered body.
 reordered_payload=$(node "$cli" --payload "$fixtures/reordered.json" 2>/dev/null)
 reordered_go=$(go run "$tool" verify "$fixtures/reordered.json" 2>/dev/null | awk '{print $2}')
 reordered_js=$(node "$cli" "$fixtures/reordered.json" 2>/dev/null | awk '{print $2}')
-if [[ "$reordered_payload" == "$js_payload" && "$reordered_go" == FAIL && "$reordered_js" == PASS ]]; then
-  ok "reordered findings: same payload, Go FAIL (page re-render) / JS PASS (renderer not ported)"
+if [[ "$reordered_payload" == "$js_payload" && "$reordered_go" == FAIL && "$reordered_js" == FAIL ]]; then
+  ok "reordered findings: same payload, both verifiers FAIL (page re-render / finding order mismatch)"
 else
   bad "reordered findings changed behaviour: payload_equal=$([[ "$reordered_payload" == "$js_payload" ]] && echo yes || echo no) go=$reordered_go js=$reordered_js"
 fi
