@@ -51,3 +51,33 @@ the key was usable at `signed_at`.
 - A single mid-chain statement can be validated but its history cannot be
   verified without the earlier statements; the UI says that instead of
   claiming the chain was checked.
+
+## Next session (queued 2026-12-12)
+
+### 1. Pin log and witness identity keys (remove TOFU from the UI)
+
+- JS already supports it: `verifyTranslogBundle(bundle, artifact, {logKey,
+  witnessKey})` and `verifyTranslogBundlePinned` in `translog.mjs`; the page
+  never supplies either key, so the card honestly says TOFU.
+- Go: `internal/translog` `VerifyTreeHeadWithKey`, `VerifyCosignatureWithKey`,
+  `VerifyBundlePinned`.
+- Work: let the trust registry hold log/witness pins (a `role` field on a
+  `sift-trust/v1` entry, or a separate `translog` section), pass them into
+  `revocation.mjs`/`issuer.mjs`/`app.mjs`, show PINNED vs TOFU per key, and
+  refuse a bundle whose witness is present but unpinned.
+- Tests: wrong pinned log key, wrong pinned witness key, uppercase key
+  strings, a bundle with a witness and no witness pin; Go and JS must agree.
+
+### 2. Carry a full certificate across multi-part QRs
+
+- The assembler accepts any payload and caps at `MAX_QR_PARTS = 64`; a
+  version-26 code holds ~2.9 KB, so `genuine.json` needs roughly 34 parts.
+- Generate the parts like `scripts/gen-qr-issuer-chain.sh` (python-qrcode, no
+  Pillow) and drop them all in the browser smoke; assert the certificate
+  reaches VERIFIED.
+- Add the refusal test: more than 64 parts is rejected before assembly.
+
+### 3. Collected-parts tray
+
+- Show which groups are partially collected, with a reset action, so a scan
+  session can be abandoned without reloading the page.
