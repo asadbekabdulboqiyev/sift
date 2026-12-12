@@ -15,6 +15,8 @@ a promise of future work.
 
 ### Added
 
+- **Tests for the bounty verify JSON helpers**: every `--json` spelling (and the near-misses that must not match), and the error report's contract - a failed verdict with the error text as the only reason, the schema version, an empty (non-null) checks list, and the text not HTML-escaped (it is JSON, not a page).
+
 - **Tests for the issuer statement display and anchoring**: `issuerShow` (single statement, a chain showing its head, the missing flag/file and empty-chain errors) and `anchorStatement`, whose anchored proof is verified against the log's own key (and a tampered statement rejected) rather than just checked for a non-nil bundle; the disabled-log path is covered too.
 
 ### Removed
