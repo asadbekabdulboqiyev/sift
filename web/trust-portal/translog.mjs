@@ -195,10 +195,10 @@ export function parseTranslogBundle(v) {
       sha256: String(v.anchor?.sha256 || ''),
       time: String(v.anchor?.time || ''),
     },
-    leafIndex: Number(v.leaf_index ?? 0),
+    leafIndex: intField(v.leaf_index ?? 0, 'leaf_index'),
     auditPath: Array.isArray(v.audit_path) ? v.audit_path.map(String) : [],
     treeHead: {
-      treeSize: Number(th.tree_size ?? 0),
+      treeSize: intField(th.tree_size ?? 0, 'tree_size'),
       rootHash: String(th.root_hash || ''),
       timestamp: String(th.timestamp || ''),
       publicKey: String(th.public_key || ''),
@@ -206,18 +206,15 @@ export function parseTranslogBundle(v) {
     },
     witness: null,
   };
-  if (!Number.isSafeInteger(b.leafIndex)) throw new Error('translog: leaf_index is not an integer');
-  if (!Number.isSafeInteger(b.treeHead.treeSize)) throw new Error('translog: tree_size is not an integer');
   const w = v.witness_cosignature;
   if (w && typeof w === 'object') {
     b.witness = {
-      treeSize: Number(w.tree_size ?? 0),
+      treeSize: intField(w.tree_size ?? 0, 'witness tree_size'),
       rootHash: String(w.root_hash || ''),
       timestamp: String(w.timestamp || ''),
       witnessKey: String(w.witness_key || ''),
       signature: String(w.signature || ''),
     };
-    if (!Number.isSafeInteger(b.witness.treeSize)) throw new Error('translog: witness tree_size is not an integer');
   }
   return b;
 }
@@ -227,12 +224,23 @@ function tlDecodeHash(hex) {
   return hexToBytes(hex.toLowerCase());
 }
 
+// intField accepts only what Go's json.Unmarshal into an int64 accepts from a
+// JSON document: an integral number. A string or boolean is refused rather
+// than coerced, so two verifiers cannot read one document differently.
+function intField(v, what) {
+  if (typeof v === 'bigint') return Number(v);
+  if (typeof v === 'number' && Number.isSafeInteger(v)) return v;
+  throw new Error(`translog: ${what} is not an integer`);
+}
+
 // verifyTreeHead checks the head's signature against the key it carries, and
 // against a pinned key when one is supplied (exact equality, like Go).
 export async function verifyTreeHead(h, pinnedKey = null) {
   if (!TL_HEX_KEY.test(h.publicKey) || !TL_HEX_SIG.test(h.signature)) return false;
+  const keyBytes = hexToBytes(h.publicKey);
+  if (bytesToHex(keyBytes) !== h.publicKey) return false; // Go's hex(pub) == PublicKey
   if (pinnedKey !== null && h.publicKey.toLowerCase() !== String(pinnedKey).toLowerCase()) return false;
-  const key = await crypto.subtle.importKey('raw', hexToBytes(h.publicKey.toLowerCase()), { name: 'Ed25519' }, false, ['verify']);
+  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'Ed25519' }, false, ['verify']);
   return crypto.subtle.verify('Ed25519', key, hexToBytes(h.signature.toLowerCase()), treeHeadSignedBytes(h));
 }
 
@@ -240,8 +248,10 @@ export async function verifyTreeHead(h, pinnedKey = null) {
 // against a pinned witness key when one is supplied.
 export async function verifyCosignature(c, pinnedKey = null) {
   if (!TL_HEX_KEY.test(c.witnessKey) || !TL_HEX_SIG.test(c.signature)) return false;
+  const keyBytes = hexToBytes(c.witnessKey);
+  if (bytesToHex(keyBytes) !== c.witnessKey) return false; // Go's hex(pub) == WitnessKey
   if (pinnedKey !== null && c.witnessKey.toLowerCase() !== String(pinnedKey).toLowerCase()) return false;
-  const key = await crypto.subtle.importKey('raw', hexToBytes(c.witnessKey.toLowerCase()), { name: 'Ed25519' }, false, ['verify']);
+  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'Ed25519' }, false, ['verify']);
   return crypto.subtle.verify('Ed25519', key, hexToBytes(c.signature.toLowerCase()), cosignatureSignedBytes(c));
 }
 

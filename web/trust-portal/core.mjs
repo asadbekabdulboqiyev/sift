@@ -437,7 +437,7 @@ export function normalizeTrustStore(store) {
       // Statement-derived fields are kept: dropping them would silently turn a
       // pinned key into an eternal hand pin.
       for (const f of extra) if (typeof e[f] === 'string' && e[f]) out[f] = e[f];
-      if (e.sequence !== undefined && e.sequence !== null) out.sequence = Number(e.sequence);
+      if (e.sequence !== undefined && e.sequence !== null && Number.isSafeInteger(Number(e.sequence))) out.sequence = Number(e.sequence);
       return out;
     });
 }

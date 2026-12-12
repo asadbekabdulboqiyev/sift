@@ -15,26 +15,26 @@
       "kind": "revocation",
       "id": "ss-cert-1c8d098d590f0773",
       "sha256": "be0e7ab01d9db35bb7564afe69261cab4db3c4fccb23dadb069f3da6aa93898d",
-      "time": "2026-12-12T08:11:15.13212Z"
+      "time": "2026-12-12T08:21:31.472753Z"
     },
     "leaf_index": 2,
     "audit_path": [
-      "a1b5bd2ed6de9a6ce759e640389458f1588c75eab87bf42bf5f084869cb3608a",
-      "0bd16da6a6a8089c694c08b49f02c97a882c6769ca33d2c5a6bc082dd604f9d4"
+      "2bec3122229204f901c3c0774dc72c022425d4b18526056b27711416eb5fe3d9",
+      "54c3f6ac6aa53d2b07fe8acde725a8dce01628e320e303e2188f028fb0cab4a1"
     ],
     "tree_head": {
       "tree_size": 4,
-      "root_hash": "c2bfaac4c92cc892b7fbc4958647639563ecb862f5d2e4dbdbad9f696a3aa6bc",
-      "timestamp": "2026-12-12T08:11:15.139102Z",
-      "public_key": "79b57abc8d5672305a064f049ce3eef69f82d92c886c07b5512c30c05997f042",
-      "signature": "a3a79f5cb8ab3cc2e08949011eb7f5df1957f3626f14292c769f984f6ab75514c5da862147c0674bb406a05b34b69246b46890b308aae8da97485f009c2d8a0d"
+      "root_hash": "2531c3c65c982559a70e18350eb5d5f0484fe13a4d71b2a14c72f25e98adbe0f",
+      "timestamp": "2026-12-12T08:21:31.478817Z",
+      "public_key": "43bff60adfe58ae3f69b036610d5a51a4de5a8fdca36724c7e6987486c4b5597",
+      "signature": "63acb98faecd6114c36a07c514ebdaaba667c39a4119a703cb4afeb518e91aadfd9c217fb22f081d646cc2d6af2d504a4eeee021c11c1fc79032e9fee19da40c"
     },
     "witness_cosignature": {
       "tree_size": 4,
-      "root_hash": "c2bfaac4c92cc892b7fbc4958647639563ecb862f5d2e4dbdbad9f696a3aa6bc",
-      "timestamp": "2026-12-12T08:11:15.139102Z",
-      "witness_key": "e62beb7076543dc1214b3e972949ab467d388c12a0ed65ed03418aabe4e0c19f",
-      "signature": "e9525179e7ff4259da3c649091352e7d05b6eef2c22a461e4ad960b68dcc404ef1f3271061286707834d20c500ce45b956c60a20c0b54320a493ea90f6f9240f"
+      "root_hash": "2531c3c65c982559a70e18350eb5d5f0484fe13a4d71b2a14c72f25e98adbe0f",
+      "timestamp": "2026-12-12T08:21:31.478817Z",
+      "witness_key": "295eeb6c9796cbd1affb95bbf4379c9c3feeed9780c2d33f1a529b18b2be4208",
+      "signature": "e8391bb4bfebdacdf202638b22e69afeedb23bc795d6c77779ed69f460941801db5233b7c7e20b3956cea18e0d35e094d082477e9552cc4a89fb3f3e638e3200"
     }
   }
 }

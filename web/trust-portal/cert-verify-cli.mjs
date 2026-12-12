@@ -110,10 +110,12 @@ if (args[0] === '--trust') {
 }
 if (args[0] === '--translog') {
   const proof = JSON.parse(readFileSync(args[1], 'utf8'));
+  const version = String(proof?.statement?.version || '');
+  const expected = version === 'sift-issuer/v1' ? 'issuer' : version === 'sift-revocation/v1' ? 'revocation' : '';
   let artifact = null;
-  if (proof?.bundle?.anchor?.kind === 'issuer') {
+  if (expected === 'issuer') {
     artifact = new TextEncoder().encode(marshalIssuerStatement(parseIssuerStatement(proof.statement)));
-  } else if (proof?.bundle?.anchor?.kind === 'revocation') {
+  } else if (expected === 'revocation') {
     artifact = new TextEncoder().encode(marshalRevocationStatement(parseRevocationStatement(proof.statement)));
   }
   let ok = false;
@@ -121,7 +123,9 @@ if (args[0] === '--translog') {
   if (artifact && proof.bundle) {
     bundle = parseTranslogBundle(proof.bundle);
     const res = await verifyTranslogBundle(bundle, artifact);
-    ok = res.ok && bundle.anchor.id === String(proof.statement?.artifact_id ?? bundle.anchor.id);
+    // The anchor must name this kind of record: a valid proof of some other
+    // anchor proves nothing about this statement (Go's Proof.Verify checks it).
+    ok = res.ok && bundle.anchor.kind === expected && (expected !== 'revocation' || bundle.anchor.id === String(proof.statement.artifact_id || ''));
   }
   let line = `logged=${ok}`;
   if (ok) line += ` leaf=${bundle.leafIndex} size=${bundle.treeHead.treeSize} root=${bundle.treeHead.rootHash} path=${bundle.auditPath.length} witness=${!!bundle.witness}`;

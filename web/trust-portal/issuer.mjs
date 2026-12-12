@@ -217,7 +217,9 @@ export const TRUST_STORE_FORMAT = 'sift-trust/v1';
 // separators a human copies from a certificate (spaces and colons), exactly
 // like attest.normalizeHexKey. It returns null for anything malformed.
 export function normalizeIssuerKey(v) {
-  const key = String(v ?? '').toLowerCase().replace(/[\s:]/g, '');
+  // Exactly like attest.normalizeHexKey: trim, lowercase, then drop spaces and
+  // colons. Other whitespace is not silently forgiven.
+  const key = String(v ?? '').trim().toLowerCase().replace(/ /g, '').replace(/:/g, '');
   return /^[0-9a-f]{64}$/.test(key) ? key : null;
 }
 
@@ -230,6 +232,17 @@ export function trustEntries(store) {
   for (const e of list) {
     const key = normalizeIssuerKey(e?.key);
     if (!key) continue;
+    // A malformed sequence must never be read as sequence 0: it is marked so
+    // PinTrust refuses it as a fork instead of accepting an old statement.
+    let sequence = null;
+    let sequenceBad = false;
+    if (e.sequence !== undefined && e.sequence !== null) {
+      try {
+        sequence = BigInt(e.sequence);
+      } catch {
+        sequenceBad = true;
+      }
+    }
     out.push({
       key,
       label: String(e.label || ''),
@@ -239,7 +252,8 @@ export function trustEntries(store) {
       notBefore: String(e.not_before || ''),
       notAfter: String(e.not_after || ''),
       lineage: String(e.lineage || ''),
-      sequence: e.sequence === undefined || e.sequence === null ? null : BigInt(e.sequence),
+      sequence,
+      sequenceBad,
       statement: String(e.statement || ''),
     });
   }
@@ -381,28 +395,32 @@ export function earlierTime(a, b) {
 // entries with the head statement's keys, and stamps a superseded key's
 // effective NotAfter with the retirement time. It returns a new store so the
 // UI can decide where the pin lives (session or device).
-export function pinTrust(store, chain) {
+export async function pinTrust(store, chain) {
   if (!store || typeof store !== 'object') throw new Error('issuer: a trust store is required');
-  return verifyIssuerChain(chain).then(() => {
-    const head = chain[chain.length - 1];
-    const lineage = statementDigest(chain[0]);
-    const entries = trustEntries(store);
+  await verifyIssuerChain(chain);
+  const head = chain[chain.length - 1];
+  const lineage = statementDigest(chain[0]);
+  const entries = trustEntries(store);
 
-    for (const e of entries) {
-      if (e.lineage !== lineage || !e.statement) continue;
-      if (e.sequence !== null && e.sequence > head.sequence) {
-        throw new Error(`issuer: statement ${head.sequence} is older than the pinned statement ${e.sequence} (rollback refused)`);
-      }
-      // sequence 0 is omitted on the wire (Go's omitempty), so an absent
-      // sequence means statement 0; the digest check still refuses a fork.
-      const seq = e.sequence === null ? 0 : Number(e.sequence);
-      if (seq < 0 || seq >= chain.length || statementDigest(chain[seq]) !== e.statement) {
-        throw new Error(`issuer: statement ${head.sequence} does not extend the pinned statement ${e.sequence} (fork refused)`);
-      }
+  for (const e of entries) {
+    if (e.lineage !== lineage || !e.statement) continue;
+    if (e.sequenceBad) throw new Error(`issuer: the pinned entry for ${e.key.slice(0, 8)}… has a malformed sequence (fork refused)`);
+    if (e.sequence !== null && e.sequence > head.sequence) {
+      throw new Error(`issuer: statement ${head.sequence} is older than the pinned statement ${e.sequence} (rollback refused)`);
     }
+    // sequence 0 is omitted on the wire (Go's omitempty), so an absent
+    // sequence means statement 0; the digest check still refuses a fork.
+    const seq = e.sequence === null ? 0 : Number(e.sequence);
+    if (seq < 0 || seq >= chain.length || statementDigest(chain[seq]) !== e.statement) {
+      throw new Error(`issuer: statement ${head.sequence} does not extend the pinned statement ${e.sequence} (fork refused)`);
+    }
+  }
 
-    const kept = entries.filter((e) => e.lineage !== lineage);
-    const removed = entries.length - kept.length;
+  // The store is a map keyed by key: a head entry replaces a hand pin for the
+  // same key, exactly like Go's Put. Removed counts lineage entries only,
+  // like Go's RemoveIf.
+  const removed = entries.filter((e) => e.lineage === lineage).length;
+  const kept = entries.filter((e) => e.lineage !== lineage && !head.keys.some((k) => k.key === e.key));
     const added = [];
     for (const k of head.keys) {
       const e = {
@@ -422,8 +440,7 @@ export function pinTrust(store, chain) {
       if (prev) e.addedAt = prev.addedAt;
       added.push(e);
     }
-    return { store: trustStoreDocument([...kept, ...added]), result: { issuer: head.issuer, sequence: head.sequence, added: added.length, removed } };
-  });
+  return { store: trustStoreDocument([...kept, ...added]), result: { issuer: head.issuer, sequence: head.sequence, added: added.length, removed } };
 }
 
 /* ----------------------- proof verification (logged) --------------------- */

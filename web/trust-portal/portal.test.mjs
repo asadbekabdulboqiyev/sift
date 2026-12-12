@@ -25,6 +25,7 @@ import {
   extractFromPdf,
   findBundleJson,
   findTrustedIssuer,
+  normalizeTrustStore,
   keyFingerprint,
   bundleMeta,
   evaluate,
@@ -288,6 +289,29 @@ test('trust stores merge by exact key and can drop one issuer', () => {
   assert.equal(pruned.issuers.length, 1);
   assert.equal(findTrustedIssuer(pruned, 'aa'.repeat(32)), null);
   assert.notEqual(findTrustedIssuer(pruned, 'bb'.repeat(32)), null);
+});
+
+test('a normalized trust entry keeps statement fields and drops malformed ones', () => {
+  const store = {
+    format: 'sift-trust/v1',
+    issuers: [
+      {
+        key: 'AA'.repeat(32), label: 'Issuer', status: 'superseded', not_before: '2026-01-01T00:00:00Z',
+        not_after: '2026-06-01T00:00:00Z', lineage: 'cc'.repeat(32), statement: 'dd'.repeat(32), sequence: 3,
+        issuer: 'Sift Demo Issuer',
+      },
+      { key: 'bb'.repeat(32), sequence: 'soon' },
+      { key: 'not-a-key' },
+    ],
+  };
+  const [e] = normalizeTrustStore(store);
+  assert.equal(e.key, 'aa'.repeat(32));
+  assert.equal(e.status, 'superseded');
+  assert.equal(e.not_after, '2026-06-01T00:00:00Z');
+  assert.equal(e.lineage, 'cc'.repeat(32));
+  assert.equal(e.sequence, 3);
+  assert.equal(normalizeTrustStore(store).length, 2, 'a malformed key is dropped, a malformed sequence is not kept');
+  assert.equal(normalizeTrustStore(store)[1].sequence, undefined);
 });
 
 test('every static i18n key exists in both languages', () => {

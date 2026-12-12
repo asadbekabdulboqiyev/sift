@@ -288,6 +288,36 @@ func main() {
 			panic(err)
 		}
 		writeJSON(filepath.Join(dir, "translog-consistency.json"), cons)
+
+		// A second log for negative anchor-identity tests: the inclusion
+		// proof is valid, but the anchor names the wrong kind or record.
+		negDir, err := os.MkdirTemp("", "sift-translog-neg-")
+		if err != nil {
+			panic(err)
+		}
+		defer func() { _ = os.RemoveAll(negDir) }()
+		nlg, err := translog.Open(negDir)
+		if err != nil {
+			panic(err)
+		}
+		if _, _, err := nlg.Anchor("artifact", ist.Issuer, ist.Marshal()); err != nil {
+			panic(err)
+		}
+		nhead := nlg.TreeHead()
+		nib, err := nlg.Bundle(0, &nhead, nil)
+		if err != nil {
+			panic(err)
+		}
+		writeJSON(filepath.Join(dir, "translog-issuer-wrong-kind.json"), issuer.Proof{Statement: ist, Bundle: &nib})
+		if _, _, err := nlg.Anchor("revocation", "some-other-id", st.Marshal()); err != nil {
+			panic(err)
+		}
+		nhead2 := nlg.TreeHead()
+		nrb, err := nlg.Bundle(1, &nhead2, nil)
+		if err != nil {
+			panic(err)
+		}
+		writeJSON(filepath.Join(dir, "translog-revocation-wrong-id.json"), revocation.Proof{Statement: st, Bundle: &nrb})
 		badCons := cons
 		badCons.Proof = append([]string(nil), cons.Proof...)
 		badCons.Proof[len(badCons.Proof)-1] = flipHex(badCons.Proof[len(badCons.Proof)-1])

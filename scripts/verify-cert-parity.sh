@@ -148,7 +148,8 @@ fi
 # 4e. Transparency-log bundles: the genuine proof verifies, every tampered copy
 # fails, and the two implementations agree on each.
 for f in translog-issuer translog-revocation translog-wrong-leaf translog-wrong-root \
-         translog-truncated translog-bad-head translog-bad-witness; do
+         translog-truncated translog-bad-head translog-bad-witness \
+         translog-issuer-wrong-kind translog-revocation-wrong-id; do
   want=true
   case "$f" in
     *wrong*|*truncated*|*bad*) want=false ;;
