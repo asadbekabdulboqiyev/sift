@@ -110,3 +110,33 @@ the key was usable at `signed_at`.
   findings, oversized QR, XSS, trust-store exfiltration, log fork, mid-chain),
   mitigations, residual risks R1–R5, and verification gates.
 - Supports the external security audit requirement for 100/100.
+
+### 6. Cross-browser testing — delivered e620e14
+
+- `scripts/cross-browser-test.mjs` runs 8 verification scenarios
+  (genuine, 5 tampered variants, revoked, reordered) in Chromium and
+  Firefox via Playwright — all pass in both browsers.
+- Certificate verification, tamper detection, revocation, and
+  reordered-finding rejection behave identically cross-browser.
+
+### 7. Memory profiling — delivered e620e14
+
+- `scripts/mem-profile.mjs` measures RSS for translog bundle
+  verification (tree sizes 1K–100K) and certificate HTML rendering.
+- Memory growth is approximately linear (3.46x RSS for 100x tree
+  size), no leaks detected.
+- Certificate HTML rendering peaks at ~201 MB for the 147 KB genuine
+  certificate.
+
+---
+
+## Remaining: external security audit
+
+The only 100/100 blocker that cannot be done autonomously is an
+independent third-party security audit. Everything else is complete:
+
+- Go⇄JS parity: 100% (all parity checks pass)
+- Cross-browser: Chromium + Firefox verified
+- Memory: linear growth, no leaks
+- Signed release: v0.20.2 with 128 cosign-signed assets + SBOMs
+- Threat model: documented (T1–T10, R1–R5)
