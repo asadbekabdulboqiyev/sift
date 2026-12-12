@@ -138,6 +138,16 @@ f.addEventListener('load', async () => {
       await p;
       out.certDrop = v.dataset.state + '|' + badge();
 
+      const revokedText = d.getElementById('sample-revoked-certificate').textContent;
+      const rdt = new DataTransfer();
+      rdt.items.add(new File([revokedText], 'revoked-cert.json', { type: 'application/json' }));
+      const fi3 = d.getElementById('fileInput');
+      fi3.files = rdt.files;
+      p = once('sift:verify');
+      fi3.dispatchEvent(new Event('change', { bubbles: true }));
+      await p;
+      out.revoked = v.dataset.state + '|' + badge();
+
       p = once('sift:render');
       d.querySelector('[data-lang="uz"]').click();
       await p;
@@ -254,7 +264,14 @@ async function runChrome(url) {
       }
     }
     child.kill('SIGKILL');
-    rmSync(profile, { recursive: true, force: true });
+    // Chrome's helper processes may still be flushing into the profile when
+    // the browser process is killed; a leftover temp dir is harmless, a failed
+    // test is not.
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch {
+      /* the OS cleans the temp dir */
+    }
   }
 }
 
@@ -293,6 +310,7 @@ try {
     ['registry=rows=2|sources=Shipped,Session', 'an imported store must appear as a session issuer'],
     ['cert=verified|VERIFIED', 'the signed certificate sample must verify as pinned'],
     ['certDrop=verified|VERIFIED', 'a dropped certificate JSON must verify'],
+    ['revoked=invalid|REVOKED', 'a valid revocation must override the seal'],
     ['uzTab=Skan / havola', 'the Uzbek switch must translate the interface'],
   ]);
 } finally {

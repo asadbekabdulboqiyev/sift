@@ -26,9 +26,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 )
 
 func fixedKeypair(seed byte) *attest.Keypair {
@@ -120,6 +122,21 @@ func main() {
 		}
 		save(filepath.Join(dir, "genuine.json"), *cert)
 
+		// An attached revocation: signed by the same issuer over the
+		// certificate's canonical signed payload. The field is outside the
+		// certificate's own signed payload, so the seal still verifies.
+		revoked := load(filepath.Join(dir, "genuine.json"))
+		payload, err := certificate.SignedPayload(&revoked)
+		if err != nil {
+			panic(err)
+		}
+		st, err := revocation.Sign(kp, "certificate", revoked.CertificateID, payload, "key compromise", time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC))
+		if err != nil {
+			panic(err)
+		}
+		revoked.Revocation = &revocation.Proof{Statement: st}
+		save(filepath.Join(dir, "revoked.json"), revoked)
+
 		// Reversing the findings changes the file bytes but not the signed
 		// payload: the canonical form sorts them.
 		reordered := load(filepath.Join(dir, "genuine.json"))
@@ -172,6 +189,24 @@ func main() {
 		if failed > 0 {
 			os.Exit(1)
 		}
+
+	case "revocation":
+		c := load(os.Args[2])
+		status := "NONE"
+		if c.Revocation != nil {
+			st := c.Revocation.Statement
+			payload, err := certificate.SignedPayload(&c)
+			switch {
+			case err != nil,
+				st.VerifySignature() != nil,
+				st.Matches("certificate", c.CertificateID, payload) != nil,
+				!strings.EqualFold(st.IssuerKey, c.PublicKey):
+				status = "INVALID"
+			default:
+				status = "REVOKED"
+			}
+		}
+		fmt.Printf("%s %s\n", filepath.Base(os.Args[2]), status)
 
 	case "payload":
 		c := load(os.Args[2])

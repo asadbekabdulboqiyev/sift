@@ -24,6 +24,7 @@ The deployed page is `docs/verify/index.html` (generated, committed).
 | `build.mjs` | inlines the sources into `docs/verify/index.html` (`--check` guards drift) |
 | `portal.test.mjs` | Node smoke tests (valid sample, 1-byte tamper, URL hash auto-verify, extraction) |
 | `certificate.mjs` | independent `ss-cert/v2/v3` certificate verifier (Go-compatible canonical payload) |
+| `revocation.mjs` | attached revocation statements (signature, binding, issuer) |
 | `certificate.test.mjs` | certificate unit tests over real signed fixtures |
 | `cert-verify-cli.mjs` | the JS side of the certificate parity check |
 | `cert-tools.go` | `//go:build ignore` generator/verifier for the certificate fixtures |
@@ -158,6 +159,15 @@ displayed values. `scripts/verify-cert-parity.sh` proves it agrees with
 `internal/certificate`: the canonical payload is byte-identical (2,186 bytes on
 the fixture), and Go and JS reach the same verdict on a genuine certificate and
 five tampered ones (signature, risk score, envelope, document body, seal).
+
+Attached **revocations** (`sift-revocation/v1`) are verified too: the
+statement's Ed25519 signature over its newline-joined signed bytes, its binding
+to the certificate id and canonical payload, and the requirement that the
+revoking key is the certificate's own issuer key. A valid revocation overrides
+the seal (**REVOKED**, red); an invalid or mismatched one is shown but never
+obeyed. The optional transparency-log bundle that proves a revocation was
+published is not ported: when attached, it is reported as unverified rather
+than claimed.
 
 Known limit, asserted rather than hidden: JavaScript does not re-render the
 HTML template, so for a certificate whose stored page differs from a fresh

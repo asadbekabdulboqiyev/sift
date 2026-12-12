@@ -21,6 +21,7 @@ import {
   verifyLocally,
 } from './core.mjs';
 import { verifyCertificate, signedPayload } from './certificate.mjs';
+import { checkAttachedRevocation } from './revocation.mjs';
 import { t } from './i18n.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -647,6 +648,17 @@ function verifyInWorker(bundleText, samplesText) {
 
 async function handleCertificate(cert) {
   const result = await verifyCertificate(cert);
+  // A revocation is attached outside the signed payload: an invalid one is
+  // reported but never obeyed, a valid one overrides the seal.
+  const revocation = await checkAttachedRevocation(cert);
+  result.checks.push(...revocation.checks);
+  if (revocation.revoked) {
+    const detail = `${t(state.lang, 'cert.revokedAt')} ${revocation.revokedAt}${revocation.reason ? ` · ${revocation.reason}` : ''}`;
+    result.checks.push({ name: 'revoked', ok: false, detail });
+    result.valid = false;
+    result.revoked = true;
+    result.errors.push({ name: 'revoked', detail });
+  }
   const entry = findTrustedIssuer(allTrust(), cert.public_key || '');
   state.cert = { cert, result, pinned: !!entry, trustLabel: entry?.label || '' };
   state.mode = 'cert';
@@ -668,12 +680,13 @@ function renderCertificate() {
   if (!s) return;
   const { cert, result } = s;
   const stateName = result.valid ? (s.pinned ? 'verified' : 'unpinned') : 'invalid';
+  const revoked = !!result.revoked;
   const verdict = $('verdict');
   verdict.dataset.state = stateName;
   $('verdictSeal').innerHTML = sealSvg(stateName);
-  $('verdictBadge').textContent = t(state.lang, `cert.${stateName}`);
-  $('verdictTitle').textContent = t(state.lang, `cert.${stateName}Title`);
-  $('verdictSub').textContent = t(state.lang, `cert.${stateName}Sub`);
+  $('verdictBadge').textContent = t(state.lang, revoked ? 'cert.revoked' : `cert.${stateName}`);
+  $('verdictTitle').textContent = t(state.lang, revoked ? 'cert.revokedTitle' : `cert.${stateName}Title`);
+  $('verdictSub').textContent = t(state.lang, revoked ? 'cert.revokedSub' : `cert.${stateName}Sub`);
 
   const reason = $('verdictReason');
   if (!result.valid && result.errors.length) {

@@ -72,6 +72,22 @@ expect() {
 expect genuine.json PASS
 for f in "$fixtures"/tampered-*.json; do expect "$(basename "$f")" FAIL; done
 
+# 4. The attached revocation statement: same status from both sides.
+go_revoked=$(go run "$tool" revocation "$fixtures/revoked.json" 2>/dev/null)
+js_revoked=$(node "$cli" --revocation "$fixtures/revoked.json" 2>/dev/null)
+if [[ "$go_revoked" == "$js_revoked" && "$go_revoked" == "revoked.json REVOKED" ]]; then
+  ok "revoked.json: both verifiers say REVOKED"
+else
+  bad "revocation differs: go='$go_revoked' js='$js_revoked'"
+fi
+go_none=$(go run "$tool" revocation "$fixtures/genuine.json" 2>/dev/null)
+js_none=$(node "$cli" --revocation "$fixtures/genuine.json" 2>/dev/null)
+if [[ "$go_none" == "$js_none" && "$go_none" == "genuine.json NONE" ]]; then
+  ok "genuine.json: no revocation attached"
+else
+  bad "revocation presence differs: go='$go_none' js='$js_none'"
+fi
+
 # 4. Known divergence, asserted: reordered findings sign the same bytes, but the
 #    stored page no longer equals a fresh rendering, which Go checks and JS
 #    cannot (the HTML renderer is not ported).

@@ -25,6 +25,7 @@ const paths = {
   module: join(here, '..', 'verifier', 'vpmp.mjs'),
   core: join(here, 'core.mjs'),
   cert: join(here, 'certificate.mjs'),
+  revocation: join(here, 'revocation.mjs'),
   i18n: join(here, 'i18n.mjs'),
   app: join(here, 'app.mjs'),
   jsqr: join(here, 'vendor', 'jsQR.js'),
@@ -32,6 +33,7 @@ const paths = {
   trust: join(here, 'trust-store.json'),
   sample: join(here, 'sample', 'sift-demo-certificate.json'),
   certSample: join(here, 'sample', 'certificates', 'genuine.json'),
+  revokedSample: join(here, 'sample', 'certificates', 'revoked.json'),
   samples: join(here, 'sample', 'sift-demo-certificate.samples.jsonl'),
   out: join(repo, 'docs', 'verify', 'index.html'),
 };
@@ -60,6 +62,7 @@ function build() {
   const mod = readFileSync(paths.module, 'utf8');
   const core = stripImports(readFileSync(paths.core, 'utf8'));
   const cert = stripImports(readFileSync(paths.cert, 'utf8'));
+  const revocation = stripImports(readFileSync(paths.revocation, 'utf8'));
   const i18n = stripImports(readFileSync(paths.i18n, 'utf8'));
   const workerGlue = readFileSync(paths.workerGlue, 'utf8');
   // A classic worker script cannot contain ES exports, so the worker gets the
@@ -74,18 +77,19 @@ function build() {
   const trust = readFileSync(paths.trust, 'utf8').trim();
   const sample = readFileSync(paths.sample, 'utf8').trim();
   const certSample = readFileSync(paths.certSample, 'utf8').trim();
+  const revokedSample = readFileSync(paths.revokedSample, 'utf8').trim();
   const samples = readFileSync(paths.samples, 'utf8').trim();
 
   for (const [name, text] of [['vpmp.mjs', mod], ['core.mjs', core], ['certificate.mjs', cert], ['i18n.mjs', i18n], ['app.mjs', app], ['jsQR.js', jsqr], ['worker source', workerSource]]) {
     noScriptBreak(name, text);
   }
-  for (const [name, text] of [['trust-store.json', trust], ['sample bundle', sample], ['sample sidecar', samples], ['sample certificate', certSample]]) {
+  for (const [name, text] of [['trust-store.json', trust], ['sample bundle', sample], ['sample sidecar', samples], ['sample certificate', certSample], ['revoked certificate', revokedSample]]) {
     noScriptBreak(name, text);
   }
 
-  const module = [mod.trim(), core.trim(), cert.trim(), i18n.trim(), app.trim()].join('\n\n');
+  const module = [mod.trim(), core.trim(), cert.trim(), revocation.trim(), i18n.trim(), app.trim()].join('\n\n');
   const modHash = sha256(mod);
-  const appHash = sha256(core + cert + i18n + app);
+  const appHash = sha256(core + cert + revocation + i18n + app);
 
   // The concatenation must be one valid module: this catches a name collision
   // between the verifier's internals and the portal's helpers at build time.
@@ -106,6 +110,7 @@ function build() {
     SAMPLE_BUNDLE: sample,
     SAMPLE_SAMPLES: samples,
     SAMPLE_CERTIFICATE: certSample,
+    SAMPLE_REVOKED_CERTIFICATE: revokedSample,
     MOD_HASH: modHash,
     APP_HASH: appHash,
   });

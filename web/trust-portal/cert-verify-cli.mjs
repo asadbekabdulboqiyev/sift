@@ -13,8 +13,16 @@
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { verifyCertificate, signedPayload } from './certificate.mjs';
+import { checkAttachedRevocation } from './revocation.mjs';
 
 const args = process.argv.slice(2);
+if (args[0] === '--revocation') {
+  const cert = JSON.parse(readFileSync(args[1], 'utf8'));
+  const r = await checkAttachedRevocation(cert);
+  const status = !r.present ? 'NONE' : r.revoked ? 'REVOKED' : 'INVALID';
+  console.log(`${basename(args[1])} ${status}`);
+  process.exit(0);
+}
 if (args[0] === '--payload') {
   const cert = JSON.parse(readFileSync(args[1], 'utf8'));
   console.log(Buffer.from(signedPayload(cert), 'utf8').toString('hex'));

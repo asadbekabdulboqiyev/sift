@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 import { verifyCertificate, signedPayload, documentSHA, parseGoDuration } from './certificate.mjs';
+import { checkAttachedRevocation } from './revocation.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = join(here, 'sample', 'certificates');
@@ -55,6 +56,30 @@ test('the document hash and duration parsing follow the Go rules', () => {
   assert.equal(parseGoDuration('12s'), 12_000_000_000n);
   assert.equal(parseGoDuration('bogus'), null);
   assert.equal(parseGoDuration(''), null);
+});
+
+test('an attached revocation verifies and applies to its certificate', async () => {
+  const c = load('revoked.json');
+  assert.equal((await verifyCertificate(c)).valid, true, 'the unsigned revocation field must not break the seal');
+  const r = await checkAttachedRevocation(c);
+  assert.equal(r.present, true);
+  assert.equal(r.revoked, true);
+  assert.equal(r.logged, false, 'no transparency bundle was verified');
+  assert.equal(r.reason, 'key compromise');
+});
+
+test('a revocation for another certificate never applies', async () => {
+  const c = load('revoked.json');
+  c.certificate_id = 'ss-cert-0000000000000000';
+  const r = await checkAttachedRevocation(c);
+  assert.equal(r.revoked, false);
+  assert.ok(r.checks.some((x) => x.name === 'revocation-binding' && !x.ok));
+});
+
+test('a certificate without revocation reports none', async () => {
+  const r = await checkAttachedRevocation(load('genuine.json'));
+  assert.equal(r.present, false);
+  assert.equal(r.revoked, false);
 });
 
 test('an unsupported version is refused, never guessed', async () => {
