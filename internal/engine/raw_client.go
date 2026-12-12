@@ -169,9 +169,7 @@ func (e *Engine) takeTCPConnForTarget(userIndex int, target string) net.Conn {
 	if !ok || s.target != target {
 		// Unknown provenance (legacy entry) or a different destination:
 		// neither may be treated as this target's session.
-		if c != nil {
-			_ = c.Close()
-		}
+		_ = c.Close()
 		delete(e.tcpConns, userIndex)
 		return nil
 	}
