@@ -617,13 +617,19 @@ export function bundleMeta(bundleText) {
   };
 }
 
-export async function evaluate({ bundleText, samplesText = null, trustStore = null }) {
+// verifyLocally is the in-thread verifier, exported so the app can fall back
+// when a Web Worker is unavailable (old browsers, file:// origins).
+export function verifyLocally(bundleText, samplesText = null) {
+  return verifyBundle(bundleText, samplesText, {});
+}
+
+export async function evaluate({ bundleText, samplesText = null, trustStore = null, verify = verifyBundle }) {
   if (!bundleText || typeof bundleText !== 'string' || !bundleText.trim()) {
     return { kind: 'error', reason: 'no bundle was provided' };
   }
   let report;
   try {
-    report = await verifyBundle(bundleText, samplesText ?? null, {});
+    report = await verify(bundleText, samplesText ?? null, {});
   } catch (e) {
     // verifyBundle is total by contract; if it ever throws, fail closed.
     return { kind: 'invalid', report: null, meta: bundleMeta(bundleText), reason: `verifier error: ${e?.message || e}` };

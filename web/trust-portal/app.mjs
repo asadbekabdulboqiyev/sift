@@ -18,6 +18,7 @@ import {
   normalizeTrustStore,
   encodeBase64Url,
   findTrustedIssuer,
+  verifyLocally,
 } from './core.mjs';
 import { verifyCertificate, signedPayload } from './certificate.mjs';
 import { t } from './i18n.mjs';
@@ -25,6 +26,11 @@ import { t } from './i18n.mjs';
 const $ = (id) => document.getElementById(id);
 
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
+
+// build.mjs replaces this empty string with the verifier source plus
+// worker-glue.js. In the source tree it stays empty, so the app is valid
+// JavaScript before the build and simply falls back to in-thread verification.
+const WORKER_SOURCE = '';
 const LS_PINS = 'sift-trust-pins';
 
 const state = {
@@ -44,6 +50,9 @@ const state = {
   lastDurationMs: 0,
   mode: 'vpmp',
   cert: null,
+  worker: null,
+  workerUrl: '',
+  workerSeq: 0,
 };
 
 /* ------------------------------- helpers -------------------------------- */
@@ -144,6 +153,7 @@ function rerenderAll() {
   else render(state.result);
   renderRegistry();
   renderBatch();
+  document.dispatchEvent(new CustomEvent('sift:render'));
 }
 
 /* -------------------------------- seal ---------------------------------- */
@@ -589,6 +599,50 @@ function renderHistogram(r) {
   axis.append(el('span', null, '0'), el('span', null, fmtNs(maxUpper.toString())));
 }
 
+/* ------------------------------ web worker ------------------------------- */
+
+function ensureWorker() {
+  if (state.worker) return state.worker;
+  if (typeof Worker === 'undefined' || !WORKER_SOURCE) throw new Error('Web Workers are unavailable');
+  const blob = new Blob([WORKER_SOURCE], { type: 'text/javascript' });
+  state.workerUrl = URL.createObjectURL(blob);
+  state.worker = new Worker(state.workerUrl);
+  return state.worker;
+}
+
+// verifyInWorker runs verifyBundle off the main thread so a large bundle never
+// freezes the page. The worker verifies; the trust decision stays here.
+function verifyInWorker(bundleText, samplesText) {
+  return new Promise((resolve, reject) => {
+    let worker;
+    try {
+      worker = ensureWorker();
+    } catch (e) {
+      reject(e);
+      return;
+    }
+    const id = ++state.workerSeq;
+    const cleanup = () => {
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+    };
+    const onMessage = (event) => {
+      const data = event.data || {};
+      if (data.id !== id) return;
+      cleanup();
+      if (data.ok) resolve(data.report);
+      else reject(new Error(data.error || 'worker verification failed'));
+    };
+    const onError = (event) => {
+      cleanup();
+      reject(new Error(event.message || 'worker error'));
+    };
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+    worker.postMessage({ id, bundleText, samplesText });
+  });
+}
+
 /* --------------------------- certificates -------------------------------- */
 
 async function handleCertificate(cert) {
@@ -645,6 +699,7 @@ function renderCertificate() {
   renderCertFacts(s);
   renderCertChecks(result);
   renderCertPinRow(s);
+  document.dispatchEvent(new CustomEvent('sift:verify', { detail: { mode: 'cert', valid: !!result.valid } }));
 }
 
 function renderCertSteps({ cert, result }) {
@@ -800,16 +855,30 @@ async function verifyNow() {
   $('verdict').setAttribute('aria-busy', 'true');
   const started = performance.now();
   try {
+    let usedWorker = false;
+    const verify = async (bText, sText) => {
+      try {
+        const report = await verifyInWorker(bText, sText);
+        usedWorker = true;
+        return report;
+      } catch {
+        // No Worker (or it failed): the same module runs on this thread.
+        return verifyLocally(bText, sText);
+      }
+    };
     state.result = await evaluate({
       bundleText: state.bundleText,
       samplesText: state.samplesText,
       trustStore: allTrust(),
+      verify,
     });
+    document.body.dataset.verifyEngine = usedWorker ? 'worker' : 'main';
   } finally {
     state.lastDurationMs = performance.now() - started;
     $('verdict').removeAttribute('aria-busy');
   }
   render(state.result);
+  document.dispatchEvent(new CustomEvent('sift:verify', { detail: { mode: 'vpmp', kind: state.result?.kind || '' } }));
 }
 
 async function handlePayload(text) {
@@ -1507,5 +1576,22 @@ function init() {
     if (!p.error && (p.bundleText || p.detached)) handlePayload(location.href);
   });
 }
+
+// A runtime failure must be visible, not a silently dead page.
+window.addEventListener('error', (event) => {
+  const title = document.getElementById('verdictTitle');
+  if (!title) return;
+  title.textContent = `Runtime error: ${event.message || event.error || 'unknown'}`;
+  const verdict = document.getElementById('verdict');
+  if (verdict) verdict.dataset.state = 'error';
+});
+window.addEventListener('unhandledrejection', (event) => {
+  const title = document.getElementById('verdictTitle');
+  if (!title) return;
+  const reason = event.reason;
+  title.textContent = `Unhandled rejection: ${(reason && reason.message) || reason}`;
+  const verdict = document.getElementById('verdict');
+  if (verdict) verdict.dataset.state = 'error';
+});
 
 init();

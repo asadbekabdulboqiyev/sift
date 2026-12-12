@@ -62,36 +62,43 @@ function harness(mode, payload) {
 <iframe id="f" style="width:1100px;height:700px"
   src="${urlMode ? `/verify/index.html#vpmp=${payload}` : '/verify/index.html'}"></iframe>
 <script>
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// Under --virtual-time-budget the clock races ahead of real async work, so a
-// fixed sleep is a race. Poll for the condition instead: every iteration
-// yields, letting pending file reads and Ed25519 checks finish.
-const waitFor = async (fn, tries = 200) => {
-  for (let i = 0; i < tries; i++) {
-    if (fn()) return true;
-    await sleep(100);
-  }
-  return false;
-};
 const f = document.getElementById('f');
 f.addEventListener('load', async () => {
   const d = f.contentDocument;
   const out = {};
+  // The page dispatches these after every completed verification/render, so
+  // the harness waits for real work instead of racing virtual time.
+  const once = (name) => new Promise((res) => d.addEventListener(name, res, { once: true }));
+  // A stuck harness must say why instead of timing out as "pending".
+  d.defaultView.addEventListener('error', (e) => { document.title = 'WINDOW_ERR ' + e.message; });
+  d.defaultView.addEventListener('unhandledrejection', (e) => { document.title = 'REJECT ' + ((e.reason && e.reason.message) || e.reason); });
+  setTimeout(() => {
+    if (document.title !== 'pending') return;
+    const vv = d.getElementById('verdict');
+    document.title = 'STUCK state=' + (vv ? vv.dataset.state : '?') + ' engine=' + (d.body.dataset.verifyEngine || '-') + ' reason=' + ((d.getElementById('verdictReason') || {}).textContent || '-').slice(0, 120);
+  }, 20000);
   try {
     const v = d.getElementById('verdict');
+    const badge = () => d.getElementById('verdictBadge').textContent;
     if (${urlMode}) {
-      await sleep(1200);
-      out.auto = v.dataset.state + '|' + d.getElementById('verdictBadge').textContent;
+      const done = once('sift:verify');
+      if (v.dataset.state !== 'verified') await done;
+      out.auto = v.dataset.state + '|' + badge();
     } else {
+      let p = once('sift:verify');
       d.getElementById('tabDemo').click();
       d.getElementById('loadSample').click();
-      await waitFor(() => v.dataset.state === 'verified');
-      out.sample = v.dataset.state + '|' + d.getElementById('verdictBadge').textContent + '|' + d.querySelectorAll('#factTable > div').length;
+      await p;
+      out.sample = v.dataset.state + '|' + badge() + '|' + d.querySelectorAll('#factTable > div').length + '|engine=' + (d.body.dataset.verifyEngine || '');
+
+      p = once('sift:verify');
       d.getElementById('tamperToggle').click();
-      await waitFor(() => v.dataset.state === 'invalid');
-      out.tamper = v.dataset.state + '|' + d.getElementById('verdictBadge').textContent + '|hints=' + d.querySelectorAll('#verdictHints .hint-item').length;
+      await p;
+      out.tamper = v.dataset.state + '|' + badge() + '|hints=' + d.querySelectorAll('#verdictHints .hint-item').length;
+
+      p = once('sift:verify');
       d.getElementById('tamperToggle').click();
-      await waitFor(() => v.dataset.state === 'verified');
+      await p;
 
       const bundle = d.getElementById('sample-bundle').textContent.trim();
       const other = bundle.split('api/checkout').join('api/checkouu');
@@ -100,35 +107,40 @@ f.addEventListener('load', async () => {
       dt.items.add(new File([other], 'cert-b.json', { type: 'application/json' }));
       const fi = d.getElementById('fileInput');
       fi.files = dt.files;
+      p = once('sift:verify');
       fi.dispatchEvent(new Event('change', { bubbles: true }));
-      await waitFor(() => !d.getElementById('batchWrap').hidden);
-      out.batch = 'wrap=' + !d.getElementById('batchWrap').hidden + '|rows=' + d.querySelectorAll('.batch-row.clickable').length + '|diff=' + !d.getElementById('diffWrap').hidden + '|diffRows=' + d.querySelectorAll('.diff-row:not(.head)').length + '|files=' + fi.files.length + '|note=' + (d.getElementById('dropNote').textContent || '').slice(0, 60);
+      await p;
+      out.batch = 'wrap=' + !d.getElementById('batchWrap').hidden + '|rows=' + d.querySelectorAll('.batch-row.clickable').length + '|diff=' + !d.getElementById('diffWrap').hidden + '|diffRows=' + d.querySelectorAll('.diff-row:not(.head)').length;
 
       const trust = JSON.stringify({ format: 'sift-trust/v1', issuers: [{ key: 'aa'.repeat(32), label: 'Imported QA' }] });
       const tdt = new DataTransfer();
       tdt.items.add(new File([trust], 'extra-trust.json', { type: 'application/json' }));
       const ti = d.getElementById('trustInput');
       ti.files = tdt.files;
+      p = once('sift:verify');
       ti.dispatchEvent(new Event('change', { bubbles: true }));
-      await waitFor(() => d.querySelectorAll('.registry-row').length === 2);
+      await p;
       out.registry = 'rows=' + d.querySelectorAll('.registry-row').length + '|sources=' + [...d.querySelectorAll('.registry-source')].map((x) => x.textContent).join(',');
 
+      p = once('sift:verify');
       d.getElementById('tabDemo').click();
       d.getElementById('loadCertSample').click();
-      await waitFor(() => v.dataset.state === 'verified');
-      out.cert = v.dataset.state + '|' + d.getElementById('verdictBadge').textContent + '|checks=' + d.querySelectorAll('.check').length;
+      await p;
+      out.cert = v.dataset.state + '|' + badge() + '|checks=' + d.querySelectorAll('.check').length;
 
       const certText = d.getElementById('sample-certificate').textContent;
       const cdt = new DataTransfer();
       cdt.items.add(new File([certText], 'audit-cert.json', { type: 'application/json' }));
       const fi2 = d.getElementById('fileInput');
       fi2.files = cdt.files;
+      p = once('sift:verify');
       fi2.dispatchEvent(new Event('change', { bubbles: true }));
-      await waitFor(() => (d.getElementById('dropNote').textContent || '').includes('certificate'));
-      out.certDrop = d.getElementById('verdict').dataset.state + '|' + d.getElementById('verdictBadge').textContent;
+      await p;
+      out.certDrop = v.dataset.state + '|' + badge();
 
+      p = once('sift:render');
       d.querySelector('[data-lang="uz"]').click();
-      await waitFor(() => d.getElementById('tabScan').textContent === 'Skan / havola');
+      await p;
       out.uz = d.getElementById('verdictTitle').textContent;
       out.uzTab = d.getElementById('tabScan').textContent;
     }
@@ -171,63 +183,79 @@ const port = server.address().port;
 
 /* --------------------------------- run ----------------------------------- */
 
-function runChrome(url) {
-  // Async on purpose: the HTTP server lives in this process, so blocking the
-  // event loop with spawnSync would starve the page Chrome is waiting for.
-  // A fresh profile per run: otherwise a Chrome already running under the
-  // default profile receives the URL and exits without printing the DOM.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let cdpId = 0;
+function cdp(ws, method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = ++cdpId;
+    const onMsg = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.id !== id) return;
+      ws.removeEventListener('message', onMsg);
+      if (m.error) reject(new Error(m.error.message));
+      else resolve(m.result);
+    };
+    ws.addEventListener('message', onMsg);
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+// runChrome drives a real Chrome over the DevTools Protocol instead of
+// --virtual-time-budget: virtual time races ahead of the worker's real
+// cryptographic work, so a worker-backed verification would be read too early.
+// Real time plus polling for the harness's <title> removes that race.
+async function runChrome(url) {
   const profile = mkdtempSync(join(tmpdir(), 'sift-chrome-'));
-  const domPath = join(profile, 'dom.html');
-  const fd = openSync(domPath, 'w');
-  const args = [
+  const child = spawn(chrome, [
     '--headless=new',
     '--disable-gpu',
     '--no-first-run',
     '--no-sandbox',
     `--user-data-dir=${profile}`,
-    '--virtual-time-budget=40000',
-    '--dump-dom',
-    url,
-  ];
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const cleanup = () => {
+    '--remote-debugging-port=0',
+    'about:blank',
+  ], { stdio: 'ignore' });
+
+  let ws = null;
+  try {
+    const portFile = join(profile, 'DevToolsActivePort');
+    let port = '';
+    for (let i = 0; i < 300 && !port; i++) {
       try {
-        closeSync(fd);
+        port = readFileSync(portFile, 'utf8').split('\n')[0].trim();
+      } catch {
+        await sleep(50);
+      }
+    }
+    if (!port) throw new Error('Chrome did not open a debugging port');
+
+    const res = await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' });
+    const target = await res.json();
+    ws = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.addEventListener('open', resolve, { once: true });
+      ws.addEventListener('error', reject, { once: true });
+    });
+
+    for (let i = 0; i < 300; i++) {
+      const r = await cdp(ws, 'Runtime.evaluate', { expression: 'document.title', returnByValue: true });
+      const title = r.result?.value;
+      if (title && title !== 'pending') return title;
+      await sleep(100);
+    }
+    throw new Error('timed out waiting for the harness title');
+  } finally {
+    if (ws) {
+      try {
+        ws.close();
       } catch {
         /* already closed */
       }
-      rmSync(profile, { recursive: true, force: true });
-    };
-    const finish = (fn, value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      cleanup();
-      fn(value);
-    };
-    // stdout goes to a file, not a pipe: Chrome's helper processes inherit the
-    // pipe and keep it open, so waiting for EOF can hang after the browser exits.
-    const child = spawn(chrome, args, { stdio: ['ignore', fd, 'ignore'] });
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL');
-      finish(reject, new Error('chrome timed out'));
-    }, 120000);
-    child.on('error', (e) => finish(reject, e));
-    child.on('exit', (code) => {
-      if (code !== 0) {
-        finish(reject, new Error(`chrome exited ${code}`));
-        return;
-      }
-      try {
-        const out = readFileSync(domPath, 'utf8');
-        const m = out.match(/<title>([^<]*)<\/title>/);
-        finish(resolve, m ? m[1].replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&') : '');
-      } catch (e) {
-        finish(reject, e);
-      }
-    });
-  });
+    }
+    child.kill('SIGKILL');
+    rmSync(profile, { recursive: true, force: true });
+  }
 }
 
 const bundle = JSON.parse(await readFile(join(here, 'sample', 'sift-demo-certificate.json'), 'utf8'));
@@ -257,6 +285,7 @@ try {
 
   await check('interactive demo', () => runChrome(`http://127.0.0.1:${port}/__smoke.html?mode=interactive`), [
     ['sample=verified|VERIFIED', 'the sample must be pinned-verified'],
+    ['engine=worker', 'verification must run in the Web Worker when one is available'],
     ['tamper=invalid|INVALID', 'one byte must flip the verdict'],
     ['hints=1', 'the failed check must be explained'],
     ['batch=wrap=true|rows=2', 'two dropped bundles must be listed'],

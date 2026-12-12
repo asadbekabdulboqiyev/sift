@@ -28,6 +28,7 @@ const paths = {
   i18n: join(here, 'i18n.mjs'),
   app: join(here, 'app.mjs'),
   jsqr: join(here, 'vendor', 'jsQR.js'),
+  workerGlue: join(here, 'worker-glue.js'),
   trust: join(here, 'trust-store.json'),
   sample: join(here, 'sample', 'sift-demo-certificate.json'),
   certSample: join(here, 'sample', 'certificates', 'genuine.json'),
@@ -60,7 +61,14 @@ function build() {
   const core = stripImports(readFileSync(paths.core, 'utf8'));
   const cert = stripImports(readFileSync(paths.cert, 'utf8'));
   const i18n = stripImports(readFileSync(paths.i18n, 'utf8'));
-  const app = stripImports(readFileSync(paths.app, 'utf8'));
+  const workerGlue = readFileSync(paths.workerGlue, 'utf8');
+  // A classic worker script cannot contain ES exports, so the worker gets the
+  // verifier with the `export` keyword stripped; the module itself is unchanged.
+  const workerSource = `${mod.replace(/^export\s+/gm, '')}\n${workerGlue.trim()}\n`;
+  const appRaw = stripImports(readFileSync(paths.app, 'utf8'));
+  const placeholder = "const WORKER_SOURCE = '';";
+  if (!appRaw.includes(placeholder)) throw new Error('app.mjs lost its WORKER_SOURCE placeholder');
+  const app = appRaw.replace(placeholder, `const WORKER_SOURCE = ${JSON.stringify(workerSource)};`);
   const jsqr = readFileSync(paths.jsqr, 'utf8');
   const template = readFileSync(paths.template, 'utf8');
   const trust = readFileSync(paths.trust, 'utf8').trim();
@@ -68,7 +76,7 @@ function build() {
   const certSample = readFileSync(paths.certSample, 'utf8').trim();
   const samples = readFileSync(paths.samples, 'utf8').trim();
 
-  for (const [name, text] of [['vpmp.mjs', mod], ['core.mjs', core], ['certificate.mjs', cert], ['i18n.mjs', i18n], ['app.mjs', app], ['jsQR.js', jsqr]]) {
+  for (const [name, text] of [['vpmp.mjs', mod], ['core.mjs', core], ['certificate.mjs', cert], ['i18n.mjs', i18n], ['app.mjs', app], ['jsQR.js', jsqr], ['worker source', workerSource]]) {
     noScriptBreak(name, text);
   }
   for (const [name, text] of [['trust-store.json', trust], ['sample bundle', sample], ['sample sidecar', samples], ['sample certificate', certSample]]) {

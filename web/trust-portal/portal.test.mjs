@@ -32,6 +32,7 @@ import {
   tamperBundle,
   digestOf,
   latencyHistogram,
+  verifyLocally,
   diffBundles,
   mergeTrustStores,
   removeTrustedIssuer,
@@ -232,6 +233,21 @@ test('detached digest+sig+issuer URL is checked as a weaker verdict', async () =
 });
 
 /* ------------------------- display data + i18n --------------------------- */
+
+test('evaluate runs verification through an injected engine (the worker seam)', async () => {
+  let calls = 0;
+  const r = await evaluate({
+    bundleText,
+    samplesText,
+    trustStore,
+    verify: async (b, s) => {
+      calls++;
+      return verifyLocally(b, s);
+    },
+  });
+  assert.equal(calls, 1, 'the injected verifier must be the one that runs');
+  assert.equal(r.kind, 'verified');
+});
 
 test('the digest and latency histogram are re-derived from the signed bundle', () => {
   const d = digestOf(bundleText);
