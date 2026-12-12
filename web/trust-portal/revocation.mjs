@@ -4,12 +4,13 @@
 // A revocation is a statement signed by the SAME key that signed the artifact:
 // it binds the artifact kind, id and the SHA-256 of its canonical signed
 // payload, plus a reason and time. It is decisive offline once the signature
-// and the binding check out. The optional transparency-log bundle that proves
-// it was published is NOT ported: when one is attached, `logged` stays false
-// and a check says so instead of claiming a proof we did not verify.
+// and the binding check out. An optional transparency-log bundle is verified
+// too: when it proves this exact statement was logged, `logged` is true; a
+// bundle that does not verify is reported and never counted as a proof.
 
 import { sha256, utf8, bytesToHex, hexToBytes } from '../verifier/vpmp.mjs';
-import { signedPayload } from './certificate.mjs';
+import { signedPayload, goQuote } from './certificate.mjs';
+import { parseTranslogBundle, verifyTranslogBundle } from './translog.mjs';
 
 export const REVOCATION_VERSION = 'sift-revocation/v1';
 
@@ -29,6 +30,21 @@ export function parseRevocationStatement(v) {
   };
   if (s.version !== REVOCATION_VERSION) throw new Error(`revocation: unsupported version ${JSON.stringify(s.version)}`);
   return s;
+}
+
+// marshalRevocationStatement reproduces Go's json.Marshal of the Statement
+// struct: declaration order, omitempty on reason. It is the artifact anchored
+// in the transparency log (not the signed bytes).
+export function marshalRevocationStatement(s) {
+  const parts = [
+    `"version":${goQuote(REVOCATION_VERSION)}`,
+    `"artifact_kind":${goQuote(s.artifactKind)}`,
+    `"artifact_id":${goQuote(s.artifactId)}`,
+    `"artifact_sha256":${goQuote(s.artifactSha256)}`,
+  ];
+  if (s.reason) parts.push(`"reason":${goQuote(s.reason)}`);
+  parts.push(`"revoked_at":${goQuote(s.revokedAt)}`, `"issuer_key":${goQuote(s.issuerKey)}`, `"signature":${goQuote(s.signature)}`);
+  return `{${parts.join(',')}}`;
 }
 
 // revocationSignedBytes is the exact newline-joined string the issuer signs.
@@ -116,11 +132,23 @@ export async function checkAttachedRevocation(cert) {
   out.revokedAt = s.revokedAt;
 
   if (proof.bundle) {
-    out.checks.push({
-      name: 'revocation-logged',
-      ok: false,
-      detail: 'transparency bundle attached but not verified (not ported)',
-    });
+    try {
+      const bundle = parseTranslogBundle(proof.bundle);
+      const res = await verifyTranslogBundle(bundle, utf8(marshalRevocationStatement(s)));
+      out.bundle = res;
+      if (!res.ok) throw new Error(res.error);
+      if (bundle.anchor.kind !== 'revocation' || bundle.anchor.id !== s.artifactId) {
+        throw new Error('inclusion proof is for a different record');
+      }
+      out.logged = true;
+      out.checks.push({
+        name: 'revocation-logged',
+        ok: true,
+        detail: `logged at leaf ${bundle.leafIndex} of ${bundle.treeHead.treeSize}`,
+      });
+    } catch (e) {
+      out.checks.push({ name: 'revocation-logged', ok: false, detail: `transparency bundle does not verify: ${e.message}` });
+    }
   }
   return out;
 }

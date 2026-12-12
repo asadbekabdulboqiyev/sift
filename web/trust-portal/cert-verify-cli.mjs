@@ -13,9 +13,15 @@
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { verifyCertificate, signedPayload } from './certificate.mjs';
-import { checkAttachedRevocation } from './revocation.mjs';
-import { parseIssuerStatement, validateIssuerStatement, issuerSignerUsable, issuerKeyUsableAt, verifyIssuerChain } from './issuer.mjs';
+import { checkAttachedRevocation, marshalRevocationStatement, parseRevocationStatement } from './revocation.mjs';
+import { marshalIssuerStatement, issuerDigest } from './issuer.mjs';
+
+function issuerDigestForCli(st) {
+  return issuerDigest(st);
+}
+import { parseIssuerStatement, validateIssuerStatement, issuerSignerUsable, issuerKeyUsableAt, verifyIssuerChain, trusted, pinTrust, lookupTrustAt, trustEntries } from './issuer.mjs';
 import { parseRFC3339Nano } from './certificate.mjs';
+import { parseTranslogBundle, verifyTranslogBundle, parseConsistency, verifyConsistencyDocument } from './translog.mjs';
 
 const args = process.argv.slice(2);
 if (args[0] === '--chain') {
@@ -45,6 +51,86 @@ if (args[0] === '--issuer') {
   let line = `${basename(args[1])} ${verdict} signer=${issuerSignerUsable(st)}`;
   for (const k of st.keys) line += ` ${k.status}=${issuerKeyUsableAt(st, k.key, at)}`;
   console.log(line);
+  process.exit(0);
+}
+if (args[0] === '--trust') {
+  const parsed = JSON.parse(readFileSync(args[1], 'utf8'));
+  const chain = (Array.isArray(parsed) ? parsed : [parsed]).map(parseIssuerStatement);
+  const resolve = (arg, kind) => {
+    if (arg === '-') return '';
+    if (arg === 'auto') return kind === 'digest' ? issuerDigestForCli(chain[0]) : chain[0].keys[0].key;
+    if (arg === 'compromised') return chain[0].keys.find((k) => k.status === 'compromised')?.key || 'ffff' + '0'.repeat(60);
+    return arg;
+  };
+  const digest = resolve(args[2], 'digest');
+  const key = resolve(args[3], 'key');
+  let line = `trusted=${trusted(chain, digest, key)}`;
+  let store = { format: 'sift-trust/v1', issuers: [] };
+  try {
+    const r = await pinTrust(store, chain);
+    store = r.store;
+    line += ` pin=ok added=${r.result.added} removed=${r.result.removed} seq=${r.result.sequence}`;
+  } catch {
+    line += ' pin=REFUSED';
+  }
+  try {
+    await pinTrust(store, chain.slice(0, -1));
+    line += ' rollback=accepted';
+  } catch {
+    line += ' rollback=refused';
+  }
+  try {
+    const r = await pinTrust(store, chain);
+    store = r.store;
+    line += ' repin=ok';
+  } catch {
+    line += ' repin=REFUSED';
+  }
+  if (args[4]) {
+    const at = parseRFC3339Nano(args[4]);
+    if (at === null) {
+      console.error(`invalid timestamp: ${args[4]}`);
+      process.exit(2);
+    }
+    let prefixStore = { format: 'sift-trust/v1', issuers: [] };
+    try {
+      prefixStore = (await pinTrust(prefixStore, chain.slice(0, -1))).store;
+      line += ' prefix=ok';
+    } catch {
+      line += ' prefix=REFUSED';
+    }
+    const sorted = (st) => trustEntries(st).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    line += ' lookup';
+    for (const e of sorted(store)) line += ` ${e.key.slice(0, 8)}:${e.status}=${!!lookupTrustAt(store, e.key, at)}`;
+    line += ' prefixlookup';
+    for (const e of sorted(prefixStore)) line += ` ${e.key.slice(0, 8)}:${e.status}=${!!lookupTrustAt(prefixStore, e.key, at)}`;
+  }
+  console.log(line);
+  process.exit(0);
+}
+if (args[0] === '--translog') {
+  const proof = JSON.parse(readFileSync(args[1], 'utf8'));
+  let artifact = null;
+  if (proof?.bundle?.anchor?.kind === 'issuer') {
+    artifact = new TextEncoder().encode(marshalIssuerStatement(parseIssuerStatement(proof.statement)));
+  } else if (proof?.bundle?.anchor?.kind === 'revocation') {
+    artifact = new TextEncoder().encode(marshalRevocationStatement(parseRevocationStatement(proof.statement)));
+  }
+  let ok = false;
+  let bundle = null;
+  if (artifact && proof.bundle) {
+    bundle = parseTranslogBundle(proof.bundle);
+    const res = await verifyTranslogBundle(bundle, artifact);
+    ok = res.ok && bundle.anchor.id === String(proof.statement?.artifact_id ?? bundle.anchor.id);
+  }
+  let line = `logged=${ok}`;
+  if (ok) line += ` leaf=${bundle.leafIndex} size=${bundle.treeHead.treeSize} root=${bundle.treeHead.rootHash} path=${bundle.auditPath.length} witness=${!!bundle.witness}`;
+  console.log(line);
+  process.exit(0);
+}
+if (args[0] === '--consistency') {
+  const c = parseConsistency(JSON.parse(readFileSync(args[1], 'utf8')));
+  console.log(`consistency=${verifyConsistencyDocument(c)}`);
   process.exit(0);
 }
 if (args[0] === '--revocation') {

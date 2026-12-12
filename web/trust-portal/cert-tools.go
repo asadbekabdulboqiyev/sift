@@ -32,6 +32,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 	"github.com/asadbekabdulboqiyev/sift/internal/issuer"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
+	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
 func fixedKeypair(seed byte) *attest.Keypair {
@@ -219,6 +220,79 @@ func main() {
 		writeJSON(filepath.Join(dir, "issuer-chain.json"), []issuer.Statement{st0, st1, st2})
 		writeJSON(filepath.Join(dir, "issuer-chain-broken.json"), []issuer.Statement{st0, st2})
 
+		// A real transparency log: two decoys around the issuer and
+		// revocation statements, a signed head and a witness cosignature.
+		// Bundles are emitted for both statements, plus tampered variants
+		// that must each fail for a different reason.
+		logDir, err := os.MkdirTemp("", "sift-translog-fixtures-")
+		if err != nil {
+			panic(err)
+		}
+		defer func() { _ = os.RemoveAll(logDir) }()
+		lg, err := translog.Open(logDir)
+		if err != nil {
+			panic(err)
+		}
+		for _, a := range []struct {
+			kind, id string
+			artifact []byte
+		}{
+			{"artifact", "decoy-0", []byte("first decoy entry")},
+			{"issuer", ist.Issuer, ist.Marshal()},
+			{"revocation", revoked.CertificateID, st.Marshal()},
+			{"artifact", "decoy-1", []byte("last decoy entry")},
+		} {
+			if _, _, err := lg.Anchor(a.kind, a.id, a.artifact); err != nil {
+				panic(err)
+			}
+		}
+		head := lg.TreeHead()
+		wit, err := translog.OpenWitness(logDir)
+		if err != nil {
+			panic(err)
+		}
+		cosig, err := wit.Cosign(head, nil)
+		if err != nil {
+			panic(err)
+		}
+		ib, err := lg.Bundle(1, &head, &cosig)
+		if err != nil {
+			panic(err)
+		}
+		rb, err := lg.Bundle(2, &head, &cosig)
+		if err != nil {
+			panic(err)
+		}
+		writeJSON(filepath.Join(dir, "translog-issuer.json"), issuer.Proof{Statement: ist, Bundle: &ib})
+		writeJSON(filepath.Join(dir, "translog-revocation.json"), revocation.Proof{Statement: st, Bundle: &rb})
+
+		// Each tampered copy breaks exactly one link of the proof chain.
+		tamper := func(name string, edit func(b *translog.Bundle)) {
+			b := ib
+			b.AuditPath = append([]string(nil), ib.AuditPath...)
+			edit(&b)
+			writeJSON(filepath.Join(dir, name), issuer.Proof{Statement: ist, Bundle: &b})
+		}
+		tamper("translog-wrong-leaf.json", func(b *translog.Bundle) { b.Anchor.SHA256 = flipHex(b.Anchor.SHA256) })
+		tamper("translog-wrong-root.json", func(b *translog.Bundle) { b.TreeHead.RootHash = flipHex(b.TreeHead.RootHash) })
+		tamper("translog-truncated.json", func(b *translog.Bundle) { b.AuditPath = b.AuditPath[:len(b.AuditPath)-1] })
+		tamper("translog-bad-head.json", func(b *translog.Bundle) { b.TreeHead.Signature = flipHex(b.TreeHead.Signature) })
+		tamper("translog-bad-witness.json", func(b *translog.Bundle) {
+			w := *b.Witness
+			w.Signature = flipHex(w.Signature)
+			b.Witness = &w
+		})
+
+		cons, err := lg.ConsistencyProof(2)
+		if err != nil {
+			panic(err)
+		}
+		writeJSON(filepath.Join(dir, "translog-consistency.json"), cons)
+		badCons := cons
+		badCons.Proof = append([]string(nil), cons.Proof...)
+		badCons.Proof[len(badCons.Proof)-1] = flipHex(badCons.Proof[len(badCons.Proof)-1])
+		writeJSON(filepath.Join(dir, "translog-consistency-bad.json"), badCons)
+
 		// Reversing the findings changes the file bytes but not the signed
 		// payload: the canonical form sorts them.
 		reordered := load(filepath.Join(dir, "genuine.json"))
@@ -328,6 +402,160 @@ func main() {
 			}
 		}
 		fmt.Printf("%s %s\n", filepath.Base(os.Args[2]), status)
+
+	case "trust":
+		raw, err := os.ReadFile(os.Args[2])
+		if err != nil {
+			panic(err)
+		}
+		var chain []issuer.Statement
+		trimmed := bytes.TrimSpace(raw)
+		if len(trimmed) > 0 && trimmed[0] == '{' {
+			var one issuer.Statement
+			if err := json.Unmarshal(raw, &one); err != nil {
+				panic(err)
+			}
+			chain = []issuer.Statement{one}
+		} else if err := json.Unmarshal(raw, &chain); err != nil {
+			panic(err)
+		}
+		if len(chain) == 0 {
+			panic("empty chain")
+		}
+		resolve := func(arg, kind string) string {
+			switch arg {
+			case "-":
+				return ""
+			case "auto":
+				if kind == "digest" {
+					return chain[0].Digest()
+				}
+				return chain[0].Keys[0].Key
+			case "compromised":
+				for _, k := range chain[0].Keys {
+					if k.Status == issuer.StatusCompromised {
+						return k.Key
+					}
+				}
+				return "ffff" + strings.Repeat("0", 60)
+			}
+			return arg
+		}
+		digest := resolve(os.Args[3], "digest")
+		key := resolve(os.Args[4], "key")
+		store := attest.NewTrustStore()
+		line := fmt.Sprintf("trusted=%t", issuer.Trusted(chain, digest, key))
+		if res, err := issuer.PinTrust(store, chain); err != nil {
+			line += " pin=REFUSED"
+		} else {
+			line += fmt.Sprintf(" pin=ok added=%d removed=%d seq=%d", res.Added, res.Removed, res.Sequence)
+		}
+		// A rollback to a prefix must be refused, and re-pinning the same
+		// chain must succeed without adding duplicates.
+		if _, err := issuer.PinTrust(store, chain[:len(chain)-1]); err != nil {
+			line += " rollback=refused"
+		} else {
+			line += " rollback=accepted"
+		}
+		if _, err := issuer.PinTrust(store, chain); err != nil {
+			line += " repin=REFUSED"
+		} else {
+			line += " repin=ok"
+		}
+		if len(os.Args) > 5 {
+			at, err := time.Parse(time.RFC3339Nano, os.Args[5])
+			if err != nil {
+				panic(err)
+			}
+			// The head store retires every old key; a store pinned at the
+			// previous statement keeps the superseded window to probe.
+			prefixStore := attest.NewTrustStore()
+			if _, err := issuer.PinTrust(prefixStore, chain[:len(chain)-1]); err != nil {
+				line += " prefix=REFUSED"
+			} else {
+				line += " prefix=ok"
+			}
+			for _, pair := range []struct {
+				name  string
+				store *attest.TrustStore
+			}{{"lookup", store}, {"prefixlookup", prefixStore}} {
+				fmt.Print(line, " ", pair.name)
+				line = ""
+				for _, e := range pair.store.Entries() {
+					_, ok := pair.store.LookupAt(e.Key, at)
+					fmt.Printf(" %s:%s=%t", e.Key[:8], e.Status, ok)
+				}
+			}
+			fmt.Println()
+			return
+		}
+		fmt.Println(line)
+
+	case "translog":
+		raw, err := os.ReadFile(os.Args[2])
+		if err != nil {
+			panic(err)
+		}
+		var proof struct {
+			Statement json.RawMessage  `json:"statement"`
+			Bundle    *translog.Bundle `json:"bundle"`
+		}
+		if err := json.Unmarshal(raw, &proof); err != nil {
+			panic(err)
+		}
+		ok := false
+		if proof.Bundle != nil {
+			switch proof.Bundle.Anchor.Kind {
+			case "issuer":
+				stmt, err := issuer.Parse(proof.Statement)
+				if err == nil {
+					ok = issuer.Proof{Statement: stmt, Bundle: proof.Bundle}.Verify(nil, nil) == nil
+				}
+			case "revocation":
+				var st revocation.Statement
+				if err := json.Unmarshal(proof.Statement, &st); err == nil {
+					err := translog.VerifyBundle(*proof.Bundle, st.Marshal(), nil, nil, false)
+					ok = err == nil && proof.Bundle.Anchor.ID == st.ArtifactID
+				}
+			}
+		}
+		fmt.Printf("logged=%t", ok)
+		if ok {
+			fmt.Printf(" leaf=%d size=%d root=%s path=%d witness=%t", proof.Bundle.LeafIndex, proof.Bundle.TreeHead.TreeSize, proof.Bundle.TreeHead.RootHash, len(proof.Bundle.AuditPath), proof.Bundle.Witness != nil)
+		}
+		fmt.Println()
+
+	case "consistency":
+		raw, err := os.ReadFile(os.Args[2])
+		if err != nil {
+			panic(err)
+		}
+		var c translog.Consistency
+		if err := json.Unmarshal(raw, &c); err != nil {
+			panic(err)
+		}
+		first, err := hex.DecodeString(c.FirstRoot)
+		if err != nil {
+			panic(err)
+		}
+		second, err := hex.DecodeString(c.SecondRoot)
+		if err != nil {
+			panic(err)
+		}
+		var f, s translog.Hash
+		copy(f[:], first)
+		copy(s[:], second)
+		var proofHashes []translog.Hash
+		for _, h := range c.Proof {
+			b, err := hex.DecodeString(h)
+			if err != nil {
+				panic(err)
+			}
+			var x translog.Hash
+			copy(x[:], b)
+			proofHashes = append(proofHashes, x)
+		}
+		fmt.Printf("consistency=%t\n", translog.VerifyConsistency(c.FirstSize, c.SecondSize, f, s, proofHashes))
 
 	case "payload":
 		c := load(os.Args[2])

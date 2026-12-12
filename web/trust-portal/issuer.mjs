@@ -4,11 +4,13 @@
 // A statement declares an issuer's key set (status + validity window) and is
 // signed by one of those keys. This module verifies one statement: its exact
 // signed bytes, the Ed25519 signature, internal consistency, and whether a key
-// may be trusted at a given instant. Chain verification (VerifyChain, PinTrust)
-// is the policy layer and is not ported yet.
+// may be trusted at a given instant. It also verifies statement chains and the
+// trust-policy layer (Trusted, PinTrust and the trust-store lookup rules),
+// including an attached transparency-log inclusion proof when one is present.
 
 import { sha256, utf8, bytesToHex, hexToBytes } from '../verifier/vpmp.mjs';
 import { parseRFC3339Nano, goQuote } from './certificate.mjs';
+import { parseTranslogBundle, verifyTranslogBundle } from './translog.mjs';
 
 export const ISSUER_VERSION = 'sift-issuer/v1';
 export const KEY_ACTIVE = 'active';
@@ -205,4 +207,244 @@ export async function verifyIssuerChain(chain) {
 export function issuerKeyUsable(chain, keyHex, t) {
   if (!chain.length) return false;
   return issuerKeyUsableAt(chain[chain.length - 1], keyHex, t);
+}
+
+/* ----------------------------- trust policy ------------------------------ */
+
+export const TRUST_STORE_FORMAT = 'sift-trust/v1';
+
+// normalizeIssuerKey validates and lowercases a hex public key, accepting the
+// separators a human copies from a certificate (spaces and colons), exactly
+// like attest.normalizeHexKey. It returns null for anything malformed.
+export function normalizeIssuerKey(v) {
+  const key = String(v ?? '').toLowerCase().replace(/[\s:]/g, '');
+  return /^[0-9a-f]{64}$/.test(key) ? key : null;
+}
+
+// trustEntries returns the well-formed entries of a sift-trust/v1 store,
+// preserving the optional statement-derived fields (status, window, lineage,
+// sequence, statement) that a hand pin does not have.
+export function trustEntries(store) {
+  const list = Array.isArray(store?.issuers) ? store.issuers : [];
+  const out = [];
+  for (const e of list) {
+    const key = normalizeIssuerKey(e?.key);
+    if (!key) continue;
+    out.push({
+      key,
+      label: String(e.label || ''),
+      addedAt: String(e.added_at || ''),
+      issuer: String(e.issuer || ''),
+      status: String(e.status || ''),
+      notBefore: String(e.not_before || ''),
+      notAfter: String(e.not_after || ''),
+      lineage: String(e.lineage || ''),
+      sequence: e.sequence === undefined || e.sequence === null ? null : BigInt(e.sequence),
+      statement: String(e.statement || ''),
+    });
+  }
+  return out;
+}
+
+// trustStoreDocument renders entries back into the sift-trust/v1 wire format.
+export function trustStoreDocument(entries) {
+  return {
+    format: TRUST_STORE_FORMAT,
+    issuers: entries.map((e) => {
+      const o = { key: e.key };
+      if (e.label) o.label = e.label;
+      if (e.addedAt) o.added_at = e.addedAt;
+      if (e.issuer) o.issuer = e.issuer;
+      if (e.status) o.status = e.status;
+      if (e.notBefore) o.not_before = e.notBefore;
+      if (e.notAfter) o.not_after = e.notAfter;
+      if (e.lineage) o.lineage = e.lineage;
+      if (e.sequence !== null && e.sequence !== undefined && e.sequence > 0n) o.sequence = Number(e.sequence);
+      if (e.statement) o.statement = e.statement;
+      return o;
+    }),
+  };
+}
+
+// truncateSecond drops sub-second precision, like Go's time.Truncate(time.Second).
+function truncateSecond(ns) {
+  const one = 1_000_000_000n;
+  return (ns / one) * one;
+}
+
+// withinTrustWindow mirrors attest.withinTrustWindow. NotAfter is inclusive for
+// an active key but exclusive (to the second) for a superseded one, because
+// there it is the retirement instant: a signature made a moment after the
+// rotation must not slip through the same second.
+export function withinTrustWindow(e, t) {
+  if (e.notBefore) {
+    const from = parseRFC3339Nano(e.notBefore);
+    if (from === null || t < from) return false;
+  }
+  if (e.notAfter) {
+    const to = parseRFC3339Nano(e.notAfter);
+    if (to === null) return false;
+    if (e.status === 'superseded') {
+      if (!(t < truncateSecond(to))) return false;
+    } else if (t > to) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// lookupTrustAt mirrors TrustStore.LookupAt: a hand-pinned key has no window;
+// a statement-pinned key is accepted only while its status allows and t is
+// inside its window. A compromised or unknown status fails closed.
+export function lookupTrustAt(store, keyHex, t) {
+  const key = normalizeIssuerKey(keyHex);
+  if (!key) return null;
+  const e = trustEntries(store).find((x) => x.key === key);
+  if (!e) return null;
+  if (!['', KEY_ACTIVE, KEY_SUPERSEDED].includes(e.status)) return null;
+  if (!withinTrustWindow(e, t)) return null;
+  return e;
+}
+
+function statementDigest(s) {
+  return bytesToHex(sha256(utf8(marshalIssuerStatement(s))));
+}
+
+// trusted ports issuer.Trusted exactly: the first statement is pinned when its
+// digest or one of its keys matches. Note the Go rule that configuring NO pin
+// returns true ("only self-consistent" is the caller's interpretation). The UI
+// deliberately does not use this default: pinDecision requires a real pin.
+export function trusted(chain, pinnedDigest, pinnedKey) {
+  if (!Array.isArray(chain) || chain.length === 0) return false;
+  if (pinnedDigest && statementDigest(chain[0]) === pinnedDigest) return true;
+  if (pinnedKey && issuerKeyStatus(chain[0], pinnedKey)) return true;
+  return !pinnedDigest && !pinnedKey;
+}
+
+// pinDecision is the portal's fail-closed trust decision: unlike Go's Trusted,
+// no configured pin is never "trusted". It also reports which key a key pin
+// matched and its status at the statement, so a compromised key is visible.
+export function pinDecision(store, chain) {
+  const out = { configured: false, pinned: false, matchedBy: '', entry: null, reason: '' };
+  if (!Array.isArray(chain) || chain.length === 0) return out;
+  const lineage = statementDigest(chain[0]);
+  const entries = trustEntries(store);
+  const pinned = entries.filter((e) => e.lineage && e.lineage === lineage);
+  if (pinned.length) {
+    out.configured = true;
+    const head = pinned.reduce((a, b) => ((b.sequence ?? -1n) > (a.sequence ?? -1n) ? b : a));
+    out.entry = head;
+    const headDigest = statementDigest(chain[chain.length - 1]);
+    if (head.statement !== headDigest) {
+      out.reason = 'the chain is not the pinned statement (rollback or fork)';
+      return out;
+    }
+    out.pinned = true;
+    out.matchedBy = 'lineage';
+    return out;
+  }
+  const first = chain[0];
+  const digest = statementDigest(first);
+  out.configured = entries.some((e) => e.key || e.lineage);
+  for (const e of entries) {
+    if (e.statement && e.statement === digest) {
+      out.pinned = true;
+      out.matchedBy = 'digest';
+      out.entry = e;
+      return out;
+    }
+    const k = issuerKeyStatus(first, e.key);
+    if (k) {
+      out.pinned = true;
+      out.matchedBy = 'key';
+      out.entry = e;
+      out.reason = k.status === KEY_COMPROMISED ? `pinned key is ${KEY_COMPROMISED} in statement 0` : '';
+      return out;
+    }
+  }
+  return out;
+}
+
+// earlierTime returns the earlier of two RFC 3339 bounds, ignoring empty or
+// unparseable ones, exactly like issuer.earlierTime.
+export function earlierTime(a, b) {
+  const ta = parseRFC3339Nano(a);
+  const tb = parseRFC3339Nano(b);
+  if (ta !== null && tb !== null) return a && ta <= tb ? a : b;
+  if (ta !== null) return a;
+  if (tb !== null) return b;
+  return '';
+}
+
+// pinTrust ports issuer.PinTrust: it verifies the chain, refuses a rollback or
+// fork of what is already pinned for this lineage, replaces the lineage's
+// entries with the head statement's keys, and stamps a superseded key's
+// effective NotAfter with the retirement time. It returns a new store so the
+// UI can decide where the pin lives (session or device).
+export function pinTrust(store, chain) {
+  if (!store || typeof store !== 'object') throw new Error('issuer: a trust store is required');
+  return verifyIssuerChain(chain).then(() => {
+    const head = chain[chain.length - 1];
+    const lineage = statementDigest(chain[0]);
+    const entries = trustEntries(store);
+
+    for (const e of entries) {
+      if (e.lineage !== lineage || !e.statement) continue;
+      if (e.sequence !== null && e.sequence > head.sequence) {
+        throw new Error(`issuer: statement ${head.sequence} is older than the pinned statement ${e.sequence} (rollback refused)`);
+      }
+      // sequence 0 is omitted on the wire (Go's omitempty), so an absent
+      // sequence means statement 0; the digest check still refuses a fork.
+      const seq = e.sequence === null ? 0 : Number(e.sequence);
+      if (seq < 0 || seq >= chain.length || statementDigest(chain[seq]) !== e.statement) {
+        throw new Error(`issuer: statement ${head.sequence} does not extend the pinned statement ${e.sequence} (fork refused)`);
+      }
+    }
+
+    const kept = entries.filter((e) => e.lineage !== lineage);
+    const removed = entries.length - kept.length;
+    const added = [];
+    for (const k of head.keys) {
+      const e = {
+        key: k.key,
+        label: head.issuer,
+        addedAt: '',
+        issuer: head.issuer,
+        status: k.status,
+        notBefore: k.notBefore,
+        notAfter: k.status === KEY_SUPERSEDED ? earlierTime(k.notAfter, head.issuedAt) : k.notAfter,
+        lineage,
+        sequence: head.sequence,
+        statement: statementDigest(head),
+      };
+      // Go keeps an existing entry's original AddedAt; the UI stamps new ones.
+      const prev = entries.find((x) => x.key === k.key && x.addedAt);
+      if (prev) e.addedAt = prev.addedAt;
+      added.push(e);
+    }
+    return { store: trustStoreDocument([...kept, ...added]), result: { issuer: head.issuer, sequence: head.sequence, added: added.length, removed } };
+  });
+}
+
+/* ----------------------- proof verification (logged) --------------------- */
+
+// verifyIssuerProof checks a statement and, when a transparency-log bundle is
+// attached, that the bundle proves the statement is logged. It mirrors
+// issuer.Proof.Verify: the artifact is the statement's canonical JSON, and the
+// anchor must be an issuer anchor. logKey/witnessKey may be null to trust the
+// bundle's own keys (integrity only).
+export async function verifyIssuerProof(proof, { logKey = null, witnessKey = null } = {}) {
+  const st = parseIssuerStatement(proof?.statement ?? proof);
+  await validateIssuerStatement(st);
+  const out = { statement: st, logged: false, bundle: null, checks: [] };
+  if (proof?.bundle) {
+    const bundle = parseTranslogBundle(proof.bundle);
+    const res = await verifyTranslogBundle(bundle, utf8(marshalIssuerStatement(st)), { logKey, witnessKey });
+    out.bundle = res;
+    if (!res.ok) throw new Error(`issuer: inclusion proof: ${res.error}`);
+    if (bundle.anchor.kind !== 'issuer') throw new Error('issuer: inclusion proof is not an issuer anchor');
+    out.logged = true;
+    out.checks.push({ name: 'issuer-logged', ok: true, detail: `logged at leaf ${bundle.leafIndex} of ${bundle.treeHead.treeSize}` });
+  }
+  return out;
 }

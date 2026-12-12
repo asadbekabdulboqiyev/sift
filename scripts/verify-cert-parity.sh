@@ -112,6 +112,68 @@ for f in issuer-chain.json issuer-chain-broken.json; do
   fi
 done
 
+# 4d. Trust policy: Trusted, PinTrust, rollback refusal, and LookupAt windows.
+for pin in "auto -" "- auto" "ffff -" "- ffff" "- -"; do
+  read -r d k <<< "$pin"
+  go_t=$(go run "$tool" trust "$fixtures/issuer-chain.json" "$d" "$k" 2026-05-15T00:00:00Z 2>/dev/null)
+  js_t=$(node "$cli" --trust "$fixtures/issuer-chain.json" "$d" "$k" 2026-05-15T00:00:00Z 2>/dev/null)
+  if [[ -n "$go_t" && "$go_t" == "$js_t" ]]; then
+    ok "trust [$pin]: $go_t"
+  else
+    bad "trust differs [$pin]: go='$go_t' js='$js_t'"
+  fi
+done
+
+# A superseded key is usable strictly before its retirement second.
+for at in 2026-05-31T23:59:59Z 2026-06-01T00:00:00Z 2026-06-01T00:00:00.5Z; do
+  go_t=$(go run "$tool" trust "$fixtures/issuer-chain.json" - - "$at" 2>/dev/null)
+  js_t=$(node "$cli" --trust "$fixtures/issuer-chain.json" - - "$at" 2>/dev/null)
+  if [[ -n "$go_t" && "$go_t" == "$js_t" ]]; then
+    ok "trust window @ $at: ${go_t##*prefixlookup}"
+  else
+    bad "trust window differs @ $at: go='$go_t' js='$js_t'"
+  fi
+done
+
+# A compromised key can be listed (and even pinned by identity) but LookupAt
+# never accepts it.
+go_t=$(go run "$tool" trust "$fixtures/issuer.json" - compromised 2026-05-15T00:00:00Z 2>/dev/null)
+js_t=$(node "$cli" --trust "$fixtures/issuer.json" - compromised 2026-05-15T00:00:00Z 2>/dev/null)
+if [[ -n "$go_t" && "$go_t" == "$js_t" ]]; then
+  ok "compromised key: $go_t"
+else
+  bad "compromised key differs: go='$go_t' js='$js_t'"
+fi
+
+# 4e. Transparency-log bundles: the genuine proof verifies, every tampered copy
+# fails, and the two implementations agree on each.
+for f in translog-issuer translog-revocation translog-wrong-leaf translog-wrong-root \
+         translog-truncated translog-bad-head translog-bad-witness; do
+  want=true
+  case "$f" in
+    *wrong*|*truncated*|*bad*) want=false ;;
+  esac
+  go_l=$(go run "$tool" translog "$fixtures/$f.json" 2>/dev/null)
+  js_l=$(node "$cli" --translog "$fixtures/$f.json" 2>/dev/null)
+  if [[ "$go_l" == "$js_l" && "$go_l" == "logged=$want"* ]]; then
+    ok "$f: $go_l"
+  else
+    bad "$f differs: go='$go_l' js='$js_l' (want logged=$want)"
+  fi
+done
+
+for f in translog-consistency translog-consistency-bad; do
+  want=true
+  [[ "$f" == *bad* ]] && want=false
+  go_c=$(go run "$tool" consistency "$fixtures/$f.json" 2>/dev/null)
+  js_c=$(node "$cli" --consistency "$fixtures/$f.json" 2>/dev/null)
+  if [[ "$go_c" == "$js_c" && "$go_c" == "consistency=$want" ]]; then
+    ok "$f: $go_c"
+  else
+    bad "$f differs: go='$go_c' js='$js_c' (want consistency=$want)"
+  fi
+done
+
 # 4. Known divergence, asserted: reordered findings sign the same bytes, but the
 #    stored page no longer equals a fresh rendering, which Go checks and JS
 #    cannot (the HTML renderer is not ported).
