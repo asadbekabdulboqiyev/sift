@@ -17,7 +17,9 @@ import {
   removeTrustedIssuer,
   normalizeTrustStore,
   encodeBase64Url,
+  findTrustedIssuer,
 } from './core.mjs';
+import { verifyCertificate, signedPayload } from './certificate.mjs';
 import { t } from './i18n.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -40,6 +42,8 @@ const state = {
   stream: null,
   scanFrame: 0,
   lastDurationMs: 0,
+  mode: 'vpmp',
+  cert: null,
 };
 
 /* ------------------------------- helpers -------------------------------- */
@@ -95,6 +99,10 @@ function allTrust() {
   );
 }
 
+function looksLikeCertificate(v) {
+  return !!v && typeof v === 'object' && /^ss-cert\//.test(String(v.version || '')) && v.assessment && typeof v.assessment === 'object';
+}
+
 function hasKey(lang, key) {
   return t(lang, key) !== key;
 }
@@ -132,7 +140,8 @@ function applyI18n() {
 
 function rerenderAll() {
   applyI18n();
-  render(state.result);
+  if (state.mode === 'cert') renderCertificate();
+  else render(state.result);
   renderRegistry();
   renderBatch();
 }
@@ -267,9 +276,12 @@ function metaEntries(r) {
 }
 
 function renderMeta(r) {
+  fillMeta(r ? metaEntries(r) : []);
+}
+
+function fillMeta(entries) {
   const dl = $('verdictMeta');
   dl.textContent = '';
-  const entries = r ? metaEntries(r) : [];
   if (!entries.length) return;
   for (const [k, v] of entries) {
     const box = el('div');
@@ -577,10 +589,214 @@ function renderHistogram(r) {
   axis.append(el('span', null, '0'), el('span', null, fmtNs(maxUpper.toString())));
 }
 
+/* --------------------------- certificates -------------------------------- */
+
+async function handleCertificate(cert) {
+  const result = await verifyCertificate(cert);
+  const entry = findTrustedIssuer(allTrust(), cert.public_key || '');
+  state.cert = { cert, result, pinned: !!entry, trustLabel: entry?.label || '' };
+  state.mode = 'cert';
+  renderCertificate();
+}
+
+function certCheck(result, name) {
+  return result.checks.find((c) => c.name === name) || null;
+}
+
+function certChip(result, name) {
+  const c = certCheck(result, name);
+  if (!c) return statusChip('na', t(state.lang, 'inspector.na'));
+  return statusChip(c.ok ? 'ok' : 'bad', c.ok ? t(state.lang, 'inspector.pass') : t(state.lang, 'inspector.fail'));
+}
+
+function renderCertificate() {
+  const s = state.cert;
+  if (!s) return;
+  const { cert, result } = s;
+  const stateName = result.valid ? (s.pinned ? 'verified' : 'unpinned') : 'invalid';
+  const verdict = $('verdict');
+  verdict.dataset.state = stateName;
+  $('verdictSeal').innerHTML = sealSvg(stateName);
+  $('verdictBadge').textContent = t(state.lang, `cert.${stateName}`);
+  $('verdictTitle').textContent = t(state.lang, `cert.${stateName}Title`);
+  $('verdictSub').textContent = t(state.lang, `cert.${stateName}Sub`);
+
+  const reason = $('verdictReason');
+  if (!result.valid && result.errors.length) {
+    reason.textContent = `${result.errors[0].name}: ${result.errors[0].detail}`;
+    reason.hidden = false;
+  } else {
+    reason.textContent = '';
+    reason.hidden = true;
+  }
+  $('verdictHints').hidden = true;
+  $('shareLink').hidden = true;
+
+  const a = cert.assessment || {};
+  fillMeta([
+    [t(state.lang, 'meta.issuer'), s.trustLabel || a.issuer || ''],
+    [t(state.lang, 'meta.target'), a.target || ''],
+    [t(state.lang, 'cert.risk'), `${a.risk_score ?? '—'}/100 · ${a.grade || '—'} ${a.verdict || ''}`.trim()],
+    [t(state.lang, 'meta.timestamp'), cert.signed_at || ''],
+    [t(state.lang, 'cert.id'), cert.certificate_id || ''],
+  ]);
+
+  renderCertSteps(s);
+  renderCertFacts(s);
+  renderCertChecks(result);
+  renderCertPinRow(s);
+}
+
+function renderCertSteps({ cert, result }) {
+  const list = $('steps');
+  list.textContent = '';
+
+  // 01 the exact bytes the signature covers
+  {
+    const { li, head } = stepShell(1, 'cert.step.payload');
+    let payload = '';
+    try {
+      payload = signedPayload(cert);
+    } catch {
+      payload = '';
+    }
+    li.dataset.status = payload ? 'ok' : 'bad';
+    head.append(statusChip(payload ? 'ok' : 'bad', payload ? t(state.lang, 'inspector.pass') : t(state.lang, 'inspector.fail')));
+    const body = el('div', 'step-body');
+    body.append(el('p', 'step-hint', t(state.lang, 'cert.step.payloadHint')));
+    body.append(kv([
+      [t(state.lang, 'cert.version'), cert.version || ''],
+      [t(state.lang, 'cert.payloadBytes'), payload ? `${new TextEncoder().encode(payload).length} B` : '—'],
+    ]));
+    li.append(body);
+    list.append(li);
+  }
+
+  // 02 Ed25519 over those bytes
+  {
+    const { li, head } = stepShell(2, 'step.signature');
+    const c = certCheck(result, 'signature');
+    li.dataset.status = c ? (c.ok ? 'ok' : 'bad') : 'na';
+    head.append(certChip(result, 'signature'));
+    const body = el('div', 'step-body');
+    body.append(kv([
+      [t(state.lang, 'step.key'), cert.public_key || ''],
+      [t(state.lang, 'meta.fingerprint'), keyFingerprint(cert.public_key) || ''],
+      [t(state.lang, 'step.sig'), shortKey(cert.signature || '', 18, 10)],
+    ]));
+    li.append(body);
+    list.append(li);
+  }
+
+  // 03 the rendered page is the signed one
+  {
+    const { li, head } = stepShell(3, 'cert.step.document');
+    const c = certCheck(result, 'document');
+    li.dataset.status = c ? (c.ok ? 'ok' : 'bad') : 'na';
+    head.append(certChip(result, 'document'));
+    const body = el('div', 'step-body');
+    body.append(el('p', 'step-hint', t(state.lang, 'cert.step.documentHint')));
+    body.append(hashLine(cert.assessment?.document_sha || ''));
+    li.append(body);
+    list.append(li);
+  }
+
+  // 04 semantics: assessment consistency, envelope identity, displayed seal
+  {
+    const { li, head } = stepShell(4, 'cert.step.semantics');
+    const names = ['assessment', 'envelope', 'seal'];
+    const states = names.map((n) => certCheck(result, n)).filter(Boolean);
+    const bad = states.some((c) => !c.ok);
+    const all = states.length === names.length && states.every((c) => c.ok);
+    li.dataset.status = bad ? 'bad' : all ? 'ok' : 'na';
+    head.append(statusChip(bad ? 'bad' : all ? 'ok' : 'na', bad ? t(state.lang, 'inspector.fail') : all ? t(state.lang, 'inspector.pass') : t(state.lang, 'inspector.na')));
+    const body = el('div', 'step-body');
+    for (const [name, key] of [['assessment', 'cert.check.assessment'], ['envelope', 'cert.check.envelope'], ['seal', 'cert.check.seal']]) {
+      const c = certCheck(result, name);
+      if (!c) continue;
+      const row = el('div', `check ${c.ok ? 'ok' : 'bad'}`);
+      row.append(el('span', 'mark', c.ok ? '✓' : '✗'), el('span', 'name', t(state.lang, key)), el('span', 'detail', c.detail));
+      body.append(row);
+    }
+    li.append(body);
+    list.append(li);
+  }
+}
+
+function renderCertFacts({ cert, pinned, trustLabel }) {
+  $('factsEmpty').hidden = true;
+  $('factsBody').hidden = false;
+  $('histWrap').hidden = true;
+  const a = cert.assessment || {};
+  const c = a.counts || {};
+  const table = $('factTable');
+  table.textContent = '';
+  const rows = [
+    [t(state.lang, 'cert.version'), cert.version || ''],
+    [t(state.lang, 'cert.id'), cert.certificate_id || ''],
+    [t(state.lang, 'meta.issuer'), trustLabel || a.issuer || ''],
+    [t(state.lang, 'meta.fingerprint'), keyFingerprint(cert.public_key) || ''],
+    [t(state.lang, 'meta.target'), a.target || ''],
+    [t(state.lang, 'cert.risk'), `${a.risk_score ?? '—'}/100`],
+    [t(state.lang, 'cert.grade'), `${a.grade || '—'} · ${a.verdict || '—'}`],
+    [t(state.lang, 'cert.counts'), `C${c.critical || 0} H${c.high || 0} M${c.medium || 0} L${c.low || 0} I${c.info || 0}`],
+    [t(state.lang, 'meta.timestamp'), cert.signed_at || ''],
+    [t(state.lang, 'cert.validity'), cert.validity_period || ''],
+    [t(state.lang, 'cert.trust'), pinned ? t(state.lang, 'trust.pinned') : t(state.lang, 'meta.unpinned')],
+  ];
+  for (const [k, v] of rows) {
+    const row = el('div');
+    row.append(el('dt', null, k), el('dd', null, v || '—'));
+    table.append(row);
+  }
+}
+
+function renderCertChecks(result) {
+  const checks = $('checks');
+  checks.textContent = '';
+  let ok = 0;
+  for (const c of result.checks) {
+    if (c.ok) ok++;
+    const row = el('div', `check ${c.ok ? 'ok' : 'bad'}`);
+    const label = hasKey(state.lang, `cert.check.${c.name}`) ? t(state.lang, `cert.check.${c.name}`) : c.name;
+    row.append(el('span', 'mark', c.ok ? '✓' : '✗'), el('span', 'name', label), el('span', 'detail', c.detail));
+    checks.append(row);
+  }
+  $('ledgerSummary').textContent = `${ok} ${t(state.lang, 'inspector.pass')} · ${result.checks.length - ok} ${t(state.lang, 'inspector.fail')}`;
+
+  const errors = $('errors');
+  errors.textContent = '';
+  for (const e of result.errors) errors.append(el('div', 'error-item', `${e.name}: ${e.detail}`));
+  $('errorsWrap').hidden = result.errors.length === 0;
+  $('warningsWrap').hidden = true;
+}
+
+function renderCertPinRow({ cert, pinned, trustLabel }) {
+  const pinRow = $('pinRow');
+  pinRow.textContent = '';
+  const key = cert.public_key || '';
+  if (key && !pinned) {
+    const btn = el('button', 'btn', t(state.lang, 'trust.pin'));
+    btn.type = 'button';
+    btn.addEventListener('click', () => pinIssuer(key, cert.assessment?.issuer));
+    const remember = el('button', 'btn ghost', t(state.lang, 'trust.remember'));
+    remember.type = 'button';
+    remember.addEventListener('click', () => rememberIssuer(key, cert.assessment?.issuer));
+    pinRow.append(btn, remember, el('span', 'pin-note', t(state.lang, 'trust.sessionNote')));
+    pinRow.hidden = false;
+  } else if (key && pinned) {
+    pinRow.append(el('span', 'pin-note', `${t(state.lang, 'trust.pinned')} · ${trustLabel || shortKey(keyFingerprint(key))}`));
+    pinRow.hidden = false;
+  } else {
+    pinRow.hidden = true;
+  }
+}
+
 /* ------------------------------ verifying -------------------------------- */
 
 async function verifyNow() {
   if (!state.bundleText) return;
+  state.mode = 'vpmp';
   $('verdict').setAttribute('aria-busy', 'true');
   const started = performance.now();
   try {
@@ -642,9 +858,7 @@ async function pinIssuer(key, label) {
   if (!state.sessionPins.some((p) => p.key === key)) {
     state.sessionPins.push({ key, label: label || 'Session pin', added_at: new Date().toISOString() });
   }
-  await verifyNow();
-  renderRegistry();
-  await refreshBatch();
+  await retrust();
 }
 
 async function rememberIssuer(key, label) {
@@ -652,9 +866,7 @@ async function rememberIssuer(key, label) {
     state.rememberedPins.push({ key, label: label || 'Remembered pin', added_at: new Date().toISOString() });
     saveRememberedPins();
   }
-  await verifyNow();
-  renderRegistry();
-  await refreshBatch();
+  await retrust();
 }
 
 async function removePin(key, source) {
@@ -663,9 +875,21 @@ async function removePin(key, source) {
     state.rememberedPins = state.rememberedPins.filter((p) => p.key !== key);
     saveRememberedPins();
   }
-  await verifyNow();
+  await retrust();
+}
+
+// retrust re-renders whichever artifact is on screen after the registry moved.
+async function retrust() {
   renderRegistry();
   await refreshBatch();
+  if (state.mode === 'cert' && state.cert) {
+    const entry = findTrustedIssuer(allTrust(), state.cert.cert.public_key || '');
+    state.cert.pinned = !!entry;
+    state.cert.trustLabel = entry?.label || '';
+    renderCertificate();
+  } else if (state.bundleText) {
+    await verifyNow();
+  }
 }
 
 function renderRegistry() {
@@ -784,6 +1008,17 @@ async function handleFiles(fileList) {
         continue;
       }
       const r = await extractAttestation(f.name, bytes);
+      if (r.error && /\.json$/i.test(f.name)) {
+        try {
+          const v = JSON.parse(new TextDecoder().decode(bytes));
+          if (looksLikeCertificate(v)) {
+            parsed.push({ name: f.name, certificate: v });
+            continue;
+          }
+        } catch {
+          /* not JSON: keep the extraction error */
+        }
+      }
       parsed.push({ name: f.name, ...r });
     } catch (err) {
       parsed.push({ name: f.name, error: String(err?.message || err) });
@@ -804,8 +1039,14 @@ async function handleFiles(fileList) {
     }
   }
 
-  const notes = parsed.map((p) => `${p.name}: ${p.error || p.source || 'ok'}`);
+  const notes = parsed.map((p) => `${p.name}: ${p.certificate ? 'certificate' : p.error || p.source || 'ok'}`);
   $('dropNote').textContent = notes.join(' · ');
+
+  const certs = parsed.filter((p) => p.certificate);
+  if (certs.length) {
+    await handleCertificate(certs[certs.length - 1].certificate);
+    return;
+  }
 
   if (!bundles.length) {
     const solo = sidecars[0];
@@ -1015,6 +1256,18 @@ function selectTab(name) {
 /* -------------------------------- export -------------------------------- */
 
 function downloadVerdict() {
+  if (state.mode === 'cert' && state.cert) {
+    const { cert, result, pinned, trustLabel } = state.cert;
+    downloadJson(`sift-cert-verdict-${String(cert.certificate_id || 'cert').slice(0, 20)}.json`, {
+      format: 'sift-trust-portal-cert-verdict/v1',
+      generated_at: new Date().toISOString(),
+      pinned,
+      trust_label: trustLabel,
+      certificate: cert,
+      verdict: result,
+    });
+    return;
+  }
   const r = state.result;
   if (!r) return;
   downloadJson(`sift-verdict-${(r.report?.bundle_digest || 'detached').slice(0, 12)}.json`, {
@@ -1198,6 +1451,14 @@ function init() {
     $('tamperToggle').checked = false;
     $('demoNote').textContent = '';
     await verifyNow();
+  });
+
+  $('loadCertSample').addEventListener('click', async () => {
+    try {
+      await handleCertificate(JSON.parse(readEmbedded('sample-certificate')));
+    } catch (e) {
+      $('demoNote').textContent = String(e?.message || e);
+    }
   });
 
   $('tamperToggle').addEventListener('change', async (e) => {

@@ -113,6 +113,20 @@ f.addEventListener('load', async () => {
       await waitFor(() => d.querySelectorAll('.registry-row').length === 2);
       out.registry = 'rows=' + d.querySelectorAll('.registry-row').length + '|sources=' + [...d.querySelectorAll('.registry-source')].map((x) => x.textContent).join(',');
 
+      d.getElementById('tabDemo').click();
+      d.getElementById('loadCertSample').click();
+      await waitFor(() => v.dataset.state === 'verified');
+      out.cert = v.dataset.state + '|' + d.getElementById('verdictBadge').textContent + '|checks=' + d.querySelectorAll('.check').length;
+
+      const certText = d.getElementById('sample-certificate').textContent;
+      const cdt = new DataTransfer();
+      cdt.items.add(new File([certText], 'audit-cert.json', { type: 'application/json' }));
+      const fi2 = d.getElementById('fileInput');
+      fi2.files = cdt.files;
+      fi2.dispatchEvent(new Event('change', { bubbles: true }));
+      await waitFor(() => (d.getElementById('dropNote').textContent || '').includes('certificate'));
+      out.certDrop = d.getElementById('verdict').dataset.state + '|' + d.getElementById('verdictBadge').textContent;
+
       d.querySelector('[data-lang="uz"]').click();
       await waitFor(() => d.getElementById('tabScan').textContent === 'Skan / havola');
       out.uz = d.getElementById('verdictTitle').textContent;
@@ -248,6 +262,8 @@ try {
     ['batch=wrap=true|rows=2', 'two dropped bundles must be listed'],
     ['diff=true|diffRows=1', 'the two bundles must be diffed'],
     ['registry=rows=2|sources=Shipped,Session', 'an imported store must appear as a session issuer'],
+    ['cert=verified|VERIFIED', 'the signed certificate sample must verify as pinned'],
+    ['certDrop=verified|VERIFIED', 'a dropped certificate JSON must verify'],
     ['uzTab=Skan / havola', 'the Uzbek switch must translate the interface'],
   ]);
 } finally {

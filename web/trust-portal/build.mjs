@@ -24,11 +24,13 @@ const paths = {
   css: join(here, 'styles.css'),
   module: join(here, '..', 'verifier', 'vpmp.mjs'),
   core: join(here, 'core.mjs'),
+  cert: join(here, 'certificate.mjs'),
   i18n: join(here, 'i18n.mjs'),
   app: join(here, 'app.mjs'),
   jsqr: join(here, 'vendor', 'jsQR.js'),
   trust: join(here, 'trust-store.json'),
   sample: join(here, 'sample', 'sift-demo-certificate.json'),
+  certSample: join(here, 'sample', 'certificates', 'genuine.json'),
   samples: join(here, 'sample', 'sift-demo-certificate.samples.jsonl'),
   out: join(repo, 'docs', 'verify', 'index.html'),
 };
@@ -56,24 +58,26 @@ function build() {
   const css = readFileSync(paths.css, 'utf8');
   const mod = readFileSync(paths.module, 'utf8');
   const core = stripImports(readFileSync(paths.core, 'utf8'));
+  const cert = stripImports(readFileSync(paths.cert, 'utf8'));
   const i18n = stripImports(readFileSync(paths.i18n, 'utf8'));
   const app = stripImports(readFileSync(paths.app, 'utf8'));
   const jsqr = readFileSync(paths.jsqr, 'utf8');
   const template = readFileSync(paths.template, 'utf8');
   const trust = readFileSync(paths.trust, 'utf8').trim();
   const sample = readFileSync(paths.sample, 'utf8').trim();
+  const certSample = readFileSync(paths.certSample, 'utf8').trim();
   const samples = readFileSync(paths.samples, 'utf8').trim();
 
-  for (const [name, text] of [['vpmp.mjs', mod], ['core.mjs', core], ['i18n.mjs', i18n], ['app.mjs', app], ['jsQR.js', jsqr]]) {
+  for (const [name, text] of [['vpmp.mjs', mod], ['core.mjs', core], ['certificate.mjs', cert], ['i18n.mjs', i18n], ['app.mjs', app], ['jsQR.js', jsqr]]) {
     noScriptBreak(name, text);
   }
-  for (const [name, text] of [['trust-store.json', trust], ['sample bundle', sample], ['sample sidecar', samples]]) {
+  for (const [name, text] of [['trust-store.json', trust], ['sample bundle', sample], ['sample sidecar', samples], ['sample certificate', certSample]]) {
     noScriptBreak(name, text);
   }
 
-  const module = [mod.trim(), core.trim(), i18n.trim(), app.trim()].join('\n\n');
+  const module = [mod.trim(), core.trim(), cert.trim(), i18n.trim(), app.trim()].join('\n\n');
   const modHash = sha256(mod);
-  const appHash = sha256(core + i18n + app);
+  const appHash = sha256(core + cert + i18n + app);
 
   // The concatenation must be one valid module: this catches a name collision
   // between the verifier's internals and the portal's helpers at build time.
@@ -93,6 +97,7 @@ function build() {
     TRUST_STORE: trust,
     SAMPLE_BUNDLE: sample,
     SAMPLE_SAMPLES: samples,
+    SAMPLE_CERTIFICATE: certSample,
     MOD_HASH: modHash,
     APP_HASH: appHash,
   });

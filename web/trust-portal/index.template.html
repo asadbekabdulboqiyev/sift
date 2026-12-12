@@ -105,6 +105,7 @@
       <p class="panel-hint" data-i18n="demo.hint">A real bundle signed by the demo issuer, with its raw request log. Then change one byte of signed content.</p>
       <div class="btn-row">
         <button class="btn primary" id="loadSample" type="button" data-i18n="demo.load">Load sample certificate</button>
+        <button class="btn" id="loadCertSample" type="button" data-i18n="demo.loadCert">Load sample audit certificate</button>
       </div>
       <div class="toggle-row">
         <label class="switch">
@@ -218,6 +219,7 @@
 <script id="trust-store" type="application/json">{{TRUST_STORE}}</script>
 <script id="sample-bundle" type="application/json">{{SAMPLE_BUNDLE}}</script>
 <script id="sample-samples" type="application/jsonl">{{SAMPLE_SAMPLES}}</script>
+<script id="sample-certificate" type="application/json">{{SAMPLE_CERTIFICATE}}</script>
 <script>{{JQR}}</script>
 <script type="module">
 {{MODULE}}
