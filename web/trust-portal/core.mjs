@@ -76,6 +76,9 @@ export function parsePayloadText(raw, depth = 0) {
 const QR_PART = /^#?vpmp-part=([0-9a-f]{8})\.(\d{1,2})\.(\d{1,2})\.([A-Za-z0-9_-]+)$/;
 export const MAX_QR_PARTS = 64;
 const MAX_QR_BYTES = 64 * 1024 * 1024;
+// One QR code holds a few kilobytes; a pasted part claiming megabytes is
+// refused before it is decoded into memory.
+const MAX_QR_PART_BYTES = 64 * 1024;
 
 function qrBase64Bytes(text) {
   const b64 = String(text).replace(/-/g, '+').replace(/_/g, '/');
@@ -98,7 +101,7 @@ export function parseQrPart(raw) {
   } catch {
     return null;
   }
-  if (!bytes.length) return null;
+  if (!bytes.length || bytes.length > MAX_QR_PART_BYTES) return null;
   return { group: m[1], index, total, bytes };
 }
 

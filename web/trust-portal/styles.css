@@ -575,3 +575,5 @@ body {
 .qr-parts { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .qr-part-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-family: var(--mono); font-size: 11px; color: var(--ink-2); border-bottom: 1px dashed var(--line); padding-bottom: 5px; }
 .qr-parts > .copy-btn { align-self: flex-start; }
+
+.registry-note { display: block; font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-top: 2px; word-break: break-word; }

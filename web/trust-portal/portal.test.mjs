@@ -427,6 +427,11 @@ test('multi-part QR payloads assemble only when complete and consistent', () => 
   corrupted[1].bytes[0] ^= 0xff;
   assert.match(joinQrParts(corrupted).error, /does not match its group id/);
 
+  // One code cannot hold more than a few kilobytes: an oversized part is
+  // refused before it is materialized.
+  assert.equal(parseQrPart(`#vpmp-part=abcdef01.0.1.${Buffer.alloc(64 * 1024 + 1, 7).toString('base64url')}`), null);
+  assert.notEqual(parseQrPart(`#vpmp-part=abcdef01.0.1.${Buffer.alloc(64 * 1024, 7).toString('base64url')}`), null);
+
   for (const bad of [
     '#vpmp-part=abcd.0.0.AAAA',
     '#vpmp-part=abcd.1.1.AAAA',

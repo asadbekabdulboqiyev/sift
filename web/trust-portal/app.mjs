@@ -1571,6 +1571,14 @@ function renderRegistry() {
     const row = el('div', 'registry-row');
     const main = el('div', 'registry-main');
     main.append(el('span', 'registry-label', e.label || t(state.lang, 'registry.unlabelled')), el('code', 'registry-key', keyFingerprint(e.key) || shortKey(e.key)));
+    const note = [
+      e.statement ? `#${e.sequence ?? 0}` : '',
+      e.status || '',
+      e.not_before || e.not_after ? `${e.not_before || '…'} → ${e.not_after || '…'}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    if (note) main.append(el('span', 'registry-note', note));
     row.append(main, el('span', `registry-source ${e.source}`, t(state.lang, `registry.source.${e.source}`)));
     if (e.source !== 'shipped') {
       const rm = el('button', 'copy-btn', t(state.lang, 'registry.remove'));
