@@ -13,6 +13,8 @@ a promise of future work.
 
 ### Fixed
 
+- **The JavaScript verifier rebuilt the Merkle tree for every proof**: `merkleProof` recomputed all levels once per audit path, so the sampled proof check cost O(n) per sample and the full failing sweep was O(n^2). Measured on a real signed 100,000-record bundle: verification took 94.77 s; it now takes 1.24 s because the levels are built once and shared. A corrupted worker root (which forces the every-leaf sweep) was effectively unbounded at that size and now completes in 1.84 s; a 4,000-leaf regression test bounds it. The sampled-proof width also stopped shrinking with run size, since a proof is O(log n) now. The Go verifier already shared its levels in `verifyAllProofs`; this closes the gap between the two implementations.
+
 - **Every completed crawl failed while rendering its panel**: `crawlRender` wrote to `crawlGate`, but the element variable is `_crawlGate`, so the ReferenceError skipped the gate line, the notes and the completion toast and the run surfaced as an error. Found by the new scanner-panel battery, which now drives all nine renderers with hostile payloads (no throw, no `innerHTML`, payload shown literally).
 
 - **The certificate verify panel crashed on a VALID response without `document_sha`**: the fact line dereferenced an undefined `obj`, so the exception was caught by the generic handler and shown as "Could not reach the dashboard API". It now uses the response's own assessment fallback and renders an em dash when neither is present. Covered by a battery that also pins the upload Content-Type decision (PDF/HTML/JSON, unsupported sends nothing) and the VALID/REVOKED/INVALID/transport branches; the bug was re-introduced to prove the battery catches it.

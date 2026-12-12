@@ -250,6 +250,27 @@ test('every static i18n key exists in both languages', () => {
 
 /* ------------------------------- hardening ------------------------------- */
 
+test('the failing-proof sweep is not quadratic on a large sidecar', async () => {
+  // A 4000-record sidecar that cannot match the sample bundle's committed root
+  // forces the verifier to sweep every leaf's audit path. With a per-leaf tree
+  // rebuild that was O(n^2) (~20s+ here, hours at 100k); sharing the levels
+  // makes it O(n log n). The bound is generous so the test measures the
+  // algorithm, not the machine.
+  const lines = [];
+  for (let i = 0; i < 4000; i++) {
+    lines.push(JSON.stringify({ bytes: 100, latency_ns: 1000 + (i % 100), seq: i + 1, start_ns: 1_000_000 + i * 1000, status: 200, worker: 'edge-01' }));
+  }
+  const started = Date.now();
+  const r = await evaluate({ bundleText, samplesText: lines.join('\n'), trustStore });
+  const elapsed = Date.now() - started;
+  assert.equal(r.kind, 'invalid');
+  const rootErr = r.report.errors.find((e) => e.check === 'commit-root');
+  assert.ok(rootErr, JSON.stringify(r.report.errors.map((e) => e.check)));
+  assert.match(rootErr.detail, /first at leaf/);
+  assert.ok(elapsed < 5000, `the sweep took ${elapsed} ms; it must not be quadratic`);
+});
+
+
 test('a sidecar with a deleted record fails closed', async () => {
   const lines = samplesText.split('\n');
   const r = await evaluate({ bundleText, samplesText: lines.slice(0, -1).join('\n'), trustStore });

@@ -966,6 +966,12 @@ jobs:
       - name: The shipped page matches the tested module (no drift)
         run: node web/verifier/build-html.mjs --check
 
+      - name: Unit tests for the trust portal
+        run: node --test web/trust-portal/portal.test.mjs
+
+      - name: The trust portal page matches its sources (no drift)
+        run: node web/trust-portal/build.mjs --check
+
       - name: Go and JavaScript verifiers agree on real evidence
         run: bash scripts/verify-html-parity.sh
 
