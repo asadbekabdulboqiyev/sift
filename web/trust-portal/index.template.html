@@ -11,6 +11,7 @@
 </style>
 </head>
 <body>
+<a class="skip" href="#main" data-i18n="a11y.skip">Skip to content</a>
 <div class="app">
 
   <header class="masthead">
@@ -28,6 +29,7 @@
     </div>
   </header>
 
+  <main id="main">
   <section class="hero">
     <div class="hero-kicker">
       <span class="pulse" aria-hidden="true"></span>
@@ -48,6 +50,7 @@
       <h2 class="verdict-title" id="verdictTitle" data-i18n="verdict.awaitingTitle">No certificate loaded</h2>
       <p class="verdict-sub" id="verdictSub" data-i18n="verdict.awaitingSub">Scan a QR code, drop a certificate file, or load the sample to see the proof pipeline.</p>
       <div class="verdict-reason" id="verdictReason" hidden></div>
+      <div class="verdict-hints" id="verdictHints" hidden></div>
       <dl class="verdict-meta" id="verdictMeta"></dl>
     </div>
   </section>
@@ -92,9 +95,10 @@
         <span class="drop-glyph" aria-hidden="true">↓</span>
         <span class="drop-label" data-i18n="drop.choose">Choose files</span>
         <span class="drop-sub" data-i18n="drop.samples">Raw request log (.jsonl, optional)</span>
-        <input id="fileInput" type="file" multiple accept=".json,.jsonl,.html,.htm,.pdf,application/json,application/pdf,text/html">
+        <input id="fileInput" type="file" multiple accept=".json,.jsonl,.html,.htm,.pdf,image/*,application/json,application/pdf,text/html">
       </div>
       <div class="micro-note" id="dropNote"></div>
+      <div class="micro-note" data-i18n="drop.pasteHint">Drop files anywhere on this page, or paste a certificate or URL with Ctrl/Cmd+V.</div>
     </div>
 
     <div class="tab-panel hidden" id="panelDemo" role="tabpanel" aria-labelledby="tabDemo">
@@ -110,6 +114,16 @@
         <label class="toggle-label" for="tamperToggle" data-i18n="demo.tamper">Simulate tampering (modify 1 byte)</label>
       </div>
       <div class="micro-note" id="demoNote"></div>
+    </div>
+
+    <div id="batchWrap" hidden>
+      <div class="micro-label" data-i18n="batch.title">Batch results</div>
+      <div class="batch-table" id="batchTable"></div>
+      <div id="diffWrap" hidden>
+        <div class="micro-label" data-i18n="batch.diff">Differences between the two bundles</div>
+        <div class="diff-table" id="diffTable"></div>
+        <p class="micro-note" id="diffNote"></p>
+      </div>
     </div>
   </section>
 
@@ -133,7 +147,11 @@
             <div class="hist-axis" id="histAxis"></div>
             <p class="micro-note" data-i18n="facts.histogramHint">Merged from the workers' signed histograms; the markers are the published p50/p95/p99.</p>
           </div>
-          <button class="btn ghost" id="downloadVerdict" type="button" data-i18n="facts.download">Download verdict JSON</button>
+          <div class="btn-row">
+            <button class="btn ghost" id="downloadVerdict" type="button" data-i18n="facts.download">Download verdict JSON</button>
+            <button class="btn ghost" id="shareLink" type="button" data-i18n="facts.share">Copy proof link</button>
+          </div>
+          <div class="micro-note" id="shareNote"></div>
         </div>
       </aside>
     </div>
@@ -156,6 +174,23 @@
     </div>
     <div class="pin-row" id="pinRow" hidden></div>
   </section>
+
+  <section class="section" id="registrySection">
+    <div class="section-head">
+      <span class="section-num">04</span>
+      <h2 data-i18n="section.registry">Trust registry</h2>
+      <span class="rule" aria-hidden="true"></span>
+    </div>
+    <p class="panel-hint" data-i18n="registry.hint">A signature proves internal consistency, not identity. An issuer is only trusted when its key is in this registry: the shipped list, pins kept for this session, and pins you explicitly remember on this device.</p>
+    <div class="registry-list" id="registryList"></div>
+    <div class="btn-row">
+      <button class="btn" id="importTrust" type="button" data-i18n="registry.import">Import trust store</button>
+      <input id="trustInput" type="file" accept=".json,application/json" hidden>
+      <button class="btn ghost" id="exportTrust" type="button" data-i18n="registry.export">Export trust store</button>
+    </div>
+    <div class="micro-note" id="registryNote"></div>
+  </section>
+  </main>
 
   <footer class="colophon">
     <div class="colophon-grid">

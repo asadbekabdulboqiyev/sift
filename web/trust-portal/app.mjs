@@ -12,10 +12,18 @@ import {
   keyFingerprint,
   digestOf,
   latencyHistogram,
+  diffBundles,
+  mergeTrustStores,
+  removeTrustedIssuer,
+  normalizeTrustStore,
+  encodeBase64Url,
 } from './core.mjs';
 import { t } from './i18n.mjs';
 
 const $ = (id) => document.getElementById(id);
+
+const MAX_FILE_BYTES = 64 * 1024 * 1024;
+const LS_PINS = 'sift-trust-pins';
 
 const state = {
   lang: 'en',
@@ -26,7 +34,9 @@ const state = {
   originalBundle: null,
   originalDigest: '',
   sessionPins: [],
+  rememberedPins: [],
   trustStore: { format: 'sift-trust/v1', issuers: [] },
+  batch: [],
   stream: null,
   scanFrame: 0,
   lastDurationMs: 0,
@@ -77,12 +87,29 @@ function readEmbedded(id) {
   return node ? node.textContent : '';
 }
 
-function mergedTrust() {
-  return { format: 'sift-trust/v1', issuers: [...state.trustStore.issuers, ...state.sessionPins] };
+function allTrust() {
+  return mergeTrustStores(
+    state.trustStore,
+    { format: 'sift-trust/v1', issuers: state.rememberedPins },
+    { format: 'sift-trust/v1', issuers: state.sessionPins },
+  );
 }
 
 function hasKey(lang, key) {
   return t(lang, key) !== key;
+}
+
+function downloadJson(name, value) {
+  const text = JSON.stringify(value, (k, v) => (typeof v === 'bigint' ? v.toString() : v), 2);
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /* ------------------------------- i18n ----------------------------------- */
@@ -101,6 +128,13 @@ function applyI18n() {
     b.setAttribute('aria-pressed', b.dataset.lang === state.lang ? 'true' : 'false');
   }
   $('themeToggle').title = t(state.lang, 'app.theme');
+}
+
+function rerenderAll() {
+  applyI18n();
+  render(state.result);
+  renderRegistry();
+  renderBatch();
 }
 
 /* -------------------------------- seal ---------------------------------- */
@@ -146,6 +180,27 @@ function sealSvg(kind) {
 
 /* ------------------------------- render --------------------------------- */
 
+const FAILURE_HINTS = {
+  'bundle-json': 'hint.bundleJson',
+  format: 'hint.format',
+  'bundle-schema': 'hint.schema',
+  'bundle-signature': 'hint.signature',
+  'worker-id': 'hint.workerId',
+  'samples-load': 'hint.samplesLoad',
+  'worker-schema': 'hint.workerSchema',
+  'commit-signature': 'hint.commitSignature',
+  proofs: 'hint.proofs',
+  'worker-aggregate': 'hint.workerAggregate',
+  'aggregate-percentiles': 'hint.percentiles',
+  'aggregate-ci': 'hint.percentiles',
+  'aggregate-count': 'hint.percentiles',
+  'aggregate-rate': 'hint.percentiles',
+  'aggregate-sum': 'hint.percentiles',
+  'rate-identity': 'hint.rate',
+  integrity: 'hint.integrity',
+  'samples-limit': 'hint.samplesLimit',
+};
+
 function render(r) {
   const verdict = $('verdict');
   const kind = r?.kind || '';
@@ -168,8 +223,25 @@ function render(r) {
     reason.hidden = true;
   }
 
+  renderHints(r);
   renderMeta(r);
   renderInspector(r);
+}
+
+function renderHints(r) {
+  const box = $('verdictHints');
+  box.textContent = '';
+  const errs = r?.report?.errors || [];
+  const seen = new Set();
+  for (const e of errs) {
+    const key = FAILURE_HINTS[e.check];
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const item = el('div', 'hint-item');
+    item.append(el('span', 'hint-check', e.check), el('span', 'hint-text', t(state.lang, key)));
+    box.append(item);
+  }
+  box.hidden = box.children.length === 0;
 }
 
 function metaEntries(r) {
@@ -389,13 +461,17 @@ function renderInspector(r) {
   const pinRow = $('pinRow');
   pinRow.textContent = '';
   const issuerKey = r.issuer?.key || '';
-  if (issuerKey && r.kind === 'unpinned') {
+  const known = allTrust().issuers.some((x) => x.key === issuerKey);
+  if (issuerKey && !known) {
     const btn = el('button', 'btn', t(state.lang, 'trust.pin'));
     btn.type = 'button';
     btn.addEventListener('click', () => pinIssuer(issuerKey, r.issuer?.label));
-    pinRow.append(btn, el('span', 'pin-note', t(state.lang, 'trust.sessionNote')));
+    const remember = el('button', 'btn ghost', t(state.lang, 'trust.remember'));
+    remember.type = 'button';
+    remember.addEventListener('click', () => rememberIssuer(issuerKey, r.issuer?.label));
+    pinRow.append(btn, remember, el('span', 'pin-note', t(state.lang, 'trust.sessionNote')));
     pinRow.hidden = false;
-  } else if (issuerKey && r.pinned) {
+  } else if (issuerKey && known) {
     pinRow.append(el('span', 'pin-note', `${t(state.lang, 'trust.pinned')} · ${r.issuer?.label || shortKey(r.issuer?.fingerprint)}`));
     pinRow.hidden = false;
   } else {
@@ -432,7 +508,6 @@ function factRows(r) {
   }
   if (state.lastDurationMs) rows.push([t(state.lang, 'meta.verifyTime'), `${state.lastDurationMs.toFixed(1)} ms`]);
 
-  // The tamper demo: show both real digests, not just the failure.
   if (r.kind === 'invalid' && state.originalBundle && state.originalBundle !== state.bundleText) {
     const before = state.originalDigest || digestOf(state.originalBundle);
     const after = r.report?.bundle_digest || '';
@@ -488,12 +563,7 @@ function renderHistogram(r) {
     hist.append(bar);
   }
 
-  const marks = [
-    ['p50', agg.p50],
-    ['p95', agg.p95],
-    ['p99', agg.p99],
-  ];
-  for (const [name, value] of marks) {
+  for (const [name, value] of [['p50', agg.p50], ['p95', agg.p95], ['p99', agg.p99]]) {
     if (!value || maxUpper === 0n) continue;
     const pct = Number((BigInt(value) * 100n) / maxUpper);
     const marker = el('span', 'marker');
@@ -511,13 +581,18 @@ function renderHistogram(r) {
 
 async function verifyNow() {
   if (!state.bundleText) return;
+  $('verdict').setAttribute('aria-busy', 'true');
   const started = performance.now();
-  state.result = await evaluate({
-    bundleText: state.bundleText,
-    samplesText: state.samplesText,
-    trustStore: mergedTrust(),
-  });
-  state.lastDurationMs = performance.now() - started;
+  try {
+    state.result = await evaluate({
+      bundleText: state.bundleText,
+      samplesText: state.samplesText,
+      trustStore: allTrust(),
+    });
+  } finally {
+    state.lastDurationMs = performance.now() - started;
+    $('verdict').removeAttribute('aria-busy');
+  }
   render(state.result);
 }
 
@@ -529,7 +604,7 @@ async function handlePayload(text) {
     return;
   }
   if (parsed.detached) {
-    state.result = await evaluateDetached({ ...parsed.detached, trustStore: mergedTrust() });
+    state.result = await evaluateDetached({ ...parsed.detached, trustStore: allTrust() });
     render(state.result);
     return;
   }
@@ -537,9 +612,30 @@ async function handlePayload(text) {
   state.samplesText = parsed.samplesText;
   state.originalBundle = parsed.bundleText;
   state.originalDigest = digestOf(parsed.bundleText);
+  state.batch = [];
+  renderBatch();
   $('tamperToggle').checked = false;
   $('demoNote').textContent = '';
   await verifyNow();
+}
+
+/* --------------------------------- trust -------------------------------- */
+
+function loadRememberedPins() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_PINS) || '[]');
+    return Array.isArray(raw) ? raw.filter((p) => p && /^[0-9a-f]{64}$/i.test(String(p.key || ''))) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRememberedPins() {
+  try {
+    localStorage.setItem(LS_PINS, JSON.stringify(state.rememberedPins));
+  } catch {
+    /* storage is optional */
+  }
 }
 
 async function pinIssuer(key, label) {
@@ -547,53 +643,280 @@ async function pinIssuer(key, label) {
     state.sessionPins.push({ key, label: label || 'Session pin', added_at: new Date().toISOString() });
   }
   await verifyNow();
+  renderRegistry();
+  await refreshBatch();
+}
+
+async function rememberIssuer(key, label) {
+  if (!state.rememberedPins.some((p) => p.key === key)) {
+    state.rememberedPins.push({ key, label: label || 'Remembered pin', added_at: new Date().toISOString() });
+    saveRememberedPins();
+  }
+  await verifyNow();
+  renderRegistry();
+  await refreshBatch();
+}
+
+async function removePin(key, source) {
+  if (source === 'session') state.sessionPins = state.sessionPins.filter((p) => p.key !== key);
+  if (source === 'remembered') {
+    state.rememberedPins = state.rememberedPins.filter((p) => p.key !== key);
+    saveRememberedPins();
+  }
+  await verifyNow();
+  renderRegistry();
+  await refreshBatch();
+}
+
+function renderRegistry() {
+  const list = $('registryList');
+  list.textContent = '';
+  const rows = [
+    ...normalizeTrustStore(state.trustStore).map((e) => ({ ...e, source: 'shipped' })),
+    ...state.rememberedPins.map((e) => ({ ...e, source: 'remembered' })),
+    ...state.sessionPins.map((e) => ({ ...e, source: 'session' })),
+  ];
+  if (!rows.length) {
+    list.append(el('div', 'registry-empty', t(state.lang, 'registry.empty')));
+    return;
+  }
+  for (const e of rows) {
+    const row = el('div', 'registry-row');
+    const main = el('div', 'registry-main');
+    main.append(el('span', 'registry-label', e.label || t(state.lang, 'registry.unlabelled')), el('code', 'registry-key', keyFingerprint(e.key) || shortKey(e.key)));
+    row.append(main, el('span', `registry-source ${e.source}`, t(state.lang, `registry.source.${e.source}`)));
+    if (e.source !== 'shipped') {
+      const rm = el('button', 'copy-btn', t(state.lang, 'registry.remove'));
+      rm.type = 'button';
+      rm.addEventListener('click', () => removePin(e.key, e.source));
+      row.append(rm);
+    }
+    list.append(row);
+  }
+}
+
+function importTrustStore() {
+  const input = $('trustInput');
+  const f = input.files?.[0];
+  if (!f) return;
+  f.text()
+    .then((text) => {
+      const doc = JSON.parse(text);
+      if (!doc || doc.format !== 'sift-trust/v1' || !Array.isArray(doc.issuers)) {
+        throw new Error(t(state.lang, 'registry.badFormat'));
+      }
+      const merged = mergeTrustStores({ format: 'sift-trust/v1', issuers: state.sessionPins }, doc);
+      const shipped = new Set(normalizeTrustStore(state.trustStore).map((e) => e.key));
+      state.sessionPins = merged.issuers.filter((e) => !shipped.has(e.key));
+      $('registryNote').textContent = `${t(state.lang, 'registry.imported')} ${f.name} (${doc.issuers.length})`;
+      renderRegistry();
+      verifyNow();
+      refreshBatch();
+    })
+    .catch((e) => {
+      $('registryNote').textContent = `${f.name}: ${e.message}`;
+    })
+    .finally(() => {
+      input.value = '';
+    });
 }
 
 /* -------------------------------- files --------------------------------- */
 
+function isImage(name, mime) {
+  return String(mime || '').startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(name);
+}
+
+async function decodeQrImage(bytes, mime) {
+  const blob = new Blob([bytes], { type: mime || 'image/png' });
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(blob);
+  } catch {
+    return null;
+  }
+  try {
+    if ('BarcodeDetector' in window) {
+      try {
+        const det = new window.BarcodeDetector({ formats: ['qr_code'] });
+        const codes = await det.detect(bitmap);
+        if (codes.length) return codes[0].rawValue;
+      } catch {
+        /* fall through to jsQR */
+      }
+    }
+    if (typeof window.jsQR === 'function') {
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(bitmap, 0, 0);
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const code = window.jsQR(img.data, img.width, img.height);
+      return code ? code.data : null;
+    }
+  } finally {
+    bitmap.close?.();
+  }
+  return null;
+}
+
 async function handleFiles(fileList) {
   const files = Array.from(fileList || []);
   if (!files.length) return;
-  let foundBundle = null;
-  let foundSamples = null;
-  const notes = [];
+  const parsed = [];
   for (const f of files) {
+    if (f.size > MAX_FILE_BYTES) {
+      parsed.push({ name: f.name, error: t(state.lang, 'drop.tooBig') });
+      continue;
+    }
     try {
       const bytes = new Uint8Array(await f.arrayBuffer());
-      const r = await extractAttestation(f.name, bytes);
-      if (r.error) {
-        notes.push(`${f.name}: ${r.error}`);
+      if (isImage(f.name, f.type)) {
+        const text = await decodeQrImage(bytes, f.type);
+        if (text) {
+          $('qrInput').value = text;
+          await handlePayload(text);
+          parsed.push({ name: f.name, source: 'qr-image' });
+        } else {
+          parsed.push({ name: f.name, error: t(state.lang, 'qr.noCodeInImage') });
+        }
         continue;
       }
-      if (r.bundleText) {
-        foundBundle = r.bundleText;
-        foundSamples = r.samplesText || null;
-        notes.push(`${f.name}: ${r.source}`);
-      } else if (r.samplesText) {
-        foundSamples = r.samplesText;
-        notes.push(`${f.name}: samples`);
-      }
+      const r = await extractAttestation(f.name, bytes);
+      parsed.push({ name: f.name, ...r });
     } catch (err) {
-      notes.push(`${f.name}: ${err?.message || err}`);
+      parsed.push({ name: f.name, error: String(err?.message || err) });
     }
   }
-  if (foundBundle) {
-    state.bundleText = foundBundle;
-    state.originalBundle = foundBundle;
-    state.originalDigest = digestOf(foundBundle);
-    state.samplesText = foundSamples;
-    $('tamperToggle').checked = false;
-    $('demoNote').textContent = '';
-    state.sourceName = files.map((f) => f.name).join(', ');
-    $('dropNote').textContent = notes.join(' · ');
-    await verifyNow();
-  } else if (foundSamples) {
-    state.samplesText = foundSamples;
-    $('dropNote').textContent = notes.join(' · ');
-    await verifyNow();
-  } else {
-    $('dropNote').textContent = notes.join(' · ');
+
+  // Pair a sidecar with its bundle by base name (run.json + run.samples.jsonl),
+  // falling back to the first unclaimed sidecar.
+  const sidecars = parsed.filter((p) => !p.bundleText && p.samplesText);
+  const bundles = parsed.filter((p) => p.bundleText);
+  for (const b of bundles) {
+    if (b.samplesText) continue;
+    const base = b.name.replace(/\.[^.]+$/, '');
+    const match = sidecars.find((s) => s.name.startsWith(base)) || sidecars[0];
+    if (match && !match.claimed) {
+      match.claimed = true;
+      b.samplesText = match.samplesText;
+    }
   }
+
+  const notes = parsed.map((p) => `${p.name}: ${p.error || p.source || 'ok'}`);
+  $('dropNote').textContent = notes.join(' · ');
+
+  if (!bundles.length) {
+    const solo = sidecars[0];
+    if (solo) {
+      state.samplesText = solo.samplesText;
+      await verifyNow();
+    }
+    return;
+  }
+
+  const entries = [];
+  for (const b of bundles) {
+    const result = await evaluate({ bundleText: b.bundleText, samplesText: b.samplesText || null, trustStore: allTrust() });
+    entries.push({ name: b.name, bundleText: b.bundleText, samplesText: b.samplesText || null, result });
+  }
+  state.batch = entries;
+  renderBatch();
+
+  const last = entries[entries.length - 1];
+  state.bundleText = last.bundleText;
+  state.samplesText = last.samplesText;
+  state.originalBundle = last.bundleText;
+  state.originalDigest = digestOf(last.bundleText);
+  $('tamperToggle').checked = false;
+  $('demoNote').textContent = '';
+  await verifyNow();
+}
+
+async function refreshBatch() {
+  if (!state.batch.length) return;
+  for (const e of state.batch) {
+    e.result = await evaluate({ bundleText: e.bundleText, samplesText: e.samplesText, trustStore: allTrust() });
+  }
+  renderBatch();
+}
+
+function renderBatch() {
+  const wrap = $('batchWrap');
+  const entries = state.batch;
+  if (entries.length < 2) {
+    wrap.hidden = true;
+    $('diffWrap').hidden = true;
+    return;
+  }
+  wrap.hidden = false;
+  const table = $('batchTable');
+  table.textContent = '';
+  const head = el('div', 'batch-row head');
+  for (const k of ['batch.file', 'batch.verdict', 'batch.issuer', 'batch.digest', 'batch.checks']) {
+    head.append(el('span', null, t(state.lang, k)));
+  }
+  table.append(head);
+
+  for (const e of entries) {
+    const row = el('div', 'batch-row clickable');
+    row.tabIndex = 0;
+    const st = e.result.kind;
+    row.append(
+      el('span', 'batch-file', e.name),
+      el('span', `batch-verdict ${st}`, t(state.lang, hasKey(state.lang, `verdict.${st}`) ? `verdict.${st}` : 'verdict.error')),
+      el('span', 'batch-issuer', e.result.issuer?.label || shortKey(e.result.issuer?.fingerprint || '—')),
+      el('span', 'batch-digest', shortKey(e.result.report?.bundle_digest || '', 10, 6)),
+      el('span', 'batch-checks', e.result.report ? `${e.result.report.checks_run} / ${e.result.report.checks_failed}` : '—'),
+    );
+    const open = () => loadEntry(e);
+    row.addEventListener('click', open);
+    row.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        open();
+      }
+    });
+    table.append(row);
+  }
+
+  const diffWrap = $('diffWrap');
+  if (entries.length === 2) {
+    const d = diffBundles(entries[0].bundleText, entries[1].bundleText);
+    if (d.ok) {
+      diffWrap.hidden = false;
+      const dt = $('diffTable');
+      dt.textContent = '';
+      if (d.same) {
+        dt.append(el('div', 'diff-row same', t(state.lang, 'batch.noDiff')));
+      } else {
+        const h = el('div', 'diff-row head');
+        for (const k of ['batch.path', 'batch.before', 'batch.after']) h.append(el('span', null, t(state.lang, k)));
+        dt.append(h);
+        for (const c of d.changes) {
+          const row = el('div', 'diff-row');
+          row.append(el('code', 'diff-path', c.path), el('span', 'diff-before', c.before), el('span', 'diff-after', c.after));
+          dt.append(row);
+        }
+      }
+      $('diffNote').textContent = `digest ${shortKey(d.digestA, 12, 8)} → ${shortKey(d.digestB, 12, 8)}${d.truncated ? ` · ${t(state.lang, 'batch.truncated')}` : ''}`;
+    } else {
+      diffWrap.hidden = true;
+    }
+  } else {
+    diffWrap.hidden = true;
+  }
+}
+
+async function loadEntry(e) {
+  state.bundleText = e.bundleText;
+  state.samplesText = e.samplesText;
+  state.originalBundle = e.bundleText;
+  state.originalDigest = digestOf(e.bundleText);
+  $('tamperToggle').checked = false;
+  $('demoNote').textContent = '';
+  await verifyNow();
 }
 
 /* -------------------------------- camera -------------------------------- */
@@ -682,7 +1005,9 @@ const TABS = { scan: 'Scan', file: 'File', demo: 'Demo' };
 
 function selectTab(name) {
   for (const [key, suffix] of Object.entries(TABS)) {
-    $(`tab${suffix}`).setAttribute('aria-selected', key === name ? 'true' : 'false');
+    const tab = $(`tab${suffix}`);
+    tab.setAttribute('aria-selected', key === name ? 'true' : 'false');
+    tab.tabIndex = key === name ? 0 : -1;
     $(`panel${suffix}`).classList.toggle('hidden', key !== name);
   }
 }
@@ -692,7 +1017,7 @@ function selectTab(name) {
 function downloadVerdict() {
   const r = state.result;
   if (!r) return;
-  const payload = {
+  downloadJson(`sift-verdict-${(r.report?.bundle_digest || 'detached').slice(0, 12)}.json`, {
     format: 'sift-trust-portal-verdict/v1',
     generated_at: new Date().toISOString(),
     kind: r.kind,
@@ -701,17 +1026,29 @@ function downloadVerdict() {
     meta: r.meta || null,
     reason: r.reason || '',
     report: r.report || null,
-  };
-  const text = JSON.stringify(payload, (k, v) => (typeof v === 'bigint' ? v.toString() : v), 2);
-  const blob = new Blob([text], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `sift-verdict-${(r.report?.bundle_digest || 'detached').slice(0, 12)}.json`;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+}
+
+async function shareProof() {
+  if (!state.bundleText) {
+    $('shareNote').textContent = t(state.lang, 'share.noBundle');
+    return;
+  }
+  const container = { bundle: JSON.parse(state.bundleText) };
+  if (state.samplesText) container.samples = state.samplesText;
+  const payload = encodeBase64Url(JSON.stringify(container));
+  const base = location.origin && location.origin !== 'null' ? location.origin + location.pathname : location.href.split('#')[0];
+  const url = `${base}#vpmp=${payload}`;
+  if (url.length > 60000) {
+    $('shareNote').textContent = `${t(state.lang, 'share.tooLong')} (${url.length})`;
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    $('shareNote').textContent = `${t(state.lang, 'share.copied')} · ${url.length} ${t(state.lang, 'share.chars')}`;
+  } catch {
+    $('shareNote').textContent = url;
+  }
 }
 
 /* --------------------------------- theme -------------------------------- */
@@ -734,6 +1071,7 @@ function init() {
   } catch {
     state.trustStore = { format: 'sift-trust/v1', issuers: [] };
   }
+  state.rememberedPins = loadRememberedPins();
 
   try {
     const savedLang = localStorage.getItem('sift-trust-lang');
@@ -746,6 +1084,9 @@ function init() {
 
   applyI18n();
   render(null);
+  renderRegistry();
+  renderBatch();
+  selectTab('scan');
 
   for (const b of document.querySelectorAll('[data-lang]')) {
     b.addEventListener('click', () => {
@@ -755,8 +1096,7 @@ function init() {
       } catch {
         /* storage is optional */
       }
-      applyI18n();
-      render(state.result);
+      rerenderAll();
     });
   }
 
@@ -767,9 +1107,24 @@ function init() {
     applyTheme(effective === 'dark' ? 'light' : 'dark');
   });
 
+  const tablist = document.querySelector('.tabs');
   for (const tab of document.querySelectorAll('[data-tab]')) {
     tab.addEventListener('click', () => selectTab(tab.dataset.tab));
   }
+  tablist.addEventListener('keydown', (e) => {
+    const tabs = [...tablist.querySelectorAll('[data-tab]')];
+    const i = tabs.indexOf(document.activeElement);
+    if (i === -1) return;
+    let j = i;
+    if (e.key === 'ArrowRight') j = (i + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') j = 0;
+    else if (e.key === 'End') j = tabs.length - 1;
+    else return;
+    e.preventDefault();
+    tabs[j].focus();
+    selectTab(tabs[j].dataset.tab);
+  });
 
   $('qrVerify').addEventListener('click', () => {
     const value = $('qrInput').value.trim();
@@ -809,11 +1164,37 @@ function init() {
   }
   drop.addEventListener('drop', (e) => handleFiles(e.dataTransfer?.files));
 
+  // Files can be dropped anywhere, and a certificate can be pasted in.
+  document.addEventListener('dragover', (e) => e.preventDefault());
+  document.addEventListener('drop', (e) => {
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    selectTab('file');
+    handleFiles(e.dataTransfer?.files);
+  });
+  document.addEventListener('paste', (e) => {
+    const tag = (e.target?.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea') return;
+    const files = Array.from(e.clipboardData?.files || []);
+    if (files.length) {
+      e.preventDefault();
+      handleFiles(files);
+      return;
+    }
+    const text = e.clipboardData?.getData('text');
+    if (text && text.trim()) {
+      e.preventDefault();
+      handlePayload(text.trim());
+    }
+  });
+
   $('loadSample').addEventListener('click', async () => {
     state.bundleText = readEmbedded('sample-bundle').trim();
     state.samplesText = readEmbedded('sample-samples').trim() || null;
     state.originalBundle = state.bundleText;
     state.originalDigest = digestOf(state.bundleText);
+    state.batch = [];
+    renderBatch();
     $('tamperToggle').checked = false;
     $('demoNote').textContent = '';
     await verifyNow();
@@ -833,6 +1214,14 @@ function init() {
   });
 
   $('downloadVerdict').addEventListener('click', downloadVerdict);
+  $('shareLink').addEventListener('click', shareProof);
+
+  $('importTrust').addEventListener('click', () => $('trustInput').click());
+  $('trustInput').addEventListener('change', importTrustStore);
+  $('exportTrust').addEventListener('click', () => {
+    downloadJson('sift-trust-store.json', allTrust());
+    $('registryNote').textContent = t(state.lang, 'registry.exported');
+  });
 
   $('inspector').addEventListener('click', async (e) => {
     const btn = e.target.closest('.copy-btn');

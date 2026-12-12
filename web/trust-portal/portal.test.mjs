@@ -31,6 +31,9 @@ import {
   tamperBundle,
   digestOf,
   latencyHistogram,
+  diffBundles,
+  mergeTrustStores,
+  removeTrustedIssuer,
 } from './core.mjs';
 import { STRINGS } from './i18n.mjs';
 
@@ -200,6 +203,36 @@ test('the digest and latency histogram are re-derived from the signed bundle', (
   assert.ok(hist.length >= 2, 'the demo has several latency buckets');
   assert.equal(hist.reduce((n, b) => n + b.count, 0n), 10n, 'the merged histogram must hold every sample');
   for (let i = 1; i < hist.length; i++) assert.ok(hist[i - 1].upperNs < hist[i].upperNs, 'buckets ascend');
+});
+
+test('diffBundles names the changed leaf of a tampered bundle', () => {
+  const { text } = tamperBundle(bundleText);
+  const d = diffBundles(bundleText, text);
+  assert.equal(d.ok, true);
+  assert.equal(d.same, false);
+  assert.notEqual(d.digestA, d.digestB);
+  assert.ok(d.changes.some((c) => c.path === 'run.target'), JSON.stringify(d.changes));
+  assert.equal(d.changes.length, 1, 'only the one tampered byte differs');
+
+  const same = diffBundles(bundleText, bundleText);
+  assert.equal(same.same, true);
+  assert.deepEqual(same.changes, []);
+
+  assert.equal(diffBundles('not json', bundleText).ok, false);
+});
+
+test('trust stores merge by exact key and can drop one issuer', () => {
+  const a = { format: 'sift-trust/v1', issuers: [{ key: 'aa'.repeat(32), label: 'A' }] };
+  const b = { format: 'sift-trust/v1', issuers: [{ key: 'bb'.repeat(32) }, { key: 'aa'.repeat(32), label: 'ignored duplicate' }] };
+  const merged = mergeTrustStores(a, b);
+  assert.equal(merged.issuers.length, 2);
+  assert.equal(findTrustedIssuer(merged, 'aa'.repeat(32)).label, 'A', 'the first non-empty label wins');
+  assert.equal(findTrustedIssuer(merged, 'bb'.repeat(32)).label, '');
+
+  const pruned = removeTrustedIssuer(merged, 'AA'.repeat(32));
+  assert.equal(pruned.issuers.length, 1);
+  assert.equal(findTrustedIssuer(pruned, 'aa'.repeat(32)), null);
+  assert.notEqual(findTrustedIssuer(pruned, 'bb'.repeat(32)), null);
 });
 
 test('every static i18n key exists in both languages', () => {

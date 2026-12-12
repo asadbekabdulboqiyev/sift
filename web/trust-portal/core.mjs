@@ -420,6 +420,111 @@ export function keyFingerprint(keyHex) {
 }
 
 /* ------------------------------------------------------------------------- */
+/* comparing two certificates                                                 */
+/* ------------------------------------------------------------------------- */
+
+function jsonType(v) {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return 'array';
+  return typeof v; // bigint for every JSON integer (parseJSONStrict)
+}
+
+function showValue(v, max = 180) {
+  if (v === undefined) return '(absent)';
+  let s;
+  if (typeof v === 'bigint') s = v.toString();
+  else if (typeof v === 'string') s = JSON.stringify(v);
+  else s = JSON.stringify(v, (k, x) => (typeof x === 'bigint' ? x.toString() : x));
+  s = String(s);
+  return s.length > max ? `${s.slice(0, max)}…` : s;
+}
+
+// diffBundles walks two bundles and reports every leaf that differs, with its
+// JSON path. It is display-only: the verdicts of both bundles come from
+// verifyBundle, this just explains what changed between two signed documents.
+export function diffBundles(referenceText, candidateText, limit = 100) {
+  let a;
+  let b;
+  try {
+    a = parseJSONStrict(String(referenceText));
+  } catch (e) {
+    return { ok: false, error: `reference bundle is not valid JSON: ${e.message}` };
+  }
+  try {
+    b = parseJSONStrict(String(candidateText));
+  } catch (e) {
+    return { ok: false, error: `candidate bundle is not valid JSON: ${e.message}` };
+  }
+
+  const changes = [];
+  let truncated = false;
+  const push = (path, before, after) => {
+    if (changes.length >= limit) {
+      truncated = true;
+      return;
+    }
+    changes.push({ path: path || '(root)', before: showValue(before), after: showValue(after) });
+  };
+  const walk = (x, y, path) => {
+    if (changes.length >= limit) {
+      truncated = true;
+      return;
+    }
+    const tx = jsonType(x);
+    const ty = jsonType(y);
+    if (tx !== ty) {
+      push(path, x, y);
+      return;
+    }
+    if (tx === 'array') {
+      const n = Math.max(x.length, y.length);
+      for (let i = 0; i < n; i++) walk(x[i], y[i], `${path}[${i}]`);
+      return;
+    }
+    if (tx === 'object') {
+      const keys = new Set([...Object.keys(x), ...Object.keys(y)]);
+      for (const k of [...keys].sort()) walk(x[k], y[k], path ? `${path}.${k}` : k);
+      return;
+    }
+    if (x !== y) push(path, x, y);
+  };
+  walk(a, b, '');
+
+  return {
+    ok: true,
+    same: changes.length === 0,
+    digestA: digestOf(referenceText),
+    digestB: digestOf(candidateText),
+    changes,
+    truncated,
+  };
+}
+
+/* ------------------------------------------------------------------------- */
+/* trust registry                                                             */
+/* ------------------------------------------------------------------------- */
+
+// mergeTrustStores folds several sift-trust/v1 documents into one, keeping the
+// first non-empty label for a key. Exact key equality is the identity.
+export function mergeTrustStores(...stores) {
+  const byKey = new Map();
+  for (const store of stores) {
+    for (const entry of normalizeTrustStore(store)) {
+      const prev = byKey.get(entry.key);
+      if (!prev) byKey.set(entry.key, { ...entry });
+      else if (!prev.label && entry.label) prev.label = entry.label;
+    }
+  }
+  return { format: TRUST_FORMAT, issuers: [...byKey.values()] };
+}
+
+export function removeTrustedIssuer(store, key) {
+  const k = String(key || '').trim().toLowerCase();
+  const merged = mergeTrustStores(store);
+  return { format: TRUST_FORMAT, issuers: merged.issuers.filter((e) => e.key !== k) };
+}
+
+/* ------------------------------------------------------------------------- */
 /* verdicts                                                                   */
 /* ------------------------------------------------------------------------- */
 
