@@ -946,10 +946,18 @@
 
     <div class="crawl-results hidden" id="crawlResults">
       <div class="crawl-meta" id="crawlMeta"></div>
+      <div class="crawl-filters" id="crawlFilters" role="group" aria-label="Filter crawl endpoints">
+        <button type="button" class="crawl-filter is-active" data-crawl-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="crawl-filter" data-crawl-filter="ok" aria-pressed="false">200 only</button>
+        <button type="button" class="crawl-filter" data-crawl-filter="hidden" aria-pressed="false">Hidden</button>
+        <button type="button" class="crawl-filter" data-crawl-filter="form" aria-pressed="false">Forms</button>
+        <button type="button" class="crawl-filter" data-crawl-filter="params" aria-pressed="false">With params</button>
+        <span class="crawl-filter-count" id="crawlFilterCount" role="status" aria-live="polite"></span>
+      </div>
       <div class="table-wrap">
         <table class="crawl-table">
           <thead>
-            <tr><th scope="col">URL</th><th scope="col">Method</th><th scope="col">Params</th><th scope="col">Kind</th><th scope="col">Found at</th></tr>
+            <tr><th scope="col">URL</th><th scope="col">Method</th><th scope="col">Status</th><th scope="col">Params</th><th scope="col">Kind</th><th scope="col">Found at</th></tr>
           </thead>
           <tbody id="crawlBody"></tbody>
         </table>

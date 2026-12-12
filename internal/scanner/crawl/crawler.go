@@ -33,6 +33,14 @@ type Endpoint struct {
 	Params  []string `json:"params"`   // query param names (GET) / form field names (POST)
 	FoundAt string   `json:"found_at"` // parent page where discovered
 	Kind    string   `json:"kind"`     // "link" | "form"
+	// Status is the HTTP status the crawler itself received for this URL,
+	// when it fetched it. 0 means "discovered but never fetched": forms are
+	// never fetched, and links past MaxPages or MaxDepth are not either.
+	Status int `json:"status,omitempty"`
+	// Hidden marks a path operators rarely link to but attackers look for:
+	// VCS metadata, dotfiles, admin/debug consoles, backups. It classifies
+	// the URL only - nothing was probed to decide it (see HiddenPath).
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // CrawlResult aggregates everything one crawl produced.
@@ -82,6 +90,10 @@ type Crawler struct {
 	visited   map[string]bool
 	endpoints map[string]Endpoint
 	fetched   int
+	// pageStatus records the status each fetched URL answered with, keyed by
+	// queueKey, so a discovered endpoint that was itself crawled carries its
+	// real status instead of a guess.
+	pageStatus map[string]int
 }
 
 type crawlJob struct {
@@ -181,6 +193,7 @@ func (c *Crawler) crawlHTTP() *CrawlResult {
 
 	c.visited = map[string]bool{}
 	c.endpoints = map[string]Endpoint{}
+	c.pageStatus = map[string]int{}
 	c.fetched = 0
 
 	seedKey := queueKey(base)
@@ -217,6 +230,11 @@ func (c *Crawler) crawlHTTP() *CrawlResult {
 				continue
 			}
 			c.fetched++
+			// Remember what this URL answered so an endpoint that was crawled
+			// carries its real status, not a guess.
+			if u, uerr := url.Parse(out.pageURL); uerr == nil && out.status > 0 {
+				c.pageStatus[queueKey(u)] = out.status
+			}
 			if !out.parseable {
 				continue
 			}
@@ -247,6 +265,10 @@ func (c *Crawler) crawlHTTP() *CrawlResult {
 
 	res.Pages = c.fetched
 	for _, ep := range c.endpoints {
+		if u, uerr := url.Parse(ep.URL); uerr == nil {
+			ep.Status = c.pageStatus[queueKey(u)]
+		}
+		ep.Hidden = HiddenPath(ep.URL)
 		res.Endpoints = append(res.Endpoints, ep)
 	}
 	sort.Slice(res.Endpoints, func(i, j int) bool {
@@ -373,6 +395,10 @@ func (c *Crawler) crawlBrowser() *CrawlResult {
 
 	res.Pages = c.fetched
 	for _, ep := range c.endpoints {
+		if u, uerr := url.Parse(ep.URL); uerr == nil {
+			ep.Status = c.pageStatus[queueKey(u)]
+		}
+		ep.Hidden = HiddenPath(ep.URL)
 		res.Endpoints = append(res.Endpoints, ep)
 	}
 	sort.Slice(res.Endpoints, func(i, j int) bool {
@@ -394,6 +420,7 @@ type pageOutcome struct {
 	attempted bool   // got an HTTP response (any status counts as a page)
 	parseable bool   // 200 + text/html
 	pageURL   string // requested URL (FoundAt parent)
+	status    int    // HTTP status of the response, 0 when not attempted
 	depth     int
 	endpoints []Endpoint
 	links     []discoveredLink
@@ -422,6 +449,7 @@ func (c *Crawler) processJob(j crawlJob) pageOutcome {
 	defer func() { _ = resp.Body.Close() }()
 
 	out.attempted = true
+	out.status = resp.StatusCode
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
 	if readErr != nil && len(body) == 0 {
 		return out

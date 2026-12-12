@@ -17,6 +17,8 @@ a promise of future work.
 
 ### Added
 
+- **Crawl results are filterable, with statuses and a hidden-path classification**: each discovered endpoint now carries the HTTP status the crawler actually received when it fetched that URL itself (0 = discovered but never fetched: forms, or past the page cap) and a `hidden` flag for paths attackers look for rather than ones an operator links to (VCS metadata, dotenv files, admin/debug consoles, backups, leftover exports). The dashboard table shows a status pill and a hidden tag with All / 200 only / Hidden / Forms / With params filters that re-render from the last result (no new requests are made), and the CLI prints the status and the hidden marker. The crawler panel moved to its own bundle part (`app-10a-crawl.js`) to stay under the 900-line ceiling.
+
 - **A battery for the attestation card**: the trust display is pinned both ways. The empty state stays hidden, the fingerprint falls back to the public key and then an em dash, and the verify matrix is fail-closed - `valid` with `issuerTrusted` exactly true is a plain pass, while a missing or false signal shows `VALID (UNPINNED)` with the bad class. Invalid and error responses keep their reason, and the download buttons encode the type and toast a failure. Mutation-checked: turning the missing signal into a pass fails it.
 
 - **Tests for the bounty verify JSON helpers**: every `--json` spelling (and the near-misses that must not match), and the error report's contract - a failed verdict with the error text as the only reason, the schema version, an empty (non-null) checks list, and the text not HTML-escaped (it is JSON, not a page).

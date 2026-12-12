@@ -487,3 +487,88 @@ func TestCrawlDiscoveryCap(t *testing.T) {
 		t.Fatalf("visited map has %d entries, cap is %d", len(c.visited), limit)
 	}
 }
+
+// TestCrawlRecordsEndpointStatusAndHidden pins the two derived fields: an
+// endpoint that was itself fetched carries the real status, and a path
+// attackers look for is marked while a normal page is not.
+func TestCrawlRecordsEndpointStatusAndHidden(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, `<a href="/ok">ok</a>
+			<a href="/missing">missing</a>
+			<a href="/admin">admin</a>
+			<a href="/.git/config">git</a>`)
+	})
+	mux.HandleFunc("/ok", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") })
+	mux.HandleFunc("/admin", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusForbidden) })
+	mux.HandleFunc("/.git/config", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "[core]") })
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	c := NewCrawler(srv.URL, CrawlOptions{MaxDepth: 2, MaxPages: 20})
+	res := c.Crawl()
+	byPath := map[string]Endpoint{}
+	for _, ep := range res.Endpoints {
+		u, err := url.Parse(ep.URL)
+		if err != nil {
+			t.Fatalf("endpoint URL %q: %v", ep.URL, err)
+		}
+		byPath[u.Path] = ep
+	}
+
+	cases := []struct {
+		path       string
+		wantStatus int
+		wantHidden bool
+	}{
+		{"/ok", 200, false},
+		{"/missing", 404, false},
+		{"/admin", 403, true},
+		{"/.git/config", 200, true},
+	}
+	for _, c := range cases {
+		ep, ok := byPath[c.path]
+		if !ok {
+			t.Errorf("%s was not discovered", c.path)
+			continue
+		}
+		if ep.Status != c.wantStatus {
+			t.Errorf("%s status = %d, want %d", c.path, ep.Status, c.wantStatus)
+		}
+		if ep.Hidden != c.wantHidden {
+			t.Errorf("%s hidden = %v, want %v", c.path, ep.Hidden, c.wantHidden)
+		}
+	}
+}
+
+// TestHiddenPath pins the classifier: whole-segment matches only, dotenv
+// variants, and the leftover-file suffixes.
+func TestHiddenPath(t *testing.T) {
+	cases := map[string]bool{
+		"https://x.example/":                     false,
+		"https://x.example/docs/getting-started": false,
+		"https://x.example/api/v1/users":         false,
+		"https://x.example/administration-guide": false,
+		"https://x.example/healthz":              false,
+		"https://x.example/.github/workflows":    false,
+		"https://x.example/.git/config":          true,
+		"https://x.example/.env":                 true,
+		"https://x.example/.env.production":      true,
+		"https://x.example/admin":                true,
+		"https://x.example/wp-admin/":            true,
+		"https://x.example/app/config.json":      true,
+		"https://x.example/backup.sql":           true,
+		"https://x.example/old/site.bak":         true,
+		"https://x.example/server-status":        true,
+	}
+	for raw, want := range cases {
+		if got := HiddenPath(raw); got != want {
+			t.Errorf("HiddenPath(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}

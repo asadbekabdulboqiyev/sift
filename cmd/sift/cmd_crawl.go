@@ -126,6 +126,12 @@ func cmdCrawl() {
 		if len(ep.Params) > 0 {
 			fmt.Printf(" (%s)", strings.Join(ep.Params, ", "))
 		}
+		if ep.Status > 0 {
+			fmt.Printf(" [%d]", ep.Status)
+		}
+		if ep.Hidden {
+			fmt.Print(" [hidden]")
+		}
 		fmt.Println()
 	}
 	if len(result.Endpoints) == 0 {

@@ -18,7 +18,9 @@ var fs = require('fs');
 var path = require('path');
 var vm = require('vm');
 
-var SOURCE = fs.readFileSync(path.join(__dirname, '..', 'app-10-scanners.js'), 'utf8');
+var ASSETS = path.join(__dirname, '..');
+var SOURCE = fs.readFileSync(path.join(ASSETS, 'app-10-scanners.js'), 'utf8') + '\n' +
+  fs.readFileSync(path.join(ASSETS, 'app-10a-crawl.js'), 'utf8');
 
 // ------------------------------------------------------------ DOM stubs
 var innerHTMLSets = 0;

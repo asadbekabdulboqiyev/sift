@@ -3123,6 +3123,65 @@ html {
   display: none;
 }
 
+/* Crawl endpoint filter + status pills */
+.crawl-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0 8px;
+}
+.crawl-filter {
+  font: inherit;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-1);
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 12px;
+  cursor: pointer;
+}
+.crawl-filter:hover { border-color: var(--text-2); }
+.crawl-filter.is-active {
+  color: var(--bg-0);
+  background: var(--green);
+  border-color: var(--green);
+  font-weight: 700;
+}
+.crawl-filter-count {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--text-2);
+}
+.crawl-status {
+  display: inline-block;
+  min-width: 38px;
+  text-align: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+.crawl-status.s0 { color: var(--text-2); background: var(--bg-2); }
+.crawl-status.s2 { color: #6ee7b7; background: rgba(16, 185, 129, .14); }
+.crawl-status.s3 { color: #93c5fd; background: rgba(59, 130, 246, .14); }
+.crawl-status.s4 { color: #fbbf24; background: rgba(251, 191, 36, .14); }
+.crawl-status.s5 { color: #f87171; background: rgba(248, 113, 113, .16); }
+.crawl-hidden-tag {
+  margin-left: 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: #fbbf24;
+}
+.crawl-empty {
+  padding: 12px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
 /* Tables and result readability */
 .table-wrap {
   border: 1px solid var(--border);

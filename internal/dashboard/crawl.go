@@ -83,6 +83,12 @@ type CrawlEndpoint struct {
 	Params  []string `json:"params,omitempty"`
 	FoundAt string   `json:"found_at,omitempty"`
 	Kind    string   `json:"kind"`
+	// Status is the HTTP status the crawler received when it fetched this URL
+	// itself; 0 = discovered but never fetched (forms, or past the page cap).
+	Status int `json:"status,omitempty"`
+	// Hidden marks a path attackers look for rather than one an operator
+	// links to (VCS metadata, admin/debug consoles, backups).
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // CrawlGate is the gate decision summary the browser sees.
@@ -318,6 +324,8 @@ func (s *Server) handleCrawlScan(w http.ResponseWriter, r *http.Request) {
 			Params:  ep.Params,
 			FoundAt: ep.FoundAt,
 			Kind:    ep.Kind,
+			Status:  ep.Status,
+			Hidden:  ep.Hidden,
 		})
 	}
 
