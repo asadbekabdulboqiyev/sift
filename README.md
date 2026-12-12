@@ -1,9 +1,9 @@
-# Sift v0.20.0
+# Sift v0.20.1
 
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-0.20.0-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.20.0)
+[![Version](https://img.shields.io/badge/Version-0.20.1-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.20.1)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -25,7 +25,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 - [Start here](#start-here)
 - [Overview](#overview)
 - [Key Capabilities](#key-capabilities)
-- [What's Included in 0.20.0](#whats-included-in-0200)
+- [What's Included in 0.20.1](#whats-included-in-0200)
 - [What's Included in 0.19.0](#whats-included-in-0190)
 - [What's Included in 0.18.7](#whats-included-in-0187)
 - [What's Included in 0.18.4](#whats-included-in-0184)
@@ -193,7 +193,7 @@ In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahea
 
 ---
 
-## What's Included in 0.20.0
+## What's Included in 0.20.1
 
 **Thirteen intrusive probe families, active re-verification, and full Nuclei-template workflows**
 
