@@ -1,0 +1,25 @@
+{
+  "version": "sift-issuer/v1",
+  "issuer": "Sift Demo Issuer",
+  "sequence": 0,
+  "keys": [
+    {
+      "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+      "status": "active",
+      "not_before": "2026-01-01T00:00:00Z",
+      "not_after": "2027-01-01T00:00:00Z"
+    },
+    {
+      "key": "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
+      "status": "superseded",
+      "not_before": "2025-01-01T00:00:00Z"
+    },
+    {
+      "key": "c6822637c7d310ec57627be00ba259d253749f4aaf644470cffbe53a35f73242",
+      "status": "compromised"
+    }
+  ],
+  "issued_at": "2026-05-01T00:00:00Z",
+  "signer_key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+  "signature": "314afe6ebe18f6180b64bed60f6fe500209df7be475075346ae6d3d1f3b85670c893de9fda017661cd1b3bda5b03258dba9be3a04b260a7681367d7497005e0c"
+}

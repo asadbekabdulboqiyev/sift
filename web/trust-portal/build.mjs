@@ -26,6 +26,7 @@ const paths = {
   core: join(here, 'core.mjs'),
   cert: join(here, 'certificate.mjs'),
   revocation: join(here, 'revocation.mjs'),
+  issuer: join(here, 'issuer.mjs'),
   i18n: join(here, 'i18n.mjs'),
   app: join(here, 'app.mjs'),
   jsqr: join(here, 'vendor', 'jsQR.js'),
@@ -63,6 +64,7 @@ function build() {
   const core = stripImports(readFileSync(paths.core, 'utf8'));
   const cert = stripImports(readFileSync(paths.cert, 'utf8'));
   const revocation = stripImports(readFileSync(paths.revocation, 'utf8'));
+  const issuer = stripImports(readFileSync(paths.issuer, 'utf8'));
   const i18n = stripImports(readFileSync(paths.i18n, 'utf8'));
   const workerGlue = readFileSync(paths.workerGlue, 'utf8');
   // A classic worker script cannot contain ES exports, so the worker gets the
@@ -87,9 +89,9 @@ function build() {
     noScriptBreak(name, text);
   }
 
-  const module = [mod.trim(), core.trim(), cert.trim(), revocation.trim(), i18n.trim(), app.trim()].join('\n\n');
+  const module = [mod.trim(), core.trim(), cert.trim(), revocation.trim(), issuer.trim(), i18n.trim(), app.trim()].join('\n\n');
   const modHash = sha256(mod);
-  const appHash = sha256(core + cert + revocation + i18n + app);
+  const appHash = sha256(core + cert + revocation + issuer + i18n + app);
 
   // The concatenation must be one valid module: this catches a name collision
   // between the verifier's internals and the portal's helpers at build time.

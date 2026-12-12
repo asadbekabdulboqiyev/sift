@@ -30,6 +30,7 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/issuer"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 )
 
@@ -137,6 +138,33 @@ func main() {
 		revoked.Revocation = &revocation.Proof{Statement: st}
 		save(filepath.Join(dir, "revoked.json"), revoked)
 
+		// An issuer statement: the signer is active, a second key is
+		// superseded and a third is compromised, with a window on the first.
+		keyB := fixedKeypair(0x44)
+		keyC := fixedKeypair(0x55)
+		ist := issuer.Statement{
+			Issuer:   "Sift Demo Issuer",
+			Sequence: 0,
+			Keys: []issuer.Key{
+				{Key: hex.EncodeToString(kp.Public), Status: issuer.StatusActive, NotBefore: "2026-01-01T00:00:00Z", NotAfter: "2027-01-01T00:00:00Z"},
+				{Key: hex.EncodeToString(keyB.Public), Status: issuer.StatusSuperseded, NotBefore: "2025-01-01T00:00:00Z"},
+				{Key: hex.EncodeToString(keyC.Public), Status: issuer.StatusCompromised},
+			},
+			IssuedAt: "2026-05-01T00:00:00Z",
+		}
+		ist, err = issuer.Sign(kp, ist)
+		if err != nil {
+			panic(err)
+		}
+		raw, err := json.MarshalIndent(ist, "", "  ")
+		if err != nil {
+			panic(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "issuer.json"), append(raw, '\n'), 0o600); err != nil {
+			panic(err)
+		}
+		fmt.Println("wrote", filepath.Join(dir, "issuer.json"))
+
 		// Reversing the findings changes the file bytes but not the signed
 		// payload: the canonical form sorts them.
 		reordered := load(filepath.Join(dir, "genuine.json"))
@@ -189,6 +217,29 @@ func main() {
 		if failed > 0 {
 			os.Exit(1)
 		}
+
+	case "issuer":
+		raw, err := os.ReadFile(os.Args[2])
+		if err != nil {
+			panic(err)
+		}
+		st, err := issuer.Parse(raw)
+		if err != nil {
+			panic(err)
+		}
+		at, err := time.Parse(time.RFC3339Nano, os.Args[3])
+		if err != nil {
+			panic(err)
+		}
+		verdict := "VALID"
+		if st.Validate() != nil {
+			verdict = "INVALID"
+		}
+		fmt.Printf("%s %s signer=%t", filepath.Base(os.Args[2]), verdict, st.SignerUsable())
+		for _, k := range st.Keys {
+			fmt.Printf(" %s=%t", k.Status, st.KeyUsableAt(k.Key, at))
+		}
+		fmt.Println()
 
 	case "revocation":
 		c := load(os.Args[2])

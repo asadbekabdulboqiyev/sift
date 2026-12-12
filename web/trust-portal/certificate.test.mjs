@@ -12,8 +12,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { verifyCertificate, signedPayload, documentSHA, parseGoDuration } from './certificate.mjs';
+import { verifyCertificate, signedPayload, documentSHA, parseGoDuration, parseRFC3339Nano } from './certificate.mjs';
 import { checkAttachedRevocation } from './revocation.mjs';
+import { parseIssuerStatement, validateIssuerStatement, issuerSignerUsable, issuerKeyUsableAt } from './issuer.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dir = join(here, 'sample', 'certificates');
@@ -80,6 +81,34 @@ test('a certificate without revocation reports none', async () => {
   const r = await checkAttachedRevocation(load('genuine.json'));
   assert.equal(r.present, false);
   assert.equal(r.revoked, false);
+});
+
+test('a signed issuer statement validates and its key windows are enforced', async () => {
+  const st = parseIssuerStatement(load('issuer.json'));
+  await validateIssuerStatement(st);
+  assert.equal(issuerSignerUsable(st), true);
+
+  const at = (s) => {
+    const v = parseRFC3339Nano(s);
+    assert.notEqual(v, null);
+    return v;
+  };
+  const active = st.keys.find((k) => k.status === 'active');
+  const superseded = st.keys.find((k) => k.status === 'superseded');
+  const compromised = st.keys.find((k) => k.status === 'compromised');
+
+  assert.equal(issuerKeyUsableAt(st, active.key, at('2026-06-01T00:00:00Z')), true);
+  assert.equal(issuerKeyUsableAt(st, active.key, at('2027-06-01T00:00:00Z')), false, 'outside its window');
+  assert.equal(issuerKeyUsableAt(st, superseded.key, at('2026-04-01T00:00:00Z')), true, 'before retirement');
+  assert.equal(issuerKeyUsableAt(st, superseded.key, at('2026-06-01T00:00:00Z')), false, 'after retirement');
+  assert.equal(issuerKeyUsableAt(st, compromised.key, at('2026-06-01T00:00:00Z')), false, 'never usable');
+  assert.equal(issuerKeyUsableAt(st, 'aa'.repeat(32), at('2026-06-01T00:00:00Z')), false, 'unknown key');
+});
+
+test('a tampered issuer statement is refused', async () => {
+  const st = parseIssuerStatement(load('issuer.json'));
+  st.keys[0].status = 'superseded';
+  await assert.rejects(() => validateIssuerStatement(st), /signature/);
 });
 
 test('an unsupported version is refused, never guessed', async () => {

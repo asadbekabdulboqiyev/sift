@@ -14,8 +14,28 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { verifyCertificate, signedPayload } from './certificate.mjs';
 import { checkAttachedRevocation } from './revocation.mjs';
+import { parseIssuerStatement, validateIssuerStatement, issuerSignerUsable, issuerKeyUsableAt } from './issuer.mjs';
+import { parseRFC3339Nano } from './certificate.mjs';
 
 const args = process.argv.slice(2);
+if (args[0] === '--issuer') {
+  const st = parseIssuerStatement(JSON.parse(readFileSync(args[1], 'utf8')));
+  const at = parseRFC3339Nano(args[2]);
+  if (at === null) {
+    console.error(`invalid timestamp: ${args[2]}`);
+    process.exit(2);
+  }
+  let verdict = 'VALID';
+  try {
+    await validateIssuerStatement(st);
+  } catch {
+    verdict = 'INVALID';
+  }
+  let line = `${basename(args[1])} ${verdict} signer=${issuerSignerUsable(st)}`;
+  for (const k of st.keys) line += ` ${k.status}=${issuerKeyUsableAt(st, k.key, at)}`;
+  console.log(line);
+  process.exit(0);
+}
 if (args[0] === '--revocation') {
   const cert = JSON.parse(readFileSync(args[1], 'utf8'));
   const r = await checkAttachedRevocation(cert);

@@ -278,7 +278,7 @@ function certificateID(c) {
 }
 
 // parseRFC3339Nano parses RFC3339 into exact nanoseconds since the epoch.
-function parseRFC3339Nano(s) {
+export function parseRFC3339Nano(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?([Zz]|[+-]\d{2}:\d{2})$/.exec(String(s || '').trim());
   if (!m) return null;
   const [, Y, Mo, D, h, mi, sec, frac, zone] = m;

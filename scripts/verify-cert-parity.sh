@@ -88,6 +88,17 @@ else
   bad "revocation presence differs: go='$go_none' js='$js_none'"
 fi
 
+# 4b. Issuer statement: same validity and key-window decisions at two instants.
+for at in 2026-04-01T00:00:00Z 2026-06-01T00:00:00Z; do
+  go_i=$(go run "$tool" issuer "$fixtures/issuer.json" "$at" 2>/dev/null)
+  js_i=$(node "$cli" --issuer "$fixtures/issuer.json" "$at" 2>/dev/null)
+  if [[ "$go_i" == "$js_i" && "$go_i" == *" VALID signer=true "* ]]; then
+    ok "issuer.json @ $at: $go_i"
+  else
+    bad "issuer differs at $at: go='$go_i' js='$js_i'"
+  fi
+done
+
 # 4. Known divergence, asserted: reordered findings sign the same bytes, but the
 #    stored page no longer equals a fresh rendering, which Go checks and JS
 #    cannot (the HTML renderer is not ported).
