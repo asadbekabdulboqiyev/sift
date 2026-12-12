@@ -309,7 +309,9 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    certificate Issue/verify an Ed25519-signed security assessment certificate
    audit360    Verify or gate a sealed Sift 360° audit report (verify|gate)
    urlcheck    Check a URL for phishing/safety signals (local heuristics)
+   healthcheck Probe a URL and report whether it is healthy (2xx)
    translog    Append-only signed evidence log (RFC 6962): append|sth|prove|verify|consistency|anchor|verify-anchor|anchors|witness|cosign-verify|entries
+   issuer      Manage issuer statement chains: init|rotate|verify|show
    admin       Local admin area: code, status, unlock/lock the bypass switch
    help        Show this help
    version     Show version
