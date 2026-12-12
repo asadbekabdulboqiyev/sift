@@ -208,3 +208,15 @@ func TestAttackGraphJSBattery(t *testing.T) {
 func TestCertificateVerifyJSBattery(t *testing.T) {
 	runJSBattery(t, "certificate_verify_battery.js", "ok: certificate-verify cases")
 }
+
+// TestAttestationJSBattery runs the node-based battery for the attestation
+// card.
+//
+// The card is a trust display: the battery pins the hidden empty state, the
+// fingerprint fallbacks, the reset status, the download button wiring - and,
+// most importantly, the fail-closed verify matrix: valid=true is only shown as
+// a plain pass when issuerTrusted is exactly true; a missing signal is
+// 'VALID (UNPINNED)' with the bad class, never a pass.
+func TestAttestationJSBattery(t *testing.T) {
+	runJSBattery(t, "attestation_battery.js", "ok: attestation cases")
+}
