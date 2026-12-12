@@ -972,6 +972,11 @@ jobs:
       - name: The trust portal page matches its sources (no drift)
         run: node web/trust-portal/build.mjs --check
 
+      # The DOM wiring (tabs, demo, tamper toggle, batch, registry, UZ) in a
+      # real browser; the Node tests only cover the logic behind it.
+      - name: Trust portal browser smoke
+        run: node web/trust-portal/browser-smoke.mjs
+
       - name: Go and JavaScript verifiers agree on real evidence
         run: bash scripts/verify-html-parity.sh
 

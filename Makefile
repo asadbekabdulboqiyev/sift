@@ -79,6 +79,11 @@ verifier: ## Verify the browser verifier: unit tests + drift guard + Go<=>JS par
 verifier-scale: ## Measure the JavaScript verifier on signed 1k/10k/100k bundles
 	bash scripts/verify-scale.sh
 
+.PHONY: verifier-browser
+verifier-browser: ## End-to-end check of the built portal page in headless Chrome
+	node web/trust-portal/build.mjs --check
+	node web/trust-portal/browser-smoke.mjs
+
 .PHONY: verifier-page
 verifier-page: ## Regenerate docs/VERIFIER.html from the tested verifier module
 	node web/verifier/build-html.mjs

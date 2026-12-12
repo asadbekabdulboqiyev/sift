@@ -39,6 +39,7 @@ node web/trust-portal/build.mjs                # regenerate docs/verify/index.ht
 node web/trust-portal/build.mjs --check        # fail if the page is stale
 make verifier                                 # both verifiers + parity
 bash scripts/verify-scale.sh                   # signed 1k/10k/100k bundles, timed
+node web/trust-portal/browser-smoke.mjs        # the built page in headless Chrome
 ```
 
 The scale check is the one that keeps the page usable at industrial evidence
