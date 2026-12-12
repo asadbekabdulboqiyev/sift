@@ -10,7 +10,7 @@
 
 import { sha256, utf8, bytesToHex, hexToBytes } from '../verifier/vpmp.mjs';
 import { signedPayload, goQuote } from './certificate.mjs';
-import { parseTranslogBundle, verifyTranslogBundle } from './translog.mjs';
+import { parseTranslogBundle, verifyTranslogBundle, verifyTranslogBundlePinned } from './translog.mjs';
 
 export const REVOCATION_VERSION = 'sift-revocation/v1';
 
@@ -78,7 +78,7 @@ export function revocationMatches(s, kind, id, artifactBytes) {
 // outside the signed payload) and decides whether it is a valid revocation of
 // THIS certificate by the issuer that signed it. An invalid or mismatched
 // statement never revokes anything: it is reported, not obeyed.
-export async function checkAttachedRevocation(cert) {
+export async function checkAttachedRevocation(cert, { logKey = null, witnessKey = null, requirePinned = false } = {}) {
   const proof = cert?.revocation;
   const out = { present: !!proof, revoked: false, logged: false, reason: '', revokedAt: '', checks: [] };
   if (!proof) return out;
@@ -134,7 +134,9 @@ export async function checkAttachedRevocation(cert) {
   if (proof.bundle) {
     try {
       const bundle = parseTranslogBundle(proof.bundle);
-      const res = await verifyTranslogBundle(bundle, utf8(marshalRevocationStatement(s)));
+      const res = requirePinned
+        ? await verifyTranslogBundlePinned(bundle, utf8(marshalRevocationStatement(s)), logKey, witnessKey)
+        : await verifyTranslogBundle(bundle, utf8(marshalRevocationStatement(s)), { logKey, witnessKey });
       out.bundle = res;
       if (!res.ok) throw new Error(res.error);
       if (bundle.anchor.kind !== 'revocation' || bundle.anchor.id !== s.artifactId) {

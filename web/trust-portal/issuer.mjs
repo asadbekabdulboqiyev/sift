@@ -10,7 +10,7 @@
 
 import { sha256, utf8, bytesToHex, hexToBytes } from '../verifier/vpmp.mjs';
 import { parseRFC3339Nano, goQuote } from './certificate.mjs';
-import { parseTranslogBundle, verifyTranslogBundle } from './translog.mjs';
+import { parseTranslogBundle, verifyTranslogBundle, verifyTranslogBundlePinned } from './translog.mjs';
 
 export const ISSUER_VERSION = 'sift-issuer/v1';
 export const KEY_ACTIVE = 'active';
@@ -449,14 +449,17 @@ export async function pinTrust(store, chain) {
 // attached, that the bundle proves the statement is logged. It mirrors
 // issuer.Proof.Verify: the artifact is the statement's canonical JSON, and the
 // anchor must be an issuer anchor. logKey/witnessKey may be null to trust the
-// bundle's own keys (integrity only).
-export async function verifyIssuerProof(proof, { logKey = null, witnessKey = null } = {}) {
+// bundle's own keys (integrity only); with requirePinned both identities must
+// be supplied, so the proof cannot rely on trust-on-first-use.
+export async function verifyIssuerProof(proof, { logKey = null, witnessKey = null, requirePinned = false } = {}) {
   const st = parseIssuerStatement(proof?.statement ?? proof);
   await validateIssuerStatement(st);
   const out = { statement: st, logged: false, bundle: null, checks: [] };
   if (proof?.bundle) {
     const bundle = parseTranslogBundle(proof.bundle);
-    const res = await verifyTranslogBundle(bundle, utf8(marshalIssuerStatement(st)), { logKey, witnessKey });
+    const res = requirePinned
+      ? await verifyTranslogBundlePinned(bundle, utf8(marshalIssuerStatement(st)), logKey, witnessKey)
+      : await verifyTranslogBundle(bundle, utf8(marshalIssuerStatement(st)), { logKey, witnessKey });
     out.bundle = res;
     if (!res.ok) throw new Error(`issuer: inclusion proof: ${res.error}`);
     if (bundle.anchor.kind !== 'issuer') throw new Error('issuer: inclusion proof is not an issuer anchor');

@@ -566,3 +566,44 @@ test('the canonical statement marshals are reversible', () => {
   const rev = load('revoked.json').revocation.statement;
   assert.deepEqual(JSON.parse(marshalRevocationStatement(parseRevocationStatement(rev))), rev);
 });
+
+test('pinned transparency keys are enforced, not just displayed', async () => {
+  const proof = load('translog-issuer.json');
+  const bundle = parseTranslogBundle(proof.bundle);
+
+  // The bundle's own keys, supplied as pins, still verify.
+  const good = await verifyIssuerProof(proof, {
+    logKey: bundle.treeHead.publicKey,
+    witnessKey: bundle.witness.witnessKey,
+    requirePinned: true,
+  });
+  assert.equal(good.logged, true);
+
+  // A pin that does not match the carried key refuses the proof, and so does
+  // requirePinned with no pin at all (trust-on-first-use refused).
+  await assert.rejects(() => verifyIssuerProof(proof, { logKey: 'ff'.repeat(32), requirePinned: true }), /inclusion proof/);
+  await assert.rejects(() => verifyIssuerProof(proof, { requirePinned: true }), /inclusion proof/);
+  await assert.rejects(
+    () => verifyIssuerProof(proof, { logKey: bundle.treeHead.publicKey, witnessKey: 'ff'.repeat(32), requirePinned: true }),
+    /inclusion proof/,
+  );
+});
+
+test('a revocation bundle obeys the same pinned-key rules', async () => {
+  const cert = load('revoked.json');
+  cert.revocation.bundle = load('translog-revocation.json').bundle;
+  const bundle = parseTranslogBundle(cert.revocation.bundle);
+
+  const good = await checkAttachedRevocation(cert, {
+    logKey: bundle.treeHead.publicKey,
+    witnessKey: bundle.witness.witnessKey,
+    requirePinned: true,
+  });
+  assert.equal(good.revoked, true);
+  assert.equal(good.logged, true);
+
+  const wrong = await checkAttachedRevocation(cert, { logKey: 'ff'.repeat(32), requirePinned: true });
+  assert.equal(wrong.revoked, true, 'the revocation itself is still valid');
+  assert.equal(wrong.logged, false, 'an unpinned log must not be counted as a proof');
+  assert.ok(wrong.checks.some((c) => c.name === 'revocation-logged' && !c.ok));
+});
