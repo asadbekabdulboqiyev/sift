@@ -293,6 +293,33 @@ func main() {
 		badCons.Proof[len(badCons.Proof)-1] = flipHex(badCons.Proof[len(badCons.Proof)-1])
 		writeJSON(filepath.Join(dir, "translog-consistency-bad.json"), badCons)
 
+		// A chain whose keys are in no shipped trust store, so the UI can
+		// exercise unpinned -> pinned without touching the demo issuer.
+		keyD := fixedKeypair(0x66)
+		keyE := fixedKeypair(0x77)
+		f0 := issuer.Statement{
+			Issuer: "Sift Fresh Issuer", Sequence: 0,
+			Keys:     []issuer.Key{{Key: hex.EncodeToString(keyD.Public), Status: issuer.StatusActive, NotBefore: "2026-01-01T00:00:00Z", NotAfter: "2027-01-01T00:00:00Z"}},
+			IssuedAt: "2026-05-01T00:00:00Z",
+		}
+		f0, err = issuer.Sign(keyD, f0)
+		if err != nil {
+			panic(err)
+		}
+		f1 := issuer.Statement{
+			Issuer: "Sift Fresh Issuer", Sequence: 1, PreviousHash: f0.Digest(),
+			Keys: []issuer.Key{
+				{Key: hex.EncodeToString(keyD.Public), Status: issuer.StatusSuperseded},
+				{Key: hex.EncodeToString(keyE.Public), Status: issuer.StatusActive},
+			},
+			IssuedAt: "2026-06-01T00:00:00Z",
+		}
+		f1, err = issuer.Sign(keyD, f1)
+		if err != nil {
+			panic(err)
+		}
+		writeJSON(filepath.Join(dir, "issuer-chain-fresh.json"), []issuer.Statement{f0, f1})
+
 		// Reversing the findings changes the file bytes but not the signed
 		// payload: the canonical form sorts them.
 		reordered := load(filepath.Join(dir, "genuine.json"))

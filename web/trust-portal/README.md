@@ -165,14 +165,55 @@ statement's Ed25519 signature over its newline-joined signed bytes, its binding
 to the certificate id and canonical payload, and the requirement that the
 revoking key is the certificate's own issuer key. A valid revocation overrides
 the seal (**REVOKED**, red); an invalid or mismatched one is shown but never
-obeyed. The optional transparency-log bundle that proves a revocation was
-published is not ported: when attached, it is reported as unverified rather
-than claimed.
+obeyed. An attached **transparency-log bundle** is verified too: the anchor
+must commit to the exact statement bytes, the RFC 6962 audit path must fold to
+the signed root, the tree-head Ed25519 signature is checked, and a witness
+cosignature (when present) must cover the same head and verify. The page shows
+the Merkle path and states whether the log and witness keys were pinned or read
+from the proof itself (trust on first use); inclusion is always checked against
+the signed root.
 
 Known limit, asserted rather than hidden: JavaScript does not re-render the
 HTML template, so for a certificate whose stored page differs from a fresh
 rendering Go may reject where JS accepts (a findings-reordered certificate is
 the fixture). The signature and document-hash checks are unaffected.
+
+## Issuer statements, chains and trust policy
+
+`issuer.mjs` is an independent implementation of `sift-issuer/v1`: the exact
+newline-joined signed bytes, the Ed25519 signature, the `Validate` consistency
+rules, and `KeyUsableAt` (active keys inside their window, superseded keys only
+before the statement that retired them, compromised keys never). Chains are
+verified append-only: consecutive sequences, each statement linked to its
+predecessor's canonical digest, each signed by a key the predecessor had
+usable, and key status moving only forward.
+
+The trust policy is ported with Go⇄JS parity from `internal/issuer` and
+`internal/attest`:
+
+- `Trusted` and `PinTrust` (with rollback and fork refusal, lineage replacement
+  and the superseded-key retirement window);
+- `sift-trust/v1` entries keep the statement-derived fields (status, window,
+  lineage, sequence, statement), so a pinned key is never silently downgraded
+  to an eternal hand pin;
+- `LookupAt` fails closed: a compromised key is never accepted, a malformed
+  window is a refusal, and a superseded key expires exclusively at its
+  retirement second (certificate timestamps are coarser than rotations).
+
+One deliberate difference is documented and tested: Go's `Trusted` returns
+true when *no* pin is configured (callers read that as "self-consistent only").
+The UI uses `pinDecision`, which requires a real pin, so a valid chain is shown
+as `VALID CHAIN · UNPINNED ISSUER CHAIN` until statement 0 is pinned. The chain
+verdict and the identity pin are displayed separately.
+
+`translog.mjs` mirrors `internal/translog` and the `trustkernel` RFC 6962
+primitives: leaf/node/root hashing, inclusion and consistency proof
+verification, tree-head and witness-cosignature signed bytes, and bundle
+verification. The VPMP Merkle tree is a different construction (its leaf hash
+binds the index), so it is not reused. `scripts/verify-cert-parity.sh` checks a
+real log with genuine issuer and revocation bundles, wrong leaf, wrong root,
+truncated path, bad head signature, bad witness and consistency proofs; Go and
+JS agree on every case.
 
 ## Security posture
 

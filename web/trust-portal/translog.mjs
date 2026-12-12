@@ -264,6 +264,8 @@ export async function verifyTranslogBundle(bundle, artifact, { logKey = null, wi
       auditPath: bundle.auditPath,
       treeHeadKey: bundle.treeHead.publicKey,
       treeHeadOk: false,
+      logKeyPinned: !!logKey,
+      witnessKeyPinned: !!witnessKey,
       inclusionOk: false,
       witness: bundle.witness ? 'invalid' : 'absent',
       witnessKey: bundle.witness?.witnessKey || '',

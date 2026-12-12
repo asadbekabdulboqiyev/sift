@@ -20,8 +20,15 @@ import {
   findTrustedIssuer,
   verifyLocally,
 } from './core.mjs';
-import { verifyCertificate, signedPayload } from './certificate.mjs';
+import { verifyCertificate, signedPayload, parseRFC3339Nano } from './certificate.mjs';
 import { checkAttachedRevocation } from './revocation.mjs';
+import {
+  parseIssuerStatement, validateIssuerStatement, verifyIssuerChain, pinDecision,
+  pinTrust, trustEntries, trustStoreDocument, lookupTrustAt, issuerDigest,
+  issuerKeyUsableAt, marshalIssuerStatement,
+} from './issuer.mjs';
+import { parseTranslogBundle, verifyTranslogBundle } from './translog.mjs';
+import { utf8, bytesToHex } from '../verifier/vpmp.mjs';
 import { t } from './i18n.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -51,6 +58,8 @@ const state = {
   lastDurationMs: 0,
   mode: 'vpmp',
   cert: null,
+  issuer: null,
+  issuerAt: '',
   worker: null,
   workerUrl: '',
   workerSeq: 0,
@@ -113,6 +122,19 @@ function looksLikeCertificate(v) {
   return !!v && typeof v === 'object' && /^ss-cert\//.test(String(v.version || '')) && v.assessment && typeof v.assessment === 'object';
 }
 
+function looksLikeIssuer(v) {
+  return !!v && typeof v === 'object' && v.version === 'sift-issuer/v1' && typeof v.issuer === 'string';
+}
+
+function looksLikeIssuerChain(v) {
+  return looksLikeIssuer(v) || (Array.isArray(v) && v.length > 0 && v.every(looksLikeIssuer));
+}
+
+// An issuer proof is a statement plus a transparency-log bundle.
+function looksLikeIssuerProof(v) {
+  return !!v && typeof v === 'object' && looksLikeIssuer(v.statement) && !!v.bundle;
+}
+
 function hasKey(lang, key) {
   return t(lang, key) !== key;
 }
@@ -151,6 +173,7 @@ function applyI18n() {
 function rerenderAll() {
   applyI18n();
   if (state.mode === 'cert') renderCertificate();
+  else if (state.mode === 'issuer') renderIssuerChain();
   else render(state.result);
   renderRegistry();
   renderBatch();
@@ -660,7 +683,7 @@ async function handleCertificate(cert) {
     result.errors.push({ name: 'revoked', detail });
   }
   const entry = findTrustedIssuer(allTrust(), cert.public_key || '');
-  state.cert = { cert, result, pinned: !!entry, trustLabel: entry?.label || '' };
+  state.cert = { cert, result, revocation, pinned: !!entry, trustLabel: entry?.label || '' };
   state.mode = 'cert';
   renderCertificate();
 }
@@ -712,6 +735,8 @@ function renderCertificate() {
   renderCertFacts(s);
   renderCertChecks(result);
   renderCertPinRow(s);
+  renderIssuerCard(s);
+  renderTranslogCard(s.revocation?.bundle, 'revocation');
   document.dispatchEvent(new CustomEvent('sift:verify', { detail: { mode: 'cert', valid: !!result.valid } }));
 }
 
@@ -789,6 +814,18 @@ function renderCertSteps({ cert, result }) {
     li.append(body);
     list.append(li);
   }
+
+  // 05 the revocation's transparency-log proof, when one is attached
+  const bundle = state.cert?.revocation?.bundle;
+  if (bundle) {
+    const { li, head } = stepShell(5, 'translog.title');
+    li.dataset.status = bundle.ok ? 'ok' : 'bad';
+    head.append(statusChip(bundle.ok ? 'ok' : 'bad', t(state.lang, bundle.ok ? 'inspector.pass' : 'inspector.fail')));
+    const body = el('div', 'step-body');
+    body.append(translogRows(bundle));
+    li.append(body);
+    list.append(li);
+  }
 }
 
 function renderCertFacts({ cert, pinned, trustLabel }) {
@@ -860,6 +897,386 @@ function renderCertPinRow({ cert, pinned, trustLabel }) {
   }
 }
 
+/* -------------------------- issuer statements ---------------------------- */
+
+// trustSource names where a pinned key came from. Exact key equality is the
+// identity; the label is display only.
+function trustSource(entry) {
+  if (!entry) return 'none';
+  if (normalizeTrustStore(state.trustStore).some((e) => e.key === entry.key)) return 'shipped';
+  if (state.rememberedPins.some((e) => e.key === entry.key)) return 'remembered';
+  if (state.sessionPins.some((e) => e.key === entry.key)) return 'session';
+  return 'none';
+}
+
+async function handleIssuerChain(value) {
+  let chain;
+  let translog = null;
+  try {
+    if (looksLikeIssuerProof(value)) {
+      chain = [parseIssuerStatement(value.statement)];
+      const bundle = parseTranslogBundle(value.bundle);
+      translog = await verifyTranslogBundle(bundle, utf8(marshalIssuerStatement(chain[0])));
+      if (translog.ok && bundle.anchor.kind !== 'issuer') {
+        translog.ok = false;
+        translog.error = 'the inclusion proof is not an issuer anchor';
+      }
+    } else {
+      chain = (Array.isArray(value) ? value : [value]).map(parseIssuerStatement);
+    }
+  } catch (e) {
+    state.result = { kind: 'error', reason: e?.message || String(e) };
+    render(state.result);
+    return;
+  }
+
+  const result = { valid: true, checks: [], errors: [] };
+  try {
+    // A single mid-chain statement cannot prove its history: validate it, and
+    // say so, rather than pretending the chain was checked.
+    if (chain.length === 1 && chain[0].sequence > 0n) await validateIssuerStatement(chain[0]);
+    else await verifyIssuerChain(chain);
+  } catch (e) {
+    result.valid = false;
+    result.errors.push({ name: 'chain', detail: e.message });
+  }
+  if (chain.length === 1 && chain[0].sequence > 0n) {
+    result.checks.push({ name: 'chain-history', ok: false, detail: `statement ${chain[0].sequence}: the earlier statements were not supplied, so the history is not verified` });
+  }
+  for (let i = 0; i < chain.length; i++) {
+    const st = chain[i];
+    result.checks.push({ name: `statement-${i}`, ok: true, detail: `#${st.sequence} · ${st.issuedAt} · ${st.keys.length} keys · signer ${shortKey(st.signerKey)}` });
+  }
+  if (translog) {
+    if (!translog.ok) result.errors.push({ name: 'inclusion', detail: translog.error });
+    result.checks.push({ name: 'issuer-logged', ok: translog.ok, detail: translog.ok ? `included at leaf ${translog.detail.leafIndex} of ${translog.detail.treeSize}` : translog.error });
+    if (!translog.ok) result.valid = false;
+  }
+
+  state.issuer = { chain, result, translog, decision: pinDecision(allTrust(), chain) };
+  state.mode = 'issuer';
+  if (!state.issuerAt && chain.length) state.issuerAt = chain[chain.length - 1].issuedAt;
+  renderIssuerChain();
+}
+
+function renderIssuerChain() {
+  const s = state.issuer;
+  if (!s) return;
+  const { chain, result, decision } = s;
+  const head = chain[chain.length - 1];
+  const stateName = result.valid ? (decision.pinned ? 'verified' : 'unpinned') : 'invalid';
+
+  const verdict = $('verdict');
+  verdict.dataset.state = stateName;
+  $('verdictSeal').innerHTML = sealSvg(stateName);
+  $('verdictBadge').textContent = t(state.lang, `issuer.${stateName}`);
+  $('verdictTitle').textContent = t(state.lang, `issuer.${stateName}Title`);
+  $('verdictSub').textContent = t(state.lang, `issuer.${stateName}Sub`);
+
+  const reason = $('verdictReason');
+  if (!result.valid && result.errors.length) {
+    reason.textContent = `${result.errors[0].name}: ${result.errors[0].detail}`;
+    reason.hidden = false;
+  } else {
+    reason.textContent = '';
+    reason.hidden = true;
+  }
+  $('verdictHints').hidden = true;
+  $('shareLink').hidden = true;
+
+  fillMeta([
+    [t(state.lang, 'meta.issuer'), head.issuer || ''],
+    [t(state.lang, 'issuer.headSequence'), String(head.sequence)],
+    [t(state.lang, 'issuer.headDigest'), shortKey(issuerDigest(head))],
+    [t(state.lang, 'meta.timestamp'), head.issuedAt || ''],
+    [t(state.lang, 'issuer.lineage'), shortKey(issuerDigest(chain[0]))],
+  ]);
+
+  renderIssuerSteps(s);
+  renderIssuerFacts(s);
+  renderIssuerChecks(s);
+  renderIssuerPinRow(s);
+  $('issuerCard').hidden = true;
+  renderTranslogCard(s.translog, 'issuer');
+  document.dispatchEvent(new CustomEvent('sift:verify', { detail: { mode: 'issuer', valid: !!result.valid } }));
+}
+
+function renderIssuerSteps({ chain, result, decision }) {
+  const list = $('steps');
+  list.textContent = '';
+  const head = chain[chain.length - 1];
+
+  // 01 the append-only chain
+  {
+    const { li, head: h } = stepShell(1, 'issuer.step.chain');
+    li.dataset.status = result.valid ? 'ok' : 'bad';
+    h.append(statusChip(result.valid ? 'ok' : 'bad', t(state.lang, result.valid ? 'inspector.pass' : 'inspector.fail')));
+    const body = el('div', 'step-body');
+    body.append(el('p', 'step-hint', t(state.lang, 'issuer.step.chainHint')));
+    body.append(kv([
+      [t(state.lang, 'issuer.statementCount'), String(chain.length)],
+      [t(state.lang, 'issuer.headSequence'), String(head.sequence)],
+      [t(state.lang, 'issuer.headDigest'), shortKey(issuerDigest(head), 18, 12)],
+      [t(state.lang, 'issuer.lineage'), shortKey(issuerDigest(chain[0]), 18, 12)],
+    ]));
+    li.append(body);
+    list.append(li);
+  }
+
+  // 02 Ed25519 over every statement
+  {
+    const { li, head: h } = stepShell(2, 'issuer.step.signatures');
+    li.dataset.status = result.valid ? 'ok' : 'bad';
+    h.append(statusChip(result.valid ? 'ok' : 'bad', t(state.lang, result.valid ? 'inspector.pass' : 'inspector.fail')));
+    const body = el('div', 'step-body');
+    body.append(kv([
+      [t(state.lang, 'issuer.algorithm'), 'Ed25519'],
+      [t(state.lang, 'step.key'), head.signerKey],
+      [t(state.lang, 'meta.fingerprint'), keyFingerprint(head.signerKey) || ''],
+      [t(state.lang, 'step.sig'), shortKey(head.signature || '', 18, 10)],
+    ]));
+    li.append(body);
+    list.append(li);
+  }
+
+  // 03 key history and the user-chosen instant
+  {
+    const { li, head: h } = stepShell(3, 'issuer.step.keys');
+    const atNs = parseRFC3339Nano(state.issuerAt);
+    li.dataset.status = atNs === null ? 'na' : 'ok';
+    h.append(statusChip(atNs === null ? 'na' : 'ok', t(state.lang, atNs === null ? 'inspector.na' : 'inspector.pass')));
+    const body = el('div', 'step-body');
+    body.append(el('p', 'step-hint', t(state.lang, 'issuer.step.keysHint')));
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'at-input';
+    input.value = state.issuerAt;
+    input.setAttribute('aria-label', t(state.lang, 'issuer.atLabel'));
+    input.addEventListener('change', () => {
+      state.issuerAt = input.value;
+      renderIssuerChain();
+    });
+    body.append(input);
+    for (const k of head.keys) {
+      const usable = atNs === null ? null : issuerKeyUsableAt(head, k.key, atNs);
+      const row = el('div', `check ${usable ? 'ok' : 'bad'}`);
+      row.append(
+        el('span', 'mark', usable === null ? '?' : usable ? '✓' : '✗'),
+        el('span', 'name', `${k.status} · ${shortKey(k.key)}`),
+        el('span', 'detail', `${k.notBefore || '…'} → ${k.notAfter || '…'}`),
+      );
+      body.append(row);
+    }
+    li.append(body);
+    list.append(li);
+  }
+
+  // 04 identity pin, separate from chain validity
+  {
+    const { li, head: h } = stepShell(4, 'issuer.step.pin');
+    li.dataset.status = decision.pinned ? 'ok' : 'na';
+    h.append(statusChip(decision.pinned ? 'ok' : 'na', t(state.lang, decision.pinned ? 'inspector.pass' : 'inspector.na')));
+    const body = el('div', 'step-body');
+    body.append(el('p', 'step-hint', t(state.lang, 'issuer.step.pinHint')));
+    body.append(kv([
+      [t(state.lang, 'issuer.check.pin'), t(state.lang, decision.pinned ? 'issuer.yes' : 'issuer.no')],
+      [t(state.lang, 'issuer.matchedBy'), decision.matchedBy || '—'],
+      [t(state.lang, 'issuer.pinReason'), decision.reason || '—'],
+    ]));
+    li.append(body);
+    list.append(li);
+  }
+}
+
+function renderIssuerFacts({ chain, decision }) {
+  $('factsEmpty').hidden = true;
+  $('factsBody').hidden = false;
+  $('histWrap').hidden = true;
+  const head = chain[chain.length - 1];
+  const table = $('factTable');
+  table.textContent = '';
+  const rows = [
+    [t(state.lang, 'meta.issuer'), head.issuer || ''],
+    [t(state.lang, 'issuer.statementCount'), String(chain.length)],
+    [t(state.lang, 'issuer.headSequence'), String(head.sequence)],
+    [t(state.lang, 'issuer.headDigest'), shortKey(issuerDigest(head), 16, 12)],
+    [t(state.lang, 'issuer.lineage'), shortKey(issuerDigest(chain[0]), 16, 12)],
+    [t(state.lang, 'meta.timestamp'), head.issuedAt || ''],
+    [t(state.lang, 'issuer.trustSource'), decision.pinned ? t(state.lang, 'trust.pinned') : t(state.lang, 'issuer.notPinned')],
+  ];
+  for (const [k, v] of rows) {
+    const row = el('div');
+    row.append(el('dt', null, k), el('dd', null, v || '—'));
+    table.append(row);
+  }
+}
+
+function renderIssuerChecks({ result }) {
+  const checks = $('checks');
+  checks.textContent = '';
+  let ok = 0;
+  for (const c of result.checks) {
+    if (c.ok) ok++;
+    const row = el('div', `check ${c.ok ? 'ok' : 'bad'}`);
+    const label = hasKey(state.lang, `issuer.check.${c.name}`) ? t(state.lang, `issuer.check.${c.name}`) : c.name;
+    row.append(el('span', 'mark', c.ok ? '✓' : '✗'), el('span', 'name', label), el('span', 'detail', c.detail));
+    checks.append(row);
+  }
+  $('ledgerSummary').textContent = `${ok} ${t(state.lang, 'inspector.pass')} · ${result.checks.length - ok} ${t(state.lang, 'inspector.fail')}`;
+  const errors = $('errors');
+  errors.textContent = '';
+  for (const e of result.errors) errors.append(el('div', 'error-item', `${e.name}: ${e.detail}`));
+  $('errorsWrap').hidden = result.errors.length === 0;
+  $('warningsWrap').hidden = true;
+}
+
+function renderIssuerPinRow({ chain, decision }) {
+  const pinRow = $('pinRow');
+  pinRow.textContent = '';
+  if (!decision.pinned) {
+    const btn = el('button', 'btn', t(state.lang, 'issuer.pinSession'));
+    btn.type = 'button';
+    btn.addEventListener('click', () => pinChain('session'));
+    const remember = el('button', 'btn ghost', t(state.lang, 'issuer.pinDevice'));
+    remember.type = 'button';
+    remember.addEventListener('click', () => pinChain('remembered'));
+    pinRow.append(btn, remember, el('span', 'pin-note', t(state.lang, 'issuer.pinNote')));
+    pinRow.hidden = false;
+    return;
+  }
+  const source = trustSource(decision.entry);
+  pinRow.append(el('span', 'pin-note', `${t(state.lang, 'trust.pinned')} · ${source === 'none' ? 'session' : t(state.lang, `registry.source.${source}`)} · #${decision.entry?.sequence ?? 0}`));
+  pinRow.hidden = false;
+}
+
+// pinChain records the whole verified chain in the chosen registry layer. The
+// head is authoritative: old entries of this lineage are replaced, never merged.
+async function pinChain(dest) {
+  const s = state.issuer;
+  if (!s) return;
+  const lineage = issuerDigest(s.chain[0]);
+  const shipped = new Set(normalizeTrustStore(state.trustStore).map((e) => e.key));
+  const keep = (e) => shipped.has(e.key) || e.lineage !== lineage;
+  state.sessionPins = state.sessionPins.filter(keep);
+  state.rememberedPins = state.rememberedPins.filter(keep);
+  try {
+    const { store } = await pinTrust(allTrust(), s.chain);
+    const fresh = trustStoreDocument(trustEntries(store).filter((e) => e.lineage === lineage && !shipped.has(e.key))).issuers;
+    if (dest === 'remembered') {
+      state.rememberedPins.push(...fresh);
+      saveRememberedPins();
+    } else {
+      state.sessionPins.push(...fresh);
+    }
+    $('registryNote').textContent = t(state.lang, 'issuer.pinnedNote');
+  } catch (e) {
+    $('registryNote').textContent = e?.message || String(e);
+  }
+  await retrust();
+}
+
+/* ---------------------- issuer & translog inspector ---------------------- */
+
+function renderIssuerCard({ cert }) {
+  const card = $('issuerCard');
+  const body = $('issuerCardBody');
+  if (!card || !body) return;
+  card.hidden = false;
+  body.textContent = '';
+
+  const key = String(cert.public_key || '').toLowerCase();
+  const entry = trustEntries(allTrust()).find((e) => e.key === key) || null;
+  const source = trustSource(entry);
+  const signedAt = parseRFC3339Nano(cert.signed_at || '');
+  const usable = entry && signedAt !== null ? !!lookupTrustAt(allTrust(), key, signedAt) : null;
+  const rows = [
+    [t(state.lang, 'meta.fingerprint'), keyFingerprint(key) || '—'],
+    [t(state.lang, 'facts.key'), key || '—'],
+    [t(state.lang, 'issuer.algorithm'), 'Ed25519'],
+    [t(state.lang, 'issuer.trustSource'), source === 'none' ? t(state.lang, 'issuer.notPinned') : t(state.lang, `registry.source.${source}`)],
+    [
+      t(state.lang, 'issuer.pinnedStatement'),
+      entry?.statement
+        ? `#${entry.sequence ?? 0} · ${entry.status || 'active'} · ${entry.notBefore || '…'} → ${entry.notAfter || '…'}`
+        : t(state.lang, 'issuer.noStatement'),
+    ],
+    [t(state.lang, 'issuer.lineage'), entry?.lineage ? shortKey(entry.lineage) : '—'],
+    [t(state.lang, 'issuer.usableAtSigning'), usable === null ? t(state.lang, 'issuer.na') : t(state.lang, usable ? 'issuer.yes' : 'issuer.no')],
+  ];
+  const dl = el('dl', 'fact-table');
+  for (const [k, v] of rows) {
+    const row = el('div');
+    row.append(el('dt', null, k), el('dd', null, v));
+    dl.append(row);
+  }
+  body.append(dl);
+}
+
+// translogRows renders a bundle verification result: the commitment fields
+// first, then the Merkle path from the leaf to the signed root.
+function translogRows(bundle) {
+  const frag = document.createDocumentFragment();
+  const d = bundle.detail || {};
+  const rows = [
+    [t(state.lang, 'translog.anchor'), `${d.anchor?.kind || '—'}${d.anchor?.id ? ` · ${d.anchor.id}` : ''}`],
+    [t(state.lang, 'translog.leaf'), `${d.leafIndex} / ${d.treeSize}`],
+    [t(state.lang, 'translog.root'), shortKey(d.rootHash, 16, 12)],
+    [t(state.lang, 'translog.inclusion'), t(state.lang, d.inclusionOk ? 'issuer.yes' : 'issuer.no')],
+    [t(state.lang, 'translog.head'), `${t(state.lang, d.treeHeadOk ? 'issuer.yes' : 'issuer.no')} · ${shortKey(d.treeHeadKey)}`],
+    [
+      t(state.lang, 'translog.witness'),
+      d.witness === 'verified' ? t(state.lang, 'translog.witnessVerified') : d.witness === 'absent' ? t(state.lang, 'translog.witnessAbsent') : t(state.lang, 'translog.witnessInvalid'),
+    ],
+  ];
+  const dl = el('dl', 'fact-table');
+  for (const [k, v] of rows) {
+    const row = el('div');
+    row.append(el('dt', null, k), el('dd', null, v));
+    dl.append(row);
+  }
+  frag.append(dl);
+
+  if (!d.logKeyPinned) frag.append(el('p', 'micro-note', t(state.lang, 'translog.tofuNote')));
+  if (d.trace?.length) {
+    frag.append(el('div', 'micro-label', t(state.lang, 'translog.step')));
+    frag.append(el('p', 'micro-note', t(state.lang, 'translog.stepHint')));
+    const list = el('ol', 'merkle-path');
+    for (let i = 0; i < d.trace.length; i++) {
+      const st = d.trace[i];
+      const li = el('li');
+      li.append(
+        el('span', 'merkle-pos', `#${i} ${st.side}`),
+        el('code', 'merkle-hash', shortKey(bytesToHex(st.sibling))),
+        el('span', 'merkle-arrow', '→'),
+        el('code', 'merkle-hash', shortKey(bytesToHex(st.acc))),
+      );
+      list.append(li);
+    }
+    frag.append(list);
+    frag.append(el('p', 'micro-note', `${t(state.lang, 'translog.computedRoot')}: ${shortKey(bytesToHex(d.trace[d.trace.length - 1].acc), 16, 12)}`));
+  }
+  if (!bundle.ok && bundle.error) frag.append(el('div', 'error-item', bundle.error));
+  return frag;
+}
+
+function renderTranslogCard(bundle, kind) {
+  const card = $('translogCard');
+  if (!card) return;
+  if (!bundle || !bundle.detail) {
+    card.hidden = true;
+    card.textContent = '';
+    return;
+  }
+  card.hidden = false;
+  card.textContent = '';
+  const head = el('div', 'card-head');
+  head.append(
+    el('span', 'micro-label', t(state.lang, 'translog.title')),
+    statusChip(bundle.ok ? 'ok' : 'bad', t(state.lang, bundle.ok ? 'translog.verified' : 'translog.unverified')),
+  );
+  card.append(head, translogRows(bundle));
+}
+
 /* ------------------------------ verifying -------------------------------- */
 
 async function verifyNow() {
@@ -895,6 +1312,15 @@ async function verifyNow() {
 }
 
 async function handlePayload(text) {
+  try {
+    const v = JSON.parse(text);
+    if (looksLikeIssuerChain(v) || looksLikeIssuerProof(v)) {
+      await handleIssuerChain(v);
+      return;
+    }
+  } catch {
+    /* not JSON: the normal payload path explains it */
+  }
   const parsed = parsePayloadText(text);
   if (parsed.error) {
     state.result = { kind: 'error', reason: parsed.error };
@@ -969,6 +1395,9 @@ async function retrust() {
     state.cert.pinned = !!entry;
     state.cert.trustLabel = entry?.label || '';
     renderCertificate();
+  } else if (state.mode === 'issuer' && state.issuer) {
+    state.issuer.decision = pinDecision(allTrust(), state.issuer.chain);
+    renderIssuerChain();
   } else if (state.bundleText) {
     await verifyNow();
   }
@@ -1090,15 +1519,21 @@ async function handleFiles(fileList) {
         continue;
       }
       const r = await extractAttestation(f.name, bytes);
-      if (r.error && /\.json$/i.test(f.name)) {
+      if (/\.json$/i.test(f.name)) {
         try {
           const v = JSON.parse(new TextDecoder().decode(bytes));
+          // A certificate or issuer artifact is identified by its own shape,
+          // even when the generic extractor thought it saw something else.
           if (looksLikeCertificate(v)) {
             parsed.push({ name: f.name, certificate: v });
             continue;
           }
+          if (looksLikeIssuerChain(v) || looksLikeIssuerProof(v)) {
+            parsed.push({ name: f.name, issuerChain: v });
+            continue;
+          }
         } catch {
-          /* not JSON: keep the extraction error */
+          /* not JSON: keep the extraction result */
         }
       }
       parsed.push({ name: f.name, ...r });
@@ -1121,12 +1556,17 @@ async function handleFiles(fileList) {
     }
   }
 
-  const notes = parsed.map((p) => `${p.name}: ${p.certificate ? 'certificate' : p.error || p.source || 'ok'}`);
+  const notes = parsed.map((p) => `${p.name}: ${p.certificate ? 'certificate' : p.issuerChain ? 'issuer statement' : p.error || p.source || 'ok'}`);
   $('dropNote').textContent = notes.join(' · ');
 
   const certs = parsed.filter((p) => p.certificate);
   if (certs.length) {
     await handleCertificate(certs[certs.length - 1].certificate);
+    return;
+  }
+  const issuers = parsed.filter((p) => p.issuerChain);
+  if (issuers.length) {
+    await handleIssuerChain(issuers[issuers.length - 1].issuerChain);
     return;
   }
 
@@ -1338,6 +1778,20 @@ function selectTab(name) {
 /* -------------------------------- export -------------------------------- */
 
 function downloadVerdict() {
+  if (state.mode === 'issuer' && state.issuer) {
+    const { chain, result, decision, translog } = state.issuer;
+    downloadJson(`sift-issuer-verdict-${issuerDigest(chain[chain.length - 1]).slice(0, 12)}.json`, {
+      format: 'sift-trust-portal-issuer-verdict/v1',
+      generated_at: new Date().toISOString(),
+      pinned: decision.pinned,
+      matched_by: decision.matchedBy,
+      pin_reason: decision.reason,
+      chain,
+      verdict: result,
+      translog: translog || null,
+    });
+    return;
+  }
   if (state.mode === 'cert' && state.cert) {
     const { cert, result, pinned, trustLabel } = state.cert;
     downloadJson(`sift-cert-verdict-${String(cert.certificate_id || 'cert').slice(0, 20)}.json`, {

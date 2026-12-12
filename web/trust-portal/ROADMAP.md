@@ -1,57 +1,53 @@
 # Trust portal roadmap
 
-The portal verifies, entirely offline: VPMP load-test bundles, `ss-cert/v2/v3`
-audit certificates, attached revocations, and `sift-issuer/v1` statements and
-chains. Everything below is the remaining work, with the exact Go source and
-the verification method for each item. Each item must land with a Go⇄JS parity
-case before it is claimed in the UI.
+Status: all three items below are delivered and Go⇄JS parity-tested
+(2026-12-12). The verifier sources are `web/trust-portal/{certificate,
+revocation,translog,issuer}.mjs`; parity drivers are `cert-tools.go`,
+`cert-verify-cli.mjs` and `scripts/verify-cert-parity.sh`.
 
-## 1. Trust policy: `Trusted` and `PinTrust`
+## 1. Trust policy: `Trusted` and `PinTrust` — delivered
 
-- Go: `internal/issuer/issuer.go` (`Trusted`, `PinTrust`, and the `attest`
-  trust-store helpers they use).
-- What it decides: whether a chain's first statement is *yours* by comparing
-  its digest or a key against an out-of-band pin, then folding the chain's key
-  history into a `sift-trust/v1` store entry. `VerifyChain` proves a chain is
-  internally consistent; this layer establishes identity.
-- Port into `web/trust-portal/issuer.mjs`, keeping the rule that a
-  compromised key is never trusted and that a pin is exact equality.
-- Fixtures: extend `web/trust-portal/cert-tools.go` with `pin` cases (matching
-  digest, matching key, non-matching pin, compromised key). Extend
-  `scripts/verify-cert-parity.sh` with the same assertion pattern as the
-  chain cases: both verifiers must agree on the verdict for every fixture.
+`issuer.mjs` ports `Trusted`, `PinTrust` (rollback/fork refusal, lineage
+replacement, retirement window), the `sift-trust/v1` entry model and
+`LookupAt`'s fail-closed window rules. Fixtures cover digest pin, key pin,
+non-matching pins, no pin, a compromised key, the retirement second boundary,
+rollback and re-pin.
 
-## 2. Transparency-log proofs
+The UI's pin action (`pinChain`) writes a whole verified chain into the session
+or device registry and never treats "no pin" as trusted: Go's `Trusted`
+returns true with no configured pin, `pinDecision` does not. Both behaviours
+are asserted.
 
-- Go: `internal/translog` (the `Bundle` type used by `issuer.Proof` and
-  `revocation.Proof`).
-- What it proves: that a statement was *published* in an append-only log, not
-  just minted, and that it was not backdated. The portal currently reports an
-  attached bundle as `unverified (not ported)` in both proof checkers -
-  never as verified.
-- Port the RFC 6962 inclusion (and, if the Go bundle carries it, consistency)
-  verification into JavaScript, reusing the Merkle helpers that
-  `web/verifier/vpmp.mjs` already has, plus the log/witness key checks.
-- Fixtures: generate a logged statement with a local log in `cert-tools.go`;
-  parity must cover a genuine bundle, a wrong leaf, a wrong root and a
-  truncated proof.
+## 2. Transparency-log proofs — delivered
 
-## 3. Issuer chain UI
+`translog.mjs` implements the RFC 6962 primitives from `trustkernel`
+(leaf/node/root, inclusion, consistency), the `sift-translog-bundle/v1`
+verifier (`VerifyBundle` semantics, anchor match, head signature, witness
+cosignature, pinned-key refusal), and the tree-head/cosignature formats.
+Attached bundles on issuer and revocation proofs are now verified in both
+checkers, and the Proof pipeline shows the leaf index, tree size, signed root,
+signature/witness status and the leaf-to-root Merkle path.
 
-- Show the statement history: sequence, issued_at, signer, and every key with
-  its status and validity window, plus whether the signer was usable when the
-  next statement was issued.
-- Display `KeyUsableAt` for a user-chosen instant so an auditor can ask "was
-  this key trusted when the certificate was signed?".
-- The chain verdict must stay separate from the trust pin: a valid chain is
-  not a trusted chain until the first statement is pinned.
+Fixtures: a real log with two decoy entries around the issuer and revocation
+statements, a signed head, a witness cosignature, genuine bundles for both,
+and tampered copies (wrong leaf, wrong root, truncated path, bad head
+signature, bad witness) plus consistency proofs.
 
-## Where to continue
+## 3. Issuer chain UI — delivered
 
-- Verifier sources: `web/trust-portal/{certificate,revocation,issuer}.mjs`.
-- Parity drivers: `web/trust-portal/cert-tools.go` (Go) and
-  `web/trust-portal/cert-verify-cli.mjs` (JS), compared by
-  `scripts/verify-cert-parity.sh`.
-- Gates: `make verifier` (tests, coverage ratchet, both parity checks) and
-  `make verify` (the full Go gate). `node web/trust-portal/browser-smoke.mjs`
-  drives the built page in headless Chrome.
+Dropping an issuer statement, a chain, or a statement+bundle proof renders the
+statement history (sequence, issued_at, signer), every head key with its status
+and validity window, a user-chosen instant evaluated with `KeyUsableAt`, and
+the pin decision kept separate from the chain verdict. Certificates get an
+expandable Issuer & key inspector showing the key fingerprint, Ed25519, the
+trust source (shipped/session/device/none), the pinned statement and whether
+the key was usable at `signed_at`.
+
+## Known limits (stated, not hidden)
+
+- Log and witness identity keys cannot be pinned from the UI yet: bundles are
+  verified against the head's own key (trust on first use) and the card says
+  so. Inclusion is always verified against the signed root.
+- A single mid-chain statement can be validated but its history cannot be
+  verified without the earlier statements; the UI says that instead of
+  claiming the chain was checked.

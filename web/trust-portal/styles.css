@@ -552,3 +552,21 @@ body {
   .batch-row.head span:nth-child(n + 3) { display: none; }
   .diff-row { grid-template-columns: 1fr; gap: 2px; }
 }
+
+/* Issuer & key inspector, and the transparency-log proof view. */
+.inspector-card { margin-top: 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
+.inspector-card > summary { cursor: pointer; padding: 10px 12px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+.inspector-card > summary:hover { color: var(--ink); }
+.inspector-card > div { padding: 0 12px 6px; }
+.inspector-card .fact-table { margin-bottom: 8px; }
+.translog-card { margin-top: 18px; border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; background: var(--panel); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.card-head .micro-label { margin: 0; }
+.merkle-path { list-style: none; margin: 8px 0 0; padding: 0; font-family: var(--mono); font-size: 11px; }
+.merkle-path li { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
+.merkle-path li:last-child { border-bottom: 0; }
+.merkle-pos { color: var(--muted); min-width: 62px; }
+.merkle-hash { color: var(--ink-2); }
+.merkle-arrow { color: var(--accent); }
+.at-input { width: 100%; box-sizing: border-box; margin: 4px 0 10px; padding: 7px 9px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-family: var(--mono); font-size: 11.5px; }
+.at-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

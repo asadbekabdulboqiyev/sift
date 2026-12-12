@@ -56,6 +56,10 @@ const MIME = {
 
 function harness(mode, payload) {
   const urlMode = mode === 'url';
+  const fixture = (name) => readFileSync(join(here, 'sample', 'certificates', name), 'utf8');
+  const issuerChain = fixture('issuer-chain-fresh.json');
+  const loggedRevocation = fixture('translog-revocation.json');
+  const badWitness = fixture('translog-bad-witness.json');
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>pending</title></head>
 <body>
@@ -147,6 +151,37 @@ f.addEventListener('load', async () => {
       fi3.dispatchEvent(new Event('change', { bubbles: true }));
       await p;
       out.revoked = v.dataset.state + '|' + badge();
+
+      const dropJson = async (text, name) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File([text], name, { type: 'application/json' }));
+        const input = d.getElementById('fileInput');
+        input.files = dt.files;
+        const done = once('sift:verify');
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await done;
+      };
+
+      // An issuer chain: valid but unpinned, then pinned by the button.
+      await dropJson(${JSON.stringify(issuerChain)}, 'issuer-chain.json');
+      out.issuer = v.dataset.state + '|' + badge();
+      const pinBtn = d.querySelector('#pinRow button');
+      if (pinBtn) {
+        p = once('sift:verify');
+        pinBtn.click();
+        await p;
+      }
+      out.issuerPin = v.dataset.state + '|' + badge();
+
+      // A certificate whose revocation carries a real transparency-log proof.
+      const logged = JSON.parse(d.getElementById('sample-revoked-certificate').textContent);
+      logged.revocation.bundle = JSON.parse(${JSON.stringify(loggedRevocation)}).bundle;
+      await dropJson(JSON.stringify(logged), 'revoked-logged.json');
+      out.revokedLogged = v.dataset.state + '|' + badge() + '|translog=' + !d.getElementById('translogCard').hidden + '|path=' + d.querySelectorAll('#translogCard .merkle-path li').length;
+
+      // A bundle whose witness signature is broken must be refused.
+      await dropJson(${JSON.stringify(badWitness)}, 'bad-witness.json');
+      out.badProof = v.dataset.state + '|' + badge() + '|translog=' + !d.getElementById('translogCard').hidden + '|title=' + d.getElementById('verdictTitle').textContent + '|steps=' + d.querySelectorAll('#steps li').length + '|note=' + d.getElementById('dropNote').textContent;
 
       p = once('sift:render');
       d.querySelector('[data-lang="uz"]').click();
@@ -311,6 +346,10 @@ try {
     ['cert=verified|VERIFIED', 'the signed certificate sample must verify as pinned'],
     ['certDrop=verified|VERIFIED', 'a dropped certificate JSON must verify'],
     ['revoked=invalid|REVOKED', 'a valid revocation must override the seal'],
+    ['issuer=unpinned|VALID CHAIN', 'a valid chain with no pin is UNPINNED, never trusted'],
+    ['issuerPin=verified|TRUSTED CHAIN', 'pinning the chain must flip it to trusted'],
+    ['revokedLogged=invalid|REVOKED|translog=true|path=2', 'a logged revocation must show its verified Merkle path'],
+    ['badProof=invalid|INVALID CHAIN|translog=true', 'a broken witness must be refused and still explained'],
     ['uzTab=Skan / havola', 'the Uzbek switch must translate the interface'],
   ]);
 } finally {

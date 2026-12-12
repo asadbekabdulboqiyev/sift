@@ -1,0 +1,37 @@
+[
+  {
+    "version": "sift-issuer/v1",
+    "issuer": "Sift Fresh Issuer",
+    "sequence": 0,
+    "keys": [
+      {
+        "key": "34b4d9043156cb6dcf0beb0a2949b7559c940d2bcb6dbe8c53a9b30278e3a746",
+        "status": "active",
+        "not_before": "2026-01-01T00:00:00Z",
+        "not_after": "2027-01-01T00:00:00Z"
+      }
+    ],
+    "issued_at": "2026-05-01T00:00:00Z",
+    "signer_key": "34b4d9043156cb6dcf0beb0a2949b7559c940d2bcb6dbe8c53a9b30278e3a746",
+    "signature": "31b11a63074d2dd9e05e90136618c2156cc902c68e31d397f03db54f2bd56c9684605f56db95782ae542f3eb56ece1562413d2eaf585893035232cc654891d01"
+  },
+  {
+    "version": "sift-issuer/v1",
+    "issuer": "Sift Fresh Issuer",
+    "sequence": 1,
+    "previous_hash": "5f745bf811d05c91435ec163e86664f7bffd6f1e423cab3074fdaff24bf60e30",
+    "keys": [
+      {
+        "key": "34b4d9043156cb6dcf0beb0a2949b7559c940d2bcb6dbe8c53a9b30278e3a746",
+        "status": "superseded"
+      },
+      {
+        "key": "c853ad0f0cd2b619aea92ceec4fd56a24d6499d584ce79257e45cfd8139b60a7",
+        "status": "active"
+      }
+    ],
+    "issued_at": "2026-06-01T00:00:00Z",
+    "signer_key": "34b4d9043156cb6dcf0beb0a2949b7559c940d2bcb6dbe8c53a9b30278e3a746",
+    "signature": "5308c1ed02b4ca2d0c47736e92f910618771dabc1f1d0b9087f5d518c2d9564fbec09b50d6cb0946ddaf70dbc5470ebdeddece2eb8262cbba177a241d9a0db06"
+  }
+]

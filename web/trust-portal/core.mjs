@@ -429,9 +429,17 @@ export function latencyHistogram(bundleText) {
 export function normalizeTrustStore(store) {
   if (!store || typeof store !== 'object') return [];
   const list = Array.isArray(store.issuers) ? store.issuers : [];
+  const extra = ['issuer', 'status', 'not_before', 'not_after', 'lineage', 'statement'];
   return list
     .filter((e) => e && typeof e.key === 'string' && /^[0-9a-f]{64}$/i.test(e.key.trim()))
-    .map((e) => ({ key: e.key.trim().toLowerCase(), label: String(e.label || ''), added_at: String(e.added_at || '') }));
+    .map((e) => {
+      const out = { key: e.key.trim().toLowerCase(), label: String(e.label || ''), added_at: String(e.added_at || '') };
+      // Statement-derived fields are kept: dropping them would silently turn a
+      // pinned key into an eternal hand pin.
+      for (const f of extra) if (typeof e[f] === 'string' && e[f]) out[f] = e[f];
+      if (e.sequence !== undefined && e.sequence !== null) out.sequence = Number(e.sequence);
+      return out;
+    });
 }
 
 export function findTrustedIssuer(store, keyHex) {
