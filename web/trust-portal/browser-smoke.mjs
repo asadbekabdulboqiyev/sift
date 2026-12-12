@@ -20,7 +20,7 @@
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { existsSync, mkdtempSync, rmSync, openSync, closeSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, openSync, closeSync, readFileSync, readdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -64,6 +64,10 @@ function harness(mode, payload) {
   const chainPayload = fixture('issuer-chain-fresh.json');
   const otherLogProof = fixture('translog-issuer-other-log.json');
   const sameLogProof = fixture('translog-issuer.json');
+  const certParts = readdirSync(join(here, 'sample', 'certificates'))
+    .filter((n) => /^qr-cert-\d+\.png$/.test(n))
+    .sort()
+    .map((n) => readFileSync(join(here, 'sample', 'certificates', n)).toString('base64'));
   const chainParts = Array.from({ length: 14 }, (_, i) => readFileSync(join(here, 'sample', 'certificates', `qr-chain-${String(i).padStart(2, '0')}.png`)).toString('base64'));
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>pending</title></head>
@@ -85,7 +89,7 @@ f.addEventListener('load', async () => {
     if (document.title !== 'pending') return;
     const vv = d.getElementById('verdict');
     document.title = 'STUCK state=' + (vv ? vv.dataset.state : '?') + ' engine=' + (d.body.dataset.verifyEngine || '-') + ' reason=' + ((d.getElementById('verdictReason') || {}).textContent || '-').slice(0, 120);
-  }, 20000);
+  }, 120000);
   try {
     const v = d.getElementById('verdict');
     const badge = () => d.getElementById('verdictBadge').textContent;
@@ -279,6 +283,19 @@ f.addEventListener('load', async () => {
       // decoded, collected, and only the complete, digest-checked payload is
       // verified.
       {
+        // A whole certificate (101 KB) across fifty QR codes.
+        const dt = new DataTransfer();
+        for (const [i, b64] of ${JSON.stringify(certParts)}.entries()) {
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          dt.items.add(new File([bytes], 'qr-cert-' + i + '.png', { type: 'image/png' }));
+        }
+        const input = d.getElementById('fileInput');
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await waitUntil(() => badge() === 'VERIFIED', 90000);
+        out.qrCertificateParts = v.dataset.state + '|' + badge();
+      }
+      {
         const dt = new DataTransfer();
         for (const [i, b64] of ${JSON.stringify(chainParts)}.entries()) {
           const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -391,7 +408,7 @@ async function runChrome(url) {
       ws.addEventListener('error', reject, { once: true });
     });
 
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 1200; i++) {
       const r = await cdp(ws, 'Runtime.evaluate', { expression: 'document.title', returnByValue: true });
       const title = r.result?.value;
       if (title && title !== 'pending') return title;
@@ -469,6 +486,7 @@ try {
     ['qrChain=exact', 'a version-26 QR must round-trip a whole issuer chain byte for byte'],
     ['qrChainVerdict=verified|TRUSTED CHAIN', 'the issuer chain from a QR must verify and be pinned'],
     ['qrChainParts=verified|TRUSTED CHAIN', 'fourteen QR parts must reassemble into a verified chain'],
+    ['qrCertificateParts=verified|VERIFIED', 'fifty QR parts must reassemble into a verified certificate'],
     ['uzTab=Skan / havola', 'the Uzbek switch must translate the interface'],
   ]);
 } finally {

@@ -1423,6 +1423,10 @@ async function handlePayload(text) {
   }
   try {
     const v = JSON.parse(text);
+    if (looksLikeCertificate(v)) {
+      await handleCertificate(v);
+      return;
+    }
     if (looksLikeIssuerChain(v) || looksLikeIssuerProof(v)) {
       await handleIssuerChain(v);
       return;
