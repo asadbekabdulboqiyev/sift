@@ -60,6 +60,7 @@ function harness(mode, payload) {
   const issuerChain = fixture('issuer-chain-fresh.json');
   const loggedRevocation = fixture('translog-revocation.json');
   const badWitness = fixture('translog-bad-witness.json');
+  const qrBase64 = (name) => readFileSync(join(here, 'sample', 'certificates', name)).toString('base64');
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>pending</title></head>
 <body>
@@ -181,7 +182,45 @@ f.addEventListener('load', async () => {
 
       // A bundle whose witness signature is broken must be refused.
       await dropJson(${JSON.stringify(badWitness)}, 'bad-witness.json');
-      out.badProof = v.dataset.state + '|' + badge() + '|translog=' + !d.getElementById('translogCard').hidden + '|title=' + d.getElementById('verdictTitle').textContent + '|steps=' + d.querySelectorAll('#steps li').length + '|note=' + d.getElementById('dropNote').textContent;
+      out.badProof = v.dataset.state + '|' + badge() + '|translog=' + !d.getElementById('translogCard').hidden;
+
+      // Real QR images, decoded by jsQR and routed like a camera scan.
+      const waitUntil = async (fn, ms = 10000) => {
+        const t0 = Date.now();
+        while (Date.now() - t0 < ms) {
+          if (fn()) return true;
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        return false;
+      };
+      const dropPng = (b64, name) => {
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        const dt = new DataTransfer();
+        dt.items.add(new File([bytes], name, { type: 'image/png' }));
+        const input = d.getElementById('fileInput');
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+
+      // A short #vpmp= payload: decoded, then run through the real verifier.
+      dropPng(${JSON.stringify(qrBase64('qr-vpmp.png'))}, 'qr-vpmp.png');
+      await waitUntil(() => badge() === 'INVALID' && d.getElementById('dropNote').textContent.includes('qr-vpmp.png'));
+      out.qrVpmp = v.dataset.state + '|' + badge() + '|reason=' + (d.getElementById('verdictReason').textContent || '').slice(0, 24);
+
+      // A detached URL: routed, refused because a full signature cannot fit
+      // in a version-10 QR code (the encoders stop there).
+      dropPng(${JSON.stringify(qrBase64('qr-detached.png'))}, 'qr-detached.png');
+      await waitUntil(() => badge() === 'ERROR' && (d.getElementById('verdictReason').textContent || '').includes('sig'));
+      out.qrDetached = v.dataset.state + '|' + badge() + '|reason=' + (d.getElementById('verdictReason').textContent || '').slice(0, 24);
+
+      // Unparseable text, and a PNG with no QR code: explained, never a crash.
+      dropPng(${JSON.stringify(qrBase64('qr-garbage.png'))}, 'qr-garbage.png');
+      await waitUntil(() => (d.getElementById('verdictReason').textContent || '').includes('unrecognized'));
+      out.qrGarbage = v.dataset.state + '|' + badge() + '|reason=' + (d.getElementById('verdictReason').textContent || '').slice(0, 24);
+      const beforeBlank = v.dataset.state;
+      dropPng(${JSON.stringify(qrBase64('qr-blank.png'))}, 'qr-blank.png');
+      const blankExplained = await waitUntil(() => d.getElementById('dropNote').textContent.includes('No QR code'));
+      out.qrBlank = blankExplained + '|unchanged=' + (v.dataset.state === beforeBlank);
 
       p = once('sift:render');
       d.querySelector('[data-lang="uz"]').click();
@@ -350,6 +389,10 @@ try {
     ['issuerPin=verified|TRUSTED CHAIN', 'pinning the chain must flip it to trusted'],
     ['revokedLogged=invalid|REVOKED|translog=true|path=2', 'a logged revocation must show its verified Merkle path'],
     ['badProof=invalid|INVALID CHAIN|translog=true', 'a broken witness must be refused and still explained'],
+    ['qrVpmp=invalid|INVALID|reason=', 'a real QR image must decode into the VPMP verifier'],
+    ['qrDetached=error|ERROR|reason=sig', 'a detached QR URL must be routed and refused'],
+    ['qrGarbage=error|ERROR|reason=unrecognized', 'unparseable QR text must be an explained error'],
+    ['qrBlank=true|unchanged=true', 'a QR-less PNG must be reported without changing the verdict'],
     ['uzTab=Skan / havola', 'the Uzbek switch must translate the interface'],
   ]);
 } finally {

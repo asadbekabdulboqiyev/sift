@@ -20,9 +20,13 @@ package main
 import (
 	"bytes"
 	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,6 +36,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 	"github.com/asadbekabdulboqiyev/sift/internal/issuer"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
+	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
@@ -105,6 +110,50 @@ func writeJSON(path string, v any) {
 		panic(err)
 	}
 	fmt.Println("wrote", path)
+}
+
+// writeQR renders a real QR code (the project's own sealqr encoder) as a PNG
+// with a four-module quiet zone, so the browser smoke decodes a genuine image
+// through jsQR instead of a hand-drawn matrix.
+func writeQR(dir, name, text string) {
+	m, err := sealqr.Encode(text, sealqr.ECL)
+	if err != nil {
+		panic(err)
+	}
+	const scale, quiet = 8, 4
+	n := len(m)
+	size := (n + 2*quiet) * scale
+	img := image.NewGray(image.Rect(0, 0, size, size))
+	for i := range img.Pix {
+		img.Pix[i] = 255
+	}
+	for r := 0; r < n; r++ {
+		for c := 0; c < n; c++ {
+			if !m[r][c] {
+				continue
+			}
+			for dy := 0; dy < scale; dy++ {
+				for dx := 0; dx < scale; dx++ {
+					img.SetGray((quiet+c)*scale+dx, (quiet+r)*scale+dy, color.Gray{Y: 0})
+				}
+			}
+		}
+	}
+	writePNG(dir, name, img)
+}
+
+func writePNG(dir, name string, img image.Image) {
+	f, err := os.Create(filepath.Join(dir, name))
+	if err != nil {
+		panic(err)
+	}
+	if err := png.Encode(f, img); err != nil {
+		panic(err)
+	}
+	if err := f.Close(); err != nil {
+		panic(err)
+	}
+	fmt.Println("wrote", filepath.Join(dir, name))
 }
 
 func flipHex(s string) string {
@@ -349,6 +398,16 @@ func main() {
 			panic(err)
 		}
 		writeJSON(filepath.Join(dir, "issuer-chain-fresh.json"), []issuer.Statement{f0, f1})
+
+		// Real QR images for the browser smoke: a short VPMP payload routed
+		// into the verifier, a detached URL (too long to carry a full
+		// signature in a version-10 code), unparseable text, and a PNG that
+		// contains no QR code at all.
+		vpmpPayload := "#vpmp=" + base64.RawURLEncoding.EncodeToString([]byte(`{"bundle":{"format":"vpmp/v1"}}`))
+		writeQR(dir, "qr-vpmp.png", vpmpPayload)
+		writeQR(dir, "qr-detached.png", "?digest="+strings.Repeat("a", 64)+"&sig=0&issuer="+strings.Repeat("c", 64))
+		writeQR(dir, "qr-garbage.png", "salom dunyo")
+		writePNG(dir, "qr-blank.png", image.NewGray(image.Rect(0, 0, 132, 132)))
 
 		// Reversing the findings changes the file bytes but not the signed
 		// payload: the canonical form sorts them.
