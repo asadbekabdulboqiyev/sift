@@ -6,23 +6,24 @@ result was produced by running the comparison, not by asserting it.
 
 - Date: 2026-12-12
 - Environment: Node v26.7.0, Go go1.26.12 darwin/arm64, darwin arm64
-- Built page SHA-256: `b123600d3923a35cd33a81203d41785fb51365f72481c8e8e2de94c6703f7e76`
+- Built page SHA-256: `c6ccfb476fa5c1585c70249ed64a1d00bbaac40ec94d8b1f1d43050a570237ef`
 - VPMP verifier SHA-256: `705783bdace5ae5bc297fed395cd1c0e0327f942f8d00630c2e230c98b350ec3`
 
 | # | Comparison | Giant / reference | Result | Time | Evidence |
 |---|---|---|---|---|---|
-| 1 | JSON string/float encoding vs Go encoding/json | Go encoding/json | ✅ PASS | 0.3s | `json-enc-compare: OK — 68528 values encode identically (5000 random floats)` |
-| 2 | HTML renderer differential fuzz vs Go | internal/certificate.RenderHTMLMeta | ✅ PASS | 0.4s | `fuzz-cert-render: OK — 150 random certificates render byte-identically in Go and JS (seed 42)` |
-| 3 | RFC 6962 Merkle property tests (independent reference) | RFC 6962 / certificate-transparency-go | ✅ PASS | 0.3s | `ℹ tests 32 ℹ pass 32 ℹ fail 0` |
-| 4 | Ed25519 malleability / small-order key (Go and JS) | Wycheproof / RFC 8032 | ✅ PASS | 0.1s | `genuine=true malleated=false zeroKey=false` |
-| 5 | Go↔JS certificate verdict parity (payload, verdicts, trust, translog) | internal/certificate (Go reference) | ✅ PASS | 4.4s | `                    on every case, including the HTML renderer.` |
-| 6 | Go certificate package tests | internal/certificate | ✅ PASS | 0.2s | `ok  	github.com/asadbekabdulboqiyev/sift/internal/certificate	(cached)` |
-| 7 | Reproducible build (two builds, one hash) | — | ✅ PASS | 0.2s | `reproducible-build: OK — two builds hash to b123600d3923a35cd33a81203d41785fb51365f72481c8e8e2de94c6703f7e76` |
-| 8 | Cross-browser verification (Chromium, Firefox, WebKit) | three browser engines | ✅ PASS | 89.1s | `=== Cross-browser test: ALL PASS ===` |
-| 9 | Accessibility (axe-core, WCAG 2.0/2.1 AA) | WCAG | ✅ PASS | 4.0s | `=== A11Y RESULT: PASS ===` |
-| 10 | PWA offline install and offline verification | — | ✅ PASS | 0.5s | `pwa-offline-test: OK` |
+| 1 | JSON string/float encoding vs Go encoding/json | Go encoding/json | ✅ PASS | 0.2s | `json-enc-compare: OK — 68528 values encode identically (5000 random floats)` |
+| 2 | HTML renderer differential fuzz vs Go | internal/certificate.RenderHTMLMeta | ✅ PASS | 0.5s | `fuzz-cert-render: OK — 150 random certificates render byte-identically in Go and JS (seed 42)` |
+| 3 | QR encoder matrices vs Go sealqr (versions, masks, format bits) | internal/sealqr | ✅ PASS | 0.5s | `qr-matrix-compare: OK — 204 QR matrices are identical to Go (seed 1)` |
+| 4 | RFC 6962 Merkle property tests (independent reference) | RFC 6962 / certificate-transparency-go | ✅ PASS | 0.4s | `ℹ tests 32 ℹ pass 32 ℹ fail 0` |
+| 5 | Ed25519 malleability / small-order key (Go and JS) | Wycheproof / RFC 8032 | ✅ PASS | 0.1s | `genuine=true malleated=false zeroKey=false` |
+| 6 | Go↔JS certificate verdict parity (payload, verdicts, trust, translog) | internal/certificate (Go reference) | ✅ PASS | 5.0s | `                    on every case, including the HTML renderer.` |
+| 7 | Go certificate package tests | internal/certificate | ✅ PASS | 0.1s | `ok  	github.com/asadbekabdulboqiyev/sift/internal/certificate	(cached)` |
+| 8 | Reproducible build (two builds, one hash) | — | ✅ PASS | 0.2s | `reproducible-build: OK — two builds hash to c6ccfb476fa5c1585c70249ed64a1d00bbaac40ec94d8b1f1d43050a570237ef` |
+| 9 | Cross-browser verification (Chromium, Firefox, WebKit) | three browser engines | ✅ PASS | 89.2s | `=== Cross-browser test: ALL PASS ===` |
+| 10 | Accessibility (axe-core, WCAG 2.0/2.1 AA) | WCAG | ✅ PASS | 4.0s | `=== A11Y RESULT: PASS ===` |
+| 11 | PWA offline install and offline verification | — | ✅ PASS | 0.5s | `pwa-offline-test: OK` |
 
-**10/10 suites pass.**
+**11/11 suites pass.**
 
 ## Notes on the comparisons
 
@@ -32,7 +33,13 @@ result was produced by running the comparison, not by asserting it.
   escapes and negative zero.
 - **HTML renderer**: 150 random certificates per seed must render byte-identically.
   This found and fixed real divergences: `%.0f` rounding (ties to even) and
-  `displayOrDash` on the capacity source.
+  `displayOrDash` on the capacity source. The comparison covers the signed
+  body; the seal is excluded from the document hash by construction (it
+  holds the signature) and its displayed values are checked semantically.
+- **QR encoder**: every module matrix (version choice, mask choice,
+  format/version bits, data placement) must equal Go sealqr. This found and
+  fixed a real bug: the format bits used the rsBlockTable column instead of
+  the ECLevel value.
 - **RFC 6962**: the Merkle tree is re-derived from the RFC definition inside the
   test (independent of the shipped code) and checked on random trees, every
   inclusion proof and every consistency proof.

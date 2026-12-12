@@ -59,6 +59,12 @@ const suites = [
     giant: 'internal/certificate.RenderHTMLMeta',
     cmd: 'node scripts/fuzz-cert-render.mjs 150 42',
   },
+  // ── Giants: internal/sealqr QR encoder vs the JS port ───────────────────
+  {
+    name: 'QR encoder matrices vs Go sealqr (versions, masks, format bits)',
+    giant: 'internal/sealqr',
+    cmd: 'node scripts/qr-matrix-compare.mjs 200 1',
+  },
   // ── Giants: certificate-transparency-go semantics (RFC 6962) ─────────────
   {
     name: 'RFC 6962 Merkle property tests (independent reference)',
@@ -164,7 +170,13 @@ lines.push('  identically. This comparison found and fixed real divergences: `\\
 lines.push('  escapes and negative zero.');
 lines.push('- **HTML renderer**: 150 random certificates per seed must render byte-identically.');
 lines.push('  This found and fixed real divergences: `%.0f` rounding (ties to even) and');
-lines.push('  `displayOrDash` on the capacity source.');
+lines.push('  `displayOrDash` on the capacity source. The comparison covers the signed');
+lines.push('  body; the seal is excluded from the document hash by construction (it');
+lines.push('  holds the signature) and its displayed values are checked semantically.');
+lines.push('- **QR encoder**: every module matrix (version choice, mask choice,');
+lines.push('  format/version bits, data placement) must equal Go sealqr. This found and');
+lines.push('  fixed a real bug: the format bits used the rsBlockTable column instead of');
+lines.push('  the ECLevel value.');
 lines.push('- **RFC 6962**: the Merkle tree is re-derived from the RFC definition inside the');
 lines.push('  test (independent of the shipped code) and checked on random trees, every');
 lines.push('  inclusion proof and every consistency proof.');
