@@ -153,6 +153,28 @@ the key was usable at `signed_at`.
   `--muted` to `#626976` (≥4.5:1 on every background). Both browsers now
   report zero violations.
 
+### 11. Reproducible build
+
+- `scripts/reproducible-build.sh` builds twice and asserts the two outputs
+  hash identically (deterministic output, no timestamps or random ids).
+
+### 12. RFC 6962 property tests
+
+- `portal.test.mjs` re-derives the Merkle tree from RFC 6962's definition
+  (an independent reference in the test) and checks the shipped primitives
+  against it on random trees: roots agree, every inclusion proof verifies
+  and rejects mutated leaves/paths, and consistency proofs accept a real
+  prefix and reject a mutated or wrong one.
+
+### 13. PWA / offline install
+
+- `build.mjs` now also emits `manifest.webmanifest` and a cache-first
+  `sw.js` (cache name carries the verifier hash) next to `index.html`.
+- The page registers the worker on https only; file:// and local test
+  servers work identically without it.
+- `scripts/pwa-offline-test.mjs`: installs the worker, reloads offline,
+  and verifies a certificate end to end while completely offline.
+
 ---
 
 ## Remaining: external security audit

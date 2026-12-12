@@ -443,3 +443,121 @@ test('multi-part QR payloads assemble only when complete and consistent', () => 
     assert.equal(parseQrPart(bad), null, bad);
   }
 });
+
+/* ------------------- RFC 6962 property tests (reference) ------------------- */
+// The tree primitives are re-derived from RFC 6962's definition in this test
+// (independent of translog.mjs), then checked against it on random trees: the
+// root must agree exactly, every inclusion proof must verify, and a
+// consistency proof must accept a real prefix and reject a mutated one.
+
+const { rfc6962LeafHash, rfc6962Root, verifyInclusion, verifyConsistency } = await import('./translog.mjs');
+
+// Reference MTH(D[n]) = SHA-256(0x01 || MTH(left) || MTH(right)), split at the
+// largest power of two smaller than n.
+function refMTH(leaves) {
+  const node = (l, r) => {
+    const buf = new Uint8Array(1 + l.length + r.length);
+    buf[0] = 0x01;
+    buf.set(l, 1);
+    buf.set(r, 1 + l.length);
+    return sha256(buf);
+  };
+  const rec = (xs) => {
+    if (xs.length === 0) return sha256(new Uint8Array(0));
+    if (xs.length === 1) return xs[0];
+    let k = 1;
+    while (k * 2 < xs.length) k *= 2;
+    return node(rec(xs.slice(0, k)), rec(xs.slice(k)));
+  };
+  return rec(leaves);
+}
+
+// Reference inclusion path: the sibling hash at each split.
+function refPath(leaves, index) {
+  const rec = (xs, i) => {
+    if (xs.length <= 1) return [];
+    let k = 1;
+    while (k * 2 < xs.length) k *= 2;
+    if (i < k) return [...rec(xs.slice(0, k), i), refMTH(xs.slice(k))];
+    return [...rec(xs.slice(k), i - k), refMTH(xs.slice(0, k))];
+  };
+  return rec(leaves, index);
+}
+
+// Reference consistency proof (RFC 6962 §2.1.2, SUBPROOF).
+function refConsistencyProof(leaves, m) {
+  const sub = (size1, start, end, complete) => {
+    const n = end - start;
+    if (size1 === n) {
+      if (complete) return [];
+      return [refMTH(leaves.slice(start, end))];
+    }
+    let k = 1;
+    while (k * 2 < n) k *= 2;
+    if (size1 <= k) {
+      return [...sub(size1, start, start + k, complete), refMTH(leaves.slice(start + k, end))];
+    }
+    return [...sub(size1 - k, start + k, end, false), refMTH(leaves.slice(start, start + k))];
+  };
+  return sub(m, 0, leaves.length, true);
+}
+
+function seeded(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+test('RFC 6962 root matches the reference on random trees', () => {
+  const rnd = seeded(7);
+  for (let n = 0; n <= 32; n++) {
+    const leaves = Array.from({ length: n }, (_, i) =>
+      rfc6962LeafHash(new TextEncoder().encode(`leaf-${i}-${Math.floor(rnd() * 1e6)}`)));
+    assert.deepEqual(rfc6962Root(leaves), refMTH(leaves), `root differs at n=${n}`);
+  }
+});
+
+test('inclusion proofs verify for every leaf and reject mutations', () => {
+  const rnd = seeded(11);
+  for (let n = 1; n <= 24; n++) {
+    const leaves = Array.from({ length: n }, (_, i) =>
+      rfc6962LeafHash(new TextEncoder().encode(`leaf-${i}-${Math.floor(rnd() * 1e6)}`)));
+    const root = refMTH(leaves);
+    for (let i = 0; i < n; i++) {
+      const path = refPath(leaves, i);
+      assert.equal(verifyInclusion(i, n, leaves[i], path, root), true, `valid proof rejected n=${n} i=${i}`);
+      // A wrong leaf, index or sibling must fail.
+      assert.equal(verifyInclusion(i, n, sha256(new Uint8Array([i])), path, root), false, `wrong leaf accepted n=${n} i=${i}`);
+      if (path.length) {
+        const mutated = path.slice();
+        mutated[0] = sha256(mutated[0]);
+        assert.equal(verifyInclusion(i, n, leaves[i], mutated, root), false, `mutated proof accepted n=${n} i=${i}`);
+      }
+    }
+  }
+});
+
+test('consistency proofs accept a real prefix and reject a mutated one', () => {
+  const rnd = seeded(13);
+  for (let n = 1; n <= 24; n++) {
+    const leaves = Array.from({ length: n }, (_, i) =>
+      rfc6962LeafHash(new TextEncoder().encode(`leaf-${i}-${Math.floor(rnd() * 1e6)}`)));
+    const rootN = refMTH(leaves);
+    for (let m = 1; m <= n; m++) {
+      const rootM = refMTH(leaves.slice(0, m));
+      const proof = refConsistencyProof(leaves, m);
+      assert.equal(verifyConsistency(m, n, rootM, rootN, proof), true, `valid consistency rejected m=${m} n=${n}`);
+      if (proof.length) {
+        const mutated = proof.slice();
+        mutated[mutated.length - 1] = sha256(mutated[mutated.length - 1]);
+        assert.equal(verifyConsistency(m, n, rootM, rootN, mutated), false, `mutated consistency accepted m=${m} n=${n}`);
+      }
+      // A different prefix root must not be accepted.
+      if (m > 1) {
+        assert.equal(verifyConsistency(m, n, sha256(rootM), rootN, proof), false, `wrong prefix accepted m=${m} n=${n}`);
+      }
+    }
+  }
+});

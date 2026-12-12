@@ -2232,3 +2232,10 @@ window.addEventListener('unhandledrejection', (event) => {
 });
 
 init();
+
+// Register the offline worker at the published https location only. file://
+// and local test servers have no service-worker support (or no sw.js), and the
+// page must work identically without one: verification never needs it.
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
