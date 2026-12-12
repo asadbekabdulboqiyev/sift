@@ -1,0 +1,122 @@
+# Sift Trust Portal
+
+A zero-backend, static cryptographic verifier for **Sift VPMP v1** certificates.
+Every check runs in the browser with the Web Crypto API: the Ed25519 signature,
+the canonical SHA-256 digest, the per-worker RFC 6962 Merkle commitments and the
+trust lookup are all recomputed from the file itself. Nothing is uploaded and
+the page makes no network requests, so it works offline and can be hosted on
+GitHub Pages or any static CDN.
+
+The deployed page is `docs/verify/index.html` (generated, committed).
+`https://<domain>/verify/` serves it directly.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `index.template.html` | the page shell; `build.mjs` fills it in |
+| `styles.css` | the whole visual system (no web fonts, no external assets) |
+| `core.mjs` | payload parsing, HTML/PDF extraction, trust lookup, verdicts — no DOM |
+| `i18n.mjs` | every user-visible string, EN and UZ |
+| `app.mjs` | the DOM layer; it renders decisions, it never makes them |
+| `build.mjs` | inlines the sources into `docs/verify/index.html` (`--check` guards drift) |
+| `portal.test.mjs` | Node smoke tests (valid sample, 1-byte tamper, URL hash auto-verify, extraction) |
+| `trust-store.json` | the local issuer registry shipped with the page |
+| `sample/` | a real bundle signed by the demo issuer, plus its raw request log |
+| `vendor/jsQR.js` | the camera fallback decoder (Apache-2.0, see `jsQR.LICENSE`) |
+
+The verifier engine is **not** duplicated here: `build.mjs` inlines
+`web/verifier/vpmp.mjs` verbatim, the same module covered by
+`web/verifier/vpmp.test.mjs` and by the Go⇄JS parity script.
+
+## Build and test
+
+```sh
+node --test web/trust-portal/portal.test.mjs   # smoke tests
+node web/trust-portal/build.mjs                # regenerate docs/verify/index.html
+node web/trust-portal/build.mjs --check        # fail if the page is stale
+make verifier                                 # both verifiers + parity
+```
+
+## The QR URL format (for the certificate generator)
+
+Every issued certificate should carry:
+
+```
+https://<domain>/verify/#vpmp=<base64url_payload>
+```
+
+`<base64url_payload>` is the URL-safe base64 (no padding) of UTF-8 JSON, in one
+of two shapes:
+
+1. **A bundle container** (recommended; it carries the raw request log too):
+
+   ```json
+   { "bundle": { "format": "vpmp/v1", "...": "the signed bundle object" },
+     "samples": "{\"bytes\":4096,\"latency_ns\":1200000,...}\n" }
+   ```
+
+   `bundle` may also be the bundle text as a string; `samples` may be the JSONL
+   text or an array of record objects.
+
+2. **The raw bundle JSON** itself (without the sidecar the verifier can still
+   check the signature and the bundle's internal consistency).
+
+The portal also accepts `?bundle=` instead of `#vpmp=` (same payload), and a
+detached form `?digest=<sha256-hex>&sig=<ed25519-hex>&issuer=<public-key-hex>`.
+The detached form proves the issuer signed that digest; because no bundle is
+present it is reported as a weaker verdict and never as VERIFIED.
+
+### Embedding the attestation in HTML and PDF certificates
+
+The drop zone extracts the bundle from the file, in this order:
+
+- **HTML** — preferred:
+  ```html
+  <script type="application/vpmp+json" id="vpmp-bundle">{...}</script>
+  <script type="application/vpmp-samples+jsonl" id="vpmp-samples">…</script>
+  ```
+  or comment markers (payload base64url or plain JSON):
+  ```html
+  <!-- VPMP-BUNDLE-BEGIN --><base64url>…<!-- VPMP-BUNDLE-END -->
+  <!-- VPMP-SAMPLES-BEGIN --><base64url>…<!-- VPMP-SAMPLES-END -->
+  ```
+  As a last resort any JSON object carrying `"format":"vpmp/v1"` is found.
+- **PDF** — the same markers may appear uncompressed (metadata, annotations)
+  or inside any `FlateDecode` stream: the page inflates streams with the
+  browser's own `DecompressionStream` and searches them, so no PDF library is
+  needed on either side. Embedding the markers as a PDF annotation or metadata
+  string is enough.
+
+## Trust
+
+`trust-store.json` uses the same format as the Go verifier
+(`internal/attest/trust.go`):
+
+```json
+{ "format": "sift-trust/v1",
+  "issuers": [ { "key": "<64 hex>", "label": "Sift Demo Issuer", "added_at": "2026-12-01T00:00:00Z" } ] }
+```
+
+A mathematically valid signature from a key outside the registry is shown as
+**VALID (UNPINNED ISSUER)** in amber, never as VERIFIED. The page can pin the
+current issuer for the session only; that pin is never written to disk. To make
+a pin permanent, add the key to `trust-store.json` and rebuild.
+
+## What the demo proves
+
+The sample bundle in `sample/` was produced by Sift's own attestation producer
+(`Bundle.Sign` over two workers' Merkle commits) with fixed keys and records,
+so it is a real signed artifact, not a hand-written mock. Loading it shows
+**VERIFIED (PINNED TRUST)**; flipping the tamper toggle changes exactly one
+byte of signed content and the verdict becomes **INVALID**, naming the failed
+Ed25519 check.
+
+## Honesty limits
+
+A valid bundle proves the numbers are the measured ones and that nothing
+changed after signing. It does not prove the system under test is fast, that the
+load profile matches production, or that the issuer is who it claims to be
+unless its key is pinned in your trust registry. `vpmp/v1` has no witness
+cosignature field, so the portal reports witness status as N/A instead of
+inventing one.

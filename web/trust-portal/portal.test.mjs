@@ -1,0 +1,210 @@
+// portal.test.mjs — smoke tests for the Sift Trust Portal.
+//
+// Run with:  node --test web/trust-portal/portal.test.mjs
+//
+// The three required behaviours are here end to end: a valid sample renders
+// VERIFIED (pinned), a one-character change renders TAMPERED/INVALID, and a URL
+// hash payload verifies on load. The rest pin the extraction paths (HTML, PDF,
+// raw JSON), the trust lookup and the detached-signature verdict.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
+
+import {
+  parsePayloadText,
+  parseUrlPayload,
+  decodeBase64Url,
+  encodeBase64Url,
+  extractFromHtml,
+  extractFromPdf,
+  findBundleJson,
+  findTrustedIssuer,
+  keyFingerprint,
+  bundleMeta,
+  evaluate,
+  evaluateDetached,
+  tamperBundle,
+} from './core.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const bundleText = readFileSync(join(here, 'sample', 'sift-demo-certificate.json'), 'utf8').trim();
+const samplesText = readFileSync(join(here, 'sample', 'sift-demo-certificate.samples.jsonl'), 'utf8').trim();
+const trustStore = JSON.parse(readFileSync(join(here, 'trust-store.json'), 'utf8'));
+
+/* ------------------------- required smoke checks ------------------------- */
+
+test('valid sample bundle + sidecar renders VERIFIED with pinned trust', async () => {
+  const r = await evaluate({ bundleText, samplesText, trustStore });
+  assert.equal(r.kind, 'verified', r.reason || '');
+  assert.equal(r.pinned, true);
+  assert.equal(r.report.valid, true);
+  assert.equal(r.report.checks_failed, 0);
+  assert.equal(r.report.workers_count, 2);
+  assert.equal(r.report.proofs_verified, 10, 'every sample record must have its inclusion proof checked');
+  assert.equal(r.issuer.label, 'Sift Demo Issuer');
+  assert.ok(r.meta.target.startsWith('https://'));
+});
+
+test('changing one character in the JSON payload renders TAMPERED / INVALID', async () => {
+  const { text, note } = tamperBundle(bundleText);
+  assert.notEqual(text, bundleText);
+  assert.match(note, /1 byte/);
+  assert.doesNotThrow(() => JSON.parse(text), 'the tampered document must stay valid JSON');
+
+  const r = await evaluate({ bundleText: text, samplesText, trustStore });
+  assert.equal(r.kind, 'invalid');
+  assert.equal(r.report.valid, false);
+  assert.ok(r.report.errors.some((e) => e.check === 'bundle-signature'), 'signature must be the failing check');
+  assert.match(r.reason, /signature/i);
+});
+
+test('URL hash payload auto-verifies (the QR format certificates use)', async () => {
+  const payload = encodeBase64Url(JSON.stringify({ bundle: JSON.parse(bundleText), samples: samplesText }));
+  const url = `https://sift.example/verify/#vpmp=${payload}`;
+
+  const parsed = parseUrlPayload(url);
+  assert.equal(parsed.error, undefined);
+  assert.equal(parsed.bundleText, JSON.stringify(JSON.parse(bundleText)));
+  assert.equal(parsed.samplesText, samplesText);
+
+  const r = await evaluate({ bundleText: parsed.bundleText, samplesText: parsed.samplesText, trustStore });
+  assert.equal(r.kind, 'verified');
+
+  // The same payload can be a raw bundle text, not only an object.
+  const raw = parseUrlPayload(`https://sift.example/verify/#vpmp=${encodeBase64Url(bundleText)}`);
+  assert.equal(raw.bundleText, bundleText);
+  assert.equal((await evaluate({ bundleText: raw.bundleText, trustStore })).kind, 'verified');
+});
+
+/* ------------------------------ trust state ------------------------------ */
+
+test('a valid but unpinned issuer is VALID (UNPINNED), never VERIFIED', async () => {
+  const r = await evaluate({ bundleText, samplesText, trustStore: { format: 'sift-trust/v1', issuers: [] } });
+  assert.equal(r.kind, 'unpinned');
+  assert.equal(r.report.valid, true);
+  assert.equal(r.pinned, false);
+});
+
+test('trust lookup is exact key equality, case-insensitive on hex', () => {
+  const key = trustStore.issuers[0].key;
+  assert.equal(findTrustedIssuer(trustStore, key).label, 'Sift Demo Issuer');
+  assert.equal(findTrustedIssuer(trustStore, key.toUpperCase()).label, 'Sift Demo Issuer');
+  assert.equal(findTrustedIssuer(trustStore, 'aa'.repeat(32)), null);
+  assert.equal(findTrustedIssuer(null, key), null);
+});
+
+test('key fingerprint is stable and grouped', () => {
+  const key = trustStore.issuers[0].key;
+  const fp = keyFingerprint(key);
+  assert.match(fp, /^([0-9a-f]{4}:){7}[0-9a-f]{4}$/);
+  assert.equal(fp, keyFingerprint(key));
+  assert.notEqual(fp, keyFingerprint('bb'.repeat(32)));
+});
+
+test('bundle metadata exposes the Merkle commits and no witness claim', () => {
+  const meta = bundleMeta(bundleText);
+  assert.equal(meta.workers.length, 2);
+  assert.ok(meta.workers.every((w) => /^[0-9a-f]{64}$/.test(w.root) && w.treeSize !== ''));
+  assert.deepEqual(meta.witnessFields, [], 'vpmp/v1 has no witness cosignature field');
+});
+
+/* ------------------------------- extraction ------------------------------ */
+
+test('HTML: script tag, comment marker and raw scan all extract the bundle', () => {
+  const script = `<html><script id="a" type="application/vpmp+json">${bundleText}</script></html>`;
+  assert.equal(extractFromHtml(script).bundleText, bundleText);
+
+  const marker = `<html><!-- VPMP-BUNDLE-BEGIN -->${encodeBase64Url(bundleText)}<!-- VPMP-BUNDLE-END --></html>`;
+  assert.equal(extractFromHtml(marker).bundleText, bundleText);
+
+  const pretty = `<html><pre>${JSON.stringify(JSON.parse(bundleText), null, 2)}</pre></html>`;
+  assert.equal(JSON.parse(extractFromHtml(pretty).bundleText).format, 'vpmp/v1');
+
+  assert.match(extractFromHtml('<html>nothing here</html>').error, /no VPMP attestation/);
+});
+
+test('the JSON scanner respects braces inside strings', () => {
+  const tricky = JSON.parse(bundleText);
+  tricky.run.target = 'https://x.test/a}b{c?d="e"';
+  const found = findBundleJson(`prefix ${JSON.stringify(tricky)} suffix`);
+  assert.equal(JSON.parse(found).run.target, tricky.run.target);
+  assert.equal(findBundleJson('{"a":1}'), null);
+  assert.equal(findBundleJson('no vpmp here'), null);
+});
+
+test('PDF: raw marker and FlateDecode stream are both searched', async () => {
+  const rawPdf = Buffer.from(`%PDF-1.4\n1 0 obj\n<!-- VPMP-BUNDLE-BEGIN -->${encodeBase64Url(bundleText)}<!-- VPMP-BUNDLE-END -->\nendobj\n%%EOF`, 'latin1');
+  assert.equal((await extractFromPdf(new Uint8Array(rawPdf))).bundleText, bundleText);
+
+  const payload = Buffer.from(`VPMP-BUNDLE-BEGIN${encodeBase64Url(bundleText)}VPMP-BUNDLE-END`, 'latin1');
+  const compressed = deflateSync(payload);
+  const pdf = Buffer.concat([
+    Buffer.from('%PDF-1.5\n4 0 obj\n<</Length 1 /Filter /FlateDecode>>\nstream\n', 'latin1'),
+    compressed,
+    Buffer.from('\nendstream\nendobj\n%%EOF', 'latin1'),
+  ]);
+  const hit = await extractFromPdf(new Uint8Array(pdf));
+  assert.equal(hit.bundleText, bundleText);
+  assert.equal(hit.source, 'pdf-stream');
+
+  assert.match((await extractFromPdf(new Uint8Array(Buffer.from('%PDF-1.4\nnothing\n%%EOF', 'latin1')))).error, /no VPMP attestation/);
+});
+
+test('payload parsing accepts URLs, raw JSON, base64url and rejects junk', () => {
+  assert.equal(parsePayloadText(bundleText).bundleText, bundleText);
+  assert.equal(parsePayloadText(encodeBase64Url(bundleText)).bundleText, bundleText);
+  assert.equal(parsePayloadText(`#vpmp=${encodeBase64Url(bundleText)}`).bundleText, bundleText);
+  assert.match(parsePayloadText('hello world').error, /unrecognized payload/);
+  assert.match(parsePayloadText('').error, /empty payload/);
+  assert.equal(decodeBase64Url(encodeBase64Url('é—😀')), 'é—😀');
+});
+
+/* -------------------------- detached signatures -------------------------- */
+
+test('detached digest+sig+issuer URL is checked as a weaker verdict', async () => {
+  const digest = Buffer.from('11'.repeat(32), 'hex');
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const issuerHex = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex');
+  const sig = sign(null, digest, privateKey).toString('hex');
+  const url = `https://sift.example/verify/?digest=${digest.toString('hex')}&sig=${sig}&issuer=${issuerHex}`;
+
+  const parsed = parseUrlPayload(url);
+  assert.equal(parsed.detached.digestHex, digest.toString('hex'));
+
+  const ok = await evaluateDetached({ ...parsed.detached, trustStore });
+  assert.equal(ok.kind, 'detached-valid');
+
+  const bad = await evaluateDetached({ ...parsed.detached, digestHex: '22'.repeat(32), trustStore });
+  assert.equal(bad.kind, 'detached-invalid');
+
+  const half = parseUrlPayload(`https://sift.example/verify/?digest=${digest.toString('hex')}`);
+  assert.match(half.error, /needs all three/);
+});
+
+/* ------------------------------- hardening ------------------------------- */
+
+test('a sidecar with a deleted record fails closed', async () => {
+  const lines = samplesText.split('\n');
+  const r = await evaluate({ bundleText, samplesText: lines.slice(0, -1).join('\n'), trustStore });
+  assert.equal(r.kind, 'invalid');
+  assert.equal(r.report.valid, false);
+});
+
+test('a bundle with no signature fails closed instead of throwing', async () => {
+  const broken = JSON.stringify({ format: 'vpmp/v1' });
+  const r = await evaluate({ bundleText: broken, trustStore });
+  assert.equal(r.kind, 'invalid');
+  assert.ok(r.report.errors.length >= 1);
+});
+
+test('evaluate never throws on garbage input', async () => {
+  for (const input of ['', 'not json', '{"format":"vpmp/v1"}', '[]']) {
+    const r = await evaluate({ bundleText: input, trustStore });
+    assert.ok(['invalid', 'error'].includes(r.kind), `input ${JSON.stringify(input)} gave ${r.kind}`);
+  }
+});

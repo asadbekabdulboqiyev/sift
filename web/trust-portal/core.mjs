@@ -1,0 +1,513 @@
+// core.mjs — the trust portal's decision logic, with no DOM in sight.
+//
+// Everything here is exercised directly by portal.test.mjs: payload parsing,
+// attestation extraction from JSON / HTML / PDF, the trust lookup and the final
+// verdict. app.mjs only renders what these functions return, so a claim in the
+// UI is always a claim the test suite can reproduce.
+//
+// The cryptographic verification itself is never re-implemented here: it is
+// delegated to web/verifier/vpmp.mjs, the same module the Go<=>JS parity test
+// compares check by check with the Go verifier.
+
+import { verifyBundle, sha256, bytesToHex, hexToBytes } from '../verifier/vpmp.mjs';
+
+export const TRUST_FORMAT = 'sift-trust/v1';
+export const BUNDLE_FORMAT = 'vpmp/v1';
+
+/* ------------------------------------------------------------------------- */
+/* base64url                                                                  */
+/* ------------------------------------------------------------------------- */
+
+// decodeBase64Url accepts both the URL-safe and the standard alphabet, with or
+// without padding: a QR code produced by one library and pasted into another
+// tool should still verify.
+export function decodeBase64Url(input) {
+  let s = String(input ?? '').trim().replace(/\s+/g, '');
+  if (!s) throw new Error('empty base64 payload');
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  const pad = s.length % 4;
+  if (pad === 1) throw new Error('invalid base64 length');
+  if (pad) s += '='.repeat(4 - pad);
+  const bin = atob(s);
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+export function encodeBase64Url(text) {
+  const bytes = new TextEncoder().encode(String(text));
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/* ------------------------------------------------------------------------- */
+/* payload parsing (QR text, URL, raw JSON)                                   */
+/* ------------------------------------------------------------------------- */
+
+// parsePayloadText understands everything a QR code may carry:
+//   - a full URL with ?bundle= / #vpmp= / ?digest=&sig=&issuer=
+//   - a raw vpmp/v1 bundle (or {bundle, samples} container) as JSON
+//   - the same JSON, base64url-encoded
+export function parsePayloadText(raw, depth = 0) {
+  const text = String(raw ?? '').trim();
+  if (!text) return { error: 'empty payload' };
+  if (depth > 3) return { error: 'payload nests too deeply' };
+
+  if (/^https?:\/\//i.test(text) || /^[?#]/.test(text) || /#vpmp=|#bundle=|[?&]bundle=/.test(text)) {
+    return parseUrlPayload(text, depth);
+  }
+  if (text.startsWith('{')) return fromJson(text);
+
+  try {
+    const decoded = decodeBase64Url(text);
+    if (decoded.trim().startsWith('{')) return fromJson(decoded);
+    if (/^https?:\/\//i.test(decoded.trim())) return parseUrlPayload(decoded.trim(), depth + 1);
+  } catch {
+    /* not base64; fall through */
+  }
+  return { error: 'unrecognized payload: not a URL, JSON bundle or base64url bundle' };
+}
+
+export function parseUrlPayload(raw, depth = 0) {
+  let url;
+  try {
+    url = new URL(raw, 'https://verify.invalid/');
+  } catch {
+    return { error: 'invalid URL payload' };
+  }
+  const query = url.searchParams;
+  const hash = url.hash.startsWith('#') ? url.hash.slice(1) : url.hash;
+  const frag = new URLSearchParams(hash);
+  const get = (k) => query.get(k) ?? frag.get(k);
+
+  const encoded = get('vpmp') || get('bundle');
+  if (encoded) {
+    try {
+      return parsePayloadText(decodeBase64Url(encoded), depth + 1);
+    } catch (e) {
+      return { error: `bundle parameter is not base64url: ${e.message}` };
+    }
+  }
+
+  const digest = get('digest');
+  const sig = get('sig');
+  const issuer = get('issuer');
+  if (digest || sig || issuer) {
+    if (!digest || !sig || !issuer) {
+      return { error: 'detached payload needs all three of digest, sig and issuer' };
+    }
+    return { detached: { digestHex: digest.trim(), sigHex: sig.trim(), issuerHex: issuer.trim() }, source: 'url-detached' };
+  }
+  return { error: 'URL carries no vpmp payload' };
+}
+
+function fromJson(text) {
+  let v;
+  try {
+    v = JSON.parse(text);
+  } catch (e) {
+    return { error: `invalid JSON: ${e.message}` };
+  }
+  if (v && v.format === BUNDLE_FORMAT) {
+    return { bundleText: text, samplesText: null, source: 'bundle' };
+  }
+  if (v && typeof v === 'object' && v.bundle) {
+    const bundleText = typeof v.bundle === 'string' ? v.bundle : JSON.stringify(v.bundle);
+    let samplesText = null;
+    if (typeof v.samples === 'string') samplesText = v.samples;
+    else if (Array.isArray(v.samples)) samplesText = v.samples.map((r) => JSON.stringify(r)).join('\n') + '\n';
+    return { bundleText, samplesText, source: 'container' };
+  }
+  return { error: 'JSON payload is not a vpmp/v1 bundle' };
+}
+
+/* ------------------------------------------------------------------------- */
+/* attestation extraction from dropped files                                  */
+/* ------------------------------------------------------------------------- */
+
+// extractAttestation is the drag-and-drop entry point. It is async only because
+// PDF streams may need DecompressionStream.
+export async function extractAttestation(fileName, bytes) {
+  const name = String(fileName || '').toLowerCase();
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (name.endsWith('.json') || name.endsWith('.jsonl')) {
+    const text = new TextDecoder().decode(data);
+    if (name.endsWith('.jsonl')) return { samplesText: text, source: 'samples' };
+    const parsed = parsePayloadText(text);
+    if (parsed.bundleText || parsed.error) return parsed;
+    return parsed;
+  }
+  if (name.endsWith('.html') || name.endsWith('.htm')) {
+    return extractFromHtml(new TextDecoder().decode(data));
+  }
+  if (name.endsWith('.pdf')) {
+    return extractFromPdf(data);
+  }
+  // Unknown extension: sniff the content.
+  const head = new TextDecoder().decode(data.slice(0, 5));
+  if (head.startsWith('%PDF')) return extractFromPdf(data);
+  if (head.startsWith('<')) return extractFromHtml(new TextDecoder().decode(data));
+  return { error: `unsupported file type: ${fileName}` };
+}
+
+/* ------------------------------- HTML ------------------------------------ */
+
+export function extractFromHtml(html) {
+  const s = String(html ?? '');
+
+  // 1. The canonical embedding: <script type="application/vpmp+json">…
+  const scriptRe = /<script\b[^>]*type=["']application\/vpmp([^"']*)["'][^>]*>([\s\S]*?)<\/script>/gi;
+  let bundleText = null;
+  let samplesText = null;
+  for (const m of s.matchAll(scriptRe)) {
+    const kind = (m[1] || '').toLowerCase();
+    const body = m[2].trim();
+    if (!body) continue;
+    if (kind.includes('samples')) samplesText = body;
+    else bundleText = body;
+  }
+  if (bundleText) return { bundleText, samplesText, source: 'html-script' };
+
+  // 2. Comment markers, for generators that cannot emit a script tag:
+  //    <!-- VPMP-BUNDLE-BEGIN --><base64url><!-- VPMP-BUNDLE-END -->
+  const marked = extractMarkers(s);
+  if (marked.bundleText) return { ...marked, source: 'html-marker' };
+
+  // 3. Last resort: a JSON object carrying "format":"vpmp/v1" anywhere in the
+  //    document (pretty-printed bundles included).
+  const found = findBundleJson(s);
+  if (found) return { bundleText: found, samplesText: null, source: 'html-scan' };
+
+  return { error: 'no VPMP attestation found in the HTML' };
+}
+
+function markerBody(text, name) {
+  const re = new RegExp(`${name}-BEGIN([\\s\\S]*?)${name}-END`, 'i');
+  const m = text.match(re);
+  return m ? m[1].trim() : null;
+}
+
+function decodeJsonish(body) {
+  if (!body) return null;
+  // Markers usually live inside HTML comments or PDF text operators, so the
+  // captured span can carry the comment syntax around the actual payload.
+  const t = String(body).replace(/<!--|-->/g, '').trim();
+  if (!t) return null;
+  if (t.startsWith('{')) return t;
+  try {
+    const decoded = decodeBase64Url(t);
+    return decoded.trim().startsWith('{') ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
+function extractMarkers(text) {
+  const bundle = decodeJsonish(markerBody(text, 'VPMP-BUNDLE'));
+  const samples = decodeJsonish(markerBody(text, 'VPMP-SAMPLES'));
+  return { bundleText: bundle, samplesText: samples };
+}
+
+/* -------------------------------- PDF ------------------------------------ */
+
+// extractFromPdf reads a PDF as bytes and looks for an embedded VPMP
+// attestation, first in the raw file (uncompressed metadata or annotations),
+// then inside every FlateDecode stream it can inflate with the browser's own
+// DecompressionStream. No PDF parser and no third-party code is involved: it
+// only searches for the attestation the certificate generator wrote.
+export async function extractFromPdf(bytes) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const latin1 = bytesToLatin1(data);
+
+  const rawHit = scanTextForAttestation(latin1);
+  if (rawHit) return { ...rawHit, source: 'pdf-raw' };
+
+  if (typeof DecompressionStream === 'undefined') {
+    return { error: 'no VPMP attestation in the uncompressed PDF data, and this browser cannot inflate PDF streams' };
+  }
+
+  for (const chunk of pdfStreams(latin1)) {
+    const streamBytes = latin1ToBytes(chunk);
+    for (const mode of ['deflate', 'deflate-raw']) {
+      let inflated;
+      try {
+        inflated = await inflate(streamBytes, mode);
+      } catch {
+        continue;
+      }
+      const hit = scanTextForAttestation(bytesToLatin1(inflated));
+      if (hit) return { ...hit, source: 'pdf-stream' };
+    }
+  }
+  return { error: 'no VPMP attestation found in the PDF' };
+}
+
+function* pdfStreams(text) {
+  const re = /stream\r?\n/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const start = m.index + m[0].length;
+    const end = text.indexOf('endstream', start);
+    if (end === -1) return;
+    yield text.slice(start, end).replace(/\r?\n$/, '');
+    re.lastIndex = end + 'endstream'.length;
+  }
+}
+
+async function inflate(bytes, mode) {
+  const ds = new DecompressionStream(mode);
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  const buf = await new Response(stream).arrayBuffer();
+  return new Uint8Array(buf);
+}
+
+function scanTextForAttestation(text) {
+  const bundleMarker = decodeJsonish(markerBody(text, 'VPMP-BUNDLE'));
+  if (bundleMarker) {
+    const samplesMarker = decodeJsonish(markerBody(text, 'VPMP-SAMPLES'));
+    return { bundleText: bundleMarker, samplesText: samplesMarker };
+  }
+  const found = findBundleJson(text);
+  if (found) return { bundleText: found, samplesText: null };
+  return null;
+}
+
+function bytesToLatin1(bytes) {
+  let out = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    out += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return out;
+}
+
+function latin1ToBytes(text) {
+  const out = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i) & 0xff;
+  return out;
+}
+
+/* ------------------------------------------------------------------------- */
+/* finding a bundle JSON object inside arbitrary text                          */
+/* ------------------------------------------------------------------------- */
+
+// findBundleJson walks the text as a sequence of candidate objects. For each
+// "{…}" span it parses the candidate and accepts it only when it is a JSON
+// object whose format is vpmp/v1, so surrounding HTML/PDF bytes cannot change
+// what gets verified.
+export function findBundleJson(text, maxCandidates = 4000) {
+  const s = String(text ?? '');
+  if (!s.includes(BUNDLE_FORMAT)) return null;
+  let i = 0;
+  let tried = 0;
+  while (i < s.length && tried < maxCandidates) {
+    const open = s.indexOf('{', i);
+    if (open === -1) return null;
+    const end = matchJsonEnd(s, open);
+    if (end === -1) return null;
+    tried++;
+    const candidate = s.slice(open, end + 1);
+    if (candidate.length <= 4 * 1024 * 1024 && candidate.includes(BUNDLE_FORMAT)) {
+      try {
+        const v = JSON.parse(candidate);
+        if (v && typeof v === 'object' && v.format === BUNDLE_FORMAT) return candidate;
+      } catch {
+        /* not a complete JSON object; keep scanning */
+      }
+    }
+    i = end + 1;
+  }
+  return null;
+}
+
+function matchJsonEnd(s, start) {
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  for (let i = start; i < s.length; i++) {
+    const c = s[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') inStr = true;
+    else if (c === '{') depth++;
+    else if (c === '}') {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/* ------------------------------------------------------------------------- */
+/* trust registry                                                             */
+/* ------------------------------------------------------------------------- */
+
+export function normalizeTrustStore(store) {
+  if (!store || typeof store !== 'object') return [];
+  const list = Array.isArray(store.issuers) ? store.issuers : [];
+  return list
+    .filter((e) => e && typeof e.key === 'string' && /^[0-9a-f]{64}$/i.test(e.key.trim()))
+    .map((e) => ({ key: e.key.trim().toLowerCase(), label: String(e.label || ''), added_at: String(e.added_at || '') }));
+}
+
+export function findTrustedIssuer(store, keyHex) {
+  if (!keyHex) return null;
+  const key = String(keyHex).trim().toLowerCase();
+  return normalizeTrustStore(store).find((e) => e.key === key) || null;
+}
+
+// keyFingerprint is the display form of a public key: SHA-256 of the key bytes,
+// first 16 bytes, grouped. It is a name, never a decision input — trust is
+// decided by exact key equality above.
+export function keyFingerprint(keyHex) {
+  try {
+    const digest = sha256(hexToBytes(String(keyHex).trim().toLowerCase()));
+    const hex = bytesToHex(digest.subarray(0, 16));
+    return hex.match(/.{1,4}/g).join(':');
+  } catch {
+    return '';
+  }
+}
+
+/* ------------------------------------------------------------------------- */
+/* verdicts                                                                   */
+/* ------------------------------------------------------------------------- */
+
+// bundleMeta reads only display metadata. It never decides anything: the
+// verdict comes from verifyBundle, and trust from exact key equality.
+export function bundleMeta(bundleText) {
+  let b;
+  try {
+    b = JSON.parse(bundleText);
+  } catch {
+    return null;
+  }
+  if (!b || typeof b !== 'object') return null;
+  const agg = b.aggregate || {};
+  const integ = b.integrity || {};
+  return {
+    createdAt: String(b.created_at || ''),
+    target: String(b.run?.target || ''),
+    profile: String(b.run?.profile || ''),
+    durationNs: String(b.run?.duration_ns ?? ''),
+    plannedRps: String(b.run?.planned_rps ?? ''),
+    tool: b.tool ? `${b.tool.name || ''} ${b.tool.version || ''}`.trim() : '',
+    key: String(b.signature?.key || ''),
+    alg: String(b.signature?.alg || ''),
+    sig: String(b.signature?.sig || ''),
+    covers: String(b.signature?.covers || ''),
+    aggregate: {
+      count: String(agg.count ?? ''),
+      p50: String(agg.p50_ns ?? ''),
+      p95: String(agg.p95_ns ?? ''),
+      p99: String(agg.p99_ns ?? ''),
+      rps: String(agg.rps ?? ''),
+      coCorrected: agg.co_corrected === true,
+      ciLow: String(agg.co_ci95_ns?.low_ns ?? ''),
+      ciHigh: String(agg.co_ci95_ns?.high_ns ?? ''),
+    },
+    integrity: {
+      scheduleAccuracyPpm: String(integ.schedule_accuracy_ppm ?? ''),
+      droppedSamples: String(integ.dropped_samples ?? ''),
+      achievedRps: String(integ.achieved_rps ?? ''),
+      plannedRps: String(integ.planned_rps ?? ''),
+    },
+    workers: Array.isArray(b.workers)
+      ? b.workers.map((w) => ({
+          id: String(w?.id || ''),
+          root: String(w?.commit?.merkle_root || ''),
+          treeSize: String(w?.commit?.sample_count ?? ''),
+          windowStart: String(w?.commit?.window_start_ns ?? ''),
+          windowEnd: String(w?.commit?.window_end_ns ?? ''),
+          hasCommitSig: !!w?.commit?.signature,
+        }))
+      : [],
+    // vpmp/v1 has no witness cosignature field. Report its presence honestly
+    // if a future version adds one instead of claiming a status we cannot check.
+    witnessFields: ['witness', 'cosignature', 'cosignatures', 'transparency'].filter((k) => k in b),
+  };
+}
+
+export async function evaluate({ bundleText, samplesText = null, trustStore = null }) {
+  if (!bundleText || typeof bundleText !== 'string' || !bundleText.trim()) {
+    return { kind: 'error', reason: 'no bundle was provided' };
+  }
+  let report;
+  try {
+    report = await verifyBundle(bundleText, samplesText ?? null, {});
+  } catch (e) {
+    // verifyBundle is total by contract; if it ever throws, fail closed.
+    return { kind: 'invalid', report: null, meta: bundleMeta(bundleText), reason: `verifier error: ${e?.message || e}` };
+  }
+  const meta = bundleMeta(bundleText);
+  const entry = meta?.key ? findTrustedIssuer(trustStore, meta.key) : null;
+  const issuer = {
+    key: meta?.key || '',
+    label: entry?.label || '',
+    fingerprint: meta?.key ? keyFingerprint(meta.key) : '',
+  };
+  if (report.valid && entry) return { kind: 'verified', report, meta, issuer, pinned: true };
+  if (report.valid) return { kind: 'unpinned', report, meta, issuer, pinned: false };
+  return { kind: 'invalid', report, meta, issuer, pinned: !!entry, reason: firstFailure(report) };
+}
+
+function firstFailure(report) {
+  const e = report?.errors?.[0];
+  if (!e) return 'verification failed';
+  return `${e.check}${e.worker ? ` [${e.worker}]` : ''}: ${e.detail}`;
+}
+
+// evaluateDetached verifies an Ed25519 signature over a digest supplied in a
+// URL (?digest=&sig=&issuer=). It proves the issuer signed that digest; it can
+// never prove the digest belongs to any certificate content, so it is reported
+// as a separate, weaker verdict and never as VERIFIED.
+export async function evaluateDetached({ digestHex, sigHex, issuerHex, trustStore = null }) {
+  const clean = (h) => String(h || '').trim().toLowerCase().replace(/^0x/, '');
+  const digest = clean(digestHex);
+  const sig = clean(sigHex);
+  const issuer = clean(issuerHex);
+  if (!/^[0-9a-f]{64}$/.test(digest)) return { kind: 'error', reason: 'digest must be 64 hex characters (SHA-256)' };
+  if (!/^[0-9a-f]{128}$/.test(sig)) return { kind: 'error', reason: 'sig must be 128 hex characters (Ed25519)' };
+  if (!/^[0-9a-f]{64}$/.test(issuer)) return { kind: 'error', reason: 'issuer must be 64 hex characters (Ed25519 public key)' };
+  const entry = findTrustedIssuer(trustStore, issuer);
+  const meta = { key: issuer, fingerprint: keyFingerprint(issuer), digest, sig };
+  let ok = false;
+  try {
+    const key = await crypto.subtle.importKey('raw', hexToBytes(issuer), { name: 'Ed25519' }, false, ['verify']);
+    ok = await crypto.subtle.verify('Ed25519', key, hexToBytes(sig), hexToBytes(digest));
+  } catch (e) {
+    return { kind: 'error', reason: `Ed25519 is unavailable: ${e?.message || e}`, meta };
+  }
+  return {
+    kind: ok ? 'detached-valid' : 'detached-invalid',
+    report: null,
+    meta,
+    issuer: { key: issuer, label: entry?.label || '', fingerprint: meta.fingerprint },
+    pinned: !!entry,
+    reason: ok ? 'signature verifies over the supplied digest' : 'Ed25519 signature does not verify over the supplied digest',
+  };
+}
+
+/* ------------------------------------------------------------------------- */
+/* demo tampering                                                             */
+/* ------------------------------------------------------------------------- */
+
+// tamperBundle changes exactly one byte of signed content while keeping the
+// document valid JSON. The signature still covers the original digest, so the
+// verdict must flip to INVALID.
+export function tamperBundle(bundleText) {
+  const text = String(bundleText);
+  const m = text.match(/"target"\s*:\s*"([^"\\]*)"/);
+  if (!m || m[1].length === 0) return { text, note: 'no tamperable field found' };
+  const value = m[1];
+  const last = value[value.length - 1];
+  const replacement = /[a-z]/i.test(last) ? (last === 'z' ? 'a' : String.fromCharCode(last.charCodeAt(0) + 1)) : (last === '9' ? '0' : '9');
+  const tamperedValue = value.slice(0, -1) + replacement;
+  const start = m.index + m[0].indexOf('"', m[0].indexOf(':') + 1) + 1;
+  const out = text.slice(0, start) + tamperedValue + text.slice(start + value.length);
+  return { text: out, note: `run.target: "${value}" -> "${tamperedValue}" (1 byte)` };
+}

@@ -70,7 +70,9 @@ lint: vet ## go vet + gofmt formatting check (fails on any unformatted file)
 verifier: ## Verify the browser verifier: unit tests + drift guard + Go<=>JS parity
 	@command -v node >/dev/null || { echo "verifier: node is required (the JavaScript verifier runs on it)"; exit 1; }
 	node --test web/verifier/vpmp.test.mjs
+	node --test web/trust-portal/portal.test.mjs
 	node web/verifier/build-html.mjs --check
+	node web/trust-portal/build.mjs --check
 	bash scripts/verify-html-parity.sh
 
 .PHONY: verifier-page
