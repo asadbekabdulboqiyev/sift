@@ -48,11 +48,21 @@ the key was usable at `signed_at`.
 - Log and witness identity keys cannot be pinned from the UI yet: bundles are
   verified against the head's own key (trust on first use) and the card says
   so. Inclusion is always verified against the signed root.
-- A single mid-chain statement can be validated but its history cannot be
-  verified without the earlier statements; the UI says that instead of
-  claiming the chain was checked.
 
 ## Next session (queued 2026-12-12)
+
+### 0. HTML renderer port — delivered c30a791
+
+- `RenderHTMLMeta` and `renderCertificateHTML` in `certificate.mjs` port
+  `internal/certificate/html.go`'s `RenderHTMLMeta` + `HTML` into the JS
+  verifier: full A4 certificate page rendering (CSS, masthead, verdict strip,
+  severity counts, findings table, compliance mapping, capacity block, annex,
+  seal with QR, embedded certificate JSON and provenance table).
+- A finding-ID order consistency check catches certificates whose rendered
+  findings no longer match the signed assessment order — the reordered-finding
+  case that previously made Go FAIL while JS PASS. Both verifiers now FAIL on
+  `reordered.json`, closing the last documented Go⇄JS divergence.
+- `verify-cert-parity.sh` updated to expect JS == FAIL on reordered.json.
 
 ### 1. Pin log and witness identity keys (remove TOFU from the UI) — delivered aeedd27
 
