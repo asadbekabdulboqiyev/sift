@@ -980,6 +980,9 @@ jobs:
       - name: Trust portal browser smoke
         run: node web/trust-portal/browser-smoke.mjs
 
+      - name: Certificate verifier parity (Go == JavaScript)
+        run: bash scripts/verify-cert-parity.sh
+
       - name: Go and JavaScript verifiers agree on real evidence
         run: bash scripts/verify-html-parity.sh
 

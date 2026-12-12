@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+// cert-verify-cli.mjs — the JavaScript side of the certificate parity check.
+//
+// Usage:
+//   node web/trust-portal/cert-verify-cli.mjs <certificate.json>...
+//   node web/trust-portal/cert-verify-cli.mjs --payload <certificate.json>
+//
+// The first form prints "<name> PASS|FAIL" exactly like
+// `go run web/trust-portal/cert-tools.go verify ...`, so the two implementations
+// can be diffed line by line. --payload prints the canonical signed payload as
+// hex for a byte-for-byte comparison with the Go SignedPayload.
+
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { verifyCertificate, signedPayload } from './certificate.mjs';
+
+const args = process.argv.slice(2);
+if (args[0] === '--payload') {
+  const cert = JSON.parse(readFileSync(args[1], 'utf8'));
+  console.log(Buffer.from(signedPayload(cert), 'utf8').toString('hex'));
+  process.exit(0);
+}
+if (args.length === 0) {
+  console.error('usage: cert-verify-cli.mjs <certificate.json>... | --payload <certificate.json>');
+  process.exit(2);
+}
+
+let failed = 0;
+for (const file of args) {
+  let r;
+  try {
+    r = await verifyCertificate(JSON.parse(readFileSync(file, 'utf8')));
+  } catch (e) {
+    r = { valid: false, errors: [{ name: 'load', detail: e?.message || String(e) }] };
+  }
+  console.log(`${basename(file)} ${r.valid ? 'PASS' : 'FAIL'}`);
+  if (!r.valid) {
+    failed++;
+    for (const e of (r.errors || []).slice(0, 2)) console.error(`  ${e.name}: ${e.detail}`);
+  }
+}
+process.exit(failed ? 1 : 0);

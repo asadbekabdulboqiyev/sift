@@ -23,6 +23,13 @@ The deployed page is `docs/verify/index.html` (generated, committed).
 | `app.mjs` | the DOM layer; it renders decisions, it never makes them |
 | `build.mjs` | inlines the sources into `docs/verify/index.html` (`--check` guards drift) |
 | `portal.test.mjs` | Node smoke tests (valid sample, 1-byte tamper, URL hash auto-verify, extraction) |
+| `certificate.mjs` | independent `ss-cert/v2/v3` certificate verifier (Go-compatible canonical payload) |
+| `certificate.test.mjs` | certificate unit tests over real signed fixtures |
+| `cert-verify-cli.mjs` | the JS side of the certificate parity check |
+| `cert-tools.go` | `//go:build ignore` generator/verifier for the certificate fixtures |
+| `sample/certificates/` | genuine and tampered `ss-cert/v3` certificates |
+| `coverage.mjs` + `coverage-thresholds.json` | the coverage ratchet |
+| `browser-smoke.mjs` | the built page driven in headless Chrome |
 | `trust-store.json` | the local issuer registry shipped with the page |
 | `sample/` | a real bundle signed by the demo issuer, plus its raw request log |
 | `vendor/jsQR.js` | the camera fallback decoder (Apache-2.0, see `jsQR.LICENSE`) |
@@ -140,6 +147,22 @@ so it is a real signed artifact, not a hand-written mock. Loading it shows
 **VERIFIED (PINNED TRUST)**; flipping the tamper toggle changes exactly one
 byte of signed content and the verdict becomes **INVALID**, naming the failed
 Ed25519 check.
+
+## Certificate verification (ss-cert)
+
+`certificate.mjs` is an independent JavaScript implementation of Sift's signed
+audit certificate: the `ss-cert/v2/v3` canonical payload (Go struct order,
+omitempty rules and HTML escaping reproduced exactly), the Ed25519 signature,
+the document SHA-256, assessment consistency, envelope identity and the seal's
+displayed values. `scripts/verify-cert-parity.sh` proves it agrees with
+`internal/certificate`: the canonical payload is byte-identical (2,186 bytes on
+the fixture), and Go and JS reach the same verdict on a genuine certificate and
+five tampered ones (signature, risk score, envelope, document body, seal).
+
+Known limit, asserted rather than hidden: JavaScript does not re-render the
+HTML template, so for a certificate whose stored page differs from a fresh
+rendering Go may reject where JS accepts (a findings-reordered certificate is
+the fixture). The signature and document-hash checks are unaffected.
 
 ## Security posture
 

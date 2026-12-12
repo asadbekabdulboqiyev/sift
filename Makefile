@@ -71,10 +71,12 @@ verifier: ## Verify the browser verifier: unit tests + drift guard + Go<=>JS par
 	@command -v node >/dev/null || { echo "verifier: node is required (the JavaScript verifier runs on it)"; exit 1; }
 	node --test web/verifier/vpmp.test.mjs
 	node --test web/trust-portal/portal.test.mjs
+	node --test web/trust-portal/certificate.test.mjs
 	node web/trust-portal/coverage.mjs
 	node web/verifier/build-html.mjs --check
 	node web/trust-portal/build.mjs --check
 	bash scripts/verify-html-parity.sh
+	bash scripts/verify-cert-parity.sh
 
 .PHONY: verifier-scale
 verifier-scale: ## Measure the JavaScript verifier on signed 1k/10k/100k bundles
