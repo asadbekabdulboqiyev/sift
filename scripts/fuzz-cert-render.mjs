@@ -87,14 +87,14 @@ function assessment() {
     signed_at: pick(['2026-12-01T09:30:00Z', '']),
   };
   if (rand() < 0.5) {
-    a.capacity = {
-      source: str(),
-      measured: rand() < 0.5,
-      max_safe_rps: pick(FLOATS),
-      crash_rps: pick(FLOATS),
-      estimated_crash_users: pick([0, 1, 50, 123456]),
-      verdict: maybe(str, 0.6),
-    };
+    // Go marshals the numbers with omitempty, so a zero field is absent
+    // from the JSON the verifier sees. Leave fields out sometimes: the
+    // renderers must treat an absent number as Go's zero value.
+    a.capacity = { source: str(), measured: rand() < 0.5 };
+    if (rand() < 0.65) a.capacity.max_safe_rps = pick(FLOATS);
+    if (rand() < 0.65) a.capacity.crash_rps = pick(FLOATS);
+    if (rand() < 0.65) a.capacity.estimated_crash_users = pick([1, 50, 123456]);
+    if (rand() < 0.6) a.capacity.verdict = str();
   }
   return a;
 }

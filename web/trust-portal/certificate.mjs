@@ -721,14 +721,23 @@ function RenderHTMLMetaV4(a, m) {
   if (a.capacity) {
     const cap = a.capacity;
     const basis = cap.measured ? 'measured' : 'extrapolated';
+    // Go marshals the capacity numbers with omitempty, so a zero arrives
+    // as undefined here; Go itself renders the in-memory zero.
     const capNum = (v) => {
+      v = Number(v ?? 0);
       if (v <= 0) return '&mdash;';
+      if (v >= 2 ** 52) return BigInt(v).toString(); // exact double, like %.0f
       const f = Math.floor(v);
       const d = v - f;
       const n = d > 0.5 ? f + 1 : d < 0.5 ? f : f % 2 === 0 ? f : f + 1;
       return String(n);
     };
-    capacityLine = `<p class="fine">CAPACITY <b>${capNum(cap.max_safe_rps)} req/s safe</b> · crash at <b>${capNum(cap.crash_rps)} req/s</b> (${basis}) · <b>${cap.estimated_crash_users} users</b> · ${escapeHtml(displayOrDash(cap.source))}</p>`;
+    const capInt = (v) => {
+      v = Number(v ?? 0);
+      if (Math.abs(v) >= 2 ** 52) return BigInt(v).toString();
+      return String(v);
+    };
+    capacityLine = `<p class="fine">CAPACITY <b>${capNum(cap.max_safe_rps)} req/s safe</b> · crash at <b>${capNum(cap.crash_rps)} req/s</b> (${basis}) · <b>${capInt(cap.estimated_crash_users)} users</b> · ${escapeHtml(displayOrDash(cap.source))}</p>`;
   }
 
   const page1 = `<!DOCTYPE html>
@@ -1467,8 +1476,11 @@ function RenderHTMLMeta(a, m) {
     const cap = a.capacity;
     const basis = cap.measured ? 'measured' : 'extrapolated';
     // capNum reproduces Go's fmt.Sprintf("%.0f", v): nearest, ties to even.
+    // omitempty means a zero capacity arrives as undefined; Go renders zero.
     const capNum = (v) => {
+      v = Number(v ?? 0);
       if (v <= 0) return '&mdash;';
+      if (v >= 2 ** 52) return BigInt(v).toString();
       const f = Math.floor(v);
       const d = v - f;
       const n = d > 0.5 ? f + 1 : d < 0.5 ? f : f % 2 === 0 ? f : f + 1;
@@ -1479,7 +1491,7 @@ function RenderHTMLMeta(a, m) {
   <div class="counts">
     <div><div class="n">${capNum(cap.max_safe_rps)}</div><div class="c">Safe limit &middot; req/s</div></div>
     <div><div class="n">${capNum(cap.crash_rps)}</div><div class="c">Crash point &middot; req/s (${basis})</div></div>
-    <div><div class="n">${cap.estimated_crash_users}</div><div class="c">Users at crash</div></div>
+    <div><div class="n">${Number(cap.estimated_crash_users ?? 0)}</div><div class="c">Users at crash</div></div>
     <div><div class="n">${escapeHtml(displayOrDash(cap.source))}</div><div class="c">Source</div></div>
   </div>
   <p class="dim">${escapeHtml(cap.verdict)}</p>`;
