@@ -6,7 +6,7 @@ result was produced by running the comparison, not by asserting it.
 
 - Date: 2026-12-13
 - Environment: Node v26.7.0, Go go1.26.12 darwin/arm64, darwin arm64
-- Built page SHA-256: `2d931568e4561a85c9020f933a3d673180fc3b09edca47bb141b4ad5fa74b061`
+- Built page SHA-256: `2a7ba3088eee3a9ce16cea30da19abbb0beb5f90409bd9ae02a22b7b610e9d93`
 - VPMP verifier SHA-256: `705783bdace5ae5bc297fed395cd1c0e0327f942f8d00630c2e230c98b350ec3`
 
 | # | Comparison | Giant / reference | Result | Time | Evidence |
@@ -19,8 +19,8 @@ result was produced by running the comparison, not by asserting it.
 | 6 | Ed25519 malleability / small-order key (Go and JS) | Wycheproof / RFC 8032 | ✅ PASS | 0.7s | `genuine=true malleated=false zeroKey=false` |
 | 7 | Go↔JS certificate verdict parity (payload, verdicts, trust, translog) | internal/certificate (Go reference) | ✅ PASS | 4.8s | `                    on every case, including the HTML renderer.` |
 | 8 | Go certificate package tests | internal/certificate | ✅ PASS | 0.1s | `ok  	github.com/asadbekabdulboqiyev/sift/internal/certificate	(cached)` |
-| 9 | Reproducible build (two builds, one hash) | — | ✅ PASS | 0.2s | `reproducible-build: OK — two builds hash to 2d931568e4561a85c9020f933a3d673180fc3b09edca47bb141b4ad5fa74b061` |
-| 10 | Cross-browser verification (Chromium, Firefox, WebKit) | three browser engines | ✅ PASS | 87.9s | `=== Cross-browser test: ALL PASS ===` |
+| 9 | Reproducible build (two builds, one hash) | — | ✅ PASS | 0.2s | `reproducible-build: OK — two builds hash to 2a7ba3088eee3a9ce16cea30da19abbb0beb5f90409bd9ae02a22b7b610e9d93` |
+| 10 | Cross-browser verification (Chromium, Firefox, WebKit) | three browser engines | ✅ PASS | 88.1s | `=== Cross-browser test: ALL PASS ===` |
 | 11 | Accessibility (axe-core, WCAG 2.0/2.1 AA) | WCAG | ✅ PASS | 3.9s | `=== A11Y RESULT: PASS ===` |
 | 12 | PWA offline install and offline verification | — | ✅ PASS | 0.5s | `pwa-offline-test: OK` |
 
