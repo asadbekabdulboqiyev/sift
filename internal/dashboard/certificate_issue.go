@@ -439,6 +439,10 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		cert, err = certificate.VerifyBytes(js)
+		if err == nil {
+			// Same rule as the CLI: the visible page must be the signed one.
+			err = certificate.VerifyEmbeddedPage(string(raw), cert)
+		}
 	default:
 		cert, err = certificate.VerifyBytes(raw)
 	}
