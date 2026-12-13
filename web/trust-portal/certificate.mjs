@@ -1431,7 +1431,7 @@ function certHTMLProvenance(m) {
     } else if (m.issuerKeyNotBefore) {
       window = `from ${m.issuerKeyNotBefore}`;
     }
-    add('Issuer statement', `sequence ${m.issuerSequence} · ${escapeHtml(m.issuerKeyStatus || '—')} · ${window}`);
+    add('Issuer statement', `sequence ${m.issuerSequence} · ${escapeHtml(m.issuerKeyStatus || '—')} · ${escapeHtml(window)}`);
   } else {
     add('Issuer statement', 'none attached');
   }
@@ -1443,7 +1443,7 @@ function certHTMLProvenance(m) {
   }
   if (m.revoked) {
     const reason = m.revocationReason || 'no reason given';
-    add('Revocation', `<span class="bad">REVOKED</span> at ${displayOrDash(m.revokedAt)} (${escapeHtml(reason)})`);
+    add('Revocation', `<span class="bad">REVOKED</span> at ${escapeHtml(displayOrDash(m.revokedAt))} (${escapeHtml(reason)})`);
   } else {
     add('Revocation', '<span class="ok">active</span> · no revocation statement');
   }

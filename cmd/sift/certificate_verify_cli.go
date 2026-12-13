@@ -631,6 +631,9 @@ func certificateVerifyReport(path string, c *certificate.Certificate, check cert
 		IssuerTrust:       string(check.Status),
 		IssuerLabel:       check.Label,
 	}
+	if c != nil && c.Version != "" {
+		out.Format = c.Version
+	}
 	if iv.Present {
 		out.IssuerVerified = iv.Verified
 		out.IssuerSequence = iv.Sequence

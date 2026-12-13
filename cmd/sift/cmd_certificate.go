@@ -10,7 +10,7 @@ package main
 //	Sift certificate pentest.json           # issue cert.json/.html/.pdf
 //	Sift certificate cert.json              # verify it
 //	Sift certificate cert.pdf               # verify a printed copy
-//	Sift certificate cert.pdf --allow-unpinned  # explicit legacy opt-out
+//	Sift certificate cert.pdf --allow-unpinned  # relax the anchor requirement
 //	Sift certificate --explain              # plain-English explanation
 //
 // The old flag forms still work (`--from`, `--verify --cert`); nothing that
@@ -173,7 +173,7 @@ func cmdCertificate() {
 		}
 	})
 	reissue := ""
-	if !asJSON && (outSet || (formatSet && (format == "pdf" || format == "all"))) {
+	if !asJSON && outSet && (!formatSet || format == "pdf" || format == "all") {
 		reissue = out
 	}
 
@@ -479,8 +479,10 @@ func printCertificateGuide(explain bool) {
   printout fails even when the JSON inside it is untouched.
 
   Since F-02 (2026-11-20) verification REQUIRES a pinned issuer by default.
-  An unpinned signer is INVALID (exit 1). For the old self-consistency-only
-  check, opt out explicitly with --allow-unpinned.
+  An unpinned signer is INVALID (exit 1). --allow-unpinned relaxes that
+  anchor requirement, but a trust store that exists is still enforced: a
+  signer it does not trust stays INVALID. To verify with no store at all,
+  also point --trust-store at nothing (or run where no store exists).
 
   First issue creates a persistent sealing key at:
     ` + defaultCertificateKeyPath() + `
