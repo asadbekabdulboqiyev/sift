@@ -61,6 +61,9 @@ const state = {
   lastDurationMs: 0,
   mode: 'vpmp',
   cert: null,
+  // The last scanned QR reference, kept so a loaded certificate can be
+  // checked against it (the QR carries only the id and document hash).
+  qrRef: null,
   issuer: null,
   issuerAt: '',
   qrParts: new Map(),
@@ -881,6 +884,16 @@ function renderCertFacts({ cert, pinned, trustLabel }) {
     [t(state.lang, 'cert.validity'), cert.validity_period || ''],
     [t(state.lang, 'cert.trust'), pinned ? t(state.lang, 'trust.pinned') : t(state.lang, 'meta.unpinned')],
   ];
+  if (state.qrRef) {
+    const qr = state.qrRef;
+    const idMatch = !qr.id || cert.certificate_id === qr.id;
+    const loadedSha = String(cert.assessment?.document_sha || '').trim().toLowerCase();
+    const qrSha = String(qr.sha || '').trim().toLowerCase();
+    const shaMatch = !qr.sha || !loadedSha ? null : loadedSha === qrSha;
+    let label = t(state.lang, 'ref.loadedIdMismatch');
+    if (idMatch) label = shaMatch === false ? t(state.lang, 'ref.loadedShaMismatch') : t(state.lang, 'ref.loadedMatch');
+    rows.push([t(state.lang, 'ref.loaded'), label]);
+  }
   for (const [k, v] of rows) {
     const row = el('div');
     row.append(el('dt', null, k), el('dd', null, v || '—'));
@@ -1503,6 +1516,7 @@ async function handlePayload(text) {
     return;
   }
   if (parsed.certificateRef) {
+    state.qrRef = parsed.certificateRef;
     state.result = { kind: 'reference', reference: parsed.certificateRef };
     render(state.result);
     return;

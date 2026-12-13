@@ -47,7 +47,9 @@ export const STRINGS = {
     'verdict.errorSub': 'The input could not be turned into a verifiable certificate.',
     'ref.document': 'Document SHA-256',
     'ref.loaded': 'Loaded certificate',
-    'ref.loadedMatch': 'matches this reference',
+    'ref.loadedMatch': 'matches this reference (id and document hash)',
+    'ref.loadedShaMismatch': 'id matches, but the document hash does NOT',
+    'ref.loadedIdMismatch': 'does NOT match this reference',
 
     'meta.issuer': 'Issuer',
     'meta.timestamp': 'Signed at',
