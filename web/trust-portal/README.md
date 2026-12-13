@@ -19,7 +19,7 @@ The deployed page is `docs/verify/index.html` (generated, committed).
 | `index.template.html` | the page shell; `build.mjs` fills it in |
 | `styles.css` | the whole visual system (no web fonts, no external assets) |
 | `core.mjs` | payload parsing, HTML/PDF extraction, trust lookup, verdicts — no DOM |
-| `i18n.mjs` | every user-visible string, EN and UZ |
+| `i18n.mjs` | every user-visible string (English only) |
 | `app.mjs` | the DOM layer; it renders decisions, it never makes them |
 | `build.mjs` | inlines the sources into `docs/verify/index.html` (`--check` guards drift) |
 | `portal.test.mjs` | Node smoke tests (valid sample, 1-byte tamper, URL hash auto-verify, extraction) |
@@ -34,6 +34,9 @@ The deployed page is `docs/verify/index.html` (generated, committed).
 | `trust-store.json` | the local issuer registry shipped with the page |
 | `sample/` | a real bundle signed by the demo issuer, plus its raw request log |
 | `vendor/jsQR.js` | the camera fallback decoder (Apache-2.0, see `jsQR.LICENSE`) |
+| `THREAT_MODEL.md` | assets, trust boundaries, attack vectors T1–T10, residual risks |
+| `ROADMAP.md` | what was delivered and what remains |
+| `BENCHMARK.md` | the generated full-benchmark report (one row per comparison) |
 
 The verifier engine is **not** duplicated here: `build.mjs` inlines
 `web/verifier/vpmp.mjs` verbatim, the same module covered by
@@ -49,6 +52,13 @@ make verifier                                 # both verifiers + parity
 bash scripts/verify-scale.sh                   # signed 1k/10k/100k bundles, timed
 node web/trust-portal/browser-smoke.mjs        # the built page in headless Chrome
 node web/trust-portal/coverage.mjs             # coverage ratchet (per-file thresholds)
+node scripts/ego-audit.mjs                     # user-view audit of the built page
+node scripts/ego-ux-audit.mjs                  # deep UX/UI audit (tabs, inputs, layout, keys)
+node scripts/a11y-audit.mjs                    # axe-core WCAG 2.0/2.1 AA, Chromium + WebKit
+node scripts/cross-browser-test.mjs            # all certificate scenarios in 3 browser engines
+node scripts/pwa-offline-test.mjs              # offline reload and offline verification
+bash scripts/reproducible-build.sh             # two builds must hash identically
+node scripts/full-benchmark.mjs --full         # every comparison, writes BENCHMARK.md
 ```
 
 The scale check is the one that keeps the page usable at industrial evidence
@@ -130,8 +140,15 @@ user-site repository instead:
 ```sh
 node web/trust-portal/build.mjs
 cp docs/verify/index.html ~/asadbekabdulboqiyev.github.io/verify/index.html
-cd ~/asadbekabdulboqiyev.github.io && git add verify/index.html && git commit -m "Update the Sift Trust Portal" && git push
+cp docs/verify/{sw.js,manifest.webmanifest} ~/asadbekabdulboqiyev.github.io/verify/
+cd ~/asadbekabdulboqiyev.github.io && git add verify/ && git commit -m "Update the Sift Trust Portal" && git push
 ```
+
+`sw.js` and `manifest.webmanifest` make the page installable: the service
+worker is registered on https only, caches the shell, and a fully offline
+reload still verifies certificates (asserted by `scripts/pwa-offline-test.mjs`).
+The worker's cache name carries the verifier hash, so a new build replaces the
+old cache on activation.
 
 That repository serves `main` at `https://asadbekabdulboqiyev.github.io/`, so
 the portal lands at `/verify/`. If the Sift repository ever moves to a plan (or
@@ -187,10 +204,23 @@ the Merkle path and states whether the log and witness keys were pinned or read
 from the proof itself (trust on first use); inclusion is always checked against
 the signed root.
 
-Known limit, asserted rather than hidden: JavaScript does not re-render the
-HTML template, so for a certificate whose stored page differs from a fresh
-rendering Go may reject where JS accepts (a findings-reordered certificate is
-the fixture). The signature and document-hash checks are unaffected.
+The HTML renderer is ported too, byte-exactly for the signed page body:
+`RenderHTMLMeta` reproduces Go's output character for character (CSS taken
+verbatim from `html.go`, Go's `html.EscapeString` semantics, the JSON field
+names), so `documentSHA(render)` equals the signed `document_sha` for every
+untampered fixture. `verifyCertificate` applies Go's rule: when the stored page
+differs from a fresh rendering, the re-rendered body must still hash to
+`document_sha`. A findings-reordered certificate is rejected by both verifiers
+for the same reason, and `scripts/fuzz-cert-render.mjs` compares 150 random
+certificates per seed against the Go renderer.
+
+The seal's verification QR is encoded here too, as a faithful port of
+`internal/sealqr` (all eight masks with Go's lost-point scoring, format and
+version bits, RS block interleaving and data placement). It is not taken on
+faith: `scripts/qr-matrix-compare.mjs` compares every module matrix against
+the Go encoder on random payloads and then rasterizes each code and decodes it
+back with jsQR, so the printed QR is proven scannable. The comparison caught a
+real bug (the format bits used the RS table column instead of the EC level).
 
 ## Issuer statements, chains and trust policy
 
@@ -243,6 +273,25 @@ JS agree on every case.
 - **Trust is never inferred.** A valid signature from a key outside the
   registry is amber `VALID (UNPINNED)`, never green; only exact key equality
   with a registry entry yields `VERIFIED`.
+- **Content Security Policy.** The page ships a CSP meta tag (`default-src
+  'self'`, `connect-src 'none'`, no remote origins) and
+  `Referrer-Policy: no-referrer`. The full threat model is in
+  `THREAT_MODEL.md`.
+- **Accessibility.** `scripts/a11y-audit.mjs` runs axe-core (WCAG 2.0/2.1 AA
+  and best practice) in Chromium and WebKit with zero violations, and the
+  interface is keyboard-navigable (roving tabs, a skip link, visible focus).
+
+## Benchmark against the reference implementations
+
+`node scripts/full-benchmark.mjs --full` runs every differential comparison and
+gate and writes `BENCHMARK.md`: JSON encoding against Go's `encoding/json`
+(68k values), the HTML renderer against `internal/certificate`, QR matrices
+against `internal/sealqr`, timestamp/duration parsing against Go's `time`,
+RFC 6962 property tests against an in-test reference, Ed25519 edge cases
+(malleated S + L, zero key), Go↔JS verdict parity, the Go certificate tests,
+the reproducible build, three browser engines, axe-core and the PWA offline
+test. Each row is a real run, and several of them found and fixed real
+divergences rather than confirming what was already believed.
 
 ## Honesty limits
 
