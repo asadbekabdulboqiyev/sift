@@ -23,7 +23,10 @@ async function audit(browserType, browserName) {
   const page = await browser.newPage();
   await page.goto(PORTAL, { waitUntil: 'networkidle', timeout: 30000 });
   await page.waitForTimeout(800);
-  await page.addScriptTag({ content: AXE });
+  // Evaluate axe through the debugger protocol: an injected <script> tag
+  // would be blocked by the page's hash-based CSP, and the audit must test
+  // the portal exactly as shipped.
+  await page.evaluate(AXE);
   const results = await page.evaluate(async () => {
     return await window.axe.run(document, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'] },

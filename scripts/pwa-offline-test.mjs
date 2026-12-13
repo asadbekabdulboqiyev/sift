@@ -76,10 +76,11 @@ try {
   let badge = '';
   for (let i = 0; i < 150; i++) {
     badge = await page.evaluate(() => document.getElementById('verdictBadge')?.textContent || '');
-    if (badge === 'VERIFIED') break;
+    if (badge === 'DEMO') break;
     await page.waitForTimeout(200);
   }
-  if (badge === 'VERIFIED') ok('a certificate verifies while completely offline');
+  // The fixture issuer is the demo key, so the honest badge is DEMO.
+  if (badge === 'DEMO') ok('a certificate verifies while completely offline (demo issuer)');
   else bad(`offline verification ended at badge "${badge}"`);
 } finally {
   await context.setOffline(false);
