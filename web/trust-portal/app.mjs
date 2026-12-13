@@ -766,6 +766,11 @@ function renderCertificate() {
     [t(state.lang, 'cert.id'), cert.certificate_id || ''],
   ]);
 
+  // The certificate has its own inspector content (steps, facts, pin row);
+  // the section itself is shared with bundle results and must be opened here.
+  $('inspector').hidden = false;
+  $('errorsWrap').hidden = true;
+  $('warningsWrap').hidden = true;
   renderCertSteps(s);
   renderCertFacts(s);
   renderCertChecks(result);
