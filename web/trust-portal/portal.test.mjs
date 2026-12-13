@@ -745,8 +745,9 @@ test('battery: goQuote and time parsing match Go on the edges', () => {
   assert.equal(certMod.goQuote('\u0000'), '"\\u0000"');
   assert.equal(certMod.goQuote('\b\f'), '"\\b\\f"');
   assert.equal(certMod.goQuote('\u2028\u2029'), '"\\u2028\\u2029"');
-  // A lone surrogate becomes the replacement character, like Go's UTF-8 decode.
-  assert.equal(certMod.goQuote('a\uD800b'), '"a\\ufffdb"');
+  // A lone surrogate becomes the raw replacement character: Go's decoder
+  // yields U+FFFD and its encoder writes the character, not an escape.
+  assert.equal(certMod.goQuote('a\uD800b'), '"a\uFFFDb"');
 
   // time.Parse semantics.
   assert.equal(certMod.parseRFC3339Nano('2026-12-01T09:20:60Z'), null, 'leap second is rejected');
@@ -818,7 +819,7 @@ test('battery II: goQuote escapes every Go category', () => {
     ['\u2028', '"\\u2028"'], ['\u2029', '"\\u2029"'],
     ['é', '"é"'], ['中', '"中"'],
     ['\u007f', '"\u007f"'],
-    ['a\uDC00b', '"a\\ufffdb"'],
+    ['a\uDC00b', '"a\uFFFDb"'],
     ['\uD83D\uDE80', '"\uD83D\uDE80"'],
     ['', '""'],
   ];

@@ -43,7 +43,9 @@ export function goQuote(s) {
             out += s[i] + s[i + 1];
             i++;
           } else {
-            out += '\\ufffd';
+            // Go's decoder turns a lone surrogate into U+FFFD, and its
+            // encoder writes that character raw (valid UTF-8), not an escape.
+            out += '\uFFFD';
           }
         } else {
           out += s[i];
