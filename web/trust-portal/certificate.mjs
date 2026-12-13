@@ -320,7 +320,8 @@ export function parseRFC3339Nano(s) {
 // parseGoDuration parses Go's duration syntax ("1h2m3.5s", "250ms") into
 // nanoseconds, truncating fractions exactly like time.ParseDuration.
 export function parseGoDuration(s) {
-  const text = String(s || '').trim();
+  // No trimming: time.ParseDuration rejects surrounding spaces.
+  const text = String(s ?? '');
   if (!text) return null;
   let i = 0;
   let neg = false;
@@ -328,6 +329,8 @@ export function parseGoDuration(s) {
     neg = text[i] === '-';
     i++;
   }
+  // Special case: after the sign, a bare "0" is zero (Go does this).
+  if (text.slice(i) === '0') return 0n;
   if (i >= text.length) return null;
   const units = { ns: 1n, us: 1000n, 'µs': 1000n, 'μs': 1000n, ms: 1_000_000n, s: 1_000_000_000n, m: 60_000_000_000n, h: 3_600_000_000_000n };
   let total = 0n;
@@ -336,14 +339,15 @@ export function parseGoDuration(s) {
     while (j < text.length && /[0-9.]/.test(text[j])) j++;
     if (j === i) return null;
     const num = text.slice(i, j);
+    // At most one dot, at least one digit: "1.", ".5" and "1.5" are Go
+    // numbers; "1.5.5" is not (Go rejects it).
+    if (!/^\d*(?:\.\d*)?$/.test(num) || !/\d/.test(num)) return null;
     let k = j;
     while (k < text.length && /[a-zµμ]/.test(text[k])) k++;
     const unit = text.slice(j, k);
     const mult = units[unit];
     if (mult === undefined) return null;
     const [whole, frac = ''] = num.split('.');
-    if (frac.length > 0 && !/^\d+$/.test(frac)) return null;
-    if (!/^\d*$/.test(whole) || (whole === '' && frac === '')) return null;
     const scale = 10n ** BigInt(frac.length);
     total += BigInt(whole || '0') * mult + (BigInt(frac || '0') * mult) / scale;
     i = k;
