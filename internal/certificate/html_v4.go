@@ -46,6 +46,11 @@ const v4Style = `
     position: absolute; left: 100mm; right: 13mm; top: 12mm; bottom: 10mm;
     display: flex; flex-direction: column;
   }
+  /* The sheet is fixed: long target/scope text must clip before the seal
+     (signature, id, validity) is pushed out of the page. */
+  .main > * { min-width: 0; }
+  .main > .target, .main > .rows, .main > .strip, .main > .fine { min-height: 0; overflow: hidden; }
+  .main > .seal { flex-shrink: 0; }
   .sheet:not(.annex)::after {
     content: ""; position: absolute; left: 93mm; right: 5mm; top: 5mm; bottom: 5mm;
     border: 0.4mm solid #a8842c; outline: 0.2mm solid #a8842c; outline-offset: 1.2mm;
@@ -84,6 +89,8 @@ const v4Style = `
   .lead { font-style: italic; font-size: 9pt; color: #53606e; margin: 0 0 4mm 6.6mm; }
   .target { font-size: 15pt; font-weight: 700; border-bottom: 0.5mm solid #a8842c; padding: 1mm 0; margin: 0 0 3.4mm; word-break: break-all; }
   .rows { display: flex; justify-content: space-between; gap: 3mm; margin-bottom: 2.6mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6pt; color: #66707c; }
+  .rows div { min-width: 0; }
+  .rows b { overflow-wrap: anywhere; }
   .rows b { display: block; font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 10.5pt; font-weight: 700; color: #0b1f3a; margin-top: .4mm; }
   .strip { display: flex; border-top: 0.2mm solid #d9cda6; border-bottom: 0.2mm solid #d9cda6; margin-bottom: 2mm; }
   .strip .cell { flex: 1 1 0; text-align: center; padding: 1.4mm 0; border-right: 0.13mm solid #e2dccb; }
@@ -115,7 +122,8 @@ const v4Style = `
   .seal .prov .ok { color: #1d6b4f; font-weight: 700; }
   .seal .prov .bad { color: #8c2b2b; font-weight: 700; }
   .footnote { margin-top: .8mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 4.6pt; line-height: 1.3; color: #53606e; word-break: break-all; }
-  .pagefoot { margin-top: .6mm; display: flex; justify-content: space-between; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.5pt; letter-spacing: .1em; text-transform: uppercase; color: #8b949d; }
+  .pagefoot { margin-top: .6mm; display: flex; flex-wrap: wrap; gap: 0 3mm; justify-content: space-between; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.5pt; letter-spacing: .1em; text-transform: uppercase; color: #8b949d; }
+  .pagefoot div { min-width: 0; overflow-wrap: anywhere; }
 
   /* ---- annex sheets ---- */
   .annex .main { left: 12mm; right: 12mm; top: 10mm; bottom: 9mm; }
@@ -135,8 +143,8 @@ const v4Style = `
   .card .t .id { flex: 0 0 auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 400; color: #66707c; }
   .card .e { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.9pt; color: #45525c; word-break: break-word; }
   .card .e .dim { color: #8b949d; }
-  .matrix { display: flex; gap: 2.4mm; }
-  .matrix .c { flex: 1 1 0; display: flex; gap: 1.4mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.6pt; border-bottom: 0.13mm solid #e2dccb; padding: .5mm 0; }
+  .matrix { display: flex; flex-direction: column; }
+  .matrix .c { display: flex; gap: 1.4mm; min-width: 0; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.6pt; border-bottom: 0.13mm solid #e2dccb; padding: .5mm 0; }
   .matrix .c span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .matrix .c .st { flex: 0 0 auto; font-weight: 700; }
   .matrix .c.pass .st { color: #1d6b4f; } .matrix .c.fail .st { color: #a32626; } .matrix .c.other .st { color: #66707c; }
@@ -184,11 +192,44 @@ func v4EstimateLines(s string, charsPerLine int) int {
 }
 
 // v4FindingHeightMM estimates one finding card's height in millimetres.
-func v4FindingHeightMM(f Finding, v3 bool) float64 {
-	if !v3 {
-		return 5 + 3.2*float64(v4EstimateLines(f.Title+" "+f.Evidence, 130))
+const v4CardCharCap = 5200
+
+// v4ClampRunes keeps at most max code points, never splitting one.
+func v4ClampRunes(s string, max int) string {
+	if max <= 0 {
+		return ""
 	}
-	title := f.Title
+	n := 0
+	for i := range s {
+		if n == max {
+			return s[:i]
+		}
+		n++
+	}
+	return s
+}
+
+// v4CardText is the text one card actually renders. A finding longer than a
+// full sheet is truncated with a marker the reader can see: the fixed sheet
+// would otherwise clip it silently.
+func v4CardText(f Finding) (title, evidence string) {
+	title = v4ClampRunes(f.Title, 400)
+	room := v4CardCharCap - len([]rune(title))
+	if room < 0 {
+		room = 0
+	}
+	evidence = f.Evidence
+	if len([]rune(evidence)) > room {
+		evidence = v4ClampRunes(evidence, room) + "\n… truncated; the full text is in the signed JSON"
+	}
+	return title, evidence
+}
+
+func v4FindingHeightMM(f Finding, v3 bool) float64 {
+	title, evidence := v4CardText(f)
+	if !v3 {
+		return 5 + 3.2*float64(v4EstimateLines(title+" "+evidence, 130))
+	}
 	if f.URL != "" {
 		title += " " + f.URL
 	}
@@ -205,7 +246,6 @@ func v4FindingHeightMM(f Finding, v3 bool) float64 {
 	if len(meta) > 0 {
 		title += " " + strings.Join(meta, " · ")
 	}
-	evidence := f.Evidence
 	if f.PoC != "" {
 		evidence += "\npoc: " + f.PoC
 	}
@@ -215,22 +255,25 @@ func v4FindingHeightMM(f Finding, v3 bool) float64 {
 	for _, ref := range f.References {
 		evidence += "\n" + ref
 	}
+	title = v4ClampRunes(title, 400)
+	evidence = v4ClampRunes(evidence, v4CardCharCap)
 	return 3.2 + 3.0*float64(v4EstimateLines(title, 118)+v4EstimateLines(evidence, 124))
 }
 
 // v4FindingCard renders one finding as a card.
 func v4FindingCard(f Finding, v3 bool) string {
 	sev := severityClass(f.Severity)
+	cardTitle, cardEvidence := v4CardText(f)
 	out := `  <div class="card ` + sev + `">
     <div class="t"><span class="sev">` + html.EscapeString(strings.ToUpper(strings.TrimSpace(f.Severity))) +
-		`</span><span class="title">` + html.EscapeString(f.Title)
+		`</span><span class="title">` + html.EscapeString(cardTitle)
 	if v3 && f.URL != "" {
 		out += ` <span class="dim">· ` + html.EscapeString(f.URL) + `</span>`
 	}
 	out += `</span><span class="id">` + html.EscapeString(f.ID) + `</span></div>`
-	if f.Evidence != "" {
+	if cardEvidence != "" {
 		out += `
-    <div class="e">` + html.EscapeString(f.Evidence) + `</div>`
+    <div class="e">` + html.EscapeString(cardEvidence) + `</div>`
 	}
 	var meta []string
 	if v3 {
@@ -252,8 +295,9 @@ func v4FindingCard(f Finding, v3 bool) string {
 		meta = append(meta, f.References...)
 	}
 	if len(meta) > 0 {
+		metaText := v4ClampRunes(strings.Join(meta, " · "), 800)
 		out += `
-    <div class="e dim">` + html.EscapeString(strings.Join(meta, " · ")) + `</div>`
+    <div class="e dim">` + html.EscapeString(metaText) + `</div>`
 	}
 	return out + `
   </div>

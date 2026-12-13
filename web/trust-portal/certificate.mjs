@@ -534,6 +534,11 @@ const V4_STYLE = `
     position: absolute; left: 100mm; right: 13mm; top: 12mm; bottom: 10mm;
     display: flex; flex-direction: column;
   }
+  /* The sheet is fixed: long target/scope text must clip before the seal
+     (signature, id, validity) is pushed out of the page. */
+  .main > * { min-width: 0; }
+  .main > .target, .main > .rows, .main > .strip, .main > .fine { min-height: 0; overflow: hidden; }
+  .main > .seal { flex-shrink: 0; }
   .sheet:not(.annex)::after {
     content: ""; position: absolute; left: 93mm; right: 5mm; top: 5mm; bottom: 5mm;
     border: 0.4mm solid #a8842c; outline: 0.2mm solid #a8842c; outline-offset: 1.2mm;
@@ -572,6 +577,8 @@ const V4_STYLE = `
   .lead { font-style: italic; font-size: 9pt; color: #53606e; margin: 0 0 4mm 6.6mm; }
   .target { font-size: 15pt; font-weight: 700; border-bottom: 0.5mm solid #a8842c; padding: 1mm 0; margin: 0 0 3.4mm; word-break: break-all; }
   .rows { display: flex; justify-content: space-between; gap: 3mm; margin-bottom: 2.6mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6pt; color: #66707c; }
+  .rows div { min-width: 0; }
+  .rows b { overflow-wrap: anywhere; }
   .rows b { display: block; font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 10.5pt; font-weight: 700; color: #0b1f3a; margin-top: .4mm; }
   .strip { display: flex; border-top: 0.2mm solid #d9cda6; border-bottom: 0.2mm solid #d9cda6; margin-bottom: 2mm; }
   .strip .cell { flex: 1 1 0; text-align: center; padding: 1.4mm 0; border-right: 0.13mm solid #e2dccb; }
@@ -603,7 +610,8 @@ const V4_STYLE = `
   .seal .prov .ok { color: #1d6b4f; font-weight: 700; }
   .seal .prov .bad { color: #8c2b2b; font-weight: 700; }
   .footnote { margin-top: .8mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 4.6pt; line-height: 1.3; color: #53606e; word-break: break-all; }
-  .pagefoot { margin-top: .6mm; display: flex; justify-content: space-between; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.5pt; letter-spacing: .1em; text-transform: uppercase; color: #8b949d; }
+  .pagefoot { margin-top: .6mm; display: flex; flex-wrap: wrap; gap: 0 3mm; justify-content: space-between; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.5pt; letter-spacing: .1em; text-transform: uppercase; color: #8b949d; }
+  .pagefoot div { min-width: 0; overflow-wrap: anywhere; }
 
   /* ---- annex sheets ---- */
   .annex .main { left: 12mm; right: 12mm; top: 10mm; bottom: 9mm; }
@@ -623,8 +631,8 @@ const V4_STYLE = `
   .card .t .id { flex: 0 0 auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 400; color: #66707c; }
   .card .e { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.9pt; color: #45525c; word-break: break-word; }
   .card .e .dim { color: #8b949d; }
-  .matrix { display: flex; gap: 2.4mm; }
-  .matrix .c { flex: 1 1 0; display: flex; gap: 1.4mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.6pt; border-bottom: 0.13mm solid #e2dccb; padding: .5mm 0; }
+  .matrix { display: flex; flex-direction: column; }
+  .matrix .c { display: flex; gap: 1.4mm; min-width: 0; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.6pt; border-bottom: 0.13mm solid #e2dccb; padding: .5mm 0; }
   .matrix .c span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .matrix .c .st { flex: 0 0 auto; font-weight: 700; }
   .matrix .c.pass .st { color: #1d6b4f; } .matrix .c.fail .st { color: #a32626; } .matrix .c.other .st { color: #66707c; }
@@ -660,30 +668,55 @@ function v4EstimateLines(v, charsPerLine) {
   return n;
 }
 
+const V4_CARD_CHAR_CAP = 5200;
+
+function v4ClampRunes(v, max) {
+  if (max <= 0) return '';
+  const a = [...String(v ?? '')];
+  return a.length <= max ? a.join('') : a.slice(0, max).join('');
+}
+
+// v4CardText is the text one card actually renders: an oversized finding is
+// truncated with a visible marker, never silently clipped by the sheet.
+function v4CardText(f) {
+  const title = v4ClampRunes(f.title, 400);
+  let room = V4_CARD_CHAR_CAP - [...title].length;
+  if (room < 0) room = 0;
+  let evidence = String(f.evidence ?? '');
+  if ([...evidence].length > room) {
+    evidence = v4ClampRunes(evidence, room) + '\n… truncated; the full text is in the signed JSON';
+  }
+  return { title, evidence };
+}
+
 function v4FindingHeightMM(f, v3) {
-  if (!v3) return 5 + 3.2 * v4EstimateLines(`${f.title ?? ''} ${f.evidence ?? ''}`, 130);
-  let title = String(f.title ?? '');
+  const c = v4CardText(f);
+  let title = c.title;
+  let evidence = c.evidence;
+  if (!v3) return 5 + 3.2 * v4EstimateLines(`${title} ${evidence}`, 130);
   if (f.url) title += ' ' + f.url;
   const meta = [];
   if (f.cwe) meta.push(f.cwe);
   if (f.parameter) meta.push('param: ' + f.parameter);
   if (f.confidence) meta.push('confidence: ' + f.confidence);
   if (meta.length > 0) title += ' ' + meta.join(' · ');
-  let evidence = String(f.evidence ?? '');
   if (f.poc) evidence += '\npoc: ' + f.poc;
   if (f.remediation) evidence += '\nfix: ' + f.remediation;
   for (const ref of f.references || []) evidence += '\n' + ref;
+  title = v4ClampRunes(title, 400);
+  evidence = v4ClampRunes(evidence, V4_CARD_CHAR_CAP);
   return 3.2 + 3.0 * (v4EstimateLines(title, 118) + v4EstimateLines(evidence, 124));
 }
 
 function v4FindingCard(f, v3) {
   const sev = severityClass(f.severity);
+  const card = v4CardText(f);
   let out = `  <div class="card ${sev}">
-    <div class="t"><span class="sev">${escapeHtml(String(f.severity || '').toUpperCase().trim())}</span><span class="title">${escapeHtml(f.title)}`;
+    <div class="t"><span class="sev">${escapeHtml(String(f.severity || '').toUpperCase().trim())}</span><span class="title">${escapeHtml(card.title)}`;
   if (v3 && f.url) out += ` <span class="dim">· ${escapeHtml(f.url)}</span>`;
   out += `</span><span class="id">${escapeHtml(f.id)}</span></div>`;
-  if (f.evidence) out += `
-    <div class="e">${escapeHtml(f.evidence)}</div>`;
+  if (card.evidence) out += `
+    <div class="e">${escapeHtml(card.evidence)}</div>`;
   const meta = [];
   if (v3) {
     if (f.cwe) meta.push(f.cwe);
@@ -694,7 +727,7 @@ function v4FindingCard(f, v3) {
     meta.push(...(f.references || []));
   }
   if (meta.length > 0) out += `
-    <div class="e dim">${escapeHtml(meta.join(' · '))}</div>`;
+    <div class="e dim">${escapeHtml(v4ClampRunes(meta.join(' · '), 800))}</div>`;
   return out + `
   </div>
 `;

@@ -36,6 +36,8 @@ const ATOMS = [
   'CWE-89', 'https://demo.sift.dev/?q=1&r=2', 'id=1\' OR \'1\'=\'1',
 ];
 const str = () => pick(ATOMS);
+// Occasionally huge and multibyte, to exercise the v4 card truncation.
+const longStr = (max) => Array.from({ length: int(max) }, () => pick(ATOMS)).join('');
 const maybe = (fn, p = 0.5) => (rand() < p ? fn() : undefined);
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info', 'weird', ' HIGH ', ''];
@@ -46,8 +48,8 @@ function finding() {
   const f = {
     id: str(),
     severity: pick(SEVERITIES),
-    title: str(),
-    evidence: maybe(str, 0.7),
+    title: rand() < 0.08 ? longStr(80) : str(),
+    evidence: rand() < 0.08 ? longStr(2200) : maybe(str, 0.7),
     url: maybe(str, 0.7),
     category: maybe(str, 0.5),
     parameter: maybe(str, 0.5),
