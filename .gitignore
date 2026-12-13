@@ -40,3 +40,6 @@ coverage.out
 
 # Release artefacts live in the GitHub release, not in git.
 .release/assets/
+
+# Installed JavaScript dependencies are never committed.
+node_modules/
