@@ -6,11 +6,11 @@ package certificate
 // any change would invalidate every certificate already issued. v4 is the fixed
 // design instead:
 //
-//   - page 1 is exactly one A4 sheet with a sparse, engraved look and a seal
-//     compact enough to stay inside the printed frame;
-//   - the annex is split into explicit A4 sheets, each with its own masthead,
-//     rule, table header and "page x of y" footer, so a long findings list
-//     paginates cleanly instead of flowing into an unbounded sheet.
+//   - page 1 is exactly one A4 landscape sheet in the engraved style: a deep
+//     navy rail carrying the brand, the medallion, the grade and the verdict,
+//     and an ivory field carrying the assessment and a compact seal;
+//   - the annex is split into explicit A4 landscape sheets, each with its own
+//     masthead and "page x of y", so a long findings list paginates cleanly.
 //
 // The signed payload semantics are v3's exactly (canonicalV4 delegates to
 // canonicalV3); only the bound document changes.
@@ -21,124 +21,124 @@ import (
 	"strings"
 )
 
-// v4Style is the engraved-document visual system: ivory paper, ink type, gold
+// v4Style is the engraved-document visual system: ivory paper, navy rail, gold
 // hairlines, one medallion, generous whitespace. No web fonts, no images.
 const v4Style = `
-  @page { size: A4 portrait; margin: 0; }
+  @page { size: A4 landscape; margin: 0; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: #e9e5dc; }
+  html, body { margin: 0; padding: 0; background: #dfe3ea; }
   body {
     font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
-    color: #14181d; line-height: 1.4;
+    color: #0b1f3a; line-height: 1.4;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .sheet {
-    position: relative; width: 210mm; height: 297mm; margin: 8mm auto;
-    background:
-      radial-gradient(120% 90% at 50% 0%, rgba(154,123,45,.05), transparent 60%),
-      radial-gradient(120% 90% at 50% 100%, rgba(20,24,29,.05), transparent 55%),
-      #faf7f0;
-    box-shadow: 0 10px 34px rgba(10,20,40,.22);
-    padding: 13mm 15mm 10mm; display: flex; flex-direction: column; overflow: hidden;
+    position: relative; width: 297mm; height: 210mm; margin: 8mm auto;
+    background: #fbf8ef; color: #0b1f3a; overflow: hidden;
     break-after: page; page-break-after: always;
   }
   .sheet:last-child { break-after: auto; page-break-after: auto; }
-  .sheet::before { content: ""; position: absolute; inset: 5mm; border: 0.5mm solid #14181d; pointer-events: none; }
-  .sheet::after { content: ""; position: absolute; inset: 6.6mm; border: 0.16mm solid #9a7b2d; pointer-events: none; }
+  .sheet .side {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 88mm;
+    background: #0b1f3a; color: #f6efdc; text-align: center; overflow: hidden;
+  }
+  .sheet .main {
+    position: absolute; left: 100mm; right: 13mm; top: 12mm; bottom: 10mm;
+    display: flex; flex-direction: column;
+  }
+  .sheet::after {
+    content: ""; position: absolute; left: 93mm; right: 5mm; top: 5mm; bottom: 5mm;
+    border: 0.4mm solid #a8842c; outline: 0.2mm solid #a8842c; outline-offset: 1.2mm;
+    pointer-events: none;
+  }
   @media print {
     html, body { background: #fff; }
     .sheet { margin: 0; box-shadow: none; }
   }
-  @media screen and (max-width: 780px) {
-    .sheet { width: auto; height: auto; min-height: 0; margin: 0 0 6mm; padding: 8mm; box-shadow: none; overflow: visible; }
-    .seal .cols { display: block; }
-    .hero h1 { font-size: 20pt; }
-  }
+  @media screen and (max-width: 1100px) { .sheet { zoom: .6; } }
+  @media screen and (max-width: 700px) { .sheet { zoom: .34; } }
+  @media print { .sheet { zoom: 1; } }
 
-  /* ---- masthead ---- */
-  .masthead { display: flex; align-items: flex-start; justify-content: space-between; gap: 8mm; }
-  .brand { font-size: 15pt; font-weight: 700; letter-spacing: .42em; color: #14181d; }
-  .brand span { display: block; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.6pt; letter-spacing: .30em; color: #9a7b2d; margin-top: 1.2mm; }
-  .meta { text-align: right; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.8pt; letter-spacing: .10em; color: #6f7684; text-transform: uppercase; line-height: 1.9; }
-  .meta b { color: #14181d; font-weight: 600; }
-  .rule-double { margin-top: 5mm; border-top: 0.5mm solid #14181d; border-bottom: 0.16mm solid #9a7b2d; height: 1.4mm; }
+  /* ---- the navy rail ---- */
+  .side .in { position: absolute; inset: 0; padding-top: 14mm; }
+  .side .brand { font-size: 21pt; letter-spacing: .42em; padding-left: .42em; font-weight: 400; }
+  .side .brand small { display: block; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5pt; letter-spacing: .3em; color: #c9b16a; margin-top: 1mm; }
+  .side .emblem { width: 58mm; height: 58mm; margin: 8mm auto 5mm; color: #f6efdc; }
+  .side .emblem svg { width: 100%; height: 100%; display: block; }
+  .side .emblem .ring { fill: none; stroke: #e8cf85; stroke-width: 0.45; }
+  .side .emblem .ring-2 { fill: none; stroke: #f6efdc; stroke-width: 0.2; opacity: .7; }
+  .side .emblem .tick { stroke: #e8cf85; stroke-width: 0.2; opacity: .85; }
+  .side .emblem .glyph { fill: #f6efdc; font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 26px; font-weight: 700; }
+  .side .grade { font-size: 42pt; line-height: 1; font-weight: 700; color: #f6efdc; }
+  .side .grade-l { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.6pt; letter-spacing: .3em; text-transform: uppercase; color: #c9b16a; margin-top: 1.2mm; }
+  .side .v { font-size: 13pt; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #e8cf85; margin: 5mm 10mm 0; }
+  .side .vd { font-style: italic; font-size: 8pt; color: #c8d3e0; margin: 2.4mm 9mm 0; line-height: 1.45; }
+  .side .risk { margin-top: 6mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 7pt; letter-spacing: .14em; color: #f6efdc; text-transform: uppercase; }
+  .side .risk b { display: block; font-size: 15pt; letter-spacing: 0; color: #e8cf85; margin-top: .6mm; }
+  .v-pass { color: #7fc8a0 !important; } .v-fail { color: #e8cf85 !important; } .v-warn { color: #e8cf85 !important; }
 
-  /* ---- hero ---- */
-  .hero { text-align: center; margin: 7mm 0 4mm; }
-  .emblem { width: 34mm; height: 34mm; margin: 0 auto 4mm; color: #14181d; }
-  .emblem svg { width: 100%; height: 100%; display: block; }
-  .emblem .ring { fill: none; stroke: #14181d; stroke-width: 0.5; }
-  .emblem .ring-gold { fill: none; stroke: #9a7b2d; stroke-width: 0.28; }
-  .emblem .tick { stroke: #14181d; stroke-width: 0.22; opacity: .75; }
-  .emblem .glyph { fill: #14181d; font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 21px; font-weight: 700; letter-spacing: .04em; }
-  .hero h1 { font-size: 23pt; line-height: 1.1; margin: 0; letter-spacing: .10em; text-transform: uppercase; color: #14181d; font-weight: 500; }
-  .hero .kicker { margin-top: 2.2mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6.6pt; letter-spacing: .26em; text-transform: uppercase; color: #6f7684; }
-
-  /* ---- verdict ---- */
-  .verdict { margin: 5mm 0 3mm; text-align: center; }
-  .verdict .grade-row { display: flex; align-items: baseline; justify-content: center; gap: 4mm; }
-  .verdict .grade { font-size: 30pt; font-weight: 700; color: #14181d; line-height: 1; }
-  .verdict .grade-l { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6pt; letter-spacing: .24em; text-transform: uppercase; color: #6f7684; }
-  .verdict .v { font-size: 12.5pt; letter-spacing: .22em; text-transform: uppercase; font-weight: 700; margin-top: 2.4mm; }
-  .verdict .vd { font-size: 8.6pt; color: #45525c; margin-top: 1mm; font-style: italic; }
-  .verdict .target { margin-top: 2mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 7.2pt; color: #14181d; word-break: break-all; }
-  .v-pass { color: #1d6b4f; } .v-fail { color: #8c2b2b; } .v-warn { color: #8a5a12; }
-
-  /* ---- data strip ---- */
-  .strip { display: flex; justify-content: space-between; gap: 4mm; margin: 2mm 0 1mm; }
-  .cell { flex: 1 1 0; text-align: center; border-right: 0.16mm solid #d8cfae; }
-  .cell:last-child { border-right: 0; }
-  .cell .n { font-size: 12pt; font-weight: 700; color: #14181d; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  .cell .n.zero { color: #b6bcc2; font-weight: 400; }
-  .cell .c { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5pt; letter-spacing: .14em; text-transform: uppercase; color: #6f7684; margin-top: .4mm; }
-  .fine { text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 6.2pt; color: #6f7684; letter-spacing: .06em; margin: 1.6mm 0 0; }
-  .fine b { color: #14181d; font-weight: 600; }
-
+  /* ---- the ivory field ---- */
+  .micro { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.4pt; letter-spacing: .24em; color: #a8842c; text-transform: uppercase; white-space: nowrap; overflow: hidden; }
+  .main h1 { font-size: 25pt; font-weight: 400; line-height: 1.05; margin: 3mm 0 2mm; white-space: nowrap; letter-spacing: .02em; border-left: 1.6mm solid #a8842c; padding-left: 5mm; color: #0b1f3a; }
+  .lead { font-style: italic; font-size: 9pt; color: #53606e; margin: 0 0 4mm 6.6mm; }
+  .target { font-size: 15pt; font-weight: 700; border-bottom: 0.5mm solid #a8842c; padding: 1mm 0; margin: 0 0 3.4mm; word-break: break-all; }
+  .rows { display: flex; justify-content: space-between; gap: 3mm; margin-bottom: 2.6mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6pt; color: #66707c; }
+  .rows b { display: block; font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 10.5pt; font-weight: 700; color: #0b1f3a; margin-top: .4mm; }
+  .strip { display: flex; border-top: 0.2mm solid #d9cda6; border-bottom: 0.2mm solid #d9cda6; margin-bottom: 2mm; }
+  .strip .cell { flex: 1 1 0; text-align: center; padding: 1.4mm 0; border-right: 0.13mm solid #e2dccb; }
+  .strip .cell:last-child { border-right: 0; }
+  .strip .n { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5pt; font-weight: 700; color: #0b1f3a; }
+  .strip .n.zero { color: #b6bcc2; font-weight: 400; }
+  .strip .c { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.8pt; letter-spacing: .14em; text-transform: uppercase; color: #66707c; }
+  .fine { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.8pt; color: #66707c; letter-spacing: .05em; margin: 0 0 1mm; }
+  .fine b { color: #0b1f3a; }
   .spacer { flex: 1 1 auto; min-height: 0; }
 
-  /* ---- seal (required values, as small and quiet as allowed) ---- */
-  .seal { border-top: 0.3mm solid #14181d; padding-top: 2mm; }
+  /* ---- the seal (post-signing values; excluded from the document hash) ---- */
+  .seal { border-top: 0.3mm solid #0b1f3a; padding-top: 1.8mm; }
   .seal .cols { display: flex; gap: 5mm; align-items: flex-start; }
-  .seal .notes { flex: 1 1 auto; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.9pt; line-height: 1.35; color: #45525c; }
-  .seal .notes .h { font-size: 5.6pt; letter-spacing: .16em; text-transform: uppercase; color: #9a7b2d; margin-bottom: .6mm; }
-  .seal .notes code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 6pt; color: #14181d; background: #f2efe4; padding: 0 .7mm; }
-  .seal .sign { flex: 0 0 44mm; text-align: center; }
-  .seal .stamp { width: 15mm; height: 15mm; margin: 0 auto .8mm; border-radius: 50%; border: 0.5mm double #9a7b2d; color: #14181d; transform: rotate(-7deg); display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4pt; letter-spacing: .1em; text-transform: uppercase; line-height: 1.2; background: #fffdf6; }
-  .seal .stamp .big { font-size: 5.4pt; letter-spacing: .2em; font-weight: 700; }
-  .seal .sigline { border-top: 0.2mm solid #14181d; margin-top: .6mm; padding-top: .6mm; font-size: 5.8pt; }
-  .seal .sigline .role { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5pt; letter-spacing: .1em; text-transform: uppercase; color: #6f7684; }
-  .seal .finger { margin-top: 1mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 4.9pt; line-height: 1.25; color: #14181d; word-break: break-all; }
-  .seal .finger .l, .footnote .l { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.6pt; letter-spacing: .1em; text-transform: uppercase; color: #6f7684; }
-  .seal .prov { margin-top: 1.2mm; border-top: 0.16mm solid #d8cfae; padding-top: .8mm; }
-  .seal .prov .h { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.4pt; letter-spacing: .14em; text-transform: uppercase; color: #9a7b2d; margin-bottom: .5mm; }
-  .seal .prov td { padding: .2mm 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5pt; color: #14181d; vertical-align: top; }
-  .seal .prov td.k { width: 19%; color: #6f7684; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.6pt; letter-spacing: .08em; text-transform: uppercase; }
+  .seal .notes { flex: 1 1 auto; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.8pt; line-height: 1.4; color: #53606e; }
+  .seal .notes .h { font-size: 5.4pt; letter-spacing: .16em; text-transform: uppercase; color: #a8842c; margin-bottom: .5mm; }
+  .seal .notes code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.8pt; color: #0b1f3a; background: #f2efe4; padding: 0 .7mm; }
+  .seal .sign { flex: 0 0 40mm; text-align: center; }
+  .seal .stamp { width: 14mm; height: 14mm; margin: 0 auto .6mm; border-radius: 50%; border: 0.5mm double #a8842c; color: #0b1f3a; transform: rotate(-7deg); display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 3.8pt; letter-spacing: .1em; text-transform: uppercase; line-height: 1.2; background: #fffdf6; }
+  .seal .stamp .big { font-size: 5pt; letter-spacing: .2em; font-weight: 700; }
+  .seal .sigline { border-top: 0.2mm solid #0b1f3a; margin-top: .5mm; padding-top: .5mm; font-size: 5.6pt; }
+  .seal .sigline .role { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.8pt; letter-spacing: .1em; text-transform: uppercase; color: #66707c; }
+  .seal .finger { margin-top: .8mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 4.8pt; line-height: 1.25; color: #0b1f3a; word-break: break-all; }
+  .seal .finger .l, .footnote .l { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.5pt; letter-spacing: .1em; text-transform: uppercase; color: #66707c; }
+  .seal .prov { margin-top: 1mm; border-top: 0.16mm solid #d9cda6; padding-top: .6mm; }
+  .seal .prov .h { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.2pt; letter-spacing: .14em; text-transform: uppercase; color: #a8842c; margin-bottom: .4mm; }
+  .seal .prov td { padding: .15mm 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 4.9pt; color: #0b1f3a; vertical-align: top; }
+  .seal .prov td.k { width: 18%; color: #66707c; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.5pt; letter-spacing: .08em; text-transform: uppercase; }
   .seal .prov .ok { color: #1d6b4f; font-weight: 700; }
   .seal .prov .bad { color: #8c2b2b; font-weight: 700; }
-  .footnote { margin-top: 1mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 4.7pt; line-height: 1.3; color: #45525c; word-break: break-all; }
-  .pagefoot { margin-top: .8mm; display: flex; justify-content: space-between; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.6pt; letter-spacing: .1em; text-transform: uppercase; color: #8b949d; }
+  .footnote { margin-top: .8mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 4.6pt; line-height: 1.3; color: #53606e; word-break: break-all; }
+  .pagefoot { margin-top: .6mm; display: flex; justify-content: space-between; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.5pt; letter-spacing: .1em; text-transform: uppercase; color: #8b949d; }
 
   /* ---- annex sheets ---- */
-  .annexhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 8mm; }
-  .annexhead .brand { font-size: 10pt; }
-  .annexhead .meta { max-width: 95mm; }
-  .annexfoot { margin-top: 3mm; padding-top: 2mm; border-top: 0.16mm solid #d8cfae; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.9pt; line-height: 1.4; color: #7a8590; display: flex; justify-content: space-between; gap: 6mm; }
-  h2 { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6.6pt; letter-spacing: .2em; text-transform: uppercase; color: #14181d; margin: 3mm 0 1.2mm; padding-bottom: .7mm; border-bottom: 0.16mm solid #9a7b2d; }
-  table { width: 100%; border-collapse: collapse; }
-  .findings th, .findings td { text-align: left; padding: .9mm 1.2mm; font-size: 7.4pt; vertical-align: top; border-bottom: 0.13mm solid #e6e1d3; }
-  .findings th { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.8pt; letter-spacing: .12em; text-transform: uppercase; color: #6f7684; font-weight: 600; }
-  .findings td.sev { width: 15mm; white-space: nowrap; }
-  .findings td.id { width: 19mm; text-align: right; }
-  .badge { display: inline-block; padding: .2mm 1.2mm; border-radius: .8mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.4pt; font-weight: 700; letter-spacing: .06em; }
-  .b-critical { background: #f7dede; color: #8c2b2b; }
-  .b-high { background: #f9e4d8; color: #8c3f2b; }
-  .b-medium { background: #fbf0d2; color: #8a5a12; }
-  .b-low { background: #dfeee2; color: #1d6b4f; }
-  .b-info { background: #e0e9f2; color: #14181d; }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  .dim { color: #6f7684; }
-  .status { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6pt; font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
-  .s-pass { color: #1d6b4f; } .s-fail { color: #8c2b2b; } .s-not-tested, .s-skip { color: #6f7684; }
+  .annex .main { left: 12mm; right: 12mm; top: 10mm; bottom: 9mm; }
+  .annex .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 6mm; border-bottom: 0.4mm solid #0b1f3a; padding-bottom: 1.4mm; }
+  .annex .head .brand { font-size: 12pt; letter-spacing: .34em; color: #0b1f3a; }
+  .annex .head .brand small { display: block; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.8pt; letter-spacing: .26em; color: #a8842c; margin-top: .6mm; }
+  .annex .head .meta { text-align: right; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.4pt; letter-spacing: .08em; color: #66707c; text-transform: uppercase; line-height: 1.8; }
+  .annex h2 { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6.4pt; letter-spacing: .22em; text-transform: uppercase; color: #0b1f3a; margin: 3mm 0 1.4mm; padding-bottom: .6mm; border-bottom: 0.16mm solid #a8842c; }
+  .annex .foot { margin-top: 2mm; padding-top: 1.6mm; border-top: 0.16mm solid #d9cda6; display: flex; justify-content: space-between; gap: 6mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.4pt; color: #8b949d; }
+
+  .card { border-left: 1.1mm solid #a8842c; background: #fffdf7; padding: 1.2mm 2.4mm; margin-bottom: 1.3mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6.6pt; line-height: 1.32; }
+  .card.critical { border-color: #a32626; } .card.high { border-color: #a35a26; } .card.medium { border-color: #b8860b; }
+  .card.low { border-color: #2d7a55; } .card.info { border-color: #3a6ea5; }
+  .card .t { display: flex; gap: 2mm; font-weight: 700; }
+  .card .t .sev { flex: 0 0 auto; font-size: 5.4pt; letter-spacing: .08em; text-transform: uppercase; color: #66707c; }
+  .card .t .title { flex: 1; }
+  .card .t .id { flex: 0 0 auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 400; color: #66707c; }
+  .card .e { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.9pt; color: #45525c; word-break: break-word; }
+  .card .e .dim { color: #8b949d; }
+  .matrix { display: flex; gap: 2.4mm; }
+  .matrix .c { flex: 1 1 0; display: flex; gap: 1.4mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.6pt; border-bottom: 0.13mm solid #e2dccb; padding: .5mm 0; }
+  .matrix .c span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .matrix .c .st { flex: 0 0 auto; font-weight: 700; }
+  .matrix .c.pass .st { color: #1d6b4f; } .matrix .c.fail .st { color: #a32626; } .matrix .c.other .st { color: #66707c; }
 `
 
 // v4Emblem is the engraved medallion: concentric rings, dense ticks and the
@@ -159,11 +159,11 @@ func v4Emblem() string {
 	}
 	return `<svg viewBox="0 0 100 100" aria-hidden="true">
     <circle class="ring" cx="50" cy="50" r="48"/>
-    <circle class="ring-gold" cx="50" cy="50" r="45"/>
+    <circle class="ring-2" cx="50" cy="50" r="44.5"/>
     ` + ticks.String() + `
-    <circle class="ring-gold" cx="50" cy="50" r="38"/>
-    <circle class="ring" cx="50" cy="50" r="35" style="stroke-width:.22"/>
-    <text class="glyph" x="50" y="52" text-anchor="middle">S</text>
+    <circle class="ring-2" cx="50" cy="50" r="37.5"/>
+    <circle class="ring" cx="50" cy="50" r="35" style="stroke-width:.2"/>
+    <text class="glyph" x="50" y="53" text-anchor="middle">S</text>
   </svg>`
 }
 
@@ -181,14 +181,14 @@ func v4EstimateLines(s string, charsPerLine int) int {
 	return n
 }
 
-// v4FindingHeightMM estimates one findings row's height in millimetres.
+// v4FindingHeightMM estimates one finding card's height in millimetres.
 func v4FindingHeightMM(f Finding, v3 bool) float64 {
 	if !v3 {
-		return 5 + 3.2*float64(v4EstimateLines(f.Title+" "+f.Evidence, 90))
+		return 5 + 3.2*float64(v4EstimateLines(f.Title+" "+f.Evidence, 130))
 	}
 	title := f.Title
 	if f.URL != "" {
-		title += "\n" + f.URL
+		title += " " + f.URL
 	}
 	var meta []string
 	if f.CWE != "" {
@@ -201,7 +201,7 @@ func v4FindingHeightMM(f Finding, v3 bool) float64 {
 		meta = append(meta, "confidence: "+f.Confidence)
 	}
 	if len(meta) > 0 {
-		title += "\n" + strings.Join(meta, " · ")
+		title += " " + strings.Join(meta, " · ")
 	}
 	evidence := f.Evidence
 	if f.PoC != "" {
@@ -213,7 +213,7 @@ func v4FindingHeightMM(f Finding, v3 bool) float64 {
 	for _, ref := range f.References {
 		evidence += "\n" + ref
 	}
-	return 2.4 + 3.1*float64(v4EstimateLines(title, 60)+v4EstimateLines(evidence, 62))
+	return 3.2 + 3.0*float64(v4EstimateLines(title, 118)+v4EstimateLines(evidence, 124))
 }
 
 // v4ChunkFindings splits findings into sheets by estimated height.
@@ -238,7 +238,7 @@ func v4ChunkFindings(findings []Finding, v3 bool, budgetMM float64) [][]Finding 
 }
 
 func v4ChunkCompliance(comps []ComplianceResult, budgetMM float64) [][]ComplianceResult {
-	const per = 4.0
+	const per = 3.4
 	max := int(budgetMM / per)
 	if max < 1 {
 		max = 1
@@ -254,47 +254,51 @@ func v4ChunkCompliance(comps []ComplianceResult, budgetMM float64) [][]Complianc
 	return sheets
 }
 
-// v4FindingRow renders one findings row exactly like the v3 row.
-func v4FindingRow(f Finding, v3 bool) string {
-	badge := fmt.Sprintf("<span class=\"badge b-%s\">%s</span>",
-		severityClass(f.Severity), html.EscapeString(strings.ToUpper(strings.TrimSpace(f.Severity))))
-	if !v3 {
-		return fmt.Sprintf("      <tr><td class=\"sev\">%s</td><td>%s</td><td class=\"mono dim\">%s</td><td class=\"mono dim id\">%s</td></tr>\n",
-			badge, html.EscapeString(f.Title), html.EscapeString(f.Evidence), html.EscapeString(f.ID))
+// v4FindingCard renders one finding as a card.
+func v4FindingCard(f Finding, v3 bool) string {
+	sev := severityClass(f.Severity)
+	out := `  <div class="card ` + sev + `">
+    <div class="t"><span class="sev">` + html.EscapeString(strings.ToUpper(strings.TrimSpace(f.Severity))) +
+		`</span><span class="title">` + html.EscapeString(f.Title)
+	if v3 && f.URL != "" {
+		out += ` <span class="dim">· ` + html.EscapeString(f.URL) + `</span>`
 	}
-	title := html.EscapeString(f.Title)
-	if f.URL != "" {
-		title += `<br><span class="mono dim">` + html.EscapeString(f.URL) + `</span>`
+	out += `</span><span class="id">` + html.EscapeString(f.ID) + `</span></div>`
+	if f.Evidence != "" {
+		out += `
+    <div class="e">` + html.EscapeString(f.Evidence) + `</div>`
 	}
 	var meta []string
-	if f.CWE != "" {
-		meta = append(meta, f.CWE)
-	}
-	if f.Parameter != "" {
-		meta = append(meta, "param: "+f.Parameter)
-	}
-	if f.Confidence != "" {
-		meta = append(meta, "confidence: "+f.Confidence)
+	if v3 {
+		if f.CWE != "" {
+			meta = append(meta, f.CWE)
+		}
+		if f.Parameter != "" {
+			meta = append(meta, "param: "+f.Parameter)
+		}
+		if f.Confidence != "" {
+			meta = append(meta, "confidence: "+f.Confidence)
+		}
+		if f.PoC != "" {
+			meta = append(meta, "poc: "+f.PoC)
+		}
+		if f.Remediation != "" {
+			meta = append(meta, "fix: "+f.Remediation)
+		}
+		meta = append(meta, f.References...)
 	}
 	if len(meta) > 0 {
-		title += `<br><span class="mono dim">` + html.EscapeString(strings.Join(meta, " · ")) + `</span>`
+		out += `
+    <div class="e dim">` + html.EscapeString(strings.Join(meta, " · ")) + `</div>`
 	}
-	evidence := html.EscapeString(f.Evidence)
-	if f.PoC != "" {
-		evidence += `<br><span class="mono dim">poc: ` + html.EscapeString(f.PoC) + `</span>`
-	}
-	if f.Remediation != "" {
-		evidence += `<br><span class="mono dim">fix: ` + html.EscapeString(f.Remediation) + `</span>`
-	}
-	for _, ref := range f.References {
-		evidence += `<br><span class="mono dim">` + html.EscapeString(ref) + `</span>`
-	}
-	return fmt.Sprintf("      <tr><td class=\"sev\">%s</td><td>%s</td><td class=\"mono dim\">%s</td><td class=\"mono dim id\">%s</td></tr>\n",
-		badge, title, evidence, html.EscapeString(f.ID))
+	return out + `
+  </div>
+`
 }
 
-// RenderHTMLMetaV4 renders the ss-cert/v4 layout: one fixed A4 certificate page
-// with an engraved look and a compact seal, then one A4 sheet per annex chunk.
+// RenderHTMLMetaV4 renders the ss-cert/v4 layout: one fixed A4 landscape
+// certificate page with the engraved rail and a compact seal, then one A4
+// landscape sheet per annex chunk.
 func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
 	version := strings.TrimSpace(m.Version)
 	if version == "" {
@@ -353,87 +357,95 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
 <body>
 <div class="sheet">
 
-  <div class="masthead">
-    <div class="brand">SIFT<span>Evidence protocol</span></div>
-    <div class="meta">
-      Format <b>` + html.EscapeString(version) + `</b><br>
-      Ed25519 <b>· offline verification</b><br>
-      Issued <b>` + html.EscapeString(displayTime(a.SignedAt)) + `</b>
+  <div class="side">
+    <div class="in">
+      <div class="brand">SIFT<small>Evidence protocol</small></div>
+      <div class="emblem">` + v4Emblem() + `</div>
+      <div class="grade">` + html.EscapeString(grade) + `</div>
+      <div class="grade-l">Grade</div>
+      <div class="v ` + verdictTone + `">` + html.EscapeString(verdictHead) + `</div>
+      <div class="vd">` + html.EscapeString(verdictDetail) + `</div>
+      <div class="risk">Risk score<b>` + fmt.Sprintf("%d/100", a.RiskScore) + `</b></div>
     </div>
   </div>
-  <div class="rule-double"></div>
 
-  <div class="hero">
-    <div class="emblem">` + v4Emblem() + `</div>
+  <div class="main">
+
+    <div class="micro">SIFT &middot; SECURITY ASSESSMENT CERTIFICATE &middot; ` + html.EscapeString(version) + ` &middot; ED25519 SEALED</div>
+
     <h1>Security Assessment Certificate</h1>
-    <div class="kicker">` + html.EscapeString(displayOrDash(a.Issuer)) + ` &middot; sealed ` + html.EscapeString(displayTime(a.SignedAt)) + `</div>
-  </div>
+    <div class="lead">Recording the scope, the measured result and the evidence hash of one assessment.</div>
 
-  <div class="verdict">
-    <div class="grade-row"><div class="grade">` + html.EscapeString(grade) + `</div><div class="grade-l">Grade</div></div>
-    <div class="v ` + verdictTone + `">` + html.EscapeString(verdictHead) + `</div>
-    ` + verdictDetailHTML(verdictDetail) + `
     <div class="target">` + html.EscapeString(displayOrDash(a.Target)) + `</div>
-  </div>
 
-  <div class="strip">
-    <div class="cell"><div class="n">` + fmt.Sprintf("%d/100", a.RiskScore) + `</div><div class="c">Risk score</div></div>
-    <div class="cell"><div class="n">` + fmt.Sprintf("%d", total) + `</div><div class="c">Findings</div></div>
-    <div class="cell"><div class="n">` + owaspText + `</div><div class="c">OWASP Top 10</div></div>
-    <div class="cell"><div class="n">` + fmt.Sprintf("%d", len(a.Covered)) + `</div><div class="c">Tested families</div></div>
-    <div class="cell"><div class="n">` + html.EscapeString(displayOrDash(a.Duration)) + `</div><div class="c">Duration</div></div>
-  </div>
-  <p class="fine">SEVERITY <b>C` + fmt.Sprintf("%d", a.Counts.Critical) + `</b> · <b>H` + fmt.Sprintf("%d", a.Counts.High) + `</b> · <b>M` + fmt.Sprintf("%d", a.Counts.Medium) + `</b> · <b>L` + fmt.Sprintf("%d", a.Counts.Low) + `</b> · <b>I` + fmt.Sprintf("%d", a.Counts.Info) + `</b> &nbsp;&nbsp;·&nbsp;&nbsp; SCOPE ` + html.EscapeString(displayOrDash(a.Scope)) + ` &nbsp;&nbsp;·&nbsp;&nbsp; TOOL ` + html.EscapeString(displayOrDash(strings.TrimSpace(a.Tool+" "+a.ToolVersion))) + ` &nbsp;&nbsp;·&nbsp;&nbsp; ANNEX ` + map[bool]string{true: "INCLUDED", false: "NONE"}[hasAnnex] + `</p>
+    <div class="rows">
+      <div>ISSUER<b>` + html.EscapeString(displayOrDash(a.Issuer)) + `</b></div>
+      <div>SEALED<b>` + html.EscapeString(displayTime(a.SignedAt)) + `</b></div>
+      <div>SCOPE<b>` + html.EscapeString(displayOrDash(a.Scope)) + `</b></div>
+      <div>DURATION<b>` + html.EscapeString(displayOrDash(a.Duration)) + `</b></div>
+      <div>TOOL<b>` + html.EscapeString(displayOrDash(strings.TrimSpace(a.Tool+" "+a.ToolVersion))) + `</b></div>
+      <div>ANNEX<b>` + map[bool]string{true: "included", false: "none"}[hasAnnex] + `</b></div>
+    </div>
+
+    <div class="strip">
+      <div class="cell"><div class="n">` + fmt.Sprintf("%d", total) + `</div><div class="c">Findings</div></div>
+      <div class="cell"><div class="n` + zeroClass(a.Counts.Critical) + `">` + fmt.Sprintf("%d", a.Counts.Critical) + `</div><div class="c">Critical</div></div>
+      <div class="cell"><div class="n` + zeroClass(a.Counts.High) + `">` + fmt.Sprintf("%d", a.Counts.High) + `</div><div class="c">High</div></div>
+      <div class="cell"><div class="n` + zeroClass(a.Counts.Medium) + `">` + fmt.Sprintf("%d", a.Counts.Medium) + `</div><div class="c">Medium</div></div>
+      <div class="cell"><div class="n` + zeroClass(a.Counts.Low) + `">` + fmt.Sprintf("%d", a.Counts.Low) + `</div><div class="c">Low</div></div>
+      <div class="cell"><div class="n` + zeroClass(a.Counts.Info) + `">` + fmt.Sprintf("%d", a.Counts.Info) + `</div><div class="c">Info</div></div>
+      <div class="cell"><div class="n">` + owaspText + `</div><div class="c">OWASP Top 10</div></div>
+    </div>
 ` + capacityLine + `
+    <div class="spacer"></div>
 
-  <div class="spacer"></div>
+    <div class="seal">
+      <div class="cols">
+        <div class="notes">
+          <div class="h">What this document proves</div>
+          This assessment was sealed by the signing key below, and this page is the
+          sealed document: any edit to one byte fails verification. It does not prove
+          the target is secure or that the signer is an authority you trust.
+          <div class="h" style="margin-top:1mm">How to verify</div>
+          <code>sift certificate cert.json</code> or <code>cert.pdf</code> &middot; pin once with
+          <code>sift trust add --key &lt;issuer.pub&gt;</code> (an unpinned signer is INVALID
+          unless <code>--allow-unpinned</code>).
+        </div>
+        <div class="sign">
+          <div class="stamp">
+            <div class="big">SIFT</div>
+            <div>tamper-evident</div>
+            <div>evidence</div>
+          </div>
+          <div class="sigline">
+            ` + html.EscapeString(displayOrDash(a.Issuer)) + `
+            <div class="role">Issuer of record &middot; sealed ` + html.EscapeString(displayTime(signedAt)) + `</div>
+          </div>
+          <div class="finger">
+            <div class="l">Signer key fingerprint (SHA-256)</div>
+            ` + html.EscapeString(groupHex(m.PublicKey, 4)) + `
+          </div>
+          ` + certHTMLQRBlock(m, a) + `
+        </div>
+      </div>
+      ` + certHTMLDataBlock(m) + `
+      ` + certHTMLProvenance(m) + `
+      <div class="footnote">
+        <span class="l">Ed25519 signature</span>
+        ` + html.EscapeString(m.Signature) + `<br>
+        <span class="l">Document SHA-256 (this page, seal excluded)</span>
+        ` + html.EscapeString(groupHex(a.DocumentSHA, 8)) + `<br>
+        <span class="l">Certificate id</span> ` + html.EscapeString(certID) + `
+        &nbsp;&middot;&nbsp; <span class="l">Validity</span> ` + html.EscapeString(displayOrDash(m.ValidityPeriod)) + `
+        &nbsp;&middot;&nbsp; <span class="l">Previous</span> ` + html.EscapeString(shortHex(m.PreviousCertificateHash, 16)) + `
+      </div>
+      <div class="pagefoot">
+        <div>Sift &middot; ` + html.EscapeString(version) + `</div>
+        <div>` + html.EscapeString(displayOrDash(a.Target)) + `</div>
+      </div>
+    </div>
 
-  <div class="seal">
-    <div class="cols">
-      <div class="notes">
-        <div class="h">What this document proves</div>
-        This assessment was sealed by the signing key below, and this page is the
-        sealed document: any edit to one byte fails verification. It does not prove
-        the target is secure or that the signer is an authority you trust.
-        <div class="h" style="margin-top:1.4mm">How to verify</div>
-        <code>sift certificate cert.json</code> or <code>cert.pdf</code> &middot; pin once with
-        <code>sift trust add --key &lt;issuer.pub&gt;</code> (an unpinned signer is INVALID
-        unless <code>--allow-unpinned</code>).
-      </div>
-      <div class="sign">
-        <div class="stamp">
-          <div class="big">SIFT</div>
-          <div>tamper-evident</div>
-          <div>evidence</div>
-        </div>
-        <div class="sigline">
-          ` + html.EscapeString(displayOrDash(a.Issuer)) + `
-          <div class="role">Issuer of record &middot; sealed ` + html.EscapeString(displayTime(signedAt)) + `</div>
-        </div>
-        <div class="finger">
-          <div class="l">Signer key fingerprint (SHA-256)</div>
-          ` + html.EscapeString(groupHex(m.PublicKey, 4)) + `
-        </div>
-        ` + certHTMLQRBlock(m, a) + `
-      </div>
-    </div>
-    ` + certHTMLDataBlock(m) + `
-    ` + certHTMLProvenance(m) + `
-    <div class="footnote">
-      <span class="l">Ed25519 signature</span>
-      ` + html.EscapeString(m.Signature) + `<br>
-      <span class="l">Document SHA-256 (this page, seal excluded)</span>
-      ` + html.EscapeString(groupHex(a.DocumentSHA, 8)) + `<br>
-      <span class="l">Certificate id</span> ` + html.EscapeString(certID) + `
-      &nbsp;&middot;&nbsp; <span class="l">Validity</span> ` + html.EscapeString(displayOrDash(m.ValidityPeriod)) + `
-      &nbsp;&middot;&nbsp; <span class="l">Previous</span> ` + html.EscapeString(shortHex(m.PreviousCertificateHash, 16)) + `
-    </div>
-    <div class="pagefoot">
-      <div>Sift &middot; ` + html.EscapeString(version) + `</div>
-      <div>` + html.EscapeString(displayOrDash(a.Target)) + `</div>
-    </div>
   </div>
-
 </div>
 `
 
@@ -442,64 +454,61 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
 </html>`
 	}
 
-	findings := v4ChunkFindings(a.Findings, v3, 205)
-	comps := v4ChunkCompliance(a.Compliance, 205)
+	findings := v4ChunkFindings(a.Findings, v3, 152)
+	comps := v4ChunkCompliance(a.Compliance, 152)
 	totalSheets := len(findings) + len(comps)
 	var annex strings.Builder
 	sheet := 0
 	annexHead := func(kind string) {
 		sheet++
-		annex.WriteString(`<div class="sheet">
-  <div class="annexhead">
-    <div class="brand">SIFT<span>Annex to the certificate</span></div>
-    <div class="meta">
-      ` + html.EscapeString(displayOrDash(a.Target)) + `<br>
-      ` + html.EscapeString(displayTime(a.SignedAt)) + ` &middot; ` + kind + `<br>
-      page ` + fmt.Sprintf("%d of %d", sheet+1, totalSheets+1) + `
+		annex.WriteString(`<div class="sheet annex">
+  <div class="main">
+    <div class="head">
+      <div class="brand">SIFT<small>Annex to the certificate</small></div>
+      <div class="meta">
+        ` + html.EscapeString(displayOrDash(a.Target)) + ` &middot; ` + html.EscapeString(displayTime(a.SignedAt)) + `<br>
+        ` + kind + ` &middot; page ` + fmt.Sprintf("%d of %d", sheet+1, totalSheets+1) + `
+      </div>
     </div>
-  </div>
-  <div class="rule-double"></div>
 `)
 	}
 	annexFoot := func() {
-		annex.WriteString(`  <div class="spacer"></div>
-  <div class="annexfoot">
-    <div>This annex is part of the same signed document as the certificate page.
-    Categories not listed here were not tested and are not claimed to pass.</div>
-    <div>Sift &middot; ` + html.EscapeString(version) + `</div>
+		annex.WriteString(`    <div class="spacer"></div>
+    <div class="foot">
+      <div>This annex is part of the same signed document as the certificate page.
+      Categories not listed here were not tested and are not claimed to pass.</div>
+      <div>` + html.EscapeString(version) + `</div>
+    </div>
   </div>
 </div>
 `)
 	}
 	for _, chunk := range findings {
-		annexHead("findings")
-		annex.WriteString(`  <h2 style="margin-top:3mm">Findings</h2>
-  <table class="findings">
-    <thead><tr><th>Severity</th><th>Title</th><th>Evidence</th><th style="text-align:right">ID</th></tr></thead>
-    <tbody>
+		annexHead("Findings")
+		annex.WriteString(`    <h2>Findings</h2>
 `)
 		for _, f := range chunk {
-			annex.WriteString(v4FindingRow(f, v3))
+			annex.WriteString(v4FindingCard(f, v3))
 		}
-		annex.WriteString(`    </tbody>
-  </table>
-`)
 		annexFoot()
 	}
 	for _, chunk := range comps {
-		annexHead("compliance")
-		annex.WriteString(`  <h2 style="margin-top:3mm">Compliance mapping</h2>
-  <table class="findings">
-    <thead><tr><th>Framework</th><th>Control</th><th>Title</th><th>Status</th></tr></thead>
-    <tbody>
+		annexHead("Compliance")
+		annex.WriteString(`    <h2>Compliance mapping</h2>
+    <div class="matrix">
 `)
 		for _, ctl := range chunk {
-			fmt.Fprintf(&annex, "      <tr><td>%s</td><td class=\"mono dim\">%s</td><td>%s</td><td class=\"status s-%s\">%s</td></tr>\n",
-				html.EscapeString(ctl.Framework), html.EscapeString(ctl.ID), html.EscapeString(ctl.Title),
-				statusClass(ctl.Status), html.EscapeString(strings.ToUpper(strings.TrimSpace(ctl.Status))))
+			cls := "other"
+			switch statusClass(ctl.Status) {
+			case "pass":
+				cls = "pass"
+			case "fail":
+				cls = "fail"
+			}
+			annex.WriteString(`      <div class="c ` + cls + `"><span>` + html.EscapeString(ctl.Framework) + ` &middot; ` + html.EscapeString(ctl.ID) + ` &middot; ` + html.EscapeString(ctl.Title) + `</span><span class="st">` + html.EscapeString(strings.ToUpper(strings.TrimSpace(ctl.Status))) + `</span></div>
+`)
 		}
-		annex.WriteString(`    </tbody>
-  </table>
+		annex.WriteString(`    </div>
 `)
 		annexFoot()
 	}

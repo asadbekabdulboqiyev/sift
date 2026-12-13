@@ -59,11 +59,12 @@ func TestV4PayloadIsV3PayloadWithVersion(t *testing.T) {
 func TestV4RenderIsPaginated(t *testing.T) {
 	c := issueValidV4(t)
 	doc := HTML(c)
-	if strings.Count(doc, `class="sheet"`) != 2 {
-		t.Fatalf("want 2 sheets (certificate + one annex), got %d", strings.Count(doc, `class="sheet"`))
+	if strings.Count(doc, `class="sheet"`) != 1 || strings.Count(doc, `class="sheet annex"`) != 1 {
+		t.Fatalf("want 1 certificate sheet + 1 annex sheet, got %d + %d",
+			strings.Count(doc, `class="sheet"`), strings.Count(doc, `class="sheet annex"`))
 	}
-	if strings.Contains(doc, `.sheet.annex`) {
-		t.Fatal("v4 must not use the v3 annex classes")
+	if strings.Contains(doc, `.sheet.page1`) {
+		t.Fatal("v4 must not use the v3 layout classes")
 	}
 	// The seal still displays every value the verifier requires.
 	if !sealDisplaysSignedValues(c) {
