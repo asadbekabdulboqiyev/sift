@@ -37,3 +37,6 @@ coverage.out
 
 # Archived release keys stay local.
 .release/archive/
+
+# Release artefacts live in the GitHub release, not in git.
+.release/assets/
