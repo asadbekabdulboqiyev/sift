@@ -36,12 +36,14 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	}
 
 	// A rendered HTML certificate carries its signed JSON in the page.
+	outerPage := ""
 	if trimmed := bytes.TrimSpace(data); len(trimmed) > 0 && trimmed[0] == '<' {
 		embedded := certificate.ExtractEmbeddedJSON(data)
 		if len(embedded) == 0 {
 			fmt.Fprintln(os.Stderr, "INVALID — this HTML page carries no embedded signed certificate")
 			exitProcess(1)
 		}
+		outerPage = string(data)
 		data = embedded
 	}
 
@@ -56,6 +58,9 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	}
 
 	c, check, err := certificate.VerifyBytesWithTrust(data, store, requireAnchor)
+	if err == nil && outerPage != "" {
+		err = certificate.VerifyEmbeddedPage(outerPage, c)
+	}
 	if err != nil {
 		if asJSON {
 			if emitErr := emitCertificateVerifyJSON(path, nil, check, err, transparency.Status{}, tr, revocationVerdict{}, issuerVerdict{}); emitErr != nil {

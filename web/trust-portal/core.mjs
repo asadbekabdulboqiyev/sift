@@ -295,6 +295,17 @@ export function extractFromHtml(html) {
         }
         const v = JSON.parse(payload);
         if (v && typeof v === 'object' && /^ss-cert\//.test(String(v.version || ''))) {
+          // The visible body must be the signed document, exactly as in Go's
+          // VerifyEmbeddedPage: an edited printout used to verify because
+          // only the embedded JSON was checked.
+          const stored = String(v.html || '');
+          const prefix = (h) => {
+            const i = h.indexOf('<div class="seal">');
+            return i >= 0 ? h.slice(0, i) : h;
+          };
+          if (stored.trim() && prefix(s) !== prefix(stored)) {
+            return { error: 'the visible page was altered after signing: its body does not match the signed document' };
+          }
           return { certificate: v, source: 'html-certificate' };
         }
       } catch {
