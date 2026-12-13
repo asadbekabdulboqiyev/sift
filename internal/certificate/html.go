@@ -958,8 +958,16 @@ func displayOrDash(s string) string {
 func ExtractEmbeddedJSON(htmlBytes []byte) []byte {
 	const endTag = `</script>`
 	s := string(htmlBytes)
-	marker := `id="sift-certificate"`
-	i := strings.Index(s, marker)
+	// One rule for every reader: the FIRST script carrying either marker wins.
+	// The id marker is the legacy form, the type marker the current one, and a
+	// page with two embedded certificates must not resolve differently in Go
+	// and in the JavaScript port.
+	const idMarker = `id="sift-certificate`
+	const typeMarker = `type="application/sift-certificate+json"`
+	i := strings.Index(s, idMarker)
+	if j := strings.Index(s, typeMarker); j >= 0 && (i < 0 || j < i) {
+		i = j
+	}
 	if i < 0 {
 		return nil
 	}

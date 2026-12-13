@@ -267,11 +267,22 @@ export function extractFromHtml(html) {
   //    seal (<script type="application/sift-certificate+json">). The seal is
   //    outside the document hash, so the embedded copy is exactly what the
   //    verifier checks: signature, document hash and seal.
-  const certRe = /<script\b[^>]*type=["']application\/sift-certificate\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  const certMatch = [...s.matchAll(certRe)].pop();
+  //    One rule for every reader: the FIRST script carrying either marker
+  //    wins (the id marker is the legacy form), exactly as the Go extractor
+  //    does. A page with two embedded certificates must not resolve
+  //    differently in Go and here.
+  const certRe = /<script\b[^>]*>[\s\S]*?<\/script>/gi;
+  let certMatch = null;
+  for (const m of s.matchAll(certRe)) {
+    const open = m[0].slice(0, m[0].indexOf('>'));
+    if (/id=["']sift-certificate/i.test(open) || /type=["']application\/sift-certificate\+json["']/i.test(open)) {
+      certMatch = m;
+      break;
+    }
+  }
   if (certMatch) {
     const tag = certMatch[0].slice(0, certMatch[0].indexOf('>'));
-    let payload = certMatch[1].trim();
+    let payload = certMatch[0].slice(certMatch[0].indexOf('>') + 1, certMatch[0].lastIndexOf('</script>')).trim();
     if (payload) {
       try {
         if (/data-encoding=["']base64["']/i.test(tag)) {

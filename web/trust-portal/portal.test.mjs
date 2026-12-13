@@ -140,6 +140,11 @@ test('HTML: script tag, comment marker and raw scan all extract the bundle', () 
   assert.match(extractFromHtml('<html>nothing here</html>').error, /no VPMP attestation/);
 });
 
+test('HTML: the first certificate marker wins, as in Go', () => {
+  const cert = (n) => `<script id="sift-certificate" type="application/sift-certificate+json">${JSON.stringify({ version: 'ss-cert/v4', n })}</script>`;
+  assert.equal(extractFromHtml(`<html>${cert(1)}${cert(2)}</html>`).certificate.n, 1);
+});
+
 test('the JSON scanner respects braces inside strings', () => {
   const tricky = JSON.parse(bundleText);
   tricky.run.target = 'https://x.test/a}b{c?d="e"';

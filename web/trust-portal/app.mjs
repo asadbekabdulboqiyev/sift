@@ -710,7 +710,11 @@ async function handleCertificate(cert) {
     result.revoked = true;
     result.errors.push({ name: 'revoked', detail });
   }
-  const entry = findTrustedIssuer(allTrust(), cert.public_key || '');
+  // Mirror Go's VerifyWithTrust: evaluate the store at the certificate's own
+  // signing time (now when signed_at does not parse), so a retired or
+  // out-of-window key is not shown as trust.
+  const atNs = parseRFC3339Nano(String(cert.signed_at || '').trim()) ?? (BigInt(Date.now()) * 1_000_000n);
+  const entry = lookupTrustAt(allTrust(), cert.public_key || '', atNs);
   state.cert = { cert, result, revocation, pinned: !!entry, demo: !!entry?.demo, trustLabel: entry?.label || '' };
   state.mode = 'cert';
   renderCertificate();
@@ -1567,7 +1571,8 @@ async function retrust() {
   renderRegistry();
   await refreshBatch();
   if (state.mode === 'cert' && state.cert) {
-    const entry = findTrustedIssuer(allTrust(), state.cert.cert.public_key || '');
+    const certAt = parseRFC3339Nano(String(state.cert.cert.signed_at || '').trim()) ?? (BigInt(Date.now()) * 1_000_000n);
+    const entry = lookupTrustAt(allTrust(), state.cert.cert.public_key || '', certAt);
     state.cert.pinned = !!entry;
     state.cert.trustLabel = entry?.label || '';
     renderCertificate();
