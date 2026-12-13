@@ -599,3 +599,206 @@ test('Ed25519 rejects malleated S and a zero public key, like Go', async () => {
   }
   assert.equal(zeroOk, false, 'a zero public key must not verify');
 });
+
+/* ---------------------- adversarial battery (2026-12-13) ------------------ */
+// Edge cases for the parsing, assembly, trust and certificate paths: shapes
+// that are almost valid, hostile sizes, malformed fields and fail-closed rules.
+// Everything here runs in the make verifier gate.
+
+const battery = await import('./core.mjs');
+const certMod = await import('./certificate.mjs');
+const tlMod = await import('./translog.mjs');
+const issMod = await import('./issuer.mjs');
+
+test('battery: QR part assembly bounds and consistency', () => {
+  const payload = new TextEncoder().encode('x'.repeat(3000));
+  const group = bytesToHex(sha256(payload)).slice(0, 8);
+  const chunk = 64;
+  const total = Math.ceil(payload.length / chunk);
+
+  // Exactly MAX_QR_PARTS parts are accepted; one more is refused at parse time.
+  assert.ok(total <= battery.MAX_QR_PARTS, 'the fixture fits the cap');
+  const parts = [];
+  for (let i = 0; i < total; i++) {
+    const b64 = Buffer.from(payload.slice(i * chunk, (i + 1) * chunk)).toString('base64url');
+    const p = battery.parseQrPart(`#vpmp-part=${group}.${i}.${total}.${b64}`);
+    assert.notEqual(p, null, `part ${i}`);
+    parts.push(p);
+  }
+  assert.equal(battery.joinQrParts(parts).bytes.length, payload.length);
+  // 65 total is refused before any decoding.
+  assert.equal(battery.parseQrPart(`#vpmp-part=${group}.0.65.AAAA`), null);
+  // Index outside the payload.
+  assert.equal(battery.parseQrPart(`#vpmp-part=${group}.${total}.${total}.AAAA`), null);
+  // Supplied twice.
+  assert.match(battery.joinQrParts([...parts, parts[0]]).error, /supplied twice/);
+  // Mixed groups.
+  const other = { ...parts[0], group: 'ffffffff' };
+  assert.match(battery.joinQrParts([other, ...parts.slice(1)]).error, /different payloads/);
+  // Wrong group id (parts decoded fine but the digest does not match).
+  const bad = parts.map((p) => ({ ...p }));
+  bad[1] = { ...bad[1], bytes: Uint8Array.from(bad[1].bytes, (b, i) => (i === 0 ? b ^ 1 : b)) };
+  assert.match(battery.joinQrParts(bad).error, /group id/);
+  // Incomplete reports what is missing instead of guessing.
+  const short = battery.joinQrParts(parts.slice(0, -1));
+  assert.equal(short.incomplete, true);
+  assert.equal(short.have, total - 1);
+});
+
+test('battery: payload parsing depth, shapes and refusals', () => {
+  // Nesting deeper than the limit is refused, not followed forever.
+  let nested = '#vpmp=' + encodeBase64Url('{}');
+  for (let i = 0; i < 5; i++) nested = '#vpmp=' + encodeBase64Url(nested);
+  assert.match(battery.parsePayloadText(nested).error, /nests too deeply/);
+
+  assert.match(battery.parsePayloadText('').error, /empty/);
+  assert.match(battery.parsePayloadText('   ').error, /empty/);
+  assert.match(battery.parsePayloadText('{not json').error, /invalid JSON/);
+  assert.match(battery.parsePayloadText('https://x/#digest=ab').error, /all three/);
+
+  // A container carries the bundle text and the samples in either form.
+  const bundleText = '{"format":"vpmp/v1"}';
+  const asString = battery.parsePayloadText(JSON.stringify({ bundle: bundleText, samples: '{"a":1}\n' }));
+  assert.equal(asString.bundleText, bundleText);
+  assert.equal(asString.samplesText, '{"a":1}\n');
+  const asArray = battery.parsePayloadText(JSON.stringify({ bundle: { format: 'vpmp/v1' }, samples: [{ a: 1 }] }));
+  assert.match(asArray.bundleText, /"format":"vpmp\/v1"/);
+  assert.equal(asArray.samplesText, '{"a":1}\n');
+
+  // #det is exactly 256 hex characters.
+  assert.match(battery.parseUrlPayload('#det=' + 'a'.repeat(255)).error, /256 hex/);
+  assert.match(battery.parseUrlPayload('#det=' + 'a'.repeat(257)).error, /256 hex/);
+  assert.equal(battery.parseUrlPayload('#det=' + 'a'.repeat(256)).detached.sigHex.length, 128);
+});
+
+test('battery: HTML and PDF extraction paths', () => {
+  const marked = '<!-- VPMP-BUNDLE-BEGIN -->' + encodeBase64Url('{"format":"vpmp/v1","x":1}') + '<!-- VPMP-BUNDLE-END -->';
+  assert.equal(battery.extractFromHtml(marked).source, 'html-marker');
+  const scripted = '<script type="application/vpmp+json">{"format":"vpmp/v1"}</script>';
+  assert.equal(battery.extractFromHtml(scripted).source, 'html-script');
+  const scanned = '<p>noise</p>{"format":"vpmp/v1","x":1}<p>more</p>';
+  assert.equal(battery.extractFromHtml(scanned).source, 'html-scan');
+  // An object nested inside an already-scanned candidate is deliberately not
+  // searched: hostile surrounding text must not change what gets verified.
+  assert.match(battery.extractFromHtml('{"a":{"format":"vpmp/v1"}}').error, /no VPMP/);
+  assert.match(battery.extractFromHtml('<p>nothing</p>').error, /no VPMP/);
+
+  // The JSON scanner gives up after maxCandidates instead of walking forever.
+  const many = '{"a":1}{"a":2}"format":"vpmp/v1"';
+  assert.equal(battery.findBundleJson(many, 2), null);
+  assert.equal(battery.findBundleJson('{"format":"vpmp/v1"}'), '{"format":"vpmp/v1"}');
+  assert.equal(battery.findBundleJson('{"unterminated": "format":"vpmp/v1"'), null);
+});
+
+test('battery: trust store normalization keeps statement fields', () => {
+  const key = 'aa'.repeat(32);
+  const store = battery.normalizeTrustStore({
+    issuers: [
+      { key, label: 'A', status: 'superseded', not_after: '2026-06-01T00:00:00Z', sequence: 2, lineage: 'bb', statement: 'cc' },
+      { key: 'not-hex', label: 'B' },
+      { key: 'DD'.repeat(32), label: 'C' },
+    ],
+  });
+  assert.equal(store.length, 2);
+  assert.equal(store[0].status, 'superseded');
+  assert.equal(store[0].sequence, 2);
+  assert.equal(store[0].lineage, 'bb');
+  assert.equal(store[1].key, 'dd'.repeat(32));
+
+  // A malformed sequence is not silently read as 0.
+  const entries = issMod.trustEntries({ issuers: [{ key, sequence: 'abc' }] });
+  assert.equal(entries[0].sequenceBad, true);
+  assert.equal(entries[0].sequence, null);
+});
+
+test('battery: fail-closed verdicts', async () => {
+  // No bundle at all.
+  assert.equal((await battery.evaluate({ bundleText: '' })).kind, 'error');
+  // A verifier that throws must fail closed as INVALID, never VERIFIED.
+  const thrown = await battery.evaluate({ bundleText: 'x', verify: async () => { throw new Error('boom'); } });
+  assert.equal(thrown.kind, 'invalid');
+  assert.match(thrown.reason, /verifier error: boom/);
+  // A detached payload with malformed hex is an error, not a verdict.
+  assert.equal((await battery.evaluateDetached({ digestHex: 'zz'.repeat(32), sigHex: 'aa'.repeat(64), issuerHex: 'bb'.repeat(32) })).kind, 'error');
+  // A well-formed detached payload with the wrong signature is invalid.
+  const det = await battery.evaluateDetached({ digestHex: 'ab'.repeat(32), sigHex: 'cd'.repeat(64), issuerHex: 'ef'.repeat(32) });
+  assert.equal(det.kind, 'detached-invalid');
+});
+
+test('battery: tamperBundle changes one byte and keeps valid JSON', () => {
+  const bundleText = '{"run":{"target":"https://example.test"},"format":"vpmp/v1"}';
+  const r = battery.tamperBundle(bundleText);
+  assert.doesNotThrow(() => JSON.parse(r.text));
+  assert.equal(r.text.length, bundleText.length);
+  const diffs = [...bundleText].filter((ch, i) => ch !== r.text[i]).length;
+  assert.equal(diffs, 1);
+  assert.match(r.note, /->/);
+});
+
+test('battery: goQuote and time parsing match Go on the edges', () => {
+  // Go's encoding/json escapes these.
+  assert.equal(certMod.goQuote('\u0000'), '"\\u0000"');
+  assert.equal(certMod.goQuote('\b\f'), '"\\b\\f"');
+  assert.equal(certMod.goQuote('\u2028\u2029'), '"\\u2028\\u2029"');
+  // A lone surrogate becomes the replacement character, like Go's UTF-8 decode.
+  assert.equal(certMod.goQuote('a\uD800b'), '"a\\ufffdb"');
+
+  // time.Parse semantics.
+  assert.equal(certMod.parseRFC3339Nano('2026-12-01T09:20:60Z'), null, 'leap second is rejected');
+  assert.equal(certMod.parseRFC3339Nano('2026-12-01t09:20:00z'), null, 'lowercase t/z is rejected');
+  assert.equal(certMod.parseRFC3339Nano(' 2026-12-01T09:20:00Z '), null, 'no trimming');
+  assert.equal(certMod.parseRFC3339Nano('0001-01-01T00:00:00Z') !== null, true, 'year 1 is valid');
+  assert.equal(certMod.parseRFC3339Nano('2026-12-01T09:20:00,5Z') !== null, true, 'comma fraction');
+  assert.equal(certMod.parseRFC3339Nano('2026-12-01T9:20:00Z') !== null, true, 'one-digit hour');
+  // ParseDuration semantics.
+  assert.equal(certMod.parseGoDuration('9999999999999999999h'), null, 'int64 overflow is rejected');
+  assert.equal(certMod.parseGoDuration('1h2m3.5s'), 3723500000000n);
+  assert.equal(certMod.parseGoDuration('-5s'), -5000000000n);
+  assert.equal(certMod.parseGoDuration('1d'), null);
+});
+
+test('battery: stripSeal is balanced and total', () => {
+  const nested = 'before<div class="seal"><div>in</div><div>in2</div></div>after';
+  assert.equal(certMod.stripSeal(nested), 'beforeafter');
+  assert.equal(certMod.stripSeal('no seal here'), 'no seal here');
+  assert.equal(certMod.stripSeal('x<div class="seal"><div>never closed'), 'x');
+});
+
+test('battery: the stored page re-renders to the signed body', async () => {
+  const c = JSON.parse(readFileSync(join(here, 'sample', 'certificates', 'genuine.json'), 'utf8'));
+  assert.equal(certMod.stripSeal(certMod.renderCertificateHTML(c)), certMod.stripSeal(c.html));
+  const r = await certMod.verifyCertificate(c);
+  assert.equal(r.valid, true);
+  // No certificate, and a version the port does not know.
+  assert.equal((await certMod.verifyCertificate(null)).valid, false);
+  assert.equal((await certMod.verifyCertificate({ version: 'ss-cert/v99' })).valid, false);
+});
+
+test('battery: translog parsing refuses malformed structure', () => {
+  assert.throws(() => tlMod.parseTranslogBundle(null), /missing/);
+  assert.throws(() => tlMod.parseTranslogBundle({ leaf_index: '1' }), /not an integer/);
+  assert.throws(() => tlMod.parseTranslogBundle({ tree_head: { tree_size: 1.5 } }), /not an integer/);
+  const b = tlMod.parseTranslogBundle({ version: 'x', leaf_index: 3, audit_path: ['aa'], tree_head: { tree_size: 4 } });
+  assert.equal(b.leafIndex, 3);
+  assert.deepEqual(b.auditPath, ['aa']);
+});
+
+test('battery: issuer key normalization and trust decisions', () => {
+  const key = 'aa'.repeat(32);
+  assert.equal(issMod.normalizeIssuerKey(` ${key.slice(0, 32).toUpperCase()}:${key.slice(32)} `), key);
+  assert.equal(issMod.normalizeIssuerKey(key.replace(/a/g, 'a\t')), null, 'a tab is not forgiven');
+  assert.equal(issMod.normalizeIssuerKey('xyz'), null);
+
+  const chain = [{
+    version: 'sift-issuer/v1', issuer: 'Battery', sequence: 0n, previousHash: '',
+    keys: [{ key, status: 'active', notBefore: '', notAfter: '', note: '' }],
+    issuedAt: '2026-05-01T00:00:00Z', signerKey: key, signature: '00'.repeat(64),
+  }];
+  // Go's Trusted: no pin configured returns true (the UI does not use this).
+  assert.equal(issMod.trusted(chain, '', ''), true);
+  assert.equal(issMod.trusted(chain, 'ff', ''), false);
+  // The UI's decision requires a real pin.
+  const decision = issMod.pinDecision({ format: 'sift-trust/v1', issuers: [] }, chain);
+  assert.equal(decision.pinned, false);
+  assert.equal(decision.configured, false);
+});
