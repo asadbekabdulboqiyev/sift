@@ -95,8 +95,12 @@ func main() {
 		panic(err)
 	}
 
+	// The printable page, not the pre-seal bound document: certificate.HTML
+	// renders the real seal (signature, id, QR, provenance) and embeds the
+	// signed JSON, which is what makes the file verifiable.
+	page := certificate.HTML(cert)
 	htmlPath := filepath.Join(dir, "stress.html")
-	if err := os.WriteFile(htmlPath, []byte(cert.HTML), 0o600); err != nil {
+	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
 		panic(err)
 	}
 	pdfBytes, err := certificate.RenderPDF(cert)
