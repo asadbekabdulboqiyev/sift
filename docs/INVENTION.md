@@ -189,7 +189,7 @@ Performed by the verifier, offline, with no network access (§6).
     "co_corrected_samples": 37
   },
   "samples": {
-    "path": "veribench-bundle.samples.jsonl",
+    "path": "sift-demo-bundle.samples.jsonl",
     "count": 2000,
     "encoding": "jsonl",
     "leaf_canonicalization": "json-sort-keys-compact-utf8",

@@ -56,9 +56,10 @@ Three pillars (named identically in all Sift docs):
 2. **Honest Latency** — coordinated-omission correction applied to the raw
    stream, plus a **bootstrap 95% confidence interval** on the reported
    percentiles. The correction inputs are themselves signed and auditable.
-3. **Adversarial-in-the-loop** — VeriGate adaptive difficulty makes the target
-   an **independent witness**: the target's observed arrival count must
-   corroborate the generator's claimed load.
+3. **Adversarial-in-the-loop** *(planned)* — VeriGate adaptive difficulty would
+   make the target an **independent witness**: the target's observed arrival
+   count would have to corroborate the generator's claimed load. Not in
+   `vpmp/v1` yet: no target-side counts reach the verifier.
 
 Three commands: `keygen` → `run --emit-bundle` → `verify` (exit 0 = PASS,
 exit 1 = FAIL, CI-gateable).
@@ -89,9 +90,9 @@ exit 1 = FAIL, CI-gateable).
 
 | **1. Attested Measurement (VPMP v1)** | **2. Honest Latency** | **3. Adversarial-in-the-loop** |
 |---|---|---|
-| Ed25519-signed manifest · Merkle-locked raw sample stream · commit-then-reveal configuration binding · offline `verify` with exit codes | Coordinated-omission correction over the raw stream · auditable `co_extra_ns` per request · nearest-rank percentiles · seeded bootstrap 95% CI · `p99 = 41 ms [39–44 ms]` | VeriGate adaptive difficulty (PoW challenge, rate limits) · target-side arrival counting as an independent witness · claim-vs-witness corroboration counters |
+| Ed25519-signed manifest · Merkle-locked raw sample stream · commit-then-reveal configuration binding · offline `verify` with exit codes | Coordinated-omission correction over the raw stream · auditable `co_extra_ns` per request · nearest-rank percentiles · seeded bootstrap 95% CI · `p99 = 41 ms [39–44 ms]` | VeriGate adaptive difficulty (PoW challenge, rate limits) ships today · target-side arrival counting as an independent witness and claim-vs-witness corroboration counters are **[ROADMAP]** |
 | **Answers:** *"Is this result intact, attributable, and consistent with its own raw data?"* | **Answers:** *"Is this latency number honest, and how sure are we?"* | **Answers:** *"Did the load actually reach the target?"* |
-| Ships in: CLI + bundle format `vpmp/v1` | Ships in: engine + manifest `method` block | Ships in: VeriGate middleware + witness counters |
+| Ships in: CLI + bundle format `vpmp/v1` | Ships in: engine + manifest `method` block | Ships in: VeriGate middleware (witness counters: **[ROADMAP]**) |
 
 **MVP status:** Pillar 1 protocol + Pillar 2 correction logic implemented in the
 engine today; the `bundle`/`verify` CLI surface is **implemented and shipping**
@@ -139,7 +140,7 @@ feature count — where several competitors are strong.
 | **Offline third-party verification (exit-code gate)** | **Yes — `verify`** | No | No | No | No |
 | **Auditable coordinated-omission correction** | **Yes — signed `co_extra_ns` per request** | Tool-dependent, not auditable/declared | Not disclosed | Not disclosed | Tool-dependent |
 | **Confidence intervals on reported percentiles** | **Yes — bootstrap 95% CI** | No (point estimates) | No | No | No (TSDB aggregates) |
-| **Target as independent witness of delivered load** | **Yes — VeriGate adaptive difficulty** | No | No | No | No |
+| **Target as independent witness of delivered load** | Not yet — **[ROADMAP]** (VeriGate ships; the witness wiring does not) | No | No | No | No |
 | **Key-to-identity binding (PKI/CA)** | Not yet — **[ROADMAP]** | n/a | n/a | n/a | n/a |
 | **Per-request correspondence proof (nonce/ZK)** | Not yet — **[ROADMAP]** | n/a | n/a | n/a | n/a |
 

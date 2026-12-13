@@ -921,7 +921,7 @@ footer{
       <!-- Figure 4 - attack matrix -->
       <figure data-reveal>
         <div class="d-scroll" tabindex="0" role="region" aria-label="Diagram, scrollable on narrow screens">
-        <svg viewBox="0 0 960 440" role="img" aria-label="Diagram: three attacks compared. Editing a sample leaves the signature valid but breaks the Merkle root. Editing the manifest's Merkle root breaks the signature. Editing both forces a re-sign, which is where the external witness of Pillar 3 takes over.">
+        <svg viewBox="0 0 960 440" role="img" aria-label="Diagram: three attacks compared. Editing a sample leaves the signature valid but breaks the Merkle root. Editing the manifest's Merkle root breaks the signature. Editing both forces a re-sign, which is where the planned external witness of Pillar 3 would take over.">
           <text class="t-label" x="30" y="34">three attacks, and which check catches each one</text>
 
           <!-- Row 1 -->
@@ -1378,7 +1378,7 @@ footer{
             </div>
             <div class="stage tech">
               <p class="tag">Under the hood</p>
-              <p>Addresses failure mode 4 (undetectable fabrication). VeriGate&rsquo;s adaptive difficulty acts as an independent witness: as the generator ramps difficulty, the target counts arrivals and challenge-solve rates, and those observed numbers must agree with the generator&rsquo;s claimed cadence. The reserved <code>extensions.challenge_response</code> field is where the target&rsquo;s evidence attaches. Honestly labelled: this is <em>evidence-based suspicion and corroboration, not proof</em> - a colluding generator and target can fabricate both accounts together.</p>
+              <p>Addresses failure mode 4 (undetectable fabrication). VeriGate&rsquo;s adaptive difficulty is <em>planned</em> as an independent witness (not in <code>vpmp/v1</code> yet): as the generator ramps difficulty, the target counts arrivals and challenge-solve rates, and those observed numbers must agree with the generator&rsquo;s claimed cadence. The reserved <code>extensions.challenge_response</code> field is where the target&rsquo;s evidence attaches. Honestly labelled: this is <em>evidence-based suspicion and corroboration, not proof</em> - a colluding generator and target can fabricate both accounts together.</p>
             </div>
           </div>
           <p class="kicker">two accounts must agree &middot; raises the cost of the cheat</p>
@@ -1420,24 +1420,24 @@ footer{
             <span class="bulb" aria-hidden="true"></span>
             <span class="bulb" aria-hidden="true"></span>
             <span class="bulb" aria-hidden="true"></span>
-            <span class="fname" aria-hidden="true">veribench - the honest bundle</span>
+            <span class="fname" aria-hidden="true">Sift - the honest bundle</span>
           </div>
 <pre class="term-body" tabindex="0" role="region" aria-label="Terminal session: create the key, run the test and emit the bundle, then verify successfully"><span class="t-cmt"># 1. keygen - create the Ed25519 keypair (the private seal)</span>
-<span class="t-prompt">$</span> <span class="t-key">Sift keygen</span> <span class="t-flag">--out</span> <span class="t-dim">veribench.key</span>
+<span class="t-prompt">$</span> <span class="t-key">Sift keygen</span> <span class="t-flag">--out</span> <span class="t-dim">sift-demo.key</span>
   <span class="t-dim">key_id (public fingerprint)</span>  <span class="t-num">9f2c41d7...7b0e</span>
   <span class="t-dim">private key written mode 0600 - it never leaves this host</span>
 
 <span class="t-cmt"># 2. run - the plan is sealed, then one sample per request is streamed</span>
 <span class="t-cmt">#    (the real flag takes a full origin; its scheme is left out here on purpose)</span>
-<span class="t-prompt">$</span> <span class="t-key">Sift run</span> <span class="t-flag">--url</span> <span class="t-dim">127.0.0.1:8090</span> <span class="t-flag">--duration</span> <span class="t-dim">10s</span> <span class="t-flag">--emit-bundle</span> <span class="t-dim">veribench-bundle.json</span>
+<span class="t-prompt">$</span> <span class="t-key">Sift run</span> <span class="t-flag">--url</span> <span class="t-dim">127.0.0.1:8090</span> <span class="t-flag">--duration</span> <span class="t-dim">10s</span> <span class="t-flag">--emit-bundle</span> <span class="t-dim">sift-demo-bundle.json</span>
   <span class="t-dim">scenario_hash</span>  <span class="t-ok">4d2f8c1a...a91c</span>  <span class="t-dim">(sealed before the first request)</span>
   <span class="t-dim">samples</span>        <span class="t-num">1500</span> <span class="t-dim">lines, streamed and never rewritten</span>
   <span class="t-dim">claims</span>         <span class="t-num">p99 41.0 ms [39.2-44.1]</span> <span class="t-dim">&middot;</span> <span class="t-num">150.000 rps</span> <span class="t-dim">&middot; errors 0.2%</span>
-  <span class="t-dim">wrote</span>          <span class="t-dim">veribench-bundle.json + veribench-bundle.samples.jsonl</span>
+  <span class="t-dim">wrote</span>          <span class="t-dim">sift-demo-bundle.json + sift-demo-bundle.samples.jsonl</span>
 
 <span class="t-cmt"># 3. verify - offline, no account, no vendor server in the loop</span>
-<span class="t-prompt">$</span> <span class="t-key">Sift verify</span> <span class="t-flag">--bundle</span> <span class="t-dim">veribench-bundle.json</span> <span class="t-flag">--samples</span> <span class="t-dim">veribench-bundle.samples.jsonl</span>
-veribench verify (vpmp/v1)
+<span class="t-prompt">$</span> <span class="t-key">Sift verify</span> <span class="t-flag">--bundle</span> <span class="t-dim">sift-demo-bundle.json</span> <span class="t-flag">--samples</span> <span class="t-dim">sift-demo-bundle.samples.jsonl</span>
+Sift verify (vpmp/v1)
   <span class="t-ok">[PASS]</span> <span class="t-dim">format identifier is vpmp/v1</span>
   <span class="t-ok">[PASS]</span> <span class="t-dim">key_id binds to the embedded public key</span>
   <span class="t-ok">[PASS]</span> <span class="t-dim">Ed25519 signature over the manifest</span>
@@ -1460,16 +1460,16 @@ veribench verify (vpmp/v1)
             <span class="bulb" aria-hidden="true"></span>
             <span class="bulb" aria-hidden="true"></span>
             <span class="bulb" aria-hidden="true"></span>
-            <span class="fname" aria-hidden="true">veribench - one byte of sabotage</span>
+            <span class="fname" aria-hidden="true">Sift - one byte of sabotage</span>
           </div>
 <pre class="term-body" tabindex="0" role="region" aria-label="Terminal session: flip one nibble of the Merkle root inside the manifest, verify and get a FAIL verdict, restore the byte and verify again"><span class="t-cmt"># flip exactly one nibble inside samples.merkle.root in the manifest</span>
-<span class="t-prompt">$</span> <span class="t-key">perl</span> <span class="t-dim">-0777 -i -pe 's{("root":")([0-9a-f])}{$1 . ($2 ne "0" ? "0" : "1")}e'</span> <span class="t-dim">veribench-bundle.json</span>
+<span class="t-prompt">$</span> <span class="t-key">perl</span> <span class="t-dim">-0777 -i -pe 's{("root":")([0-9a-f])}{$1 . ($2 ne "0" ? "0" : "1")}e'</span> <span class="t-dim">sift-demo-bundle.json</span>
 
-<span class="t-prompt">$</span> <span class="t-key">cmp</span> <span class="t-dim">-l veribench-bundle.json.bak veribench-bundle.json | wc -l</span>
+<span class="t-prompt">$</span> <span class="t-key">cmp</span> <span class="t-dim">-l sift-demo-bundle.json.bak sift-demo-bundle.json | wc -l</span>
 <span class="t-num">1</span>   <span class="t-cmt"># exactly one byte differs; the samples file is untouched</span>
 
-<span class="t-prompt">$</span> <span class="t-key">Sift verify</span> <span class="t-flag">--bundle</span> <span class="t-dim">veribench-bundle.json</span> <span class="t-flag">--samples</span> <span class="t-dim">veribench-bundle.samples.jsonl</span>
-veribench verify (vpmp/v1)
+<span class="t-prompt">$</span> <span class="t-key">Sift verify</span> <span class="t-flag">--bundle</span> <span class="t-dim">sift-demo-bundle.json</span> <span class="t-flag">--samples</span> <span class="t-dim">sift-demo-bundle.samples.jsonl</span>
+Sift verify (vpmp/v1)
   <span class="t-ok">[PASS]</span> <span class="t-dim">format identifier is vpmp/v1</span>
   <span class="t-ok">[PASS]</span> <span class="t-dim">key_id binds to the embedded public key</span>
   <span class="t-fail">[FAIL]</span> <span class="t-dim">Ed25519 signature over the manifest - manifest bytes do not match the signed payload</span>
@@ -1480,8 +1480,8 @@ veribench verify (vpmp/v1)
 <span class="t-dim">VERDICT:</span> <span class="t-fail">FAIL</span> <span class="t-dim">- 2 check(s) failed (exit 1)</span>
 
 <span class="t-cmt"># restore the one byte, and the verdict comes back</span>
-<span class="t-prompt">$</span> <span class="t-key">cp</span> <span class="t-dim">veribench-bundle.json.bak veribench-bundle.json</span>
-<span class="t-prompt">$</span> <span class="t-key">Sift verify</span> <span class="t-flag">--bundle</span> <span class="t-dim">veribench-bundle.json</span> <span class="t-flag">--samples</span> <span class="t-dim">veribench-bundle.samples.jsonl</span>
+<span class="t-prompt">$</span> <span class="t-key">cp</span> <span class="t-dim">sift-demo-bundle.json.bak sift-demo-bundle.json</span>
+<span class="t-prompt">$</span> <span class="t-key">Sift verify</span> <span class="t-flag">--bundle</span> <span class="t-dim">sift-demo-bundle.json</span> <span class="t-flag">--samples</span> <span class="t-dim">sift-demo-bundle.samples.jsonl</span>
 <span class="t-dim">VERDICT:</span> <span class="t-ok">PASS</span> <span class="t-dim">(exit 0)</span>
 
 <span class="t-ok">RESULT</span>

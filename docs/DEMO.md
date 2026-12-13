@@ -76,14 +76,14 @@ self-narrating and takes 2 seconds.
 ./scripts/demo-verified.sh
 
 # The three-command product surface it drives (the frozen contract):
-Sift keygen --out /tmp/veribench.key
+Sift keygen --out /tmp/sift-demo.key
 Sift run    --url http://127.0.0.1:8090/health --duration 10 \
                      --rps 300 --users 30 --allow-private \
-                     --emit-bundle /tmp/veribench-bundle.json \
-                     --bundle-key /tmp/veribench.key
-Sift trust add --key /tmp/veribench.key --label "demo signer"   # pin once
-Sift verify --bundle  /tmp/veribench-bundle.json \
-                     --samples /tmp/veribench-bundle.samples.jsonl
+                     --emit-bundle /tmp/sift-demo-bundle.json \
+                     --bundle-key /tmp/sift-demo.key
+Sift trust add --key /tmp/sift-demo.key --label "demo signer"   # pin once
+Sift verify --bundle  /tmp/sift-demo-bundle.json \
+                     --samples /tmp/sift-demo-bundle.samples.jsonl
 # or, for a self-consistency check without pinning:
 # Sift verify --bundle ... --samples ... --allow-unpinned
 ```
@@ -109,7 +109,7 @@ SIFT_BIN=/usr/local/bin/Sift ./scripts/demo-verified.sh
 ```
 Sift — verifiable measurement demo
 format vpmp/v1 · Ed25519 seal · Merkle-locked samples · offline verify
-binary: /tmp/veribench-demo.xxx/Sift
+binary: /tmp/sift-demo.xxx/Sift
 
 ── 1/5  Mode ──
 LIVE — this build exposes keygen / verify / --emit-bundle.
@@ -117,9 +117,9 @@ LIVE — this build exposes keygen / verify / --emit-bundle.
 target http://127.0.0.1:8090/health answered HTTP 200
 
 ── 2/5  keygen — create the digital seal (Ed25519) ──
-keypair written to …/veribench-demo.xxx/veribench.key (private key mode 0600, unencrypted)
+keypair written to …/sift-demo.xxx/sift-demo.key (private key mode 0600, unencrypted)
        public key: 63989b7e96cf7e9e…
-private key: …/veribench-demo.xxx/veribench.key (mode 0600) · never leaves this host
+private key: …/sift-demo.xxx/sift-demo.key (mode 0600) · never leaves this host
 key_id (public fingerprint): 63989b7e96cf7e9e…
 
 ── 3/5  run — produce the measurement bundle ──
@@ -129,19 +129,19 @@ have explicit written permission to test. Unauthorized load floods are illegal (
 Sift vdev | target: http://127.0.0.1:8090/health | profile: steady | duration: 10s
 
 Verifiable evidence written:
-  …/veribench-bundle.json
-  …/veribench-bundle.samples.jsonl
+  …/sift-demo-bundle.json
+  …/sift-demo-bundle.samples.jsonl
   format:        vpmp/v1 — 3300 samples, worker "Asadbeks-MacBook-Air.local-xxxxx"
   coordinator:   63989b7e96cf7e9e…
   p99:           1.077ms (coordinated-omission corrected, 95% CI [0.838ms, 1.586ms])
   verify it yourself (exit 0 = valid, 1 = tampered):
-    Sift verify --bundle …/veribench-bundle.json --samples …/veribench-bundle.samples.jsonl
+    Sift verify --bundle …/sift-demo-bundle.json --samples …/sift-demo-bundle.samples.jsonl
 
 ── 4/5  verify — the honest bundle must PASS ──
-verify …/veribench-bundle.json
+verify …/sift-demo-bundle.json
   format:        vpmp/v1
   bundle digest: 26890ae2b068ead2218b61945f06c9594a8a1280c5cafa3c7245cae3097fa327
-  sidecar:       …/veribench-bundle.samples.jsonl (3300 records, 1 workers)
+  sidecar:       …/sift-demo-bundle.samples.jsonl (3300 records, 1 workers)
 
   worker Asadbeks-MacBook-Air.local-xxxxx ok      3300 records    257 proofs
 
@@ -149,10 +149,10 @@ PASS — bundle is valid. 15 checks passed across 1 workers (3300 records, 257 i
 PASS  verifier accepted the bundle (exit 0)
 
 ── 5/5  tamper with ONE byte, then verify again ──
-altered : …/veribench-bundle.json  (1468 bytes, sha256 61917cb66cc342dd…)
+altered : …/sift-demo-bundle.json  (1468 bytes, sha256 61917cb66cc342dd…)
 bytes differing from the original: 1
 one nibble of the Merkle root changed; the samples file is untouched
-veribench verify (vpmp/v1)
+Sift verify (vpmp/v1)
   [PASS] format identifier is vpmp/v1
   [PASS] key_id binds to the embedded public key
   [FAIL] Ed25519 signature over the manifest — manifest bytes do not match the signed payload
@@ -164,7 +164,7 @@ VERDICT: FAIL — 2 check(s) failed
 PASS  tampering detected — verifier refused the bundle (exit 1)
 
 restore the byte and re-verify
-veribench verify (vpmp/v1)
+Sift verify (vpmp/v1)
   … all seven checks [PASS] …
 VERDICT: PASS
 PASS  restored bundle verifies again (exit 0)

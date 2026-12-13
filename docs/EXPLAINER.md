@@ -194,16 +194,16 @@ Everything above reduces to three commands. This is the whole product.
 
 ```bash
 # Step 1 — make your digital seal (once).
-Sift keygen --out /tmp/veribench.key
+Sift keygen --out /tmp/sift-demo.key
 
 # Step 2 — run a test and emit the evidence pack.
 Sift run --url http://127.0.0.1:8090/ --duration 10s \
-  --emit-bundle /tmp/veribench-bundle.json
+  --emit-bundle /tmp/sift-demo-bundle.json
 
 # Step 3 — let anyone verify the pack, including you.
 Sift verify \
-  --bundle  /tmp/veribench-bundle.json \
-  --samples /tmp/veribench-bundle.samples.jsonl
+  --bundle  /tmp/sift-demo-bundle.json \
+  --samples /tmp/sift-demo-bundle.samples.jsonl
 ```
 
 **What step 3 does, visibly:** it replays every check from scratch — reseal the
@@ -231,8 +231,8 @@ need our software, an account, or an internet connection.
 `docs/VERIFIER.html` is a single web page. Double-click it and it opens in your
 browser like any other file. Then drag in the two files from your test:
 
-- `veribench-bundle.json` — the sealed report
-- `veribench-bundle.samples.jsonl` — the raw receipt roll
+- `sift-demo-bundle.json` — the sealed report
+- `sift-demo-bundle.samples.jsonl` — the raw receipt roll
 
 The page does the whole job in front of you, inside the browser, with nothing
 sent anywhere. It recomputes the fingerprint, checks the digital seal, re-derives
