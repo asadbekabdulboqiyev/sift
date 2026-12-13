@@ -198,6 +198,38 @@ Findings from the review, ordered by risk.
   accepts any path (tests write into it intentionally). This is operator-
   controlled; files inside are still created 0600.
 
+### 4.4 Certificate and Trust Portal residuals (audit 2026-12-13)
+
+Found by the full audit (security review, code review, QA). The High finding
+(a demo issuer key that is derivable from the source) is fixed: the portal
+renders that issuer as DEMO, never VERIFIED. The rest need a protocol version
+or a product decision, so they are documented here instead of half-fixed.
+
+- **[Medium] The seal block is outside the signed document hash.** The hash
+  excludes `<div class="seal">` by construction (it carries the signature and
+  id, which exist only after signing), and verification requires the signed
+  values to be present in it but does not forbid extra content. A modified
+  copy can therefore change the seal's QR or add text while the certificate
+  still verifies. Exact-equality checking would reject old documents whenever
+  the renderer changes, so this waits for a v5 with a signed seal digest.
+- **[Medium] Revocation proofs are optional and unsigned.** A revoked
+  certificate becomes valid again if the `revocation` field is removed; an
+  offline verifier cannot fetch a live revocation list. Short-lived
+  certificates or a mandatory signed status would close it.
+- **[Medium] `verify_url` and `organization` are not signed** and are dropped
+  by `MarshalJSON`. The QR can point somewhere the signer did not sign. Sign
+  them in a v5, or remove them and display only signed fields.
+- **[Low] Issuer statement signed bytes concatenate free text** with newline
+  and pipe delimiters. The signing key is part of the same bytes, so no
+  privilege escalation was found; a length-prefixed statement v2 is the fix.
+- **[Low] An empty `html` body is accepted** for certificates that were
+  signed that way; verification does not require a document.
+- **[Low] The seal provenance renders the REVOKED badge as text** in v3 and
+  v4. Cosmetic, and the v3 renderer is frozen because its CSS sits inside
+  signed documents.
+- **[Info] The old encrypted release key remains in git history.** The key
+  was rotated on 2026-12-13; the owner declined a history rewrite.
+
 ---
 
 ## 5. Safe usage recommendations
