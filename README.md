@@ -1,9 +1,9 @@
-# Sift v0.20.1
+# Sift v0.20.2
 
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-0.20.1-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.20.1)
+[![Version](https://img.shields.io/badge/Version-0.20.2-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.20.2)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -25,7 +25,8 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 - [Start here](#start-here)
 - [Overview](#overview)
 - [Key Capabilities](#key-capabilities)
-- [What's Included in 0.20.1](#whats-included-in-0200)
+- [What's Included in 0.20.2](#whats-included-in-0202)
+- [What's Included in 0.20.1](#whats-included-in-0201)
 - [What's Included in 0.19.0](#whats-included-in-0190)
 - [What's Included in 0.18.7](#whats-included-in-0187)
 - [What's Included in 0.18.4](#whats-included-in-0184)
@@ -192,6 +193,24 @@ Measured with `scripts/bench-compare.sh` (fresh demo server per repetition, cool
 In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahead of k6 and ~30x ahead of Locust. Methodology and history: `docs/BENCHMARKS.md`.
 
 ---
+
+## What's Included in 0.20.2
+
+**Trust Portal: the browser verifier reaches verifier-grade completeness**
+
+- **Byte-exact HTML renderer in the browser verifier:** the JavaScript certificate verifier now re-renders the signed certificate page character for character (CSS taken verbatim from the Go renderer, Go's HTML-escaping semantics, identical field encoding), so the signed document body hashes identically in both implementations. The last documented Go⇄JS divergence is closed: a findings-reordered certificate is rejected by both verifiers, and `scripts/fuzz-cert-render.mjs` compares 150 random certificates per seed against the Go renderer.
+- **Faithful QR encoder:** the verification QR is a complete port of `internal/sealqr` (all eight masks with the reference lost-point scoring, format/version bits, RS interleaving, data placement). `scripts/qr-matrix-compare.mjs` proves every module matrix matches Go and decodes each code back with jsQR, so the printed QR is proven scannable.
+- **Timestamp and duration parsing match Go exactly:** a differential comparison against `time.Parse`/`ParseDuration` fixed leap-second acceptance, lowercase `t`/`z`, whitespace trimming, years below 100, comma fractions, 1-digit hours and duration overflow.
+- **A whole certificate over multi-part QR:** a 101 KB certificate reassembles from fifty QR codes, and a collected-parts tray shows each partial group with a reset action.
+- **No more misleading states:** a mid-chain issuer statement renders `INCOMPLETE CHAIN` and offers no pin; a rejected file no longer leaves the previous `VERIFIED` verdict standing; `#det=` deep links work from any origin; a single QR part is size-capped at 64 KiB.
+- **Browser verifier hardening:** a Content-Security-Policy and `Referrer-Policy: no-referrer` are shipped with the page, and the seal's displayed values are checked exactly like the Go verifier does.
+- **Installable and offline:** the Trust Portal ships a manifest and service worker, and a fully offline reload still verifies certificates (asserted in the browser test).
+- **Accessibility:** axe-core (WCAG 2.0/2.1 AA) reports zero violations in Chromium and WebKit; the interface is keyboard-navigable with a skip link and visible focus.
+- **Cross-browser proof:** every certificate scenario passes in Chromium, Firefox and WebKit (Safari's engine).
+- **Reproducible build:** two builds of the page hash identically.
+- **Benchmark report:** `web/trust-portal/BENCHMARK.md` records every comparison against the reference implementations (JSON encoding, HTML renderer, QR encoder, RFC 6962, Ed25519 edge cases, Go↔JS parity, the Go certificate tests, browsers, accessibility, offline).
+- **Signed release with SBOMs:** v0.20.2 publishes per-archive SPDX SBOMs and cosign-signed bundles for checksums and every SBOM (produced locally by `scripts/release-local.sh` while the GitHub Actions billing issue blocks the CI release pipeline).
+- **Trust Portal threat model:** `web/trust-portal/THREAT_MODEL.md` documents assets, trust boundaries, attack vectors (T1–T10) and residual risks (R1–R5).
 
 ## What's Included in 0.20.1
 
