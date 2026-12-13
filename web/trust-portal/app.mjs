@@ -64,6 +64,8 @@ const state = {
   // The last scanned QR reference, kept so a loaded certificate can be
   // checked against it (the QR carries only the id and document hash).
   qrRef: null,
+  // The last detached statement scanned, for the same comparison.
+  detRef: null,
   issuer: null,
   issuerAt: '',
   qrParts: new Map(),
@@ -132,7 +134,8 @@ function looksLikeCertificate(v) {
 }
 
 function looksLikeIssuer(v) {
-  return !!v && typeof v === 'object' && v.version === 'sift-issuer/v1' && typeof v.issuer === 'string';
+  // v1 and v2 statements are both accepted; the parser rejects anything else.
+  return !!v && typeof v === 'object' && /^sift-issuer\/v[12]$/.test(String(v.version || '')) && typeof v.issuer === 'string';
 }
 
 function looksLikeIssuerChain(v) {
@@ -198,6 +201,7 @@ const VERDICT_STATE = {
   invalid: 'invalid',
   'detached-valid': 'detached-valid',
   'detached-invalid': 'detached-invalid',
+  'detached-unpinned': 'detached-unpinned',
   reference: 'unpinned',
   error: 'error',
 };
@@ -209,6 +213,7 @@ const SEAL_GLYPH = {
   invalid: '✕',
   'detached-valid': '≈',
   'detached-invalid': '✕',
+  'detached-unpinned': '!',
   reference: '≡',
   error: '?',
 };
@@ -271,7 +276,7 @@ function render(r) {
   $('verdictSub').textContent = t(state.lang, hasKey(state.lang, subKey) ? subKey : 'verdict.errorSub');
 
   const reason = $('verdictReason');
-  if (r && (kind === 'invalid' || kind === 'error' || kind === 'detached-invalid') && r.reason) {
+  if (r && (kind === 'invalid' || kind === 'error' || kind === 'detached-invalid' || kind === 'detached-unpinned') && r.reason) {
     reason.textContent = r.reason;
     reason.hidden = false;
   } else {
@@ -319,6 +324,10 @@ function metaEntries(r) {
   if (r.report?.workers_count !== undefined) out.push([t(state.lang, 'meta.workers'), String(r.report.workers_count)]);
   if (state.lastDurationMs) out.push([t(state.lang, 'meta.verifyTime'), `${state.lastDurationMs.toFixed(1)} ms`]);
   if (r.kind === 'unpinned') out.push([t(state.lang, 'meta.fingerprint'), shortKey(issuer.fingerprint)]);
+  if (String(r.kind || '').startsWith('detached') && r.meta?.digest) {
+    out.push([t(state.lang, 'det.digest'), groupedHex(r.meta.digest)]);
+    out.push([t(state.lang, 'det.compare'), t(state.lang, 'det.compareHint')]);
+  }
   if (r.reference) {
     if (r.reference.id) out.push([t(state.lang, 'cert.id'), r.reference.id]);
     if (r.reference.sha) out.push([t(state.lang, 'ref.document'), r.reference.sha]);
@@ -333,6 +342,15 @@ function metaEntries(r) {
 
 function renderMeta(r) {
   fillMeta(r ? metaEntries(r) : []);
+}
+
+// groupedHex is the same grouping the certificate prints for its SHA-256.
+function groupedHex(v, n = 8) {
+  const s = String(v || '').trim().toLowerCase();
+  if (!s) return '—';
+  const out = [];
+  for (let i = 0; i < s.length; i += n) out.push(s.slice(i, i + n));
+  return out.join(' ');
 }
 
 function fillMeta(entries) {
@@ -889,6 +907,13 @@ function renderCertFacts({ cert, pinned, trustLabel }) {
     [t(state.lang, 'cert.validity'), cert.validity_period || ''],
     [t(state.lang, 'cert.trust'), pinned ? t(state.lang, 'trust.pinned') : t(state.lang, 'meta.unpinned')],
   ];
+  if (state.detRef) {
+    const detDigest = String(state.detRef.digestHex || '').toLowerCase();
+    const certDigest = String(cert.assessment?.document_sha || '').toLowerCase();
+    const match = detDigest && certDigest ? detDigest === certDigest : null;
+    const label = match === null ? t(state.lang, 'det.unknown') : match ? t(state.lang, 'det.match') : t(state.lang, 'det.mismatch');
+    rows.push([t(state.lang, 'det.loaded'), label]);
+  }
   if (state.qrRef) {
     const qr = state.qrRef;
     const idMatch = !qr.id || cert.certificate_id === qr.id;
@@ -1527,6 +1552,7 @@ async function handlePayload(text) {
     return;
   }
   if (parsed.detached) {
+    state.detRef = parsed.detached;
     state.result = await evaluateDetached({ ...parsed.detached, trustStore: allTrust() });
     render(state.result);
     return;
@@ -2256,13 +2282,20 @@ function init() {
     }
   });
 
-  const initial = parseUrlPayload(location.href);
-  if (!initial.error && (initial.bundleText || initial.detached || initial.certificateRef)) handlePayload(location.href);
-
-  window.addEventListener('hashchange', () => {
+  // A malformed payload in the URL must replace the verdict with an error:
+  // leaving the previous one on screen could show an old PASS for a bad code.
+  const applyUrlPayload = () => {
     const p = parseUrlPayload(location.href);
-    if (!p.error && (p.bundleText || p.detached || p.certificateRef)) handlePayload(location.href);
-  });
+    if (p.error) {
+      state.result = { kind: 'error', reason: p.error };
+      render(state.result);
+      return;
+    }
+    if (p.bundleText || p.detached || p.certificateRef) handlePayload(location.href);
+  };
+  applyUrlPayload();
+
+  window.addEventListener('hashchange', applyUrlPayload);
 }
 
 // A runtime failure must be visible, not a silently dead page.

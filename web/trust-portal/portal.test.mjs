@@ -231,10 +231,14 @@ test('detached digest+sig+issuer URL is checked as a weaker verdict', async () =
   const parsed = parseUrlPayload(url);
   assert.equal(parsed.detached.digestHex, digest.toString('hex'));
 
-  const ok = await evaluateDetached({ ...parsed.detached, trustStore });
+  // A pinned key gives a verdict; an unknown key is never VALID.
+  const pinned = { format: 'sift-trust/v1', issuers: [{ key: issuerHex, label: 'Test issuer' }] };
+  const ok = await evaluateDetached({ ...parsed.detached, trustStore: pinned });
   assert.equal(ok.kind, 'detached-valid');
+  const unknown = await evaluateDetached({ ...parsed.detached, trustStore });
+  assert.equal(unknown.kind, 'detached-unpinned');
 
-  const bad = await evaluateDetached({ ...parsed.detached, digestHex: '22'.repeat(32), trustStore });
+  const bad = await evaluateDetached({ ...parsed.detached, digestHex: '22'.repeat(32), trustStore: pinned });
   assert.equal(bad.kind, 'detached-invalid');
 
   const half = parseUrlPayload(`https://sift.example/verify/?digest=${digest.toString('hex')}`);
@@ -384,20 +388,34 @@ test('the compact detached payload carries a complete signature in a QR-sized UR
   const digestHex = 'ab'.repeat(32);
   const sigHex = sign(null, Buffer.from(digestHex, 'hex'), privateKey).toString('hex');
 
-  const url = `#det=${digestHex}${sigHex}${issuerHex}`;
-  assert.equal(url.length, 261, 'must fit the 268-byte version-10 QR capacity');
+  // digest(32) + signature(64) + key id(8) = 104 bytes; base64url is 139.
+  const compact = Buffer.concat([
+    Buffer.from(digestHex, 'hex'),
+    Buffer.from(sigHex, 'hex'),
+    Buffer.from(issuerHex, 'hex').subarray(0, 8),
+  ]).toString('base64url');
+  const url = `https://asadbekabdulboqiyev.github.io/verify/#det=${compact}`;
+  assert.ok(url.length <= 213, `must fit a version-10 EC M QR (213 bytes), got ${url.length}`);
   const parsed = parseUrlPayload(url);
   assert.equal(parsed.source, 'url-detached-compact');
-  assert.deepEqual(parsed.detached, { digestHex, sigHex, issuerHex });
+  assert.deepEqual(parsed.detached, { digestHex, sigHex, issuerIDHex: issuerHex.slice(0, 16) });
 
-  const good = await evaluateDetached(parsed.detached);
+  const pinned = { format: 'sift-trust/v1', issuers: [{ key: issuerHex, label: 'Test issuer' }] };
+  const good = await evaluateDetached({ ...parsed.detached, trustStore: pinned });
   assert.equal(good.kind, 'detached-valid');
+  const foreign = await evaluateDetached({ ...parsed.detached, trustStore });
+  assert.equal(foreign.kind, 'detached-unpinned');
 
-  const bad = await evaluateDetached({ ...parsed.detached, sigHex: (sigHex[0] === '0' ? '1' : '0') + sigHex.slice(1) });
+  const bad = await evaluateDetached({ ...parsed.detached, sigHex: (sigHex[0] === '0' ? '1' : '0') + sigHex.slice(1), trustStore: pinned });
   assert.equal(bad.kind, 'detached-invalid');
 
-  assert.match(parseUrlPayload('#det=abcd').error, /256 hex/);
-  assert.match(parseUrlPayload('#det=' + 'zz'.repeat(128)).error, /256 hex/);
+  // The legacy 256-hex form keeps working: old codes are never bricked.
+  const legacy = parseUrlPayload(`#det=${digestHex}${sigHex}${issuerHex}`);
+  assert.equal(legacy.source, 'url-detached-compact-legacy');
+  assert.deepEqual(legacy.detached, { digestHex, sigHex, issuerHex });
+
+  assert.match(parseUrlPayload('#det=abcd').error, /139 base64url/);
+  assert.match(parseUrlPayload('#det=' + 'zz'.repeat(128)).error, /139 base64url/);
 });
 
 test('multi-part QR payloads assemble only when complete and consistent', () => {

@@ -30,25 +30,25 @@
       "kind": "issuer",
       "id": "Sift Demo Issuer",
       "sha256": "d3e6b341cf1faebcc88717326cc1ef8dbb2d9b2e54d5df73dcc218a524493e79",
-      "time": "2026-12-13T16:04:53.404373Z"
+      "time": "2026-12-13T16:22:17.816828Z"
     },
     "leaf_index": 1,
     "audit_path": [
-      "42f5881949da5f46a18a83dc3fd1265ce7f022fe2ecc70ae918672e5f0d88430"
+      "0fb2ff3c9fb6218f1581505a420d62e8c2a9bd6a558b5628312eae346c0ec171"
     ],
     "tree_head": {
       "tree_size": 4,
-      "root_hash": "24a547b9e7b29204b5158a09a078d656dcf374158d33b7495eae32470fef8952",
-      "timestamp": "2026-12-13T16:04:53.416263Z",
-      "public_key": "1697739436df15eefd8aed71c7eaf73dc4c2fd5461d5ed3014af3f4e6281c5ec",
-      "signature": "ce62326123b86f36e2ad47599d7aeb2a1965ccccd1248783dcc75a5c9762d5b0edc10853b84042d2e7777066c28ea3fceee0c514e05785ee8b9cc33be2203d04"
+      "root_hash": "eaea8102dff332bd58b9f87209605342207e0b8c9027ee3e1e5cdee88b6bb9e8",
+      "timestamp": "2026-12-13T16:22:17.824341Z",
+      "public_key": "a10fa4b9f0aa6e6f42eb00d1ab5cfddd25fdc562774798080592d91c43bb1e7d",
+      "signature": "f62be99107aaa39ba4e11fcf0813d9bb797b93608098733ef4c650279f695c93f6bc33feff0fc97f5fe981e7cc6c4e7b0071d8defae35ea296840db2cad0570a"
     },
     "witness_cosignature": {
       "tree_size": 4,
-      "root_hash": "24a547b9e7b29204b5158a09a078d656dcf374158d33b7495eae32470fef8952",
-      "timestamp": "2026-12-13T16:04:53.416263Z",
-      "witness_key": "aa17dc0e205af4254d3d12c746499106d3e8c2c8013cff06f32359b007f87c4b",
-      "signature": "e2df2e9d410fd2811a0787a36f1b2d7ed5f2e6abb1c959de63ada2d4f9580941b1aae41d59cea8c2237035cab7dd94a8b06e99dc1ea95bd0c2042d2d62b74407"
+      "root_hash": "eaea8102dff332bd58b9f87209605342207e0b8c9027ee3e1e5cdee88b6bb9e8",
+      "timestamp": "2026-12-13T16:22:17.824341Z",
+      "witness_key": "0ff0a8f8f1febfaa709f59c0ac2f266b128d435b27b4d5e9e66195ca24caa87c",
+      "signature": "e72b6625805b82aae87d2cbd1c65f85e284284ec9c1c1e4ac5003c1d19a687e669301c76a209fb280b5e28012e4e3e9defd2338dcf33123f802c4659e7a5d802"
     }
   }
 }

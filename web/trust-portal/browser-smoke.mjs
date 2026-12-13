@@ -485,8 +485,8 @@ try {
     ['batch=wrap=true|rows=2', 'two dropped bundles must be listed'],
     ['diff=true|diffRows=1', 'the two bundles must be diffed'],
     ['registry=rows=2|sources=Shipped,Session', 'an imported store must appear as a session issuer'],
-    ['cert=verified|VERIFIED', 'the signed certificate sample must verify as pinned'],
-    ['certDrop=verified|VERIFIED', 'a dropped certificate JSON must verify'],
+    ['cert=demo|DEMO', 'the signed certificate sample must verify (the demo issuer is labelled DEMO)'],
+    ['certDrop=demo|DEMO', 'a dropped certificate JSON must verify (the demo issuer is labelled DEMO)'],
     ['revoked=invalid|REVOKED', 'a valid revocation must override the seal'],
     ['issuer=unpinned|VALID CHAIN', 'a valid chain with no pin is UNPINNED, never trusted'],
     ['issuerPin=verified|TRUSTED CHAIN', 'pinning the chain must flip it to trusted'],
@@ -507,7 +507,7 @@ try {
     ['qrChainParts=verified|TRUSTED CHAIN', 'fourteen QR parts must reassemble into a verified chain'],
     ['qrTray=have=true', 'partial QR groups must be shown with their progress'],
     ['qrTrayReset=true', 'a partial group must be abandonable'],
-    ['qrCertificateParts=verified|VERIFIED', 'fifty QR parts must reassemble into a verified certificate'],
+    ['qrCertificateParts=demo|DEMO', 'fifty QR parts must reassemble into a verified certificate (demo issuer)'],
 
   ]);
 } finally {

@@ -19,6 +19,7 @@ package certificate
 import (
 	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -212,10 +213,12 @@ type Certificate struct {
 	VerifyURL               string     `json:"verify_url,omitempty"`      // live verification URL (when available)
 	Organization            string     `json:"organization,omitempty"`
 	// QRDet is the compact detached statement printed in the seal QR:
-	// hex(document_sha | Ed25519 signature over the digest | issuer key).
-	// Like the seal itself it is outside the signed payload; it lets a phone
-	// verify that this issuer signed this document digest. Omitted when
-	// empty, so older certificates marshal exactly as before.
+	// base64url(document_sha | Ed25519 signature over the digest | first 8
+	// bytes of the issuer key). It is 104 bytes - 139 characters - so the
+	// verifier URL plus it fits a version-10 QR code. Like the seal itself it
+	// is outside the signed payload; it lets a phone check that this issuer
+	// signed this document digest. Omitted when empty, so older certificates
+	// marshal exactly as before.
 	QRDet string `json:"qr_det,omitempty"`
 	// Transparency is an unsigned, portable proof that this certificate is in
 	// the transparency log. It is excluded from the signed payload, so it can
@@ -588,7 +591,12 @@ func signEnvelope(kp *attest.Keypair, a Assessment, boundHTML string, env Envelo
 	if version == VersionV3 || version == VersionV4 {
 		if digest, derr := hex.DecodeString(strings.ToLower(strings.TrimSpace(a.DocumentSHA))); derr == nil && len(digest) == sha256.Size {
 			detSig := ed25519.Sign(kp.Private, digest)
-			c.QRDet = hex.EncodeToString(digest) + hex.EncodeToString(detSig) + hex.EncodeToString(kp.Public)
+			// hash(32) | signature(64) | issuer key id(8) = 104 bytes.
+			raw := make([]byte, 0, len(digest)+len(detSig)+8)
+			raw = append(raw, digest...)
+			raw = append(raw, detSig...)
+			raw = append(raw, kp.Public[:8]...)
+			c.QRDet = base64.RawURLEncoding.EncodeToString(raw)
 		}
 	}
 	return c, nil

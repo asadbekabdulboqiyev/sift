@@ -171,7 +171,7 @@ body {
   margin-bottom: 54px;
 }
 .verdict[data-state="verified"] { border-left-color: var(--ok); }
-.verdict[data-state="unpinned"], .verdict[data-state="demo"], .verdict[data-state="detached-valid"] { border-left-color: var(--warn); }
+.verdict[data-state="unpinned"], .verdict[data-state="demo"], .verdict[data-state="detached-valid"], .verdict[data-state="detached-unpinned"] { border-left-color: var(--warn); }
 .verdict[data-state="invalid"], .verdict[data-state="detached-invalid"], .verdict[data-state="error"] { border-left-color: var(--bad); }
 
 .seal { width: 104px; height: 104px; color: var(--muted); align-self: center; }
@@ -184,7 +184,7 @@ body {
   dominant-baseline: central;
 }
 .verdict[data-state="verified"] .seal { color: var(--ok); }
-.verdict[data-state="unpinned"] .seal, .verdict[data-state="demo"] .seal, .verdict[data-state="detached-valid"] .seal { color: var(--warn); }
+.verdict[data-state="unpinned"] .seal, .verdict[data-state="demo"] .seal, .verdict[data-state="detached-valid"] .seal, .verdict[data-state="detached-unpinned"] .seal { color: var(--warn); }
 .verdict[data-state="invalid"] .seal, .verdict[data-state="detached-invalid"] .seal, .verdict[data-state="error"] .seal { color: var(--bad); }
 
 .verdict-copy { min-width: 0; }
@@ -196,7 +196,8 @@ body {
 .verdict[data-state="verified"] .verdict-badge { color: var(--ok); border-color: var(--ok-line); background: var(--ok-bg); }
 .verdict[data-state="unpinned"] .verdict-badge,
 .verdict[data-state="demo"] .verdict-badge,
-.verdict[data-state="detached-valid"] .verdict-badge { color: var(--warn); border-color: var(--warn-line); background: var(--warn-bg); }
+.verdict[data-state="detached-valid"] .verdict-badge,
+.verdict[data-state="detached-unpinned"] .verdict-badge { color: var(--warn); border-color: var(--warn-line); background: var(--warn-bg); }
 .verdict[data-state="invalid"] .verdict-badge,
 .verdict[data-state="detached-invalid"] .verdict-badge,
 .verdict[data-state="error"] .verdict-badge { color: var(--bad); border-color: var(--bad-line); background: var(--bad-bg); }

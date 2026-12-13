@@ -10,6 +10,7 @@
 // compares check by check with the Go verifier.
 
 import { verifyBundle, sha256, bytesToHex, hexToBytes, bundleDigestHex, parseJSONStrict } from '../verifier/vpmp.mjs';
+import { trustEntries, lookupTrustAt } from './issuer.mjs';
 
 export const TRUST_FORMAT = 'sift-trust/v1';
 export const BUNDLE_FORMAT = 'vpmp/v1';
@@ -154,19 +155,36 @@ export function parseUrlPayload(raw, depth = 0) {
     }
   }
 
-  // Compact detached form: one 256-hex field (digest|signature|issuer).
-  // A complete Ed25519 signature plus digest and key is 128 bytes; hex is
-  // 256 characters. That is more than a version-10 QR holds at EC M
-  // (213 bytes, measured), so a printed code carrying it needs a larger
-  // QR version than the seal encoder currently supports.
+  // Compact detached form: digest | signature | issuer key id.
+  // Current form: base64url of 104 bytes (32 digest + 64 signature + 8 key
+  // id) = 139 characters, which fits a version-10 QR at EC M (213 bytes,
+  // measured) together with the verifier URL. Legacy form: 256 hex chars
+  // carrying the full 32-byte issuer key; still accepted so old codes work.
   const compact = get('det');
   if (compact) {
-    const clean = String(compact).trim().toLowerCase();
-    if (!/^[0-9a-f]{256}$/.test(clean)) {
-      return { error: 'compact detached payload needs 256 hex characters: 32-byte digest, 64-byte signature, 32-byte issuer key' };
+    const clean = String(compact).trim();
+    if (/^[0-9a-f]{256}$/i.test(clean)) {
+      const h = clean.toLowerCase();
+      return {
+        detached: { digestHex: h.slice(0, 64), sigHex: h.slice(64, 192), issuerHex: h.slice(192) },
+        source: 'url-detached-compact-legacy',
+      };
+    }
+    let raw = null;
+    try {
+      raw = qrBase64Bytes(clean);
+    } catch {
+      raw = null;
+    }
+    if (!raw || raw.length !== 104) {
+      return { error: 'compact detached payload must be 139 base64url characters: 32-byte digest, 64-byte signature, 8-byte issuer key id (or the legacy 256 hex with the full key)' };
     }
     return {
-      detached: { digestHex: clean.slice(0, 64), sigHex: clean.slice(64, 192), issuerHex: clean.slice(192) },
+      detached: {
+        digestHex: bytesToHex(raw.subarray(0, 32)),
+        sigHex: bytesToHex(raw.subarray(32, 96)),
+        issuerIDHex: bytesToHex(raw.subarray(96, 104)),
+      },
       source: 'url-detached-compact',
     };
   }
@@ -826,16 +844,42 @@ function firstFailure(report) {
 // URL (?digest=&sig=&issuer=). It proves the issuer signed that digest; it can
 // never prove the digest belongs to any certificate content, so it is reported
 // as a separate, weaker verdict and never as VERIFIED.
-export async function evaluateDetached({ digestHex, sigHex, issuerHex, trustStore = null }) {
+export async function evaluateDetached({ digestHex, sigHex, issuerHex, issuerIDHex, trustStore = null }) {
   const clean = (h) => String(h || '').trim().toLowerCase().replace(/^0x/, '');
   const digest = clean(digestHex);
   const sig = clean(sigHex);
-  const issuer = clean(issuerHex);
+  let issuer = clean(issuerHex);
+  const keyID = clean(issuerIDHex);
   if (!/^[0-9a-f]{64}$/.test(digest)) return { kind: 'error', reason: 'digest must be 64 hex characters (SHA-256)' };
   if (!/^[0-9a-f]{128}$/.test(sig)) return { kind: 'error', reason: 'sig must be 128 hex characters (Ed25519)' };
-  if (!/^[0-9a-f]{64}$/.test(issuer)) return { kind: 'error', reason: 'issuer must be 64 hex characters (Ed25519 public key)' };
-  const entry = findTrustedIssuer(trustStore, issuer);
-  const meta = { key: issuer, fingerprint: keyFingerprint(issuer), digest, sig };
+  if (!issuer && !/^[0-9a-f]{16}$/.test(keyID)) return { kind: 'error', reason: 'issuer must be a 64-hex key or a 16-hex key id' };
+
+  // A key id is only a name: resolve it against the keys that are already
+  // pinned, and refuse it when it is unknown or ambiguous.
+  const meta = { key: issuer, fingerprint: issuer ? keyFingerprint(issuer) : '', keyID, digest, sig };
+  if (!issuer && keyID) {
+    const matches = trustEntries(trustStore).filter((e) => e.key.startsWith(keyID)).map((e) => e.key);
+    if (matches.length > 1) {
+      return { kind: 'detached-invalid', report: null, meta, pinned: false, issuer: { key: '', label: '', fingerprint: '' },
+        reason: `the key id ${keyID} matches more than one pinned issuer; refusing to guess` };
+    }
+    issuer = matches[0] || '';
+    meta.key = issuer;
+    meta.fingerprint = issuer ? keyFingerprint(issuer) : '';
+  }
+
+  const nowNs = BigInt(Date.now()) * 1_000_000n;
+  const entry = issuer ? lookupTrustAt(trustStore, issuer, nowNs) : null;
+
+  // Without a full key the signature cannot be checked at all.
+  if (!issuer) {
+    return {
+      kind: 'detached-unpinned', report: null, meta,
+      issuer: { key: '', label: '', fingerprint: '' }, pinned: false,
+      reason: `no pinned issuer has the key id ${keyID || '?'}: pin the issuer first`,
+    };
+  }
+
   let ok = false;
   try {
     const key = await crypto.subtle.importKey('raw', hexToBytes(issuer), { name: 'Ed25519' }, false, ['verify']);
@@ -843,13 +887,24 @@ export async function evaluateDetached({ digestHex, sigHex, issuerHex, trustStor
   } catch (e) {
     return { kind: 'error', reason: `Ed25519 is unavailable: ${e?.message || e}`, meta };
   }
+  if (!ok) {
+    return {
+      kind: 'detached-invalid', report: null, meta,
+      issuer: { key: issuer, label: entry?.label || '', fingerprint: meta.fingerprint }, pinned: !!entry,
+      reason: 'Ed25519 signature does not verify over the supplied digest',
+    };
+  }
+  if (!entry) {
+    return {
+      kind: 'detached-unpinned', report: null, meta,
+      issuer: { key: issuer, label: '', fingerprint: meta.fingerprint }, pinned: false,
+      reason: 'the signature verifies, but the issuer key is not trusted in this store (unknown, retired, out of its window or compromised)',
+    };
+  }
   return {
-    kind: ok ? 'detached-valid' : 'detached-invalid',
-    report: null,
-    meta,
-    issuer: { key: issuer, label: entry?.label || '', fingerprint: meta.fingerprint },
-    pinned: !!entry,
-    reason: ok ? 'signature verifies over the supplied digest' : 'Ed25519 signature does not verify over the supplied digest',
+    kind: 'detached-valid', report: null, meta,
+    issuer: { key: entry.key, label: entry.label || '', fingerprint: keyFingerprint(entry.key) }, pinned: true,
+    reason: 'the pinned issuer signed this digest',
   };
 }
 
