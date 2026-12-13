@@ -570,6 +570,8 @@ export function normalizeTrustStore(store) {
     .filter((e) => e && typeof e.key === 'string' && /^[0-9a-f]{64}$/i.test(e.key.trim()))
     .map((e) => {
       const out = { key: e.key.trim().toLowerCase(), label: String(e.label || ''), added_at: String(e.added_at || '') };
+      // A demo pin is still a pin, but the UI must never call it verified trust.
+      if (e.demo === true) out.demo = true;
       // Statement-derived fields are kept: dropping them would silently turn a
       // pinned key into an eternal hand pin.
       for (const f of extra) if (typeof e[f] === 'string' && e[f]) out[f] = e[f];

@@ -27,10 +27,11 @@ permissions:
 
 env:
   REGISTRY_GHCR: ghcr.io
-  # Resolved here so the Docker Hub login step can be skipped cleanly when the
-  # secret is unset — GitHub does not allow `secrets.*` inside `if:` directly.
+  # The username is not a secret: it is in env only so the Docker Hub login
+  # step can be skipped cleanly when it is unset (GitHub does not allow
+  # `secrets.*` inside `if:`). The token is passed straight to the login
+  # action, never to every step of the job.
   DOCKERHUB_USER: ${{ secrets.DOCKER_USERNAME }}
-  DOCKER_TOKEN: ${{ secrets.DOCKER_TOKEN }}
 
 jobs:
   publish:
@@ -73,10 +74,10 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        if: env.DOCKERHUB_USER != '' && env.DOCKER_TOKEN != ''
+        if: env.DOCKERHUB_USER != ''
         with:
           username: ${{ env.DOCKERHUB_USER }}
-          password: ${{ env.DOCKER_TOKEN }}
+          password: ${{ secrets.DOCKER_TOKEN }}
 
       - name: Resolve version and image names
         id: ver

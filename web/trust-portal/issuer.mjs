@@ -245,6 +245,7 @@ export function trustEntries(store) {
     }
     out.push({
       key,
+      demo: e.demo === true,
       label: String(e.label || ''),
       addedAt: String(e.added_at || ''),
       issuer: String(e.issuer || ''),
@@ -266,6 +267,7 @@ export function trustStoreDocument(entries) {
     format: TRUST_STORE_FORMAT,
     issuers: entries.map((e) => {
       const o = { key: e.key };
+      if (e.demo) o.demo = true;
       if (e.label) o.label = e.label;
       if (e.addedAt) o.added_at = e.addedAt;
       if (e.issuer) o.issuer = e.issuer;

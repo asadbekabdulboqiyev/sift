@@ -201,6 +201,7 @@ const VERDICT_STATE = {
 
 const SEAL_GLYPH = {
   verified: '✓',
+  demo: '◇',
   unpinned: '!',
   invalid: '✕',
   'detached-valid': '≈',
@@ -710,7 +711,7 @@ async function handleCertificate(cert) {
     result.errors.push({ name: 'revoked', detail });
   }
   const entry = findTrustedIssuer(allTrust(), cert.public_key || '');
-  state.cert = { cert, result, revocation, pinned: !!entry, trustLabel: entry?.label || '' };
+  state.cert = { cert, result, revocation, pinned: !!entry, demo: !!entry?.demo, trustLabel: entry?.label || '' };
   state.mode = 'cert';
   renderCertificate();
 }
@@ -729,7 +730,7 @@ function renderCertificate() {
   const s = state.cert;
   if (!s) return;
   const { cert, result } = s;
-  const stateName = result.valid ? (s.pinned ? 'verified' : 'unpinned') : 'invalid';
+  const stateName = result.valid ? (s.pinned ? (s.demo ? 'demo' : 'verified') : 'unpinned') : 'invalid';
   const revoked = !!result.revoked;
   const verdict = $('verdict');
   verdict.dataset.state = stateName;

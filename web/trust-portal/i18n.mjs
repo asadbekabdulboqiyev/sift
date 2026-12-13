@@ -141,6 +141,9 @@ export const STRINGS = {
     'facts.digestShift': 'Canonical digest changed',
 
     'cert.verified': 'VERIFIED',
+    'cert.demo': 'DEMO',
+    'cert.demoTitle': 'DEMO ISSUER',
+    'cert.demoSub': 'The signature is valid, but the issuer is a demo key whose private half is public in the source code. It proves nothing about identity.',
     'cert.verifiedTitle': 'PINNED TRUST',
     'cert.verifiedSub': 'The certificate seal is valid and the issuer key is in the local trust registry.',
     'cert.unpinned': 'VALID',
