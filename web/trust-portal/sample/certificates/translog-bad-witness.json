@@ -1,6 +1,6 @@
 {
   "statement": {
-    "version": "sift-issuer/v1",
+    "version": "sift-issuer/v2",
     "issuer": "Sift Demo Issuer",
     "sequence": 0,
     "keys": [
@@ -22,34 +22,34 @@
     ],
     "issued_at": "2026-05-01T00:00:00Z",
     "signer_key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
-    "signature": "314afe6ebe18f6180b64bed60f6fe500209df7be475075346ae6d3d1f3b85670c893de9fda017661cd1b3bda5b03258dba9be3a04b260a7681367d7497005e0c"
+    "signature": "6ea5d1b601801acc69bd71e21629e90fb1e244e64b9534b3e46c967722d80913e780c3106c165ae62622513d00b07f58bff3b4cf50bb544e4bed76e28af0500c"
   },
   "bundle": {
     "version": "sift-translog-bundle/v1",
     "anchor": {
       "kind": "issuer",
       "id": "Sift Demo Issuer",
-      "sha256": "64883641102096d1c27aa578c6e7446e6f4aad4a96d2ec31e2a8f94d8b40b863",
-      "time": "2026-12-13T09:11:36.686118Z"
+      "sha256": "d3e6b341cf1faebcc88717326cc1ef8dbb2d9b2e54d5df73dcc218a524493e79",
+      "time": "2026-12-13T14:53:18.191017Z"
     },
     "leaf_index": 1,
     "audit_path": [
-      "a41662b744ceaa8d799dc4e2cdc052e79dfd67483c925faf0441cfa054d64344",
-      "ffb734eadf57882708f39230c7060c7b3087f3fe6802a1337945c0ba3a01d3b2"
+      "4e8838f5babe01a5c1698c7f724795cb3b35564a4362f55e659737776dd281f1",
+      "490c9d0e402ed04a4f09b07e73680eb4b2e5977fad138ebafad1912e26dcab0b"
     ],
     "tree_head": {
       "tree_size": 4,
-      "root_hash": "08384d4aa22bffccc4f6bd194bac56f4b760dcc50b5250eaca09086733fd1673",
-      "timestamp": "2026-12-13T09:11:36.69655Z",
-      "public_key": "de72ac9ceed2b4b614af1101652a8fc9b0ae55124ad176a9d0e493961bbf54b8",
-      "signature": "da0da51c039416a1a4087f7f2abf60d5f7809c6bb8f073415b9ec050b9c42f7d4d84c199f7de619846f48b82165f12e827531b730a6dc2d67938901db4c4ec0f"
+      "root_hash": "af6418b94905e8280ef23db33ed0d1a362699e92e9d93310e25de841fac18fc0",
+      "timestamp": "2026-12-13T14:53:18.200031Z",
+      "public_key": "a287156dcf52f5c074cde84202e60199517a5d5fcc9440269d8198d171343e9d",
+      "signature": "7b13973831601bece932c62038b476a60b9741916ff2ef3aa1adc5b7a6f02105f8c2bd03cc10ae46ddd2eff833e496d65ad5f7f1bca3a52c99347ccfbfa7c807"
     },
     "witness_cosignature": {
       "tree_size": 4,
-      "root_hash": "08384d4aa22bffccc4f6bd194bac56f4b760dcc50b5250eaca09086733fd1673",
-      "timestamp": "2026-12-13T09:11:36.69655Z",
-      "witness_key": "92aa3c987e65c828679323946c6f44733c147bc875d2242aab7d16f653c9debc",
-      "signature": "ff1f093a2186edb80bb6a2021bf45e54eec26290226f269f25eda9b8022415b08f90cf6288fa23632f973290d41b68f3148291c519bf8bde38d1cb86158c9b0c"
+      "root_hash": "af6418b94905e8280ef23db33ed0d1a362699e92e9d93310e25de841fac18fc0",
+      "timestamp": "2026-12-13T14:53:18.200031Z",
+      "witness_key": "91dfb961d1d8f32bc5c4cb01070189dac62fc9d8107641c3adaea2faf318e1f4",
+      "signature": "f485e1e5913a4508a72674e9bec1fc2ed83891750da85def3ccf4c67980f01dd088e9cf409010246702e863ecaed44b9fb830972a3af92cc7dbacce3c64cb40f"
     }
   }
 }

@@ -37,6 +37,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,8 +45,15 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
 
-// Version identifies the statement format.
-const Version = "sift-issuer/v1"
+// Version identifies the statement format. v1 signs newline/pipe-joined
+// free text; v2 signs length-prefixed fields, so no field content can ever
+// be read as a delimiter. v1 statements verify forever.
+const (
+	Version   = "sift-issuer/v1"
+	VersionV2 = "sift-issuer/v2"
+)
+
+func knownVersion(v string) bool { return v == Version || v == VersionV2 }
 
 // KeyStatus is the state of one key in a statement.
 type KeyStatus string
@@ -91,12 +99,37 @@ type Proof struct {
 // decision field, in a fixed order, so no status or window can be swapped
 // after signing.
 func (s Statement) signedBytes() []byte {
+	if s.Version == VersionV2 {
+		return s.signedBytesV2()
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n%s\n%d\n%s\n%s\n", Version, s.Issuer, s.Sequence, s.PreviousHash, s.IssuedAt)
 	for _, k := range s.Keys {
 		fmt.Fprintf(&b, "%s|%s|%s|%s|%s\n", k.Key, k.Status, k.NotBefore, k.NotAfter, k.Note)
 	}
 	b.WriteString(s.SignerKey)
+	return []byte(b.String())
+}
+
+// signedBytesV2 signs every field with its byte length as a prefix. Unlike
+// the v1 newline/pipe encoding, free text (issuer, note, key material) can
+// never contain a byte sequence that splits differently on the other side.
+func (s Statement) signedBytesV2() []byte {
+	var b strings.Builder
+	field := func(v string) { fmt.Fprintf(&b, "%d:%s", len(v), v) }
+	field(s.Version)
+	field(s.Issuer)
+	field(strconv.FormatInt(s.Sequence, 10))
+	field(s.PreviousHash)
+	field(s.IssuedAt)
+	for _, k := range s.Keys {
+		field(k.Key)
+		field(string(k.Status))
+		field(k.NotBefore)
+		field(k.NotAfter)
+		field(k.Note)
+	}
+	field(s.SignerKey)
 	return []byte(b.String())
 }
 
@@ -120,7 +153,7 @@ func Parse(data []byte) (Statement, error) {
 	if err := json.Unmarshal(data, &s); err != nil {
 		return Statement{}, fmt.Errorf("issuer: parse statement: %w", err)
 	}
-	if s.Version != Version {
+	if !knownVersion(s.Version) {
 		return Statement{}, fmt.Errorf("issuer: unsupported version %q", s.Version)
 	}
 	return s, nil
@@ -133,7 +166,7 @@ func Sign(kp *attest.Keypair, s Statement) (Statement, error) {
 	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
 		return Statement{}, fmt.Errorf("issuer: signing requires a valid Ed25519 private key")
 	}
-	s.Version = Version
+	s.Version = VersionV2
 	s.SignerKey = hex.EncodeToString(kp.Public)
 	if s.IssuedAt == "" {
 		s.IssuedAt = time.Now().UTC().Format(time.RFC3339Nano)
@@ -163,7 +196,7 @@ func (s Statement) VerifySignature() error {
 // well-formed unique keys, a listed signer, a valid signature, and a signer
 // that is itself active or just being retired.
 func (s Statement) Validate() error {
-	if s.Version != Version {
+	if !knownVersion(s.Version) {
 		return fmt.Errorf("issuer: unsupported version %q", s.Version)
 	}
 	if s.Sequence < 0 {

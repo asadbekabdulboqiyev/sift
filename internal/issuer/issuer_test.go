@@ -1,6 +1,8 @@
 package issuer
 
 import (
+	"crypto/ed25519"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -253,7 +255,8 @@ func TestMarshalIsStable(t *testing.T) {
 	if parsed.Digest() != ch[0].Digest() {
 		t.Fatal("digest changed after a parse/marshal round trip")
 	}
-	if !strings.Contains(string(raw), `"version":"sift-issuer/v1"`) {
+	// New statements are v2 (length-prefixed signed bytes).
+	if !strings.Contains(string(raw), `"version":"`+VersionV2+`"`) {
 		t.Errorf("canonical form = %s", raw)
 	}
 }
@@ -326,5 +329,31 @@ func TestPinTrustFollowsRotation(t *testing.T) {
 	}
 	if _, ok := store.LookupAt(hexOf(kps[2]), time.Now()); !ok {
 		t.Fatal("the current key was not accepted after the compromise statement")
+	}
+}
+
+// v1 statements were signed over the ambiguous newline/pipe encoding. They
+// must keep verifying forever, even though new statements are v2.
+func TestV1StatementStillVerifies(t *testing.T) {
+	kp := key(t)
+	s := Statement{
+		Version:   Version,
+		Issuer:    "legacy",
+		Sequence:  0,
+		Keys:      []Key{{Key: hexOf(kp), Status: StatusActive}},
+		IssuedAt:  "2026-01-01T00:00:00Z",
+		SignerKey: hexOf(kp),
+	}
+	s.Signature = hex.EncodeToString(ed25519.Sign(kp.Private, s.signedBytes()))
+	if err := s.Validate(); err != nil {
+		t.Fatalf("a v1 statement must still validate: %v", err)
+	}
+	// And the v2 encoding is different, so a v2 statement cannot be
+	// reinterpreted as v1.
+	s2 := s
+	s2.Version = VersionV2
+	s2.Signature = hex.EncodeToString(ed25519.Sign(kp.Private, s2.signedBytes()))
+	if string(s.signedBytes()) == string(s2.signedBytes()) {
+		t.Fatal("v1 and v2 signed bytes must differ")
 	}
 }

@@ -111,7 +111,7 @@ if (args[0] === '--trust') {
 if (args[0] === '--translog') {
   const proof = JSON.parse(readFileSync(args[1], 'utf8'));
   const version = String(proof?.statement?.version || '');
-  const expected = version === 'sift-issuer/v1' ? 'issuer' : version === 'sift-revocation/v1' ? 'revocation' : '';
+  const expected = version.startsWith('sift-issuer/') ? 'issuer' : version.startsWith('sift-revocation/') ? 'revocation' : '';
   let artifact = null;
   if (expected === 'issuer') {
     artifact = new TextEncoder().encode(marshalIssuerStatement(parseIssuerStatement(proof.statement)));

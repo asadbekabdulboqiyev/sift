@@ -1,6 +1,6 @@
 [
   {
-    "version": "sift-issuer/v1",
+    "version": "sift-issuer/v2",
     "issuer": "Sift Demo Issuer",
     "sequence": 0,
     "keys": [
@@ -17,13 +17,13 @@
     ],
     "issued_at": "2026-05-01T00:00:00Z",
     "signer_key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
-    "signature": "56dd41a82cb157bdce94efcc0653fb657c3f2fd111da3310be6dbb75033ec73830371f02464a9c7140434fbd22c4b21fc4bc70503881df0944c4e28bc24a1200"
+    "signature": "87bc7968a0dbdd82f7422a46b05024e83981fbd62e4d6bad4f293a3c56ea052c899192be0e4eadda008fe3eeb1ed7a742f88d7d588be9e0054c626f4548a160f"
   },
   {
-    "version": "sift-issuer/v1",
+    "version": "sift-issuer/v2",
     "issuer": "Sift Demo Issuer",
     "sequence": 2,
-    "previous_hash": "aa5aaddb8b3e24d33af37a49c0837ed4a48a959d97dd64f1a6e122ea345eb397",
+    "previous_hash": "722a3965c2370ce891543a0c62d6ddfe11f04c2899ff8d9ce790daf74e7acda0",
     "keys": [
       {
         "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
@@ -36,6 +36,6 @@
     ],
     "issued_at": "2026-07-01T00:00:00Z",
     "signer_key": "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
-    "signature": "eb6867c2bdb12d4c44b59a31cff90e85891df37e02653aece5b972b47915fa6ea92a5f30c99e1e6c7bbe43944b53fe15d00a404ea4ee946f9a6f5c5a5c610304"
+    "signature": "7736b182a793f9669d38e75c27ba0fb2ce64424730ffc5b1f4623229e6f0f81791f53b1c9d5740dc82516ca16a82fba6447a64d19eaf6d4ffcf41c07504b5e0a"
   }
 ]

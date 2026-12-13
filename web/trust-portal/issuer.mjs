@@ -13,6 +13,9 @@ import { parseRFC3339Nano, goQuote } from './certificate.mjs';
 import { parseTranslogBundle, verifyTranslogBundle, verifyTranslogBundlePinned } from './translog.mjs';
 
 export const ISSUER_VERSION = 'sift-issuer/v1';
+// v2 signs length-prefixed fields; v1 statements verify forever.
+export const ISSUER_VERSION_V2 = 'sift-issuer/v2';
+const KNOWN_ISSUER_VERSIONS = new Set([ISSUER_VERSION, ISSUER_VERSION_V2]);
 export const KEY_ACTIVE = 'active';
 export const KEY_SUPERSEDED = 'superseded';
 export const KEY_COMPROMISED = 'compromised';
@@ -48,14 +51,28 @@ export function parseIssuerStatement(v) {
     signerKey: String(v.signer_key || ''),
     signature: String(v.signature || ''),
   };
-  if (s.version !== ISSUER_VERSION) throw new Error(`issuer: unsupported version ${JSON.stringify(s.version)}`);
+  if (!KNOWN_ISSUER_VERSIONS.has(s.version)) throw new Error(`issuer: unsupported version ${JSON.stringify(s.version)}`);
   return s;
 }
 
-// issuerSignedBytes is the exact newline-joined string the signer signs:
-// header, then one "key|status|not_before|not_after|note" line per key, then
-// the signer key with no trailing newline.
+// issuerSignedBytes is the exact string the signer signs. v1 joins fields
+// with newlines and pipes; v2 prefixes every field with its UTF-8 byte
+// length, so free text can never be read as a delimiter.
 export function issuerSignedBytes(s) {
+  if (s.version === ISSUER_VERSION_V2) {
+    const parts = [];
+    const field = (v) => { const x = String(v ?? ''); parts.push(`${utf8(x).length}:${x}`); };
+    field(s.version);
+    field(s.issuer);
+    field(String(s.sequence));
+    field(s.previousHash);
+    field(s.issuedAt);
+    for (const k of s.keys) {
+      field(k.key); field(k.status); field(k.notBefore); field(k.notAfter); field(k.note);
+    }
+    field(s.signerKey);
+    return utf8(parts.join(''));
+  }
   const lines = [ISSUER_VERSION, s.issuer, String(s.sequence), s.previousHash, s.issuedAt];
   for (const k of s.keys) lines.push([k.key, k.status, k.notBefore, k.notAfter, k.note].join('|'));
   lines.push(s.signerKey);
@@ -72,7 +89,7 @@ export async function verifyIssuerSignature(s) {
 // validateIssuerStatement checks one statement's internal consistency and
 // throws with the first problem, exactly like Statement.Validate in Go.
 export async function validateIssuerStatement(s) {
-  if (s.version !== ISSUER_VERSION) throw new Error(`issuer: unsupported version ${JSON.stringify(s.version)}`);
+  if (!KNOWN_ISSUER_VERSIONS.has(s.version)) throw new Error(`issuer: unsupported version ${JSON.stringify(s.version)}`);
   if (s.sequence < 0n) throw new Error('issuer: negative sequence');
   if (parseRFC3339Nano(s.issuedAt) === null) throw new Error('issuer: bad issued_at');
 
@@ -135,7 +152,7 @@ export function issuerKeyUsableAt(s, keyHex, t) {
 // declaration order, omitempty on previous_hash and the optional key fields.
 export function marshalIssuerStatement(s) {
   const parts = [
-    `"version":${goQuote(ISSUER_VERSION)}`,
+    `"version":${goQuote(s.version)}`,
     `"issuer":${goQuote(s.issuer)}`,
     `"sequence":${String(s.sequence)}`,
   ];

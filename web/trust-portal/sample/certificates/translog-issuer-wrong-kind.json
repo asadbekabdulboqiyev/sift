@@ -1,6 +1,6 @@
 {
   "statement": {
-    "version": "sift-issuer/v1",
+    "version": "sift-issuer/v2",
     "issuer": "Sift Demo Issuer",
     "sequence": 0,
     "keys": [
@@ -22,24 +22,24 @@
     ],
     "issued_at": "2026-05-01T00:00:00Z",
     "signer_key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
-    "signature": "314afe6ebe18f6180b64bed60f6fe500209df7be475075346ae6d3d1f3b85670c893de9fda017661cd1b3bda5b03258dba9be3a04b260a7681367d7497005e0c"
+    "signature": "6ea5d1b601801acc69bd71e21629e90fb1e244e64b9534b3e46c967722d80913e780c3106c165ae62622513d00b07f58bff3b4cf50bb544e4bed76e28af0500c"
   },
   "bundle": {
     "version": "sift-translog-bundle/v1",
     "anchor": {
       "kind": "artifact",
       "id": "Sift Demo Issuer",
-      "sha256": "64883641102096d1c27aa578c6e7446e6f4aad4a96d2ec31e2a8f94d8b40b863",
-      "time": "2026-12-13T09:11:36.698699Z"
+      "sha256": "d3e6b341cf1faebcc88717326cc1ef8dbb2d9b2e54d5df73dcc218a524493e79",
+      "time": "2026-12-13T14:53:18.20402Z"
     },
     "leaf_index": 0,
     "audit_path": null,
     "tree_head": {
       "tree_size": 1,
-      "root_hash": "e088a344df80118b45487dd23a0749c4d3f89cdd39a942c4b67f6d9043812dda",
-      "timestamp": "2026-12-13T09:11:36.702655Z",
-      "public_key": "bd308d0bd1becf8da8b24cd2757a683711491f68a3bd523790bfc3615c12922d",
-      "signature": "00c5f8fec5869d23c281ba919b482f494c747a09e27da8d2069ccd9d604b9f6bf3e510e8a4a3880752ce13fcbeb7fa87c6fcc805fd881ffb5d0d6a79dd78350b"
+      "root_hash": "1a25a765ef68baafd9c3f732833764ab86675043a3b946e14b9985c518fda400",
+      "timestamp": "2026-12-13T14:53:18.206888Z",
+      "public_key": "604e15df17a18f86338dc5099fedcf4c09d92a21eeade69966478dcd91b08069",
+      "signature": "d75d4750eca1f0a7061b812e23b81505be47d4edfcb0b15f2dee3a8ae4f75d767d4b74b20ebce318a94e400a7960cdb61593c3c1ce61f6b8b1396f0a0b1fd601"
     }
   }
 }
