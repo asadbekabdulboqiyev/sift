@@ -1,5 +1,5 @@
 {
-    "version": "0.18.1",
+    "version": "0.20.2",
     "description": "Distributed load testing and network simulator written in Go",
     "homepage": "https://github.com/asadbekabdulboqiyev/Sift",
     "license": "Apache-2.0",
@@ -19,16 +19,16 @@
         "Sift.exe"
     ],
     "url": {
-        "x64": "https://github.com/asadbekabdulboqiyev/Sift/releases/download/v0.18.1/Sift_0.18.1_windows_amd64.zip",
-        "arm64": "https://github.com/asadbekabdulboqiyev/Sift/releases/download/v0.18.1/Sift_0.18.1_windows_arm64.zip"
+        "x64": "https://github.com/asadbekabdulboqiyev/Sift/releases/download/v0.20.2/Sift_windows_amd64_v1.zip",
+        "arm64": "https://github.com/asadbekabdulboqiyev/Sift/releases/download/v0.20.2/Sift_windows_arm64_v8.0.zip"
     },
     "hash": {
-        "x64": "26eb5cab1d203efa6ac1b56a06107374af1d0626fe9854667c0ec018c0cfb66d",
-        "arm64": "c7c6e5dd3f3aef8f1f0fb163980221d276ef1caad8ee86b34a8a1361abbdc0cb"
+        "x64": "728edbc85fc1f2e0bc00d743de77f9fd2b481b01695cd0ee3817dc3d6b72510f",
+        "arm64": "2ee9741cbec6a2918db1506a602054034df9522d5c4b6bd30d7006220933921f"
     },
     "autoupdate": {
-        "x64": "https://github.com/asadbekabdulboqiyev/Sift/releases/download/v{{version}}/Sift_{{version}}_windows_amd64.zip",
-        "arm64": "https://github.com/asadbekabdulboqiyev/Sift/releases/download/v{{version}}/Sift_{{version}}_windows_arm64.zip",
+        "x64": "https://github.com/asadbekabdulboqiyev/Sift/releases/download/v{{version}}/Sift_windows_amd64_v1.zip",
+        "arm64": "https://github.com/asadbekabdulboqiyev/Sift/releases/download/v{{version}}/Sift_windows_arm64_v8.0.zip",
         "hash": {
             "x64": "https://github.com/asadbekabdulboqiyev/Sift/releases/download/v{{version}}/checksums.txt",
             "arm64": "https://github.com/asadbekabdulboqiyev/Sift/releases/download/v{{version}}/checksums.txt"

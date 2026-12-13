@@ -423,7 +423,7 @@ Flags:
   --force         overwrite an existing key file
 
 Example:
-  Sift keygen --out /tmp/veribench.key
+  Sift keygen --out /tmp/sift.key
 `)
 }
 
