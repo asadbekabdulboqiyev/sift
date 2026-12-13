@@ -34,3 +34,6 @@ coverage.out
 
 # Release signing material must never be committed.
 .release/*.key
+
+# Archived release keys stay local.
+.release/archive/

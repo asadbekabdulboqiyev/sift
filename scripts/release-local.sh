@@ -99,6 +99,13 @@ echo "     $(wc -l < "$ASSETS/checksums.txt") entries"
 echo "==> Signing with cosign"
 export COSIGN_PASSWORD="${COSIGN_PASSWORD:-}"
 
+# The release key's passphrase lives in the macOS Keychain (service
+# sift-release-key). An explicit COSIGN_PASSWORD in the environment wins.
+if [[ -z "$COSIGN_PASSWORD" ]] && command -v security >/dev/null 2>&1; then
+  COSIGN_PASSWORD="$(security find-generic-password -a sift -s sift-release-key -w 2>/dev/null || true)"
+  export COSIGN_PASSWORD
+fi
+
 # Sign checksums.txt
 cosign sign-blob \
   --key "$PRIVATE_KEY" \
