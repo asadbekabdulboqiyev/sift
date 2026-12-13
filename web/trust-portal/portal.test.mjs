@@ -802,3 +802,262 @@ test('battery: issuer key normalization and trust decisions', () => {
   assert.equal(decision.pinned, false);
   assert.equal(decision.configured, false);
 });
+
+/* ------------------- adversarial battery II (extended) -------------------- */
+
+test('battery II: goQuote escapes every Go category', () => {
+  const cases = [
+    ['\u0000', '"\\u0000"'], ['\u0001', '"\\u0001"'], ['\u001f', '"\\u001f"'],
+    ['\b', '"\\b"'], ['\f', '"\\f"'], ['\n', '"\\n"'], ['\r', '"\\r"'], ['\t', '"\\t"'],
+    ['"', '"\\""'], ['\\', '"\\\\"'], ['<', '"\\u003c"'], ['>', '"\\u003e"'], ['&', '"\\u0026"'],
+    ['\u2028', '"\\u2028"'], ['\u2029', '"\\u2029"'],
+    ['é', '"é"'], ['中', '"中"'],
+    ['\u007f', '"\u007f"'],
+    ['a\uDC00b', '"a\\ufffdb"'],
+    ['\uD83D\uDE80', '"\uD83D\uDE80"'],
+    ['', '""'],
+  ];
+  for (const [input, want] of cases) assert.equal(certMod.goQuote(input), want, JSON.stringify(input));
+});
+
+test('battery II: parseRFC3339Nano matches Go field by field', () => {
+  const t = (s) => certMod.parseRFC3339Nano(s);
+  assert.equal(t('2026-12-01T09:20:00Z'), 1796116800000000000n);
+  assert.equal(t('2026-12-01T09:20:00+05:00'), 1796116800000000000n - 5n * 3600n * 1000000000n);
+  assert.equal(t('2026-12-01T09:20:00-05:30'), 1796116800000000000n + (5n * 3600n + 30n * 60n) * 1000000000n);
+  assert.equal(t('2026-12-01T09:20:00.5Z'), 1796116800000000000n + 500000000n);
+  assert.equal(t('2026-12-01T09:20:00.123456789123Z'), 1796116800000000000n + 123456789n, 'sub-ns digits are truncated, not rounded');
+  for (const bad of ['2026-02-30T00:00:00Z', '2026-13-01T00:00:00Z', '2026-12-01T24:00:00Z',
+    '2026-12-01T09:20:61Z', '2026-12-01 09:20:00Z', '2026-12-01', '', 'z', '2026-12-01T09:20:00',
+    '2026-12-01T09:20:00.Z', '+2026-12-01T09:20:00Z']) {
+    assert.equal(t(bad), null, JSON.stringify(bad));
+  }
+});
+
+test('battery II: parseGoDuration matches Go', () => {
+  const d = (s) => certMod.parseGoDuration(s);
+  assert.equal(d('1ns'), 1n);
+  assert.equal(d('1us'), 1000n);
+  assert.equal(d('1µs'), 1000n);
+  assert.equal(d('1μs'), 1000n);
+  assert.equal(d('1ms'), 1000000n);
+  assert.equal(d('1.5s'), 1500000000n);
+  assert.equal(d('1m30s'), 90000000000n);
+  assert.equal(d('+5s'), 5000000000n);
+  assert.equal(d('0s'), 0n);
+  for (const bad of ['', 's', '1', '1x', '1d', '--5s', '1h-5m', '5.ss', '9223372036854775808ns']) {
+    assert.equal(d(bad), null, JSON.stringify(bad));
+  }
+});
+
+test('battery II: v2 legacy order vs v3 total order in the signed payload', () => {
+  const base = (version) => ({
+    version, signed_at: 's', validity_period: '', previous_certificate_hash: '',
+    experiment_reference: '', public_key: 'k',
+    assessment: {
+      tool: 't', tool_version: '1', target: 'x', scope: '', started: 'a', ended: 'b', duration: '1s',
+      risk_score: 1, grade: 'A', verdict: 'V', counts: { critical: 0, high: 0, medium: 0, low: 0, info: 2 },
+      owasp_pass: 1, document_sha: 'ab', issuer: 'i', signed_at: 's',
+      findings: [
+        { id: 'Z', severity: 'info', title: 'b', evidence: 'e' },
+        { id: 'A', severity: 'info', title: 'a', evidence: 'e' },
+      ],
+      compliance: [], covered: [],
+    },
+  });
+  const v2 = certMod.signedPayload(base('ss-cert/v2'));
+  const v3 = certMod.signedPayload(base('ss-cert/v3'));
+  // v2 sorts by severity then id: A before Z. v3 uses the full tuple, where the
+  // title ('a' before 'b') decides: A before Z too, but for a different reason.
+  assert.ok(v2.indexOf('"id":"A"') < v2.indexOf('"id":"Z"'));
+  assert.ok(v3.indexOf('"id":"A"') < v3.indexOf('"id":"Z"'));
+  // A tie on severity and id but not on title separates the two orders.
+  const tie = base('ss-cert/v3');
+  tie.assessment.findings = [
+    { id: 'X', severity: 'info', title: 'zzz', evidence: 'e' },
+    { id: 'X', severity: 'info', title: 'aaa', evidence: 'e' },
+  ];
+  const tieV2 = certMod.signedPayload({ ...tie, version: 'ss-cert/v2' });
+  const tieV3 = certMod.signedPayload(tie);
+  assert.ok(tieV2.indexOf('zzz') < tieV2.indexOf('aaa'), 'v2 keeps input order on a full tie');
+  assert.ok(tieV3.indexOf('aaa') < tieV3.indexOf('zzz'), 'v3 breaks the tie on title');
+  // omitempty: an empty evidence is not emitted, a non-empty one is.
+  const omit = base('ss-cert/v3');
+  omit.assessment.findings = [{ id: 'O', severity: 'info', title: 't', evidence: '' }];
+  assert.ok(!certMod.signedPayload(omit).includes('"evidence"'));
+  omit.assessment.findings[0].evidence = 'now';
+  assert.ok(certMod.signedPayload(omit).includes('"evidence":"now"'));
+  // covered is sorted; compliance by framework then id.
+  const sorted = base('ss-cert/v3');
+  sorted.assessment.covered = ['b', 'a'];
+  sorted.assessment.compliance = [{ framework: 'F', id: '2', title: '', status: '' }, { framework: 'F', id: '1', title: '', status: '' }];
+  const p = certMod.signedPayload(sorted);
+  assert.ok(p.indexOf('"covered":["a","b"]') >= 0);
+  assert.ok(p.indexOf('"id":"1"') < p.indexOf('"id":"2"'));
+});
+
+test('battery II: certificate id derivation and envelope validation', async () => {
+  const c = JSON.parse(readFileSync(join(here, 'sample', 'certificates', 'genuine.json'), 'utf8'));
+  const r = await certMod.verifyCertificate(c);
+  assert.equal(r.certificateId, c.certificate_id);
+  // Rewriting the id is caught by the envelope check.
+  const wrong = { ...c, certificate_id: 'ss-cert-0000000000000000' };
+  const rw = await certMod.verifyCertificate(wrong);
+  assert.ok(rw.errors.some((e) => e.name === 'envelope'));
+  // A malformed previous hash is an envelope failure too.
+  const prev = { ...c, previous_certificate_hash: 'zz' };
+  const rp = await certMod.verifyCertificate(prev);
+  assert.ok(rp.errors.some((e) => e.name === 'envelope'));
+});
+
+test('battery II: each tampered fixture fails for its stated reason', async () => {
+  const want = {
+    'tampered-signature.json': 'signature',
+    'tampered-risk.json': 'signature',
+    'tampered-envelope.json': 'signature',
+    'tampered-html.json': 'document',
+    'tampered-seal.json': 'seal',
+    'reordered.json': 'document-render',
+  };
+  for (const [file, check] of Object.entries(want)) {
+    const c = JSON.parse(readFileSync(join(here, 'sample', 'certificates', file), 'utf8'));
+    const r = await certMod.verifyCertificate(c);
+    assert.equal(r.valid, false, `${file} must be invalid`);
+    assert.ok(r.errors.some((e) => e.name === check), `${file}: expected a failing "${check}", got ${r.errors.map((e) => e.name).join(',')}`);
+  }
+});
+
+test('battery II: translog wire formats are exact', () => {
+  assert.equal(new TextDecoder().decode(tlMod.anchorBytes({ kind: 'issuer', id: 'x', sha256: 'ab', time: 't' })),
+    '{"kind":"issuer","id":"x","sha256":"ab","time":"t"}');
+  assert.equal(new TextDecoder().decode(tlMod.treeHeadSignedBytes({ treeSize: 4, rootHash: 'ff', timestamp: 'ts' })),
+    'sift-translog/v1\n4\nff\nts');
+  assert.equal(new TextDecoder().decode(tlMod.cosignatureSignedBytes({ treeSize: 4, rootHash: 'ff', timestamp: 'ts', witnessKey: 'kk' })),
+    'sift-witness/v1\n4\nff\nts\nkk');
+  assert.equal(bytesToHex(tlMod.rfc6962EmptyRoot()), bytesToHex(sha256(new Uint8Array(0))));
+});
+
+test('battery II: inclusion and consistency edges', () => {
+  const leaf = (i) => tlMod.rfc6962LeafHash(new TextEncoder().encode('l' + i));
+  const leaves = [leaf(0), leaf(1), leaf(2), leaf(3)];
+  const root = tlMod.rfc6962Root(leaves);
+  // A single-leaf tree has an empty path and the leaf is the root.
+  assert.equal(tlMod.verifyInclusion(0, 1, leaf(0), [], leaf(0)), true);
+  // Index outside the tree.
+  assert.equal(tlMod.verifyInclusion(4, 4, leaf(0), [], root), false);
+  // Extra proof elements are not ignored.
+  const path0 = [leaf(1), tlMod.rfc6962NodeHash(leaf(2), leaf(3))];
+  assert.equal(tlMod.verifyInclusion(0, 4, leaf(0), path0, root), true);
+  assert.equal(tlMod.verifyInclusion(0, 4, leaf(0), [...path0, leaf(1)], root), false);
+  // Malformed hash in the path.
+  assert.equal(tlMod.verifyInclusion(0, 4, leaf(0), [new Uint8Array(3)], root), false);
+  // Consistency: the empty tree, the full tree, and extra elements.
+  assert.equal(tlMod.verifyConsistency(0, 4, tlMod.rfc6962EmptyRoot(), root, []), true);
+  assert.equal(tlMod.verifyConsistency(4, 4, root, root, []), true);
+  assert.equal(tlMod.verifyConsistency(2, 4, tlMod.rfc6962Root(leaves.slice(0, 2)), root, []), false, 'a real prefix needs a proof');
+  // m > n is refused.
+  assert.equal(tlMod.verifyConsistency(5, 4, root, root, []), false);
+  // parseConsistency refuses non-integers.
+  assert.throws(() => tlMod.parseConsistency({ first_size: 'x' }));
+  // verifyConsistencyDocument refuses a malformed root.
+  assert.equal(tlMod.verifyConsistencyDocument({ firstSize: 1, secondSize: 2, firstRoot: 'zz', secondRoot: 'ff'.repeat(32), proof: [] }), false);
+});
+
+test('battery II: issuer signed bytes and marshal are exact', () => {
+  const st = {
+    version: 'sift-issuer/v1', issuer: 'I', sequence: 0n, previousHash: '',
+    keys: [{ key: 'k', status: 'active', notBefore: '', notAfter: '', note: '' }],
+    issuedAt: '2026-05-01T00:00:00Z', signerKey: 'k', signature: 's',
+  };
+  assert.equal(new TextDecoder().decode(issMod.issuerSignedBytes(st)), 'sift-issuer/v1\nI\n0\n\n2026-05-01T00:00:00Z\nk|active|||\nk');
+  assert.equal(issMod.marshalIssuerStatement(st),
+    '{"version":"sift-issuer/v1","issuer":"I","sequence":0,"keys":[{"key":"k","status":"active"}],"issued_at":"2026-05-01T00:00:00Z","signer_key":"k","signature":"s"}');
+  // previous_hash and optional key fields appear only when set.
+  const st2 = { ...st, sequence: 1n, previousHash: 'p', keys: [{ key: 'k', status: 'active', notBefore: 'a', notAfter: 'b', note: 'n' }] };
+  const m2 = issMod.marshalIssuerStatement(st2);
+  assert.ok(m2.includes('"previous_hash":"p"'));
+  assert.ok(m2.includes('"not_before":"a"') && m2.includes('"not_after":"b"') && m2.includes('"note":"n"'));
+  // The digest is the SHA-256 of the marshaled statement.
+  assert.equal(issMod.issuerDigest(st), bytesToHex(sha256(new TextEncoder().encode(issMod.marshalIssuerStatement(st)))));
+  // A wrong version is refused.
+  assert.throws(() => issMod.parseIssuerStatement({ version: 'nope' }), /unsupported version/);
+});
+
+test('battery II: issuer chains, key windows and pinning rules', async () => {
+  const chain = JSON.parse(readFileSync(join(here, 'sample', 'certificates', 'issuer-chain.json'), 'utf8')).map(issMod.parseIssuerStatement);
+  await issMod.verifyIssuerChain(chain); // must not throw
+  const broken = JSON.parse(readFileSync(join(here, 'sample', 'certificates', 'issuer-chain-broken.json'), 'utf8')).map(issMod.parseIssuerStatement);
+  await assert.rejects(() => issMod.verifyIssuerChain(broken));
+  // A chain that does not start at statement 0 is refused.
+  await assert.rejects(() => issMod.verifyIssuerChain(chain.slice(1)));
+  // Rollback on the pinned store is refused; re-pinning the head is accepted.
+  const store = { format: 'sift-trust/v1', issuers: [] };
+  const pinned = (await issMod.pinTrust(store, chain)).store;
+  await assert.rejects(() => issMod.pinTrust(pinned, chain.slice(0, -1)));
+  await issMod.pinTrust(pinned, chain);
+  // Key usability at the retirement boundaries.
+  const st = chain[1];
+  const superseded = st.keys.find((k) => k.status === 'superseded');
+  const issuedAt = certMod.parseRFC3339Nano(st.issuedAt);
+  assert.equal(issMod.issuerKeyUsableAt(st, superseded.key, issuedAt - 1n), true);
+  assert.equal(issMod.issuerKeyUsableAt(st, superseded.key, issuedAt), false, 'the statement that retired it ends its use');
+  const compromised = chain[2].keys.find((k) => k.status === 'compromised');
+  assert.equal(issMod.issuerKeyUsableAt(chain[2], compromised.key, 0n), false, 'compromised is usable at no instant');
+  assert.equal(issMod.issuerKeyUsableAt(st, 'ff'.repeat(32), 0n), false, 'an unknown key is never usable');
+  // The trust window: active is inclusive at not_after, superseded is exclusive.
+  const at = certMod.parseRFC3339Nano('2026-06-01T00:00:00Z');
+  assert.equal(issMod.withinTrustWindow({ notAfter: '2026-06-01T00:00:00Z', status: 'active' }, at), true);
+  assert.equal(issMod.withinTrustWindow({ notAfter: '2026-06-01T00:00:00Z', status: 'superseded' }, at), false);
+  assert.equal(issMod.withinTrustWindow({ notBefore: '2026-06-02T00:00:00Z', status: 'active' }, at), false);
+  // lookupTrustAt fails closed on unknown keys and bad windows.
+  assert.equal(issMod.lookupTrustAt(pinned, 'ff'.repeat(32), at), null);
+  assert.equal(issMod.lookupTrustAt(pinned, chain[0].keys[0].key, at), null, 'a compromised head key is refused');
+  // trustStoreDocument omits sequence 0 (Go omitempty).
+  const doc = issMod.trustStoreDocument([{ key: 'aa'.repeat(32), sequence: 0n }, { key: 'bb'.repeat(32), sequence: 1n }]);
+  assert.equal(doc.issuers[0].sequence, undefined);
+  assert.equal(doc.issuers[1].sequence, 1);
+});
+
+test('battery II: core helpers round-trip', () => {
+  // base64url accepts both alphabets with or without padding.
+  assert.equal(battery.decodeBase64Url('-_-_'), battery.decodeBase64Url('+/+/'));
+  assert.equal(battery.decodeBase64Url('aGVsbG8='), 'hello');
+  assert.throws(() => battery.decodeBase64Url('a'), /invalid base64 length/);
+  assert.throws(() => battery.decodeBase64Url(''), /empty/);
+  // The empty payload is refused by design, so it is not round-tripped.
+  for (const v of ['a', 'hello?', 'é中🚀', 'x'.repeat(500)]) {
+    assert.equal(battery.decodeBase64Url(battery.encodeBase64Url(v)), v, JSON.stringify(v.slice(0, 10)));
+  }
+  // keyFingerprint: 16 bytes grouped in fours.
+  assert.match(battery.keyFingerprint('ab'.repeat(32)), /^([0-9a-f]{4}:){7}[0-9a-f]{4}$/);
+  assert.equal(battery.keyFingerprint('not-hex'), '');
+  // latencyHistogram merges workers' histograms.
+  const hist = battery.latencyHistogram(JSON.stringify({ workers: [{ aggregate: { hist: { '500': 1, '1000': 2 } } }, { aggregate: { hist: { '1000': 3 } } }] }));
+  assert.deepEqual(hist, [{ upperNs: 500n, count: 1n }, { upperNs: 1000n, count: 5n }]);
+  // mergeTrustStores keeps the first non-empty label; removeTrustedIssuer drops it.
+  const key = 'aa'.repeat(32);
+  const merged = battery.mergeTrustStores({ issuers: [{ key, label: '' }] }, { issuers: [{ key, label: 'Later' }] });
+  assert.equal(merged.issuers[0].label, 'Later');
+  assert.equal(battery.removeTrustedIssuer(merged, key).issuers.length, 0);
+});
+
+test('battery II: QR matrices are deterministic and well formed', () => {
+  const m = certMod.qrMatrix('x');
+  assert.equal(m.length, 21, 'version 1 is 21 modules');
+  assert.equal(m[0].length, 21);
+  // Finder patterns: 7 dark modules, then a light ring.
+  assert.deepEqual(m[0].slice(0, 7), [true, true, true, true, true, true, true]);
+  assert.deepEqual(m[1].slice(0, 7), [true, false, false, false, false, false, true]);
+  assert.deepEqual(m[0].slice(14), [true, true, true, true, true, true, true]);
+  // Timing row alternates.
+  assert.equal(m[6][8], true);
+  assert.equal(m[6][9], false);
+  assert.equal(m[6][10], true);
+  // Deterministic, and the empty payload is treated like one space.
+  assert.deepEqual(certMod.qrMatrix('x'), m);
+  assert.deepEqual(certMod.qrMatrix(''), certMod.qrMatrix(' '));
+  // Longer payloads grow the matrix.
+  assert.ok(certMod.qrMatrix('y'.repeat(120)).length > 21);
+  // The dark module is always set (format area).
+  assert.equal(m[m.length - 8][8], true);
+});
