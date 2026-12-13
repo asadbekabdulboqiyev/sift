@@ -282,7 +282,8 @@ export function extractFromHtml(html) {
   }
   if (certMatch) {
     const tag = certMatch[0].slice(0, certMatch[0].indexOf('>'));
-    let payload = certMatch[0].slice(certMatch[0].indexOf('>') + 1, certMatch[0].lastIndexOf('</script>')).trim();
+    const closeTag = '<' + '/script>';
+    let payload = certMatch[0].slice(certMatch[0].indexOf('>') + 1, certMatch[0].lastIndexOf(closeTag)).trim();
     if (payload) {
       try {
         if (/data-encoding=["']base64["']/i.test(tag)) {
