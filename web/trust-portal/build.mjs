@@ -106,7 +106,7 @@ function build() {
     rmSync(dir, { recursive: true, force: true });
   }
 
-  const html = fill(template, {
+  const filled = fill(template, {
     STYLE: css.trim(),
     MODULE: module,
     JQR: jsqr.trim(),
@@ -118,6 +118,18 @@ function build() {
     MOD_HASH: modHash,
     APP_HASH: appHash,
   });
+
+  // Hash every executable inline script so script-src needs no
+  // 'unsafe-inline'. Data blocks (application/json) never execute.
+  const hashes = [];
+  for (const m of filled.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)) {
+    const open = m[0].slice(0, m[0].indexOf('>') + 1);
+    if (/type="application\/(json|jsonl)"/.test(open)) continue;
+    hashes.push(`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+  }
+  if (hashes.length === 0) throw new Error('build: no executable inline script found to hash');
+  const html = filled.replace('@SCRIPT_HASHES@', hashes.join(' '));
+  if (html.includes('@SCRIPT_HASHES@')) throw new Error('build: the CSP hash placeholder was not filled');
 
   return { html, modHash, appHash };
 }

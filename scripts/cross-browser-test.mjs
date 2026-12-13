@@ -89,7 +89,9 @@ async function runBrowser(browserType, browserName) {
   let allPass = true;
 
   const scenarios = [
-    { name: 'genuine certificate verifies', certFile: 'genuine.json', expectBadge: 'VERIFIED' },
+    // The fixture issuer is the demo key, whose private half is public: the
+    // portal must label it DEMO, never VERIFIED. See the trust-store note.
+    { name: 'genuine certificate verifies (demo issuer)', certFile: 'genuine.json', expectBadge: 'DEMO' },
     { name: 'tampered signature is INVALID', certFile: 'tampered-signature.json', expectBadge: 'INVALID' },
     { name: 'tampered HTML is INVALID', certFile: 'tampered-html.json', expectBadge: 'INVALID' },
     { name: 'tampered risk score is INVALID', certFile: 'tampered-risk.json', expectBadge: 'INVALID' },
