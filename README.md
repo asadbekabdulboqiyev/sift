@@ -425,7 +425,7 @@ Sift can be installed in multiple ways depending on your environment and operati
 ```bash
 git clone https://github.com/asadbekabdulboqiyev/sift.git
 cd sift
-./scripts/install-local.sh 0.18.4
+./scripts/install-local.sh 0.20.2
 # or: make install
 ```
 This builds all binaries, installs them to `$(go env GOBIN)` (or `$SIFT_INSTALL_DIR`), and performs macOS signing/launch checks.
@@ -442,9 +442,9 @@ sift version
 
 #### Option C: Release installer script (review before running)
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v0.18.4/scripts/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v0.20.2/scripts/install.sh
 less install.sh
-./install.sh v0.18.4
+./install.sh v0.20.2
 ```
 Notes:
 - The script downloads release archives, verifies checksums (and can verify signatures if `cosign` is installed), installs binaries, and performs macOS signature/launch validation.
@@ -454,7 +454,7 @@ Notes:
 ```bash
 git clone https://github.com/asadbekabdulboqiyev/sift.git
 cd sift
-./scripts/build-all.sh 0.18.4
+./scripts/build-all.sh 0.20.2
 # binaries in ./bin
 ```
 
@@ -464,7 +464,7 @@ cd sift
 ```bash
 git clone https://github.com/asadbekabdulboqiyev/sift.git
 cd sift
-./scripts/install-local.sh 0.18.4
+./scripts/install-local.sh 0.20.2
 # or: make build && copy ./bin/* to a PATH directory
 ```
 
@@ -479,9 +479,9 @@ All six binaries are required for the `replay`, `scan`, `dashboard`, `master` an
 
 #### Option C: Release installer script
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v0.18.4/scripts/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v0.20.2/scripts/install.sh
 less install.sh
-./install.sh v0.18.4
+./install.sh v0.20.2
 ```
 
 #### Option D: Release archives (manual)
@@ -522,12 +522,12 @@ git clone https://github.com/asadbekabdulboqiyev/sift.git
 cd sift
 
 # Build all binaries for current platform
-./scripts/build-all.sh 0.18.4
+./scripts/build-all.sh 0.20.2
 # or
 make build
 
 # Optional: install locally (with macOS signing/launch checks on Darwin)
-./scripts/install-local.sh 0.18.4
+./scripts/install-local.sh 0.20.2
 ```
 
 Produced binaries (local build): `Sift`, `Sift-dashboard`, `Sift-master`, `Sift-worker`, `Sift-replay`, `Sift-scan` (canonical names). Build/install scripts also create lowercase aliases: `sift`, `sift-dashboard`, `sift-master`, `sift-worker`, `sift-replay`, `sift-scan` for cross-platform CLI usage.
@@ -569,20 +569,20 @@ Always download from the official repository release page and verify integrity b
 #### Build images from source
 ```bash
 # Main/all-in-one image (per Dockerfile)
-docker build -t sift:0.18.4 .
+docker build -t sift:0.20.2 .
 
 # Distributed images
-docker build -f Dockerfile.master -t sift-master:0.18.4 .
-docker build -f Dockerfile.worker -t sift-worker:0.18.4 .
+docker build -f Dockerfile.master -t sift-master:0.20.2 .
+docker build -f Dockerfile.worker -t sift-worker:0.20.2 .
 ```
 
 #### Run examples
 ```bash
 # CLI help
-docker run --rm sift:0.18.4 --help
+docker run --rm sift:0.20.2 --help
 
 # Dashboard (bind to localhost on host)
-docker run --rm -p 127.0.0.1:8888:8888 sift:0.18.4 dashboard -listen 0.0.0.0:8888 --insecure
+docker run --rm -p 127.0.0.1:8888:8888 sift:0.20.2 dashboard -listen 0.0.0.0:8888 --insecure
 ```
 
 > Container defaults, entrypoints, and exposed ports may differ by image. Review the corresponding `Dockerfile`/compose configuration before production use.
@@ -678,9 +678,9 @@ sift --help | rg "simulate|xray|bounty"
 # 2) Rebuild and install latest local build (from repo root)
 cd /path/to/sift
 git pull
-./scripts/build-all.sh 0.18.4
-SIFT_INSTALL_DIR="$HOME/.local/bin" ./scripts/install-local.sh 0.18.4
-./scripts/install-local.sh 0.18.4
+./scripts/build-all.sh 0.20.2
+SIFT_INSTALL_DIR="$HOME/.local/bin" ./scripts/install-local.sh 0.20.2
+./scripts/install-local.sh 0.20.2
 
 # 3) Verify again
 sift version
@@ -1579,7 +1579,7 @@ See `docs/DEPLOYMENT-HARDENING.md` for detailed checklists and examples.
 ### Build
 ```bash
 make build
-./scripts/build-all.sh 0.18.4
+./scripts/build-all.sh 0.20.2
 ```
 
 ### Test and Validation
@@ -1620,7 +1620,7 @@ make verifier
 
 ### Latest version or new features not visible (macOS/CLI/dashboard)
 - Check installed binaries and version: `which -a sift && sift version`.
-- Rebuild/reinstall: `./scripts/build-all.sh 0.18.4 && ./scripts/install-local.sh 0.18.4`.
+- Rebuild/reinstall: `./scripts/build-all.sh 0.20.2 && ./scripts/install-local.sh 0.20.2`.
 - If another copy is earlier in `PATH` (e.g. `~/go/bin` vs `~/.local/bin`), update/remove the stale one or adjust `PATH`.
 - For dashboard UI, restart the dashboard process and hard refresh the browser (`Cmd+Shift+R`).
 - Confirm the running dashboard serves latest APIs: `curl -sS http://127.0.0.1:8888/api/version`.

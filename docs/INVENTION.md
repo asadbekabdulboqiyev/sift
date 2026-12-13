@@ -64,7 +64,7 @@ The pillars are named identically across all Sift documents.
 |---|---|---|---|
 | 1 | **Attested Measurement (VPMP v1)** | Ed25519-signed manifest bound by a Merkle root to the raw per-request sample stream; commit-then-reveal binding to run configuration | failure modes 1, 3 |
 | 2 | **Honest Latency** | Coordinated-omission correction applied to the raw sample stream + bootstrap 95% confidence intervals declared in the manifest | failure mode 2 |
-| 3 | **Adversarial-in-the-loop** | VeriGate adaptive difficulty used as an independent witness: the *target* counts arrivals while the generator ramps difficulty, and the two accounts must agree | failure mode 4 |
+| 3 | **Adversarial-in-the-loop** *(planned)* | VeriGate adaptive difficulty used as an independent witness: the *target* counts arrivals while the generator ramps difficulty, and the two accounts must agree. Not in `vpmp/v1` yet: the bundle carries no target-side counts, so the verifier cannot compare them (§8). | failure mode 4 |
 
 The novel object is the **measurement bundle**: a two-file, offline-verifiable
 artifact whose integrity, provenance, and claimed statistics can all be
@@ -78,8 +78,8 @@ re-derived by a party that trusts neither the tool vendors nor the operator.
 
 - **Signer / operator** — holds the Ed25519 private key; runs the measurement.
 - **Verifier** — any third party; holds only the bundle and the samples file.
-- **Target (witness)** — the system under test; in Pillar 3 it also emits an
-  arrival count (and, in v2, per-epoch nonces).
+- **Target (witness)** — the system under test; in the planned Pillar 3 it
+  would also emit an arrival count (and, in v2, per-epoch nonces).
 
 Two producers ship with the implementation, and they emit the **identical**
 format: the **CLI** (`Sift run --emit-bundle`) and the **web dashboard**
@@ -224,7 +224,7 @@ Field notes:
 - **Every number in the manifest is an integer.** `rps_milli: 200000` is
   200.000 req/s; `error_rate_ppm: 2000` is 0.2%. See §5.3 for why floats are
   banned.
-- **`extensions`** is the reserved space for Pillar 3 evidence
+- **`extensions`** is the reserved space for the planned Pillar 3 evidence
   (`challenge_response`) and for transparency-log anchoring
   (`audit_anchor`). Both are `null` in the MVP.
 
@@ -338,7 +338,7 @@ Because checks 3 and 5 are cryptographic and check 6 is arithmetic, a bundle
 cannot be edited *after* signing without failing 3, and cannot have its raw
 data altered without failing 5. A dishonest operator who wants to publish fake
 numbers must therefore sign them at creation time — which is precisely the
-attack Pillar 3 exists to detect.
+attack the planned Pillar 3 aims to detect.
 
 ---
 
@@ -394,7 +394,11 @@ attack Pillar 3 exists to detect.
 
 ### 7.3 Pillar 3 — what it establishes, and its own limits
 
-VeriGate's adaptive difficulty provides an **independent witness**:
+VeriGate's adaptive difficulty is **planned** to provide an independent
+witness. **Status: not implemented.** The `vpmp/v1` bundle carries no
+target-side arrival counts, so the verifier cannot compare the two accounts;
+the transparency-log witness cosignature is a different mechanism and is
+implemented. The intended design is:
 
 - the generator's claimed request count / arrival cadence, versus
 - the target's own observed arrival count and challenge-solve rate.
@@ -462,7 +466,8 @@ internally-consistent fiction is still outside what v1 can refute.
 
 | Phase | Mechanism | What it adds |
 |---|---|---|
-| **[MVP]** | Signed manifest + Merkle-locked samples + CO-corrected honest latency + bootstrap CI + VeriGate corroboration counters | Integrity, provenance, claim binding, honest distributions, external witness signal |
+| **[MVP]** | Signed manifest + Merkle-locked samples + CO-corrected honest latency + bootstrap CI | Integrity, provenance, claim binding, honest distributions |
+| **[ROADMAP]** | **VeriGate corroboration counters**: the target reports what it actually saw, and the verifier compares it with the generator's claim | External witness signal |
 | **[ROADMAP] v1.1** | **Challenge–response corroboration.** The target (or a co-located VeriGate probe) issues an unpredictable `epoch_nonce` per epoch (e.g. per second); the generator must echo it in each sample's `epoch_nonce`. A generator that never contacted the target cannot produce the nonces, and the verifier checks the nonce chain against the target's signed epoch digest. | Upgrades "did traffic reach the target" from *unprovable* to *provable with high probability* — closes the §7.2 headline gap for non-colluding attestors. |
 | **[ROADMAP] v1.2** | **Per-request unpredictable nonce** (nonce embedded in a response header the generator must record), plus a signed target-side arrival digest. Removes the epoch-window replay surface of v1.1. | Strong, per-request correspondence evidence. |
 | **[ROADMAP] v2** | **Zero-knowledge distribution proof.** The generator proves the committed Merkle tree is a valid sample draw from the claimed distribution without revealing individual samples (useful when samples embed sensitive URLs/tokens, and stronger against selective disclosure). | Fabrication resistance + privacy. |

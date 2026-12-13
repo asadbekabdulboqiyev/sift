@@ -39,7 +39,7 @@ flowchart LR
 
 ```
 keygen ─────────────► run ─────────────► verify
-seal the identity     measure + commit   7 checks, exit 0/1
+seal the identity     measure + commit   every check, exit 0/1
                                         (CI-gateable)
 ```
 
@@ -51,7 +51,7 @@ seal the identity     measure + commit   7 checks, exit 0/1
 |---|---|---|
 | **1 · Attested Measurement (VPMP v1)** | Ed25519-signed manifest, raw sample stream locked behind a Merkle root, commit-then-reveal config binding | *Is this result intact, attributable, and consistent with its own raw data?* |
 | **2 · Honest Latency** | Coordinated-omission correction over the raw stream, `co_extra_ns` auditable per request, bootstrap **95% CI**: `p99 = 41 ms [39–44 ms]` | *Is this number honest, and how sure are we?* |
-| **3 · Adversarial-in-the-loop** | VeriGate adaptive difficulty → the **target** becomes an independent witness of the load actually delivered | *Did the load ever reach the target?* |
+| **3 · Adversarial-in-the-loop** *(planned)* | VeriGate adaptive difficulty → the **target** would become an independent witness of the load actually delivered. Not in `vpmp/v1` yet: no target-side counts reach the verifier | *Did the load ever reach the target?* |
 
 **Verification is offline and needs no key server:** format · key binding ·
 Ed25519 signature · sample count · Merkle root · claim recomputation ·
@@ -76,7 +76,11 @@ agreeing is what "anyone can verify" has to mean.
 - No server-side latency corroboration; the measurement is the client's view.
 
 A dishonest operator must therefore sign their fake numbers at creation time —
-which is exactly the act Pillar 3's outside witness is built to catch.
+which is exactly the act the planned Pillar 3 outside witness aims to catch.
+
+Sift also applies the same evidence discipline to its other tools (pentest,
+360° audit, URL safety, capacity Digital Twin); this sheet is about the one
+result you can verify end to end.
 
 ---
 
@@ -110,12 +114,12 @@ Locust/JMeter/Gatling share the same trust model.
 
 Distributed generation, CO correction, VeriGate protection and a hash-chained
 audit log ship today. The `vpmp/v1` bundle format, `keygen` / `verify` /
-`run --emit-bundle` CLI surface, and the full verification algorithm (15 checks,
-exit 0/1) are **implemented and shipping in v0.18.1**.
+`run --emit-bundle` CLI surface, and the full verification algorithm (every check,
+exit 0/1) are **implemented and shipping in v0.20.2**.
 `./scripts/demo-verified.sh` demonstrates integrity → 1-byte tamper → detection.
 
 Verification rests on two independent implementations and three CI gates
-(`make verifier`): 23 JavaScript unit tests, a drift guard that fails the build
+(`make verifier`): 123 JavaScript unit tests, a drift guard that fails the build
 if the shipped offline page stops matching the tested module, and a parity test
 that compares Go and JavaScript verdicts on a genuine bundle and four tampered
 ones.
@@ -124,7 +128,7 @@ ones.
 
 **Contact**
 
-> Contact details to be confirmed before presentation.
+> GitHub: [@asadbekabdulboqiyev](https://github.com/asadbekabdulboqiyev) · Project: [asadbekabdulboqiyev/sift](https://github.com/asadbekabdulboqiyev/sift)
 
 *Market figures referenced in the full pitch are labelled ESTIMATE and must be
 re-verified. This sheet is not a certification, audit opinion, or legal

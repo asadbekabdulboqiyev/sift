@@ -146,7 +146,7 @@ result is `p99 = 41 ms [39–44 ms]`, not just `p99 = 41 ms`. The raw per-reques
 receipt roll is what makes this possible — you cannot compute a confidence
 interval from a summary someone handed you.
 
-### Pillar 3 — Adversarial-in-the-loop (VeriGate adaptive difficulty)
+### Pillar 3 — Adversarial-in-the-loop (VeriGate adaptive difficulty) *(planned)*
 
 The first two pillars stop *dishonest editing*. This third pillar goes after a
 harder cheat: **a worker that never measured anything at all**, but fabricates
@@ -157,7 +157,9 @@ Sift turns protection into a detector. Its **VeriGate** layer
 serve a small puzzle each client must solve, and it counts every real visitor
 that arrives.
 
-So during a measurement run, VeriGate deliberately makes the target harder
+**Status: planned, not implemented.** The `vpmp/v1` bundle carries no
+target-side counters, so the verifier cannot yet compare the two accounts.
+The intended design is that VeriGate deliberately makes the target harder
 ("adaptive difficulty") and then compares two independent counters:
 
 - what the load generator *claims* it sent, and

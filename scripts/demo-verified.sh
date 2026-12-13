@@ -35,7 +35,7 @@
 #   DEMO_USERS          LIVE concurrent users     (default 30)
 #   DEMO_ALLOW_PRIVATE=1  also allow --allow-private for a non-loopback target
 #   DEMO_COUNT          samples in REFERENCE mode (default 1500)
-#   VERIBENCH_KEEP=1    keep the temp dir instead of deleting it
+#   SIFT_DEMO_KEEP=1    keep the temp dir instead of deleting it
 #   NO_COLOR=1          disable ANSI colour
 #
 set -euo pipefail
@@ -84,13 +84,13 @@ esac
 
 TMPROOT="${TMPDIR:-/tmp}"
 TMPROOT="${TMPROOT%/}"
-WORK="$(mktemp -d "${TMPROOT}/veribench-demo.XXXXXX")"
+WORK="$(mktemp -d "${TMPROOT}/sift-demo.XXXXXX")"
 DEMO_PID=""
 cleanup() {
   if [ -n "${DEMO_PID}" ]; then
     kill "${DEMO_PID}" 2>/dev/null || true
   fi
-  if [ "${VERIBENCH_KEEP:-0}" = "1" ]; then
+  if [ "${SIFT_DEMO_KEEP:-0}" = "1" ]; then
     note "temp dir kept: ${WORK}"
   else
     rm -rf "${WORK}"
@@ -132,10 +132,10 @@ start_demo_target() {
   return 1
 }
 
-KEY="${WORK}/veribench.key"
-BUNDLE="${WORK}/veribench-bundle.json"
+KEY="${WORK}/sift-demo.key"
+BUNDLE="${WORK}/sift-demo-bundle.json"
 SAMPLES="${BUNDLE%.json}.samples.jsonl"
-REF="${WORK}/veribench_ref.py"
+REF="${WORK}/sift_demo_ref.py"
 
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
@@ -580,7 +580,7 @@ class Checks:
 
 def cmd_verify(bundle_path, samples_path):
     c = Checks()
-    print("veribench verify (vpmp/v1)")
+    print("Sift verify (vpmp/v1)")
     try:
         m = json.load(open(bundle_path))
     except Exception as exc:
@@ -662,7 +662,7 @@ def cmd_verify(bundle_path, samples_path):
 
 def main(argv):
     if len(argv) < 2:
-        print("usage: veribench_ref.py <keygen|emit|verify> ...", file=sys.stderr)
+        print("usage: sift_demo_ref.py <keygen|emit|verify> ...", file=sys.stderr)
         return 2
     cmd = argv[1]
     args = {}
@@ -830,6 +830,8 @@ verify_now() {
 step "4/5  verify — the honest bundle must PASS"
 if verify_now; then
   ok "verifier accepted the bundle (exit ${VERIFY_RC})"
+  note "unpinned is expected here: this demo has no out-of-band trust store."
+  note "a real deployment pins the issuer once: Sift trust add --key issuer.pub"
 else
   bad "verifier rejected an intact bundle (exit ${VERIFY_RC}) — aborting"
   exit 1
