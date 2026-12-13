@@ -68,7 +68,8 @@ const v4Style = `
   .side .emblem .ring { fill: none; stroke: #e8cf85; stroke-width: 0.45; }
   .side .emblem .ring-2 { fill: none; stroke: #f6efdc; stroke-width: 0.2; opacity: .7; }
   .side .emblem .tick { stroke: #e8cf85; stroke-width: 0.2; opacity: .85; }
-  .side .emblem .glyph { fill: #f6efdc; font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 26px; font-weight: 700; }
+  .side .emblem .glyph { fill: #f6efdc; font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 22px; font-weight: 700; }
+  .side .emblem .sub { fill: #c9b16a; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 3.6px; letter-spacing: 1.1px; }
   .side .grade { font-size: 42pt; line-height: 1; font-weight: 700; color: #f6efdc; }
   .side .grade-l { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.6pt; letter-spacing: .3em; text-transform: uppercase; color: #c9b16a; margin-top: 1.2mm; }
   .side .v { font-size: 13pt; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #e8cf85; margin: 5mm 10mm 0; }
@@ -146,7 +147,7 @@ const v4Style = `
 // decimal angles (multiples of 360/96 = 3.75), never trig: Go and the JS port
 // must emit identical text, and sin/cos can differ in the last bit between the
 // two runtimes.
-func v4Emblem() string {
+func v4Emblem(grade string) string {
 	var ticks strings.Builder
 	const n = 96
 	for i := 0; i < n; i++ {
@@ -163,7 +164,8 @@ func v4Emblem() string {
     ` + ticks.String() + `
     <circle class="ring-2" cx="50" cy="50" r="37.5"/>
     <circle class="ring" cx="50" cy="50" r="35" style="stroke-width:.2"/>
-    <text class="glyph" x="50" y="53" text-anchor="middle">S</text>
+    <text class="glyph" x="50" y="50" text-anchor="middle">` + html.EscapeString(grade) + `</text>
+    <text class="sub" x="50" y="62" text-anchor="middle">GRADE</text>
   </svg>`
 }
 
@@ -214,44 +216,6 @@ func v4FindingHeightMM(f Finding, v3 bool) float64 {
 		evidence += "\n" + ref
 	}
 	return 3.2 + 3.0*float64(v4EstimateLines(title, 118)+v4EstimateLines(evidence, 124))
-}
-
-// v4ChunkFindings splits findings into sheets by estimated height.
-func v4ChunkFindings(findings []Finding, v3 bool, budgetMM float64) [][]Finding {
-	var sheets [][]Finding
-	var cur []Finding
-	used := 0.0
-	for _, f := range findings {
-		h := v4FindingHeightMM(f, v3)
-		if len(cur) > 0 && used+h > budgetMM {
-			sheets = append(sheets, cur)
-			cur = nil
-			used = 0
-		}
-		cur = append(cur, f)
-		used += h
-	}
-	if len(cur) > 0 {
-		sheets = append(sheets, cur)
-	}
-	return sheets
-}
-
-func v4ChunkCompliance(comps []ComplianceResult, budgetMM float64) [][]ComplianceResult {
-	const per = 3.4
-	max := int(budgetMM / per)
-	if max < 1 {
-		max = 1
-	}
-	var sheets [][]ComplianceResult
-	for len(comps) > max {
-		sheets = append(sheets, comps[:max])
-		comps = comps[max:]
-	}
-	if len(comps) > 0 {
-		sheets = append(sheets, comps)
-	}
-	return sheets
 }
 
 // v4FindingCard renders one finding as a card.
@@ -360,9 +324,7 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
   <div class="side">
     <div class="in">
       <div class="brand">SIFT<small>Evidence protocol</small></div>
-      <div class="emblem">` + v4Emblem() + `</div>
-      <div class="grade">` + html.EscapeString(grade) + `</div>
-      <div class="grade-l">Grade</div>
+      <div class="emblem">` + v4Emblem(grade) + `</div>
       <div class="v ` + verdictTone + `">` + html.EscapeString(verdictHead) + `</div>
       <div class="vd">` + html.EscapeString(verdictDetail) + `</div>
       <div class="risk">Risk score<b>` + fmt.Sprintf("%d/100", a.RiskScore) + `</b></div>
@@ -454,9 +416,44 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
 </html>`
 	}
 
-	findings := v4ChunkFindings(a.Findings, v3, 152)
-	comps := v4ChunkCompliance(a.Compliance, 152)
-	totalSheets := len(findings) + len(comps)
+	type annexSheet struct {
+		findings []Finding
+		comps    []ComplianceResult
+	}
+	const annexBudget = 152.0
+	var sheets []annexSheet
+	var cur annexSheet
+	used := 0.0
+	for _, f := range a.Findings {
+		h := v4FindingHeightMM(f, v3)
+		if (len(cur.findings) > 0 || len(cur.comps) > 0) && used+h > annexBudget {
+			sheets = append(sheets, cur)
+			cur = annexSheet{}
+			used = 0
+		}
+		cur.findings = append(cur.findings, f)
+		used += h
+	}
+	compStarted := false
+	for _, ctl := range a.Compliance {
+		need := 3.4
+		if !compStarted {
+			need = 9.0 + 3.4
+		}
+		if (len(cur.findings) > 0 || len(cur.comps) > 0) && used+need > annexBudget {
+			sheets = append(sheets, cur)
+			cur = annexSheet{}
+			used = 0
+			need = 9.0 + 3.4
+		}
+		cur.comps = append(cur.comps, ctl)
+		used += need
+		compStarted = true
+	}
+	if len(cur.findings) > 0 || len(cur.comps) > 0 {
+		sheets = append(sheets, cur)
+	}
+	totalSheets := len(sheets)
 	var annex strings.Builder
 	sheet := 0
 	annexHead := func(kind string) {
@@ -483,33 +480,39 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
 </div>
 `)
 	}
-	for _, chunk := range findings {
-		annexHead("Findings")
-		annex.WriteString(`    <h2>Findings</h2>
-`)
-		for _, f := range chunk {
-			annex.WriteString(v4FindingCard(f, v3))
+	for _, sh := range sheets {
+		kind := "Findings"
+		if len(sh.findings) == 0 {
+			kind = "Compliance"
+		} else if len(sh.comps) > 0 {
+			kind = "Findings &amp; compliance"
 		}
-		annexFoot()
-	}
-	for _, chunk := range comps {
-		annexHead("Compliance")
-		annex.WriteString(`    <h2>Compliance mapping</h2>
+		annexHead(kind)
+		if len(sh.findings) > 0 {
+			annex.WriteString(`    <h2>Findings</h2>
+`)
+			for _, f := range sh.findings {
+				annex.WriteString(v4FindingCard(f, v3))
+			}
+		}
+		if len(sh.comps) > 0 {
+			annex.WriteString(`    <h2>Compliance mapping</h2>
     <div class="matrix">
 `)
-		for _, ctl := range chunk {
-			cls := "other"
-			switch statusClass(ctl.Status) {
-			case "pass":
-				cls = "pass"
-			case "fail":
-				cls = "fail"
+			for _, ctl := range sh.comps {
+				cls := "other"
+				switch statusClass(ctl.Status) {
+				case "pass":
+					cls = "pass"
+				case "fail":
+					cls = "fail"
+				}
+				annex.WriteString(`      <div class="c ` + cls + `"><span>` + html.EscapeString(ctl.Framework) + ` &middot; ` + html.EscapeString(ctl.ID) + ` &middot; ` + html.EscapeString(ctl.Title) + `</span><span class="st">` + html.EscapeString(strings.ToUpper(strings.TrimSpace(ctl.Status))) + `</span></div>
+`)
 			}
-			annex.WriteString(`      <div class="c ` + cls + `"><span>` + html.EscapeString(ctl.Framework) + ` &middot; ` + html.EscapeString(ctl.ID) + ` &middot; ` + html.EscapeString(ctl.Title) + `</span><span class="st">` + html.EscapeString(strings.ToUpper(strings.TrimSpace(ctl.Status))) + `</span></div>
+			annex.WriteString(`    </div>
 `)
 		}
-		annex.WriteString(`    </div>
-`)
 		annexFoot()
 	}
 
