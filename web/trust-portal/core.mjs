@@ -155,9 +155,10 @@ export function parseUrlPayload(raw, depth = 0) {
   }
 
   // Compact detached form: one 256-hex field (digest|signature|issuer).
-  // It is the only complete signature that fits in a version-10 QR code
-  // (261 bytes against a 268-byte byte-mode capacity), so a printed code can
-  // carry a real Ed25519 signature instead of a truncated one.
+  // A complete Ed25519 signature plus digest and key is 128 bytes; hex is
+  // 256 characters. That is more than a version-10 QR holds at EC M
+  // (213 bytes, measured), so a printed code carrying it needs a larger
+  // QR version than the seal encoder currently supports.
   const compact = get('det');
   if (compact) {
     const clean = String(compact).trim().toLowerCase();
