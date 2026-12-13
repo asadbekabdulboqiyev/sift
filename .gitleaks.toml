@@ -107,6 +107,25 @@ paths = ['''demo_script\.md''']
 regexTarget = "match"
 regexes = ['''eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0\.eyJzdWIiOiJhZG1pbiIsInJvbGUiOiJhZG1pbiJ9\.''']
 
+# ── 9. Certificate fixtures carry public keys and signatures ────────────────
+# The committed sample certificates (and the built portal page that embeds
+# them, and the demo trust store) contain Ed25519 public keys and signatures
+# as 64-hex strings. They are public by construction - the security audit
+# verified there is no private key material in them. Scoped to those paths
+# AND to a 64-hex value, so a credential of another shape in the same file
+# still fails the scan.
+[[rules.allowlists]]
+description = "certificate fixtures: public Ed25519 keys and signatures (64 hex)"
+condition = "AND"
+paths = [
+  '''^web/trust-portal/sample/certificates/''',
+  '''^web/trust-portal/sample/sift-demo-certificate\.json$''',
+  '''^web/trust-portal/trust-store\.json$''',
+  '''^docs/verify/index\.html$''',
+]
+regexTarget = "secret"
+regexes = ['''^[0-9a-fA-F]{64}$''']
+
 [[rules]]
 id = "jwt"
 
@@ -148,3 +167,16 @@ condition = "AND"
 paths = ['''internal/pentest/graph(_battery)?_test\.go''']
 regexTarget = "match"
 regexes = ['''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0In0\.''']
+
+[[rules]]
+id = "private-key"
+
+# ── 10. Release signing material lives in .release/ (gitignored) ────────────
+# The worktree keeps the encrypted cosign key and the rotated archive there
+# by design, so a directory scan always sees them. The one key that was ever
+# committed (53fd190) was rotated on 2026-12-13 (00d17b0) and the owner
+# declined a history rewrite, so the git scan keeps reporting the inert
+# historical blob. Reviewed exception: .release/ is never committed.
+[[rules.allowlists]]
+description = "local release signing material in .release/ (gitignored, key rotated 2026-12-13)"
+paths = ['''^\.release/''']
