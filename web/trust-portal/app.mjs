@@ -195,6 +195,7 @@ const VERDICT_STATE = {
   invalid: 'invalid',
   'detached-valid': 'detached-valid',
   'detached-invalid': 'detached-invalid',
+  reference: 'unpinned',
   error: 'error',
 };
 
@@ -204,6 +205,7 @@ const SEAL_GLYPH = {
   invalid: '✕',
   'detached-valid': '≈',
   'detached-invalid': '✕',
+  reference: '≡',
   error: '?',
 };
 
@@ -313,6 +315,15 @@ function metaEntries(r) {
   if (r.report?.workers_count !== undefined) out.push([t(state.lang, 'meta.workers'), String(r.report.workers_count)]);
   if (state.lastDurationMs) out.push([t(state.lang, 'meta.verifyTime'), `${state.lastDurationMs.toFixed(1)} ms`]);
   if (r.kind === 'unpinned') out.push([t(state.lang, 'meta.fingerprint'), shortKey(issuer.fingerprint)]);
+  if (r.reference) {
+    if (r.reference.id) out.push([t(state.lang, 'cert.id'), r.reference.id]);
+    if (r.reference.sha) out.push([t(state.lang, 'ref.document'), r.reference.sha]);
+    if (r.reference.target) out.push([t(state.lang, 'meta.target'), r.reference.target]);
+    const loaded = state.cert;
+    if (loaded && r.reference.id && loaded.certificate_id === r.reference.id) {
+      out.push([t(state.lang, 'ref.loaded'), t(state.lang, 'ref.loadedMatch')]);
+    }
+  }
   return out;
 }
 
@@ -1483,6 +1494,11 @@ async function handlePayload(text) {
   const parsed = parsePayloadText(text);
   if (parsed.error) {
     state.result = { kind: 'error', reason: parsed.error };
+    render(state.result);
+    return;
+  }
+  if (parsed.certificateRef) {
+    state.result = { kind: 'reference', reference: parsed.certificateRef };
     render(state.result);
     return;
   }

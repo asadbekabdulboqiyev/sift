@@ -1061,3 +1061,25 @@ test('battery II: QR matrices are deterministic and well formed', () => {
   // The dark module is always set (format area).
   assert.equal(m[m.length - 8][8], true);
 });
+
+test('battery II: a seal QR is a reference, never evidence', () => {
+  // The seal's QR carries {id, sha, target}: it must be explained, not treated
+  // as a bundle or a certificate.
+  const ref = { v: 1, type: 'sift.certificate', id: 'ss-cert-1c8d098d590f0773', sha: 'ab'.repeat(32), target: 'https://x.test' };
+  const parsed = battery.parsePayloadText(JSON.stringify(ref));
+  assert.equal(parsed.error, undefined);
+  assert.equal(parsed.source, 'certificate-reference');
+  assert.equal(parsed.certificateRef.id, ref.id);
+  assert.equal(parsed.certificateRef.sha, ref.sha);
+  assert.equal(parsed.certificateRef.target, ref.target);
+});
+
+test('battery II: a printable certificate HTML yields its signed certificate', () => {
+  const c = JSON.parse(readFileSync(join(here, 'sample', 'certificates', 'genuine.json'), 'utf8'));
+  const out = battery.extractFromHtml(c.html);
+  assert.equal(out.source, 'html-certificate');
+  assert.equal(out.certificate.certificate_id, c.certificate_id);
+  assert.equal(out.certificate.signature, c.signature);
+  // An HTML page without the certificate marker still falls through.
+  assert.match(battery.extractFromHtml('<p>nothing</p>').error, /no VPMP/);
+});

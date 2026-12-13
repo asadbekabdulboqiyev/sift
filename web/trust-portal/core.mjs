@@ -192,6 +192,18 @@ function fromJson(text) {
   if (v && v.format === BUNDLE_FORMAT) {
     return { bundleText: text, samplesText: null, source: 'bundle' };
   }
+  // The seal's verification QR carries a certificate *reference* (id, document
+  // hash, target), not evidence: it must be explained, never "verified".
+  if (v && typeof v === 'object' && v.type === 'sift.certificate') {
+    return {
+      certificateRef: {
+        id: String(v.id || '').trim(),
+        sha: String(v.sha || '').trim(),
+        target: String(v.target || '').trim(),
+      },
+      source: 'certificate-reference',
+    };
+  }
   if (v && typeof v === 'object' && v.bundle) {
     const bundleText = typeof v.bundle === 'string' ? v.bundle : JSON.stringify(v.bundle);
     let samplesText = null;
@@ -235,6 +247,34 @@ export async function extractAttestation(fileName, bytes) {
 
 export function extractFromHtml(html) {
   const s = String(html ?? '');
+
+  // 0. A printable certificate page embeds the signed certificate JSON in its
+  //    seal (<script type="application/sift-certificate+json">). The seal is
+  //    outside the document hash, so the embedded copy is exactly what the
+  //    verifier checks: signature, document hash and seal.
+  const certRe = /<script\b[^>]*type=["']application\/sift-certificate\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  const certMatch = [...s.matchAll(certRe)].pop();
+  if (certMatch) {
+    const tag = certMatch[0].slice(0, certMatch[0].indexOf('>'));
+    let payload = certMatch[1].trim();
+    if (payload) {
+      try {
+        if (/data-encoding=["']base64["']/i.test(tag)) {
+          const bin = atob(payload);
+          const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+          payload = new TextDecoder().decode(bytes);
+        } else {
+          payload = payload.replace(/\\u003c/g, '<').replace(/\\u003e/g, '>').replace(/\\u0026/g, '&');
+        }
+        const v = JSON.parse(payload);
+        if (v && typeof v === 'object' && /^ss-cert\//.test(String(v.version || ''))) {
+          return { certificate: v, source: 'html-certificate' };
+        }
+      } catch {
+        /* not a readable certificate: fall through to the bundle paths */
+      }
+    }
+  }
 
   // 1. The canonical embedding: <script type="application/vpmp+json">…
   const scriptRe = /<script\b[^>]*type=["']application\/vpmp([^"']*)["'][^>]*>([\s\S]*?)<\/script>/gi;
