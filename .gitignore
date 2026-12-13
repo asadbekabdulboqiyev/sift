@@ -31,3 +31,6 @@ coverage.out
 
 # Local/archived artifacts
 .audit-backup/
+
+# Release signing material must never be committed.
+.release/*.key
