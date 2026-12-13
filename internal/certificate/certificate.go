@@ -211,6 +211,12 @@ type Certificate struct {
 	ValidityPeriod          string     `json:"validity_period"`           // e.g. "90 days"
 	VerifyURL               string     `json:"verify_url,omitempty"`      // live verification URL (when available)
 	Organization            string     `json:"organization,omitempty"`
+	// QRDet is the compact detached statement printed in the seal QR:
+	// hex(document_sha | Ed25519 signature over the digest | issuer key).
+	// Like the seal itself it is outside the signed payload; it lets a phone
+	// verify that this issuer signed this document digest. Omitted when
+	// empty, so older certificates marshal exactly as before.
+	QRDet string `json:"qr_det,omitempty"`
 	// Transparency is an unsigned, portable proof that this certificate is in
 	// the transparency log. It is excluded from the signed payload, so it can
 	// be attached after signing without invalidating the seal, and a recipient
@@ -575,6 +581,16 @@ func signEnvelope(kp *attest.Keypair, a Assessment, boundHTML string, env Envelo
 		return nil, fmt.Errorf("certificate: sign: %w", err)
 	}
 	c.Signature = hex.EncodeToString(sig)
+
+	// The seal QR can carry a real signature if one is made while the private
+	// key is here. The compact detached form (digest | signature | issuer)
+	// fits one QR code; the portal verifies it offline.
+	if version == VersionV3 || version == VersionV4 {
+		if digest, derr := hex.DecodeString(strings.ToLower(strings.TrimSpace(a.DocumentSHA))); derr == nil && len(digest) == sha256.Size {
+			detSig := ed25519.Sign(kp.Private, digest)
+			c.QRDet = hex.EncodeToString(digest) + hex.EncodeToString(detSig) + hex.EncodeToString(kp.Public)
+		}
+	}
 	return c, nil
 }
 
@@ -863,6 +879,7 @@ func (c *Certificate) MarshalJSON() ([]byte, error) {
 		HTML                    string            `json:"html"`
 		CertificateID           string            `json:"certificate_id"`
 		PreviousCertificateHash string            `json:"previous_certificate_hash"`
+		QRDet                   string            `json:"qr_det,omitempty"`
 		ExperimentReference     string            `json:"experiment_reference"`
 		ValidityPeriod          string            `json:"validity_period"`
 		Transparency            *translog.Bundle  `json:"transparency,omitempty"`
@@ -877,6 +894,7 @@ func (c *Certificate) MarshalJSON() ([]byte, error) {
 		HTML:                    c.HTML,
 		CertificateID:           c.CertificateID,
 		PreviousCertificateHash: c.PreviousCertificateHash,
+		QRDet:                   c.QRDet,
 		ExperimentReference:     c.ExperimentReference,
 		ValidityPeriod:          c.ValidityPeriod,
 		Transparency:            c.Transparency,

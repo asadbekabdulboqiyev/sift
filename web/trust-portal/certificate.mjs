@@ -1401,7 +1401,15 @@ function certQRPayloadMeta(m, a) {
 }
 
 function certHTMLQRBlock(m, a) {
-  const uri = qrDataURI(certQRPayloadMeta(m, a));
+  // Same rule as Go: prefer the detached statement, never lose the QR.
+  const candidates = [];
+  if (String(m.qrDet || '').trim()) candidates.push(`${DEFAULT_VERIFY_URL}#det=${String(m.qrDet).trim()}`);
+  candidates.push(certQRPayloadMeta(m, a));
+  let uri = '';
+  for (const payload of candidates) {
+    uri = qrDataURI(payload);
+    if (uri) break;
+  }
   if (!uri) return '';
   return `<p style="margin:8px 0 0;text-align:center"><img src="${uri}" alt="Verification QR" width="112" height="112" style="border:1px solid #d8e0e8;border-radius:6px;background:#fff"><br><span style="font-size:6px;letter-spacing:.08em;text-transform:uppercase;color:#6b7785">SCAN TO VERIFY · LIVE CRYPTOGRAPHIC CHECK</span></p>`;
 }
@@ -1916,6 +1924,7 @@ export function renderCertificateHTML(cert) {
     previousCertificateHash: cert.previous_certificate_hash || '',
     validityPeriod: cert.validity_period || '',
     verifyURL: cert.verify_url || '',
+    qrDet: cert.qr_det || '',
     certificateJSON: '',
     issuerSequence: 0,
     issuerKeyStatus: '',

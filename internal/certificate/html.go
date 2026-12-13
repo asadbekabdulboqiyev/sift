@@ -68,6 +68,9 @@ type DocumentMeta struct {
 	PreviousCertificateHash string
 	ValidityPeriod          string
 	VerifyURL               string
+	// QRDet is the compact detached statement (digest | signature | issuer)
+	// the seal QR can carry so a phone verifies a real signature.
+	QRDet string
 	// CertificateJSON embeds the signed certificate JSON inside the seal so the
 	// rendered HTML can be cryptographically verified by extracting it. The seal
 	// is excluded from the document hash, so embedding does not affect signing.
@@ -114,8 +117,23 @@ func certHTMLDataBlock(m DocumentMeta) string {
 }
 
 func certHTMLQRBlock(m DocumentMeta, a Assessment) string {
-	uri, err := sealqr.DataURI(certQRPayloadMeta(m, a), sealqr.ECM, 4)
-	if err != nil || uri == "" {
+	// Prefer the compact detached statement (a real signature over the digest)
+	// but never lose the QR: the encoder only supports small codes, so fall
+	// back to the reference when the signed payload does not fit.
+	candidates := []string{}
+	if det := strings.TrimSpace(m.QRDet); det != "" {
+		candidates = append(candidates, DefaultVerifyURL+"#det="+det)
+	}
+	candidates = append(candidates, certQRPayloadMeta(m, a))
+	uri := ""
+	for _, payload := range candidates {
+		u, err := sealqr.DataURI(payload, sealqr.ECM, 4)
+		if err == nil && u != "" {
+			uri = u
+			break
+		}
+	}
+	if uri == "" {
 		return ""
 	}
 	return `<p style="margin:8px 0 0;text-align:center"><img src="` + uri + `" alt="Verification QR" width="112" height="112" style="border:1px solid #d8e0e8;border-radius:6px;background:#fff"><br><span style="font-size:6px;letter-spacing:.08em;text-transform:uppercase;color:#6b7785">SCAN TO VERIFY · LIVE CRYPTOGRAPHIC CHECK</span></p>`
@@ -655,6 +673,7 @@ func HTML(c *Certificate) string {
 		PreviousCertificateHash: c.PreviousCertificateHash,
 		ValidityPeriod:          c.ValidityPeriod,
 		VerifyURL:               c.VerifyURL,
+		QRDet:                   c.QRDet,
 		CertificateJSON:         string(b),
 		IssuerSequence:          provenanceSequence(c),
 		IssuerKeyStatus:         provenanceStatus(c),
