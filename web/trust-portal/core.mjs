@@ -53,7 +53,7 @@ export function parsePayloadText(raw, depth = 0) {
   if (!text) return { error: 'empty payload' };
   if (depth > 3) return { error: 'payload nests too deeply' };
 
-  if (/^https?:\/\//i.test(text) || /^[?#]/.test(text) || /#vpmp=|#bundle=|[?&]bundle=/.test(text)) {
+  if (/^https?:\/\//i.test(text) || /^[?#]/.test(text) || /#(vpmp|bundle|det)=|[?&](bundle|digest)=/.test(text)) {
     return parseUrlPayload(text, depth);
   }
   if (text.startsWith('{')) return fromJson(text);

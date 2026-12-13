@@ -1590,6 +1590,8 @@ function renderRegistry() {
     if (e.source !== 'shipped') {
       const rm = el('button', 'copy-btn', t(state.lang, 'registry.remove'));
       rm.type = 'button';
+      rm.dataset.remove = e.key;
+      rm.setAttribute('aria-label', `${t(state.lang, 'registry.remove')} ${shortKey(keyFingerprint(e.key) || e.key)}`);
       rm.addEventListener('click', () => removePin(e.key, e.source));
       row.append(rm);
     }
@@ -1742,7 +1744,15 @@ async function handleFiles(fileList) {
     if (solo) {
       state.samplesText = solo.samplesText;
       await verifyNow();
+      return;
     }
+    // A decoded QR image already rendered its own verdict (handlePayload), so
+    // keep it: multi-part reassembly ends in VERIFIED here, with no bundle in
+    // this drop to re-verify.
+    if (parsed.some((p) => p.source === 'qr-image')) return;
+    // Nothing usable in the drop: never leave the previous verdict standing,
+    // or a rejected file would look like it had passed.
+    render({ kind: 'error', reason: notes.join(' · ') });
     return;
   }
 
