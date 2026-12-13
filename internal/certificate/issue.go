@@ -51,3 +51,28 @@ func Issue(kp *attest.Keypair, a Assessment, prevHash string, experimentReferenc
 	cert.HTML = HTML(cert)
 	return cert, nil
 }
+
+// IssueV4 is Issue with the ss-cert/v4 layout: the fixed A4 certificate page
+// (compact seal) and the paginated annex. The signed payload semantics are v3's
+// exactly; v3 certificates keep verifying against their frozen renderer.
+func IssueV4(kp *attest.Keypair, a Assessment, prevHash string, experimentReference string) (*Certificate, error) {
+	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
+		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
+	}
+	if err := ValidateAssessmentInput(a); err != nil {
+		return nil, err
+	}
+	bound := RenderHTML(a, "SIGNATURE_PLACEHOLDER", "KEY_PLACEHOLDER", a.SignedAt, VersionV4)
+	cert, err := SignV4(kp, a, bound, Envelope{
+		SignedAt:                a.SignedAt,
+		ValidityPeriod:          validityPeriod,
+		PreviousCertificateHash: prevHash,
+		ExperimentReference:     experimentReference,
+	})
+	if err != nil {
+		return nil, err
+	}
+	cert.CertificateID = CertificateID(cert)
+	cert.HTML = HTML(cert)
+	return cert, nil
+}

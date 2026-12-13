@@ -15,18 +15,18 @@
       "kind": "revocation",
       "id": "some-other-id",
       "sha256": "be0e7ab01d9db35bb7564afe69261cab4db3c4fccb23dadb069f3da6aa93898d",
-      "time": "2026-12-12T09:43:51.585157Z"
+      "time": "2026-12-13T05:19:26.831872Z"
     },
     "leaf_index": 1,
     "audit_path": [
-      "fbb2822951a3b9fd08fd39c6ae9178b6662ef1924b8a1b0b8e2864d4e4e7218f"
+      "7158d790cca7040cd7897379e2b76ef3274480daa6ca6cd2b23802b215e5a972"
     ],
     "tree_head": {
       "tree_size": 2,
-      "root_hash": "8fc5c428086e712a1815bdbc47b55890c2dc7096784c41e9eddb1a55c2602e50",
-      "timestamp": "2026-12-12T09:43:51.586585Z",
-      "public_key": "6db013d1a23ed9927fc5be9005cf89ea90266f760044079adad3ad84db53718f",
-      "signature": "cc5a292a48d59e755bbf04893ff3e538285a3ffbe03dc883644cdf7e30503b9a1b56a43746f5ee27999da29f4a981831ef225e7d42e10ef859edb377b01ac00e"
+      "root_hash": "4d102179bdbe2e9c5a2749477fad32b0ff47eee42c8c06b75570db3f9c9fc243",
+      "timestamp": "2026-12-13T05:19:26.835347Z",
+      "public_key": "35048b10de27b2a8d6efb5b3a6e7bee78c9c32e680f379445c99a23584852fa0",
+      "signature": "76107aaf0e49b968732a94e39c9f55c7b91e7db85668449b56e230f77448c3b223f3921bcca463ce03454b932beaae6f75bd6143b97680a177392b3404e12e00"
     }
   }
 }

@@ -1083,3 +1083,13 @@ test('battery II: a printable certificate HTML yields its signed certificate', (
   // An HTML page without the certificate marker still falls through.
   assert.match(battery.extractFromHtml('<p>nothing</p>').error, /no VPMP/);
 });
+
+test('battery II: the seal URL opens the portal as a reference', () => {
+  const url = 'https://x.test/verify/#cert=ss-cert-1c8d098d590f0773&sha=' + 'ab'.repeat(32) + '&target=https%3A%2F%2Fy.test';
+  const parsed = battery.parsePayloadText(url);
+  assert.equal(parsed.error, undefined);
+  assert.equal(parsed.source, 'url-certificate-reference');
+  assert.equal(parsed.certificateRef.id, 'ss-cert-1c8d098d590f0773');
+  assert.equal(parsed.certificateRef.sha, 'ab'.repeat(32));
+  assert.equal(parsed.certificateRef.target, 'https://y.test');
+});

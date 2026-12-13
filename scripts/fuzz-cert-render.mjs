@@ -101,7 +101,7 @@ function assessment() {
 
 const cases = [];
 for (let i = 0; i < CASES; i++) {
-  cases.push({ version: pick(['ss-cert/v3', 'ss-cert/v2']), assessment: assessment() });
+  cases.push({ version: pick(['ss-cert/v4', 'ss-cert/v4', 'ss-cert/v3', 'ss-cert/v2']), assessment: assessment() });
 }
 
 const input = cases.map((c) => JSON.stringify(c)).join('\n') + '\n';

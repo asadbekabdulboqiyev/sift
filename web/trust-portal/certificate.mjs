@@ -10,6 +10,7 @@ import { sha256, utf8, bytesToHex, hexToBytes } from '../verifier/vpmp.mjs';
 
 const V2 = 'ss-cert/v2';
 const V3 = 'ss-cert/v3';
+const V4 = 'ss-cert/v4';
 
 /* ------------------------- Go-compatible encoding ------------------------ */
 
@@ -193,7 +194,7 @@ function canonicalEnvelope(c, assessmentJson) {
 export function signedPayload(c) {
   if (!c || typeof c !== 'object') throw new Error('certificate: nil certificate');
   if (c.version === V2) return canonicalEnvelope(c, canonicalAssessment(c.assessment, true));
-  if (c.version === V3) return canonicalEnvelope(c, canonicalAssessment(c.assessment, false));
+  if (c.version === V3 || c.version === V4) return canonicalEnvelope(c, canonicalAssessment(c.assessment, false));
   throw new Error(`certificate: unsupported version ${JSON.stringify(c.version)}`);
 }
 
@@ -395,7 +396,7 @@ function validateEnvelope(c) {
   if (String(c.previous_certificate_hash || '') !== '') {
     if (!/^[0-9a-f]{64}$/i.test(c.previous_certificate_hash)) throw new Error('previous_certificate_hash is malformed');
   }
-  if (c.version === V2 || c.version === V3) {
+  if (c.version === V2 || c.version === V3 || c.version === V4) {
     if (c.signed_at !== c.assessment?.signed_at) throw new Error('signed_at does not match the assessment');
   }
 }
@@ -504,6 +505,414 @@ function zeroClass(n) {
 
 function annexNote(has) {
   return has ? 'included (page 2 of 2)' : 'none &mdash; no findings were recorded';
+}
+
+// ----- ss-cert/v4 layout: a faithful port of internal/certificate/html_v4.go -----
+// v3's layout is frozen inside its signed documents; v4 is the fixed design
+// (one A4 certificate page with a compact seal, one A4 sheet per annex chunk).
+
+const V4_STYLE = `
+  @page { size: A4 portrait; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #e9e5dc; }
+  body {
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+    color: #14181d; line-height: 1.4;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .sheet {
+    position: relative; width: 210mm; height: 297mm; margin: 8mm auto;
+    background:
+      radial-gradient(120% 90% at 50% 0%, rgba(154,123,45,.05), transparent 60%),
+      radial-gradient(120% 90% at 50% 100%, rgba(20,24,29,.05), transparent 55%),
+      #faf7f0;
+    box-shadow: 0 10px 34px rgba(10,20,40,.22);
+    padding: 13mm 15mm 10mm; display: flex; flex-direction: column; overflow: hidden;
+    break-after: page; page-break-after: always;
+  }
+  .sheet:last-child { break-after: auto; page-break-after: auto; }
+  .sheet::before { content: ""; position: absolute; inset: 5mm; border: 0.5mm solid #14181d; pointer-events: none; }
+  .sheet::after { content: ""; position: absolute; inset: 6.6mm; border: 0.16mm solid #9a7b2d; pointer-events: none; }
+  @media print {
+    html, body { background: #fff; }
+    .sheet { margin: 0; box-shadow: none; }
+  }
+  @media screen and (max-width: 780px) {
+    .sheet { width: auto; height: auto; min-height: 0; margin: 0 0 6mm; padding: 8mm; box-shadow: none; overflow: visible; }
+    .seal .cols { display: block; }
+    .hero h1 { font-size: 20pt; }
+  }
+
+  /* ---- masthead ---- */
+  .masthead { display: flex; align-items: flex-start; justify-content: space-between; gap: 8mm; }
+  .brand { font-size: 15pt; font-weight: 700; letter-spacing: .42em; color: #14181d; }
+  .brand span { display: block; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.6pt; letter-spacing: .30em; color: #9a7b2d; margin-top: 1.2mm; }
+  .meta { text-align: right; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5.8pt; letter-spacing: .10em; color: #6f7684; text-transform: uppercase; line-height: 1.9; }
+  .meta b { color: #14181d; font-weight: 600; }
+  .rule-double { margin-top: 5mm; border-top: 0.5mm solid #14181d; border-bottom: 0.16mm solid #9a7b2d; height: 1.4mm; }
+
+  /* ---- hero ---- */
+  .hero { text-align: center; margin: 7mm 0 4mm; }
+  .emblem { width: 34mm; height: 34mm; margin: 0 auto 4mm; color: #14181d; }
+  .emblem svg { width: 100%; height: 100%; display: block; }
+  .emblem .ring { fill: none; stroke: #14181d; stroke-width: 0.5; }
+  .emblem .ring-gold { fill: none; stroke: #9a7b2d; stroke-width: 0.28; }
+  .emblem .tick { stroke: #14181d; stroke-width: 0.22; opacity: .75; }
+  .emblem .glyph { fill: #14181d; font-family: "Iowan Old Style", Palatino, Georgia, serif; font-size: 21px; font-weight: 700; letter-spacing: .04em; }
+  .hero h1 { font-size: 23pt; line-height: 1.1; margin: 0; letter-spacing: .10em; text-transform: uppercase; color: #14181d; font-weight: 500; }
+  .hero .kicker { margin-top: 2.2mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6.6pt; letter-spacing: .26em; text-transform: uppercase; color: #6f7684; }
+
+  /* ---- verdict ---- */
+  .verdict { margin: 5mm 0 3mm; text-align: center; }
+  .verdict .grade-row { display: flex; align-items: baseline; justify-content: center; gap: 4mm; }
+  .verdict .grade { font-size: 30pt; font-weight: 700; color: #14181d; line-height: 1; }
+  .verdict .grade-l { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6pt; letter-spacing: .24em; text-transform: uppercase; color: #6f7684; }
+  .verdict .v { font-size: 12.5pt; letter-spacing: .22em; text-transform: uppercase; font-weight: 700; margin-top: 2.4mm; }
+  .verdict .vd { font-size: 8.6pt; color: #45525c; margin-top: 1mm; font-style: italic; }
+  .verdict .target { margin-top: 2mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 7.2pt; color: #14181d; word-break: break-all; }
+  .v-pass { color: #1d6b4f; } .v-fail { color: #8c2b2b; } .v-warn { color: #8a5a12; }
+
+  /* ---- data strip ---- */
+  .strip { display: flex; justify-content: space-between; gap: 4mm; margin: 2mm 0 1mm; }
+  .cell { flex: 1 1 0; text-align: center; border-right: 0.16mm solid #d8cfae; }
+  .cell:last-child { border-right: 0; }
+  .cell .n { font-size: 12pt; font-weight: 700; color: #14181d; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .cell .n.zero { color: #b6bcc2; font-weight: 400; }
+  .cell .c { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5pt; letter-spacing: .14em; text-transform: uppercase; color: #6f7684; margin-top: .4mm; }
+  .fine { text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 6.2pt; color: #6f7684; letter-spacing: .06em; margin: 1.6mm 0 0; }
+  .fine b { color: #14181d; font-weight: 600; }
+
+  .spacer { flex: 1 1 auto; min-height: 0; }
+
+  /* ---- seal (required values, as small and quiet as allowed) ---- */
+  .seal { border-top: 0.3mm solid #14181d; padding-top: 2mm; }
+  .seal .cols { display: flex; gap: 5mm; align-items: flex-start; }
+  .seal .notes { flex: 1 1 auto; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.9pt; line-height: 1.35; color: #45525c; }
+  .seal .notes .h { font-size: 5.6pt; letter-spacing: .16em; text-transform: uppercase; color: #9a7b2d; margin-bottom: .6mm; }
+  .seal .notes code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 6pt; color: #14181d; background: #f2efe4; padding: 0 .7mm; }
+  .seal .sign { flex: 0 0 44mm; text-align: center; }
+  .seal .stamp { width: 15mm; height: 15mm; margin: 0 auto .8mm; border-radius: 50%; border: 0.5mm double #9a7b2d; color: #14181d; transform: rotate(-7deg); display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4pt; letter-spacing: .1em; text-transform: uppercase; line-height: 1.2; background: #fffdf6; }
+  .seal .stamp .big { font-size: 5.4pt; letter-spacing: .2em; font-weight: 700; }
+  .seal .sigline { border-top: 0.2mm solid #14181d; margin-top: .6mm; padding-top: .6mm; font-size: 5.8pt; }
+  .seal .sigline .role { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5pt; letter-spacing: .1em; text-transform: uppercase; color: #6f7684; }
+  .seal .finger { margin-top: 1mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 4.9pt; line-height: 1.25; color: #14181d; word-break: break-all; }
+  .seal .finger .l, .footnote .l { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.6pt; letter-spacing: .1em; text-transform: uppercase; color: #6f7684; }
+  .seal .prov { margin-top: 1.2mm; border-top: 0.16mm solid #d8cfae; padding-top: .8mm; }
+  .seal .prov .h { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.4pt; letter-spacing: .14em; text-transform: uppercase; color: #9a7b2d; margin-bottom: .5mm; }
+  .seal .prov td { padding: .2mm 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 5pt; color: #14181d; vertical-align: top; }
+  .seal .prov td.k { width: 19%; color: #6f7684; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.6pt; letter-spacing: .08em; text-transform: uppercase; }
+  .seal .prov .ok { color: #1d6b4f; font-weight: 700; }
+  .seal .prov .bad { color: #8c2b2b; font-weight: 700; }
+  .footnote { margin-top: 1mm; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 4.7pt; line-height: 1.3; color: #45525c; word-break: break-all; }
+  .pagefoot { margin-top: .8mm; display: flex; justify-content: space-between; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 4.6pt; letter-spacing: .1em; text-transform: uppercase; color: #8b949d; }
+
+  /* ---- annex sheets ---- */
+  .annexhead { display: flex; align-items: flex-end; justify-content: space-between; gap: 8mm; }
+  .annexhead .brand { font-size: 10pt; }
+  .annexhead .meta { max-width: 95mm; }
+  .annexfoot { margin-top: 3mm; padding-top: 2mm; border-top: 0.16mm solid #d8cfae; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.9pt; line-height: 1.4; color: #7a8590; display: flex; justify-content: space-between; gap: 6mm; }
+  h2 { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6.6pt; letter-spacing: .2em; text-transform: uppercase; color: #14181d; margin: 3mm 0 1.2mm; padding-bottom: .7mm; border-bottom: 0.16mm solid #9a7b2d; }
+  table { width: 100%; border-collapse: collapse; }
+  .findings th, .findings td { text-align: left; padding: .9mm 1.2mm; font-size: 7.4pt; vertical-align: top; border-bottom: 0.13mm solid #e6e1d3; }
+  .findings th { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.8pt; letter-spacing: .12em; text-transform: uppercase; color: #6f7684; font-weight: 600; }
+  .findings td.sev { width: 15mm; white-space: nowrap; }
+  .findings td.id { width: 19mm; text-align: right; }
+  .badge { display: inline-block; padding: .2mm 1.2mm; border-radius: .8mm; font-family: ui-sans-serif, system-ui, sans-serif; font-size: 5.4pt; font-weight: 700; letter-spacing: .06em; }
+  .b-critical { background: #f7dede; color: #8c2b2b; }
+  .b-high { background: #f9e4d8; color: #8c3f2b; }
+  .b-medium { background: #fbf0d2; color: #8a5a12; }
+  .b-low { background: #dfeee2; color: #1d6b4f; }
+  .b-info { background: #e0e9f2; color: #14181d; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .dim { color: #6f7684; }
+  .status { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 6pt; font-weight: 700; letter-spacing: .06em; white-space: nowrap; }
+  .s-pass { color: #1d6b4f; } .s-fail { color: #8c2b2b; } .s-not-tested, .s-skip { color: #6f7684; }
+`;
+
+function v4Emblem() {
+  let ticks = '';
+  const n = 96;
+  for (let i = 0; i < n; i++) {
+    const angle = (i * 360.0 / n).toFixed(2);
+    const y2 = i % 8 === 0 ? '9.5' : '6.5';
+    ticks += `<line class="tick" x1="50" y1="4" x2="50" y2="${y2}" transform="rotate(${angle} 50 50)"/>`;
+  }
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle class="ring" cx="50" cy="50" r="48"/>
+    <circle class="ring-gold" cx="50" cy="50" r="45"/>
+    ` + ticks + `
+    <circle class="ring-gold" cx="50" cy="50" r="38"/>
+    <circle class="ring" cx="50" cy="50" r="35" style="stroke-width:.22"/>
+    <text class="glyph" x="50" y="52" text-anchor="middle">S</text>
+  </svg>`;
+}
+
+function v4EstimateLines(v, charsPerLine) {
+  let n = 0;
+  for (const line of String(v ?? '').split('\n')) {
+    const runes = [...line].length;
+    let l = Math.trunc((runes + charsPerLine - 1) / charsPerLine);
+    if (l < 1) l = 1;
+    n += l;
+  }
+  return n;
+}
+
+function v4FindingHeightMM(f, v3) {
+  if (!v3) return 5 + 3.2 * v4EstimateLines(`${f.title ?? ''} ${f.evidence ?? ''}`, 90);
+  let title = String(f.title ?? '');
+  if (f.url) title += '\n' + f.url;
+  const meta = [];
+  if (f.cwe) meta.push(f.cwe);
+  if (f.parameter) meta.push('param: ' + f.parameter);
+  if (f.confidence) meta.push('confidence: ' + f.confidence);
+  if (meta.length > 0) title += '\n' + meta.join(' · ');
+  let evidence = String(f.evidence ?? '');
+  if (f.poc) evidence += '\npoc: ' + f.poc;
+  if (f.remediation) evidence += '\nfix: ' + f.remediation;
+  for (const ref of f.references || []) evidence += '\n' + ref;
+  return 2.4 + 3.1 * (v4EstimateLines(title, 60) + v4EstimateLines(evidence, 62));
+}
+
+function v4ChunkFindings(findings, v3, budgetMM) {
+  const sheets = [];
+  let cur = [];
+  let used = 0;
+  for (const f of findings) {
+    const h = v4FindingHeightMM(f, v3);
+    if (cur.length > 0 && used + h > budgetMM) {
+      sheets.push(cur);
+      cur = [];
+      used = 0;
+    }
+    cur.push(f);
+    used += h;
+  }
+  if (cur.length > 0) sheets.push(cur);
+  return sheets;
+}
+
+function v4ChunkCompliance(comps, budgetMM) {
+  const per = 4.0;
+  let max = Math.trunc(budgetMM / per);
+  if (max < 1) max = 1;
+  const sheets = [];
+  let rest = comps.slice();
+  while (rest.length > max) {
+    sheets.push(rest.slice(0, max));
+    rest = rest.slice(max);
+  }
+  if (rest.length > 0) sheets.push(rest);
+  return sheets;
+}
+
+function v4FindingRow(f, v3) {
+  const badge = `<span class="badge b-${severityClass(f.severity)}">${escapeHtml(String(f.severity || '').toUpperCase().trim())}</span>`;
+  if (!v3) {
+    return `      <tr><td class="sev">${badge}</td><td>${escapeHtml(f.title)}</td><td class="mono dim">${escapeHtml(f.evidence)}</td><td class="mono dim id">${escapeHtml(f.id)}</td></tr>\n`;
+  }
+  let title = escapeHtml(f.title);
+  if (f.url) title += `<br><span class="mono dim">${escapeHtml(f.url)}</span>`;
+  const meta = [];
+  if (f.cwe) meta.push(f.cwe);
+  if (f.parameter) meta.push('param: ' + f.parameter);
+  if (f.confidence) meta.push('confidence: ' + f.confidence);
+  if (meta.length > 0) title += `<br><span class="mono dim">${escapeHtml(meta.join(' · '))}</span>`;
+  let evidence = escapeHtml(f.evidence);
+  if (f.poc) evidence += `<br><span class="mono dim">poc: ${escapeHtml(f.poc)}</span>`;
+  if (f.remediation) evidence += `<br><span class="mono dim">fix: ${escapeHtml(f.remediation)}</span>`;
+  for (const ref of f.references || []) evidence += `<br><span class="mono dim">${escapeHtml(ref)}</span>`;
+  return `      <tr><td class="sev">${badge}</td><td>${title}</td><td class="mono dim">${evidence}</td><td class="mono dim id">${escapeHtml(f.id)}</td></tr>\n`;
+}
+
+// RenderHTMLMetaV4 mirrors internal/certificate/html_v4.go: one fixed A4
+// certificate page with an engraved look and a compact seal, then one A4 sheet
+// per annex chunk.
+function RenderHTMLMetaV4(a, m) {
+  const version = String(m.version || '').trim() || V4;
+  let signedAt = String(m.signedAt || '').trim();
+  if (!signedAt) signedAt = String(a.signed_at ?? '');
+  const v3 = version === V3 || version === V4;
+
+  const total = (a.counts?.critical || 0) + (a.counts?.high || 0) + (a.counts?.medium || 0) + (a.counts?.low || 0) + (a.counts?.info || 0);
+  const grade = String(a.grade || '').trim() || '—';
+  const verdict = String(a.verdict || '').trim() || '—';
+  const { head: verdictHead, detail: verdictDetail, tone: verdictTone } = splitVerdict(verdict);
+  let owaspText = `${a.owasp_pass}/10`;
+  if (version === V4 && a.profile === 'templates') owaspText = 'not assessed';
+  const hasAnnex = (a.findings || []).length > 0 || (a.compliance || []).length > 0;
+  const certID = String(m.certificateID || '').trim() || 'assigned on signing';
+
+  let capacityLine = '';
+  if (a.capacity) {
+    const cap = a.capacity;
+    const basis = cap.measured ? 'measured' : 'extrapolated';
+    const capNum = (v) => {
+      if (v <= 0) return '&mdash;';
+      const f = Math.floor(v);
+      const d = v - f;
+      const n = d > 0.5 ? f + 1 : d < 0.5 ? f : f % 2 === 0 ? f : f + 1;
+      return String(n);
+    };
+    capacityLine = `<p class="fine">CAPACITY <b>${capNum(cap.max_safe_rps)} req/s safe</b> · crash at <b>${capNum(cap.crash_rps)} req/s</b> (${basis}) · <b>${cap.estimated_crash_users} users</b> · ${escapeHtml(displayOrDash(cap.source))}</p>`;
+  }
+
+  const page1 = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sift — Security Assessment Certificate</title>
+<style>${V4_STYLE}</style>
+</head>
+<body>
+<div class="sheet">
+
+  <div class="masthead">
+    <div class="brand">SIFT<span>Evidence protocol</span></div>
+    <div class="meta">
+      Format <b>${escapeHtml(version)}</b><br>
+      Ed25519 <b>· offline verification</b><br>
+      Issued <b>${escapeHtml(displayTime(a.signed_at))}</b>
+    </div>
+  </div>
+  <div class="rule-double"></div>
+
+  <div class="hero">
+    <div class="emblem">${v4Emblem()}</div>
+    <h1>Security Assessment Certificate</h1>
+    <div class="kicker">${escapeHtml(displayOrDash(a.issuer))} &middot; sealed ${escapeHtml(displayTime(a.signed_at))}</div>
+  </div>
+
+  <div class="verdict">
+    <div class="grade-row"><div class="grade">${escapeHtml(grade)}</div><div class="grade-l">Grade</div></div>
+    <div class="v ${verdictTone}">${escapeHtml(verdictHead)}</div>
+    ${verdictDetailHTML(verdictDetail)}
+    <div class="target">${escapeHtml(displayOrDash(a.target))}</div>
+  </div>
+
+  <div class="strip">
+    <div class="cell"><div class="n">${a.risk_score}/100</div><div class="c">Risk score</div></div>
+    <div class="cell"><div class="n">${total}</div><div class="c">Findings</div></div>
+    <div class="cell"><div class="n">${owaspText}</div><div class="c">OWASP Top 10</div></div>
+    <div class="cell"><div class="n">${(a.covered || []).length}</div><div class="c">Tested families</div></div>
+    <div class="cell"><div class="n">${escapeHtml(displayOrDash(a.duration))}</div><div class="c">Duration</div></div>
+  </div>
+  <p class="fine">SEVERITY <b>C${a.counts?.critical || 0}</b> · <b>H${a.counts?.high || 0}</b> · <b>M${a.counts?.medium || 0}</b> · <b>L${a.counts?.low || 0}</b> · <b>I${a.counts?.info || 0}</b> &nbsp;&nbsp;·&nbsp;&nbsp; SCOPE ${escapeHtml(displayOrDash(a.scope))} &nbsp;&nbsp;·&nbsp;&nbsp; TOOL ${escapeHtml(displayOrDash(String(a.tool || '') + ' ' + String(a.tool_version || '')).trim() || '—')} &nbsp;&nbsp;·&nbsp;&nbsp; ANNEX ${hasAnnex ? 'INCLUDED' : 'NONE'}</p>
+${capacityLine}
+
+  <div class="spacer"></div>
+
+  <div class="seal">
+    <div class="cols">
+      <div class="notes">
+        <div class="h">What this document proves</div>
+        This assessment was sealed by the signing key below, and this page is the
+        sealed document: any edit to one byte fails verification. It does not prove
+        the target is secure or that the signer is an authority you trust.
+        <div class="h" style="margin-top:1.4mm">How to verify</div>
+        <code>sift certificate cert.json</code> or <code>cert.pdf</code> &middot; pin once with
+        <code>sift trust add --key &lt;issuer.pub&gt;</code> (an unpinned signer is INVALID
+        unless <code>--allow-unpinned</code>).
+      </div>
+      <div class="sign">
+        <div class="stamp">
+          <div class="big">SIFT</div>
+          <div>tamper-evident</div>
+          <div>evidence</div>
+        </div>
+        <div class="sigline">
+          ${escapeHtml(displayOrDash(a.issuer))}
+          <div class="role">Issuer of record &middot; sealed ${escapeHtml(displayTime(signedAt))}</div>
+        </div>
+        <div class="finger">
+          <div class="l">Signer key fingerprint (SHA-256)</div>
+          ${escapeHtml(groupHex(m.publicKey, 4))}
+        </div>
+        ${certHTMLQRBlock(m, a)}
+      </div>
+    </div>
+    ${certHTMLDataBlock(m)}
+    ${certHTMLProvenance(m)}
+    <div class="footnote">
+      <span class="l">Ed25519 signature</span>
+      ${escapeHtml(m.signature)}<br>
+      <span class="l">Document SHA-256 (this page, seal excluded)</span>
+      ${escapeHtml(groupHex(a.document_sha || '', 8))}<br>
+      <span class="l">Certificate id</span> ${escapeHtml(certID)}
+      &nbsp;&middot;&nbsp; <span class="l">Validity</span> ${escapeHtml(displayOrDash(m.validityPeriod))}
+      &nbsp;&middot;&nbsp; <span class="l">Previous</span> ${escapeHtml(shortHexGrouped(m.previousCertificateHash, 16))}
+    </div>
+    <div class="pagefoot">
+      <div>Sift &middot; ${escapeHtml(version)}</div>
+      <div>${escapeHtml(displayOrDash(a.target))}</div>
+    </div>
+  </div>
+
+</div>
+`;
+
+  if (!hasAnnex) return page1 + `</body>\n</html>`;
+
+  const findings = v4ChunkFindings(a.findings || [], v3, 205);
+  const comps = v4ChunkCompliance(a.compliance || [], 205);
+  const totalSheets = findings.length + comps.length;
+  let annex = '';
+  let sheet = 0;
+  const annexHead = (kind) => {
+    sheet++;
+    annex += `<div class="sheet">
+  <div class="annexhead">
+    <div class="brand">SIFT<span>Annex to the certificate</span></div>
+    <div class="meta">
+      ${escapeHtml(displayOrDash(a.target))}<br>
+      ${escapeHtml(displayTime(a.signed_at))} &middot; ${kind}<br>
+      page ${sheet + 1} of ${totalSheets + 1}
+    </div>
+  </div>
+  <div class="rule-double"></div>
+`;
+  };
+  const annexFoot = () => {
+    annex += `  <div class="spacer"></div>
+  <div class="annexfoot">
+    <div>This annex is part of the same signed document as the certificate page.
+    Categories not listed here were not tested and are not claimed to pass.</div>
+    <div>Sift &middot; ${escapeHtml(version)}</div>
+  </div>
+</div>
+`;
+  };
+  for (const chunk of findings) {
+    annexHead('findings');
+    annex += `  <h2 style="margin-top:3mm">Findings</h2>
+  <table class="findings">
+    <thead><tr><th>Severity</th><th>Title</th><th>Evidence</th><th style="text-align:right">ID</th></tr></thead>
+    <tbody>
+`;
+    for (const f of chunk) annex += v4FindingRow(f, v3);
+    annex += `    </tbody>
+  </table>
+`;
+    annexFoot();
+  }
+  for (const chunk of comps) {
+    annexHead('compliance');
+    annex += `  <h2 style="margin-top:3mm">Compliance mapping</h2>
+  <table class="findings">
+    <thead><tr><th>Framework</th><th>Control</th><th>Title</th><th>Status</th></tr></thead>
+    <tbody>
+`;
+    for (const ctl of chunk) {
+      annex += `      <tr><td>${escapeHtml(ctl.framework)}</td><td class="mono dim">${escapeHtml(ctl.id)}</td><td>${escapeHtml(ctl.title)}</td><td class="status s-${statusClass(ctl.status)}">${escapeHtml(String(ctl.status || '').toUpperCase().trim())}</td></tr>\n`;
+    }
+    annex += `    </tbody>
+  </table>
+`;
+    annexFoot();
+  }
+
+  return page1 + annex + `</body>\n</html>`;
 }
 
 // ----- QR encoder: a faithful port of internal/sealqr (ECM = M) -----
@@ -910,18 +1319,30 @@ function qrDataURI(text) {
 
 /* --------------------------- certificate HTML blocks --------------------------- */
 
+// DefaultVerifyURL is the public Trust Portal, where the seal's QR points when
+// the certificate carries no verify URL of its own.
+const DEFAULT_VERIFY_URL = 'https://asadbekabdulboqiyev.github.io/verify/';
+
+// queryEscape reproduces Go's url.QueryEscape: space becomes '+', and the
+// characters encodeURIComponent leaves alone but Go escapes ('!()* etc.) are
+// escaped too.
+function queryEscape(s) {
+  return encodeURIComponent(String(s))
+    .replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, '+');
+}
+
 function certQRPayloadMeta(m, a) {
   const verifyURL = String(m.verifyURL || '').trim();
   if (verifyURL) return verifyURL;
-  // Go marshals a map with its keys sorted, so reproduce that order exactly.
+  // A reference URL (see the Go certQRPayloadMeta): the QR opens the verifier
+  // and names the certificate; it carries no signature.
   const id = String(m.certificateID || '').trim();
-  const sha = String(a.documentSHA || '').trim();
+  const sha = String(a.document_sha || '').trim();
+  let ref = `${DEFAULT_VERIFY_URL}#cert=${queryEscape(id)}&sha=${queryEscape(sha)}`;
   const target = String(a.target || '').trim();
-  const full = `{"id":${goQuote(id)},"sha":${goQuote(sha)},"target":${goQuote(target)},"type":"sift.certificate","v":1}`;
-  if (full.length > 280) {
-    return `{"id":${goQuote(id)},"sha":${goQuote(sha)},"type":"sift.certificate","v":1}`;
-  }
-  return full;
+  if (target && ref.length + target.length < 170) ref += `&target=${queryEscape(target)}`;
+  return ref;
 }
 
 function certHTMLQRBlock(m, a) {
@@ -990,6 +1411,9 @@ function RenderHTMLMeta(a, m) {
   const version = String(m.version || '').trim() || VersionV3;
   let signedAt = String(m.signedAt || '').trim();
   if (!signedAt) signedAt = String(a.signed_at || '');
+
+  // v4 has its own layout; the v3 branch below is frozen forever.
+  if (version === V4) return RenderHTMLMetaV4(a, m);
 
   const v3 = version === VersionV3;
   const findingsRows = [];

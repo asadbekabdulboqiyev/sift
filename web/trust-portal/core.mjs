@@ -170,6 +170,21 @@ export function parseUrlPayload(raw, depth = 0) {
     };
   }
 
+  // The seal's QR opens this page with a certificate reference (#cert=…&sha=…):
+  // it names a certificate but carries no signature, so it is explained, never
+  // verified.
+  const certId = get('cert');
+  if (certId) {
+    return {
+      certificateRef: {
+        id: String(certId).trim(),
+        sha: String(get('sha') || '').trim(),
+        target: String(get('target') || '').trim(),
+      },
+      source: 'url-certificate-reference',
+    };
+  }
+
   const digest = get('digest');
   const sig = get('sig');
   const issuer = get('issuer');

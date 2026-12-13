@@ -40,6 +40,8 @@ func Verify(c *Certificate) error {
 		return verifyV2(c, pub, sig)
 	case VersionV3:
 		return verifyV3(c, pub, sig)
+	case VersionV4:
+		return verifyV4(c, pub, sig)
 	default:
 		return fmt.Errorf("certificate: unsupported version %q", c.Version)
 	}
@@ -114,6 +116,13 @@ func verifyV2(c *Certificate, pub ed25519.PublicKey, sig []byte) error {
 // v3 canonical assessment, then the same document and envelope integrity rules.
 func verifyV3(c *Certificate, pub ed25519.PublicKey, sig []byte) error {
 	return verifyEnvelopeSigned(c, pub, sig, canonicalV3)
+}
+
+// verifyV4 checks the ss-cert/v4 signed payload (v3 semantics) and the v4
+// rendered layout: the stored page must be the exact v4 rendering, and the
+// seal must display the signed values.
+func verifyV4(c *Certificate, pub ed25519.PublicKey, sig []byte) error {
+	return verifyEnvelopeSigned(c, pub, sig, canonicalV4)
 }
 
 func verifyEnvelopeSigned(c *Certificate, pub ed25519.PublicKey, sig []byte, canonicalize func(*Certificate) ([]byte, error)) error {
@@ -328,7 +337,7 @@ func validateEnvelope(c *Certificate) error {
 			return fmt.Errorf("certificate: previous_certificate_hash is not hex: %w", err)
 		}
 	}
-	if c.Version == VersionV2 || c.Version == VersionV3 {
+	if c.Version == VersionV2 || c.Version == VersionV3 || c.Version == VersionV4 {
 		// Both values are signed in v2/v3, so this is a consistency rule
 		// rather than a security boundary: the seal and the assessment must
 		// not claim two different signing times.

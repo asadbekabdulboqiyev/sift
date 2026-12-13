@@ -86,6 +86,8 @@ func cmdCertificate() {
 	fs.StringVar(&certPath, "cert", "", "certificate file to verify")
 	fs.BoolVar(&explain, "explain", false, "explain what the certificate is and how to get/check one")
 	fs.BoolVar(&quiet, "quiet", false, "only print the result, not the next steps")
+	var v4Layout bool
+	fs.BoolVar(&v4Layout, "v4", false, "issue with the ss-cert/v4 layout (fixed A4 sheets, paginated annex); the signed payload semantics are v3's")
 	fs.StringVar(&trustPath, "trust-store", "", "issuer trust store (JSON file or key directory); default: $SIFT_HOME/trust.json when it exists")
 	// F-02: secure default at the CLI layer; the certificate library keeps its
 	// explicit requireAnchor parameter unchanged for other callers.
@@ -209,7 +211,7 @@ func cmdCertificate() {
 		fatal(fmt.Errorf("no input file. Try:\n  Sift certificate pentest.json    # issue\n  Sift certificate cert.json       # verify\n  Sift certificate --explain      # what is this?"))
 	}
 
-	issueCertificate(from, out, format, keyPath, issuer, quiet, tr, bundleOut)
+	issueCertificate(from, out, format, keyPath, issuer, quiet, tr, bundleOut, v4Layout)
 }
 
 // hasCertFlags reports whether the operator passed any flag at all, so a bare
@@ -279,7 +281,7 @@ func detectCertificateInput(path string) (certificateInput, error) {
 	return inputUnknown, fmt.Errorf("%s is JSON but not a file we can use — expected a pentest report (needs \"target\"), a certificate (needs \"assessment\"+\"signature\"), or an attestation bundle (needs \"format\":%q)", path, attest.FormatID)
 }
 
-func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr transparency.Config, bundleOut string) {
+func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr transparency.Config, bundleOut string, v4Layout bool) {
 	raw, err := os.ReadFile(filepath.Clean(from)) // #nosec G304 -- path is an operator-selected pentest report file
 	if err != nil {
 		fatal(fmt.Errorf("read report: %w", err))
@@ -317,7 +319,11 @@ func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr 
 		fmt.Fprintf(os.Stderr, "sealing key created: %s (mode 0600)\n", keyPath)
 	}
 
-	cert, err := certificate.Issue(kp, a, "", "")
+	issue := certificate.Issue
+	if v4Layout {
+		issue = certificate.IssueV4
+	}
+	cert, err := issue(kp, a, "", "")
 	if err != nil {
 		fatal(fmt.Errorf("sign certificate: %w", err))
 	}

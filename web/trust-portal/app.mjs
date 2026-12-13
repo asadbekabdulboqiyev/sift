@@ -2232,11 +2232,11 @@ function init() {
   });
 
   const initial = parseUrlPayload(location.href);
-  if (!initial.error && (initial.bundleText || initial.detached)) handlePayload(location.href);
+  if (!initial.error && (initial.bundleText || initial.detached || initial.certificateRef)) handlePayload(location.href);
 
   window.addEventListener('hashchange', () => {
     const p = parseUrlPayload(location.href);
-    if (!p.error && (p.bundleText || p.detached)) handlePayload(location.href);
+    if (!p.error && (p.bundleText || p.detached || p.certificateRef)) handlePayload(location.href);
   });
 }
 

@@ -175,6 +175,24 @@ the key was usable at `signed_at`.
 - `scripts/pwa-offline-test.mjs`: installs the worker, reloads offline,
   and verifies a certificate end to end while completely offline.
 
+### 14. ss-cert/v4 layout
+
+- v3's layout is frozen forever (its CSS is inside the signed body). v4 keeps
+  v3's signed payload semantics exactly and changes only the bound document:
+  one fixed A4 certificate page with a premium engraved design and a compact
+  seal that stays inside the printed frame, and one A4 sheet per annex chunk
+  with its own masthead, table header and page number.
+- `IssueV4`, `SignV4`, `canonicalV4`, `verifyV4`, `RenderHTMLMetaV4`; the CLI
+  gets `--v4`. The JS verifier ports the v4 renderer byte-exactly (fuzz-checked),
+  and v3 documents keep verifying against their frozen renderer.
+
+### 15. Comparisons against the reference giants
+
+- `scripts/json-enc-compare.mjs` (Go encoding/json), `scripts/time-parse-compare.mjs`
+  (Go time), `scripts/qr-matrix-compare.mjs` (Go sealqr + jsQR scan round-trip),
+  `scripts/fuzz-cert-render.mjs` (Go HTML renderer). Each found and fixed real
+  divergences; `scripts/full-benchmark.mjs` aggregates them into BENCHMARK.md.
+
 ---
 
 ## Remaining: external security audit

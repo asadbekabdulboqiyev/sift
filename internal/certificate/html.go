@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"net/url"
 	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
@@ -120,17 +121,25 @@ func certHTMLQRBlock(m DocumentMeta, a Assessment) string {
 	return `<p style="margin:8px 0 0;text-align:center"><img src="` + uri + `" alt="Verification QR" width="112" height="112" style="border:1px solid #d8e0e8;border-radius:6px;background:#fff"><br><span style="font-size:6px;letter-spacing:.08em;text-transform:uppercase;color:#6b7785">SCAN TO VERIFY · LIVE CRYPTOGRAPHIC CHECK</span></p>`
 }
 
+// DefaultVerifyURL is the public Trust Portal. The seal's QR points here when
+// the certificate carries no verify URL of its own, so scanning it with any
+// phone opens the verifier instead of showing raw JSON.
+const DefaultVerifyURL = "https://asadbekabdulboqiyev.github.io/verify/"
+
 func certQRPayloadMeta(cMeta DocumentMeta, a Assessment) string {
 	if v := strings.TrimSpace(cMeta.VerifyURL); v != "" {
 		return v
 	}
-	payload := map[string]any{"v": 1, "type": "sift.certificate", "id": strings.TrimSpace(cMeta.CertificateID), "sha": strings.TrimSpace(a.DocumentSHA), "target": strings.TrimSpace(a.Target)}
-	b, _ := json.Marshal(payload)
-	if len(b) > 280 {
-		payload = map[string]any{"v": 1, "type": "sift.certificate", "id": strings.TrimSpace(cMeta.CertificateID), "sha": strings.TrimSpace(a.DocumentSHA)}
-		b, _ = json.Marshal(payload)
+	// A reference URL: the QR cannot carry the certificate itself (it is far
+	// larger than one code), but it can open the verifier and name what was
+	// scanned. The portal explains that a reference is not evidence.
+	id := strings.TrimSpace(cMeta.CertificateID)
+	sha := strings.TrimSpace(a.DocumentSHA)
+	ref := DefaultVerifyURL + "#cert=" + url.QueryEscape(id) + "&sha=" + url.QueryEscape(sha)
+	if tg := strings.TrimSpace(a.Target); tg != "" && len(ref)+len(tg) < 170 {
+		ref += "&target=" + url.QueryEscape(tg)
 	}
-	return string(b)
+	return ref
 }
 
 // RenderHTMLMeta renders the certificate with the full post-signing metadata.
@@ -144,6 +153,13 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 	signedAt := m.SignedAt
 	if strings.TrimSpace(signedAt) == "" {
 		signedAt = a.SignedAt
+	}
+
+	// v4 has its own layout (fixed A4 sheets, compact seal, paginated annex).
+	// v3's branch below is frozen forever: changing it would invalidate every
+	// v3 certificate already issued.
+	if version == VersionV4 {
+		return RenderHTMLMetaV4(a, m)
 	}
 
 	// v3 renders the full evidence tuple; v1/v2 keep their exact rows so

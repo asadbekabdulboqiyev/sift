@@ -54,6 +54,14 @@ const VersionV2 = "ss-cert/v2"
 // "unsupported version".
 const VersionV3 = "ss-cert/v3"
 
+// VersionV4 keeps v3's signed payload semantics byte for byte (same canonical
+// assessment, same envelope fields) and changes only the rendered layout: the
+// seal is compact enough to stay inside the A4 frame, and the annex is split
+// into explicit A4 sheets so a long findings list paginates cleanly instead of
+// flowing into an unbounded sheet. v3's renderer stays frozen forever: a v3
+// document verifies against the exact page it was signed with.
+const VersionV4 = "ss-cert/v4"
+
 // Finding is one assessed defect. The fields after Evidence are ss-cert/v3
 // additions: they carry what the scanner and template engines actually
 // produced, and are omitted when empty so v1/v2 canonical payloads are
@@ -507,6 +515,12 @@ func SignV3(kp *attest.Keypair, a Assessment, boundHTML string, env Envelope) (*
 	return signEnvelope(kp, a, boundHTML, env, VersionV3, canonicalV3)
 }
 
+// SignV4 seals an assessment as ss-cert/v4: the v3 signed payload exactly,
+// with the new paginated layout bound into the document hash.
+func SignV4(kp *attest.Keypair, a Assessment, boundHTML string, env Envelope) (*Certificate, error) {
+	return signEnvelope(kp, a, boundHTML, env, VersionV4, canonicalV4)
+}
+
 func signEnvelope(kp *attest.Keypair, a Assessment, boundHTML string, env Envelope, version string, canonicalize func(*Certificate) ([]byte, error)) (*Certificate, error) {
 	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
 		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
@@ -566,6 +580,13 @@ func canonicalV3(c *Certificate) ([]byte, error) {
 	return canonicalEnvelope(c, assessment)
 }
 
+// canonicalV4 is the ss-cert/v4 signed payload: identical semantics to v3.
+// The version string inside the envelope is what distinguishes the two, so a
+// v4 certificate can never be mistaken for a v3 one.
+func canonicalV4(c *Certificate) ([]byte, error) {
+	return canonicalV3(c)
+}
+
 // canonicalEnvelope marshals the signed envelope around an already-canonical
 // assessment. json.RawMessage keeps the assessment's exact byte form.
 func canonicalEnvelope(c *Certificate, assessment []byte) ([]byte, error) {
@@ -603,6 +624,8 @@ func SignedPayload(c *Certificate) ([]byte, error) {
 		return canonicalV2(c)
 	case VersionV3:
 		return canonicalV3(c)
+	case VersionV4:
+		return canonicalV4(c)
 	default:
 		return nil, fmt.Errorf("certificate: unsupported version %q", c.Version)
 	}
@@ -632,7 +655,7 @@ func signedCertificateID(c *Certificate) string {
 		return ""
 	}
 	input := c.Signature + "\x00" + c.PublicKey + "\x00" + c.Assessment.SignedAt + "\x00" + c.Assessment.Target
-	if c.Version == VersionV2 || c.Version == VersionV3 {
+	if c.Version == VersionV2 || c.Version == VersionV3 || c.Version == VersionV4 {
 		input += "\x00" + c.PreviousCertificateHash + "\x00" + c.ExperimentReference + "\x00" + c.ValidityPeriod
 	} else {
 		// The historical v1 formula always appended three NUL-delimited

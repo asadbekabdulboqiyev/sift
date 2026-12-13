@@ -193,6 +193,14 @@ func main() {
 		}
 		save(filepath.Join(dir, "genuine.json"), *cert)
 
+		// The ss-cert/v4 layout: same signed payload semantics, fixed A4
+		// sheets with a paginated annex.
+		certV4, err := certificate.IssueV4(kp, sampleAssessment(), "", "exp-demo-0001")
+		if err != nil {
+			panic(err)
+		}
+		save(filepath.Join(dir, "v4.json"), *certV4)
+
 		// An attached revocation: signed by the same issuer over the
 		// certificate's canonical signed payload. The field is outside the
 		// certificate's own signed payload, so the seal still verifies.
