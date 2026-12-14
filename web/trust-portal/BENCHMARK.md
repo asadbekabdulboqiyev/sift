@@ -6,21 +6,21 @@ result was produced by running the comparison, not by asserting it.
 
 - Date: 2026-12-14
 - Environment: Node v26.7.0, Go go1.26.12 darwin/arm64, darwin arm64
-- Built page SHA-256: `2205975985f4b85a8261bcfd80041d4f5eed460d5488d2662247ad4b150325ac`
+- Built page SHA-256: `d0cbd32cfdb1db1c392be3f372b89589d34d9298fd0d2a24e92dc3e1bfacb510`
 - VPMP verifier SHA-256: `5d306ccb017861f904d9dd2f39dacb6267a368cf1465f00b036821ca0c54db37`
 
 | # | Comparison | Giant / reference | Result | Time | Evidence |
 |---|---|---|---|---|---|
 | 1 | JSON string/float encoding vs Go encoding/json | Go encoding/json | ✅ PASS | 0.2s | `json-enc-compare: OK — 68528 values encode identically (5000 random floats)` |
-| 2 | HTML renderer differential fuzz vs Go | internal/certificate.RenderHTMLMeta | ✅ PASS | 0.7s | `fuzz-cert-render: OK — 150 random certificates render byte-identically in Go and JS (seed 42)` |
-| 3 | QR encoder matrices vs Go sealqr (versions, masks, format bits) | internal/sealqr | ✅ PASS | 0.7s | `qr-matrix-compare: OK — 234 QR matrices are identical to Go, and 40 scan back with jsQR (seed 1)` |
+| 2 | HTML renderer differential fuzz vs Go | internal/certificate.RenderHTMLMeta | ✅ PASS | 0.8s | `fuzz-cert-render: OK — 150 random certificates render byte-identically in Go and JS (seed 42)` |
+| 3 | QR encoder matrices vs Go sealqr (versions, masks, format bits) | internal/sealqr | ✅ PASS | 0.8s | `qr-matrix-compare: OK — 234 QR matrices are identical to Go, and 40 scan back with jsQR (seed 1)` |
 | 4 | Timestamp and duration parsing vs Go time | Go time.Parse / ParseDuration | ✅ PASS | 0.1s | `time-parse-compare: OK — 822 inputs parse identically (300 random, seed 3)` |
 | 5 | RFC 6962 Merkle property tests (independent reference) | RFC 6962 / certificate-transparency-go | ✅ PASS | 0.5s | `ℹ tests 59 ℹ pass 59 ℹ fail 0` |
 | 6 | Ed25519 malleability / small-order key (Go and JS) | Wycheproof / RFC 8032 | ✅ PASS | 0.5s | `genuine=true malleated=false zeroKey=false` |
-| 7 | Go↔JS certificate verdict parity (payload, verdicts, trust, translog) | internal/certificate (Go reference) | ✅ PASS | 4.9s | `                    on every case, including the HTML renderer.` |
-| 8 | Go certificate package tests | internal/certificate | ✅ PASS | 0.1s | `ok  	github.com/asadbekabdulboqiyev/sift/internal/certificate	(cached)` |
-| 9 | Reproducible build (two builds, one hash) | — | ✅ PASS | 0.2s | `reproducible-build: OK — two builds hash to 2205975985f4b85a8261bcfd80041d4f5eed460d5488d2662247ad4b150325ac` |
-| 10 | Cross-browser verification (Chromium, Firefox, WebKit) | three browser engines | ✅ PASS | 88.1s | `=== Cross-browser test: ALL PASS ===` |
+| 7 | Go↔JS certificate verdict parity (payload, verdicts, trust, translog) | internal/certificate (Go reference) | ✅ PASS | 5.1s | `                    on every case, including the HTML renderer.` |
+| 8 | Go certificate package tests | internal/certificate | ✅ PASS | 0.2s | `ok  	github.com/asadbekabdulboqiyev/sift/internal/certificate	(cached)` |
+| 9 | Reproducible build (two builds, one hash) | — | ✅ PASS | 0.3s | `reproducible-build: OK — two builds hash to d0cbd32cfdb1db1c392be3f372b89589d34d9298fd0d2a24e92dc3e1bfacb510` |
+| 10 | Cross-browser verification (Chromium, Firefox, WebKit) | three browser engines | ✅ PASS | 88.3s | `=== Cross-browser test: ALL PASS ===` |
 | 11 | Accessibility (axe-core, WCAG 2.0/2.1 AA) | WCAG | ✅ PASS | 3.9s | `=== A11Y RESULT: PASS ===` |
 | 12 | PWA offline install and offline verification | — | ✅ PASS | 0.5s | `pwa-offline-test: OK` |
 

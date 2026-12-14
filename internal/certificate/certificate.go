@@ -447,15 +447,6 @@ func documentSHA(html string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// pagePrefix is the part of a printable page that the seal does not own: the
-// document body the reader actually sees before the seal block.
-func pagePrefix(html string) string {
-	if i := strings.Index(html, `<div class="seal">`); i >= 0 {
-		return html[:i]
-	}
-	return html
-}
-
 // VerifyEmbeddedPage checks that the visible body of the printable page is the
 // signed document stored in the certificate. The seal is excluded because it
 // displays the signature, but everything before it must be byte-identical:
@@ -467,7 +458,9 @@ func VerifyEmbeddedPage(page string, c *Certificate) error {
 	if c == nil || strings.TrimSpace(c.HTML) == "" {
 		return nil
 	}
-	if pagePrefix(page) != pagePrefix(c.HTML) {
+	// Compare the whole page with the seal removed, not just the part before
+	// it: the annex after the seal is part of the signed document too.
+	if stripSeal(page) != stripSeal(c.HTML) {
 		return fmt.Errorf("certificate: the visible page was altered after signing - its body does not match the signed document")
 	}
 	return nil
