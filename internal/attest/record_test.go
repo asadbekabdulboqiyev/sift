@@ -56,6 +56,37 @@ func TestCanonicalRecordShape(t *testing.T) {
 	}
 }
 
+// An empty nonce must encode to exactly the vpmp/v1 bytes; a present one
+// adds one member and changes the leaf (and therefore nothing about v1).
+func TestCanonicalRecordNonce(t *testing.T) {
+	v1 := Record{Seq: 1, Worker: "w1", StartNS: 1000, LatencyNS: 5, Status: 200, Bytes: 10}
+	withNonce := v1
+	withNonce.Nonce = "00ff"
+	plain, err := CanonicalRecord(v1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonced, err := CanonicalRecord(withNonce)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"bytes":10,"latency_ns":5,"nonce":"00ff","seq":1,"start_ns":1000,"status":200,"worker":"w1"}`
+	if string(nonced) != want {
+		t.Fatalf("canonical record =\n  %s\nwant\n  %s", nonced, want)
+	}
+	if string(plain) != `{"bytes":10,"latency_ns":5,"seq":1,"start_ns":1000,"status":200,"worker":"w1"}` {
+		t.Fatalf("an empty nonce changed the v1 leaf: %s", plain)
+	}
+
+	for _, bad := range []string{"XYZ", "abc", "00FF", strings.Repeat("ab", 33)} {
+		r := v1
+		r.Nonce = bad
+		if _, err := CanonicalRecord(r); err == nil {
+			t.Fatalf("nonce %q was accepted", bad)
+		}
+	}
+}
+
 func TestRecordDigestIsIndexBound(t *testing.T) {
 	r := Record{Seq: 1, Worker: "w1", LatencyNS: 5}
 	d0, err := RecordDigest(0, r)

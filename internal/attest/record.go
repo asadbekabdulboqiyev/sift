@@ -60,6 +60,11 @@ type Record struct {
 	// Bytes is the number of response bytes attributed to the request. Zero is
 	// valid and means "not recorded" or "empty response".
 	Bytes int64 `json:"bytes"`
+	// Nonce is the target's signed per-epoch code echoed by this request, as
+	// lowercase hex. It is empty in vpmp/v1 evidence (where it is not part of
+	// the leaf at all) and required by vpmp/v2, where it proves the request
+	// reached a target that issued that code.
+	Nonce string `json:"nonce,omitempty"`
 }
 
 // Limits on record fields. They are generous but finite so that a malformed or
@@ -78,6 +83,17 @@ const (
 	// DefaultMaxSamplesTotal is the whole-file record cap.
 	DefaultMaxSamplesTotal = 10_000_000
 )
+
+// isLowerHex reports whether s is non-empty lowercase hexadecimal.
+func isLowerHex(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return len(s)%2 == 0
+}
 
 // Validate reports whether the record is well formed. A negative latency is
 // rejected here: it would mean the response arrived before it was sent, and
@@ -101,6 +117,10 @@ func (r Record) Validate() error {
 		return fmt.Errorf("record: bytes %d is negative", r.Bytes)
 	case r.Status < 0 || r.Status > MaxStatus:
 		return fmt.Errorf("record: status %d is outside 0..%d", r.Status, MaxStatus)
+	case len(r.Nonce) > 64:
+		return fmt.Errorf("record: nonce is %d bytes, limit is 64", len(r.Nonce))
+	case r.Nonce != "" && !isLowerHex(r.Nonce):
+		return errors.New("record: nonce is not lowercase hex")
 	}
 	return nil
 }
@@ -116,14 +136,24 @@ func CanonicalRecord(r Record) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return encode(cObject{
+	obj := cObject{
 		"bytes":      cInt(r.Bytes),
 		"latency_ns": cInt(r.LatencyNS),
 		"seq":        cUint(r.Seq),
 		"start_ns":   cInt(r.StartNS),
 		"status":     cInt(int64(r.Status)),
 		"worker":     worker,
-	}), nil
+	}
+	// vpmp/v1 leaves have no nonce member at all: an empty nonce must encode
+	// to exactly the same bytes as before.
+	if r.Nonce != "" {
+		nonce, err := cstr(r.Nonce)
+		if err != nil {
+			return nil, err
+		}
+		obj["nonce"] = nonce
+	}
+	return encode(obj), nil
 }
 
 // RecordDigest returns the SHA-256 leaf hash of a record at the given index, as
