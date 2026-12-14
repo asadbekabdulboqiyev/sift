@@ -48,12 +48,12 @@ echo "target is healthy: http://$TARGET/health"
 say "1/2  verifiable measurement (seal, verify, tamper, restore)"
 DEMO_URL="http://$TARGET/health" bash scripts/demo-verified.sh
 
-say "2/2  URL safety check (local heuristics; verdict is advisory, not a guarantee)"
+say "2/2  URL safety check (offline heuristics; verdict is advisory, not a guarantee)"
 check() {
   local url="$1"
   local out code verdict
   set +e
-  out="$("$WORK/sift" urlcheck "$url" --json 2>/dev/null)"
+  out="$("$WORK/sift" urlcheck "$url" --offline --json 2>/dev/null)"
   code=$?
   set -e
   verdict="$(printf '%s' "$out" | sed -n 's/.*"verdict": *"\([A-Z]*\)".*/\1/p' | head -1)"

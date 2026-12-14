@@ -55,8 +55,8 @@ It starts its own local target and shows:
 - **URL safety**: a benign link (`SAFE`), a look-alike login page (`RISKY`,
   risk 100), a typosquat (`CAUTION`), and a Cyrillic homograph (`RISKY`, 92).
 
-Nothing here touches third-party systems; everything runs on the presenter's
-machine.
+The URL check runs with `--offline` in this demo, so nothing touches
+third-party systems; everything runs on the presenter's machine.
 
 ## Evidence it is real
 

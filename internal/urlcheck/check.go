@@ -94,10 +94,22 @@ var (
 	}
 )
 
+// Options controls the optional network checks.
+type Options struct {
+	// Offline disables DNS, RDAP and the HTTP fetch: only string heuristics
+	// run, and nothing leaves the machine.
+	Offline bool
+}
+
 // Check inspects raw for phishing and safety signals using local heuristics.
 // It never contacts the target beyond an optional HEAD/GET probe and makes no
 // promise that a URL is safe: the verdict is advisory, not a guarantee.
 func Check(ctx context.Context, raw string) Result {
+	return CheckWithOptions(ctx, raw, Options{})
+}
+
+// CheckWithOptions is Check with the optional network checks controlled.
+func CheckWithOptions(ctx context.Context, raw string, opts Options) Result {
 	now := time.Now().UTC().Format(time.RFC3339)
 	resp := Result{OK: true, CheckedAt: now, Checks: []Item{}}
 	normalized := strings.TrimSpace(raw)
@@ -314,17 +326,21 @@ func Check(ctx context.Context, raw string) Result {
 	} else {
 		add("Port", "pass", "Uses standard web port.", 0)
 	}
-	lookupCtx, cancelLookup := context.WithTimeout(ctx, 3*time.Second)
-	defer cancelLookup()
-	ips, dnsErr := net.DefaultResolver.LookupIPAddr(lookupCtx, host)
-	if dnsErr != nil {
-		add("DNS resolution", "warn", "Domain did not resolve (or DNS lookup failed). This may be temporary, but unreachable domains are risky.", 15)
+	if opts.Offline {
+		add("DNS resolution", "info", "Skipped in offline mode: nothing is looked up.", 0)
 	} else {
-		add("DNS resolution", "pass", fmt.Sprintf("Domain resolves (%d address(es)).", len(ips)), 0)
-		for _, a := range ips {
-			if isPrivateIP(a.IP) {
-				add("Resolved address", "warn", "Domain resolves to a private/local IP address. Unusual for public websites.", 10)
-				break
+		lookupCtx, cancelLookup := context.WithTimeout(ctx, 3*time.Second)
+		defer cancelLookup()
+		ips, dnsErr := net.DefaultResolver.LookupIPAddr(lookupCtx, host)
+		if dnsErr != nil {
+			add("DNS resolution", "warn", "Domain did not resolve (or DNS lookup failed). This may be temporary, but unreachable domains are risky.", 15)
+		} else {
+			add("DNS resolution", "pass", fmt.Sprintf("Domain resolves (%d address(es)).", len(ips)), 0)
+			for _, a := range ips {
+				if isPrivateIP(a.IP) {
+					add("Resolved address", "warn", "Domain resolves to a private/local IP address. Unusual for public websites.", 10)
+					break
+				}
 			}
 		}
 	}
@@ -336,18 +352,24 @@ func Check(ctx context.Context, raw string) Result {
 		err    error
 	}
 	rdapCh := make(chan rdapOut, 1)
-	go func() {
-		if ip != nil || strings.HasSuffix(host, ".local") {
-			rdapCh <- rdapOut{days: -1, err: errors.New("skip")}
-			return
-		}
-		rdapCtx, cancelRDAP := context.WithTimeout(ctx, 3*time.Second)
-		days, source, err := lookupDomainAgeDays(rdapCtx, host)
-		cancelRDAP()
-		rdapCh <- rdapOut{days: days, source: source, err: err}
-	}()
 	httpCh := make(chan httpCheckResult, 1)
-	go func() { httpCh <- checkURLHTTP(ctx, u) }()
+	if opts.Offline {
+		add("Network checks", "info", "Skipped in offline mode: no domain-age lookup and no HTTP request.", 0)
+		rdapCh <- rdapOut{days: -1, err: errors.New("skip")}
+		httpCh <- httpCheckResult{}
+	} else {
+		go func() {
+			if ip != nil || strings.HasSuffix(host, ".local") {
+				rdapCh <- rdapOut{days: -1, err: errors.New("skip")}
+				return
+			}
+			rdapCtx, cancelRDAP := context.WithTimeout(ctx, 3*time.Second)
+			days, source, err := lookupDomainAgeDays(rdapCtx, host)
+			cancelRDAP()
+			rdapCh <- rdapOut{days: days, source: source, err: err}
+		}()
+		go func() { httpCh <- checkURLHTTP(ctx, u) }()
+	}
 	rdap := <-rdapCh
 	if ip == nil && !strings.HasSuffix(host, ".local") {
 		if rdap.err == nil && rdap.days >= 0 {

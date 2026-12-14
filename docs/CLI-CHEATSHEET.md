@@ -96,7 +96,7 @@ sift urlcheck https://suspicious.example
 sift urlcheck https://suspicious.example --json
 ```
 
-Local heuristics only. Exit code `0` = SAFE/CAUTION, `1` = RISKY/INVALID/error.
+String heuristics; by default it also resolves DNS, looks up the domain age (RDAP) and fetches the URL once. `--offline` disables all network access. Exit code `0` = SAFE/CAUTION, `1` = RISKY/INVALID/error.
 It is advisory, never a guarantee that a link is safe.
 
 ## Digital Twin (capacity simulation)

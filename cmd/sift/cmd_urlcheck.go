@@ -13,6 +13,7 @@ import (
 
 func cmdURLCheck() {
 	jsonOut := false
+	offline := false
 	timeout := 8 * time.Second
 	var pos []string
 	args := os.Args[2:]
@@ -21,6 +22,8 @@ func cmdURLCheck() {
 		switch {
 		case a == "--json":
 			jsonOut = true
+		case a == "--offline":
+			offline = true
 		case a == "--timeout" && i+1 < len(args):
 			i++
 			d, err := time.ParseDuration(args[i])
@@ -54,7 +57,7 @@ func cmdURLCheck() {
 	raw := strings.TrimSpace(pos[0])
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	res := urlcheck.Check(ctx, raw)
+	res := urlcheck.CheckWithOptions(ctx, raw, urlcheck.Options{Offline: offline})
 	if jsonOut {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -101,8 +104,10 @@ func cmdURLCheck() {
 }
 
 func urlcheckUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: sift urlcheck <url> [--json] [--timeout 8s]")
+	fmt.Fprintln(os.Stderr, "Usage: sift urlcheck <url> [--json] [--offline] [--timeout 8s]")
 	fmt.Fprintln(os.Stderr, "")
-	fmt.Fprintln(os.Stderr, "Checks a URL for common phishing/safety signals (local heuristics).")
+	fmt.Fprintln(os.Stderr, "Checks a URL for common phishing/safety signals.")
+	fmt.Fprintln(os.Stderr, "By default it also resolves DNS, looks up the domain age (RDAP) and fetches")
+	fmt.Fprintln(os.Stderr, "the URL once; --offline runs the string heuristics only, touching no network.")
 	fmt.Fprintln(os.Stderr, "Exit code: 0 = SAFE/CAUTION, 1 = RISKY/INVALID/error.")
 }
