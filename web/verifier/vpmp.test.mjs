@@ -371,10 +371,20 @@ test('vpmp/v2 witness: format rules, signed nonces and the arrival bound', async
   r = await verifyBundle(mk(null), null);
   assert.ok(r.errors.some((e) => e.check === 'bundle-schema' && /must carry the target witness/.test(e.detail)));
 
-  // A genuine witness verifies and bounds the samples.
+  // A genuine witness verifies and bounds the samples, but its key is
+  // self-asserted: the report must say "unpinned".
   r = await verifyBundle(mk(witness), line(1, 'aa'.repeat(8)));
   assert.equal(check(r, 'witness-signature').ok, true);
   assert.equal(check(r, 'witness-count').ok, true);
+  assert.match(check(r, 'witness-signature').detail || '', /unpinned/);
+
+  // A pin for another key refuses the witness; a pin for its own key passes.
+  const otherKey = generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex');
+  r = await verifyBundle(mk(witness), line(1, 'aa'.repeat(8)), { targetKey: otherKey });
+  assert.equal(check(r, 'witness-key').ok, false);
+  r = await verifyBundle(mk(witness), line(1, 'aa'.repeat(8)), { targetKey: key });
+  assert.equal(check(r, 'witness-signature').ok, true);
+  assert.notEqual(check(r, 'witness-key').ok, false);
 
   // Two samples in an epoch the target counted once: the bound fails.
   r = await verifyBundle(mk(witness), line(1, 'aa'.repeat(8)) + line(2, 'aa'.repeat(8)));

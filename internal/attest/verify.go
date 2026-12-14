@@ -115,6 +115,11 @@ type VerifyOptions struct {
 	// it when the verification is meant to establish *who* issued the evidence
 	// rather than only that the bytes are internally consistent.
 	RequireTrustAnchor bool
+	// TargetKey, when set, is the lower-case hex Ed25519 public key of the
+	// target the witness must belong to. Without it the witness key is
+	// self-asserted and the report says "unpinned"; with it a different key
+	// fails the "witness-key" check.
+	TargetKey string
 }
 
 func (o VerifyOptions) withDefaults() VerifyOptions {
@@ -349,7 +354,16 @@ func (v *verifier) verifyWitness(b Bundle, samples map[string][]Record) {
 		v.globalFail("witness-signature", err.Error())
 		return
 	}
-	v.globalPass("witness-signature", fmt.Sprintf("the target signed %d epochs", len(b.Witness.Epochs)))
+	if pinned := strings.ToLower(strings.TrimSpace(v.opts.TargetKey)); pinned != "" {
+		if pinned != strings.ToLower(b.Witness.Key) {
+			v.globalFail("witness-key", fmt.Sprintf("the target key %s does not match the pinned key %s", shortHex(b.Witness.Key), shortHex(pinned)))
+			return
+		}
+		v.globalPass("witness-signature", fmt.Sprintf("the pinned target signed %d epochs", len(b.Witness.Epochs)))
+	} else {
+		v.warn("target witness key is unpinned: it is self-asserted, not an independent party (pin it with --target-key)")
+		v.globalPass("witness-signature", fmt.Sprintf("the target signed %d epochs (unpinned)", len(b.Witness.Epochs)))
+	}
 
 	counts := b.Witness.NonceCounts()
 	got := make(map[string]uint64, len(counts))

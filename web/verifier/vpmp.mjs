@@ -1183,7 +1183,17 @@ export async function verifyBundle(bundleText, samplesText, opts = {}) {
     try {
       const ok = await ed25519Verify(w.key, te.encode(witnessSignedBytes(w)), w.sig);
       if (!ok) throw new Error('the target signature does not verify over the epoch list');
-      pass('witness-signature', `the target signed ${w.epochs.length} epochs`);
+      const pinned = String(opts.targetKey || '').trim().toLowerCase();
+      if (pinned) {
+        if (pinned !== String(w.key || '').toLowerCase()) {
+          fail('witness-key', `the target key ${shortHex(w.key)} does not match the pinned key ${shortHex(pinned)}`);
+          return;
+        }
+        pass('witness-signature', `the pinned target signed ${w.epochs.length} epochs`);
+      } else {
+        warn('target witness key is unpinned: it is self-asserted, not an independent party (pin it with --target-key)');
+        pass('witness-signature', `the target signed ${w.epochs.length} epochs (unpinned)`);
+      }
     } catch (e) {
       fail('witness-signature', e.message);
       return;

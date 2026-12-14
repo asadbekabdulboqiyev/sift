@@ -232,7 +232,7 @@ footer code { font-family: var(--mono); word-break: break-all; color: var(--text
     that the correction, if claimed, is exactly the one recomputed from the raw records.
   </p>
   <p class="subtle">
-    vpmp/v1 verifier module SHA-256: <code>5d306ccb017861f904d9dd2f39dacb6267a368cf1465f00b036821ca0c54db37</code><br>
+    vpmp/v1 verifier module SHA-256: <code>a98008be0aa72fa05e16cda1bf6b25d2272658df00a778cb1f4054c4c6dfca9f</code><br>
     page interface SHA-256: <code>bf7086256ae3a5db883e1afec4cfdc6325444d1a27a43543bd3b24d27698c18c</code>
   </p>
 </footer>
@@ -1425,7 +1425,17 @@ export async function verifyBundle(bundleText, samplesText, opts = {}) {
     try {
       const ok = await ed25519Verify(w.key, te.encode(witnessSignedBytes(w)), w.sig);
       if (!ok) throw new Error('the target signature does not verify over the epoch list');
-      pass('witness-signature', `the target signed ${w.epochs.length} epochs`);
+      const pinned = String(opts.targetKey || '').trim().toLowerCase();
+      if (pinned) {
+        if (pinned !== String(w.key || '').toLowerCase()) {
+          fail('witness-key', `the target key ${shortHex(w.key)} does not match the pinned key ${shortHex(pinned)}`);
+          return;
+        }
+        pass('witness-signature', `the pinned target signed ${w.epochs.length} epochs`);
+      } else {
+        warn('target witness key is unpinned: it is self-asserted, not an independent party (pin it with --target-key)');
+        pass('witness-signature', `the target signed ${w.epochs.length} epochs (unpinned)`);
+      }
     } catch (e) {
       fail('witness-signature', e.message);
       return;

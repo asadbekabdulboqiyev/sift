@@ -84,6 +84,7 @@ func cmdVerify() {
 	proofLimit := fs.Int("proof-limit", 0, "SHA-256 budget for inclusion-proof verification (0 = built-in default)")
 	skipCI := fs.Bool("skip-ci", false, "skip confidence-interval recomputation")
 	expectKey := fs.String("expect-key", "", "pin the coordinator public key (lowercase hex) out of band")
+	targetKey := fs.String("target-key", "", "pin the target witness public key (lowercase hex); without it the witness is self-asserted")
 	trustStorePath := fs.String("trust-store", "", "issuer trust store (JSON file or key directory); default: $SIFT_HOME/trust.json when it exists")
 	// F-02: secure default. --allow-unpinned is the explicit, recorded opt-out.
 	requireAnchor := fs.Bool("require-anchor", true, "require a trust anchor (default); fail unless the signing key is in the trust store")
@@ -186,6 +187,7 @@ func cmdVerify() {
 		SkipCICheck:         *skipCI,
 		TrustStore:          trustStore,
 		RequireTrustAnchor:  anchorRequired,
+		TargetKey:           strings.TrimSpace(*targetKey),
 	})
 
 	if *asJSON {
@@ -442,6 +444,8 @@ Flags:
   --samples string                 path to the sidecar samples.jsonl (optional)
   --json                           emit a machine-readable JSON report
   --expect-key string              pin the coordinator public key (hex) out of band
+  --target-key string              pin the target witness key (hex); the witness is
+                                   self-asserted and reported "unpinned" without it
   --trust-store string             issuer trust store (JSON file or key directory)
   --require-anchor                 require a trust anchor (DEFAULT since F-02)
   --allow-unpinned                 opt out: allow an unpinned signer

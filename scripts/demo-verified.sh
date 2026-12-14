@@ -867,6 +867,24 @@ PY
   rm -f "${BUNDLE}.witness"
   ok "refused: a result made without the target is not valid (exit ${VERIFY_RC})"
   note "the failure list above names the witness; the target's counts bound the samples"
+
+  # A witness key is self-asserted unless it is pinned: anyone who controls the
+  # generator can invent a target. Pin the real key, then pin a wrong one.
+  TARGET_KEY="$(python3 -c 'import json,sys;print((json.load(open(sys.argv[1])).get("witness") or {}).get("key",""))' "${BUNDLE}")"
+  if "$BIN" verify --bundle "${BUNDLE}" --samples "${SAMPLES}" --allow-unpinned --target-key "${TARGET_KEY}" >/dev/null 2>&1; then
+    ok "the witness key is pinned (${TARGET_KEY:0:8}…): PASS"
+  else
+    bad "the real target key was refused"
+    exit 1
+  fi
+  WRONG_KEY="$(printf '0%.0s' $(seq 64))"
+  if "$BIN" verify --bundle "${BUNDLE}" --samples "${SAMPLES}" --allow-unpinned --target-key "${WRONG_KEY}" >/dev/null 2>&1; then
+    bad "a witness under a different pin was accepted"
+    exit 1
+  else
+    ok "a witness under a different pin is refused"
+  fi
+  note "without --target-key the witness key is self-asserted (reported unpinned)"
 else
   note "reference mode: the Python verifier emits vpmp/v1, so there is no witness"
 fi
