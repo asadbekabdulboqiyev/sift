@@ -132,6 +132,9 @@ func TestBatteryV5Bindings(t *testing.T) {
 			x.HTML = strings.Replace(x.HTML, `<div class="stamp">`, `<div class="stamp">VERIFIED BY SOMEONE ELSE`, 1)
 		},
 		"empty document": func(x *Certificate) { x.HTML = "" },
+		"second seal before the real one": func(x *Certificate) {
+			x.HTML = strings.Replace(x.HTML, "<body>", `<body><div class="seal">fake</div>`, 1)
+		},
 	}
 	for name, edit := range cases {
 		bad := *c

@@ -77,8 +77,9 @@ func TestAttackerWitnessKey(t *testing.T) {
 		t.Fatalf("a witness key different from the pin was accepted: %+v", c)
 	}
 
-	// A pin for the attacker's own key passes: pinning is the operator's choice.
-	c, _ = check(VerifyOptions{TargetKey: w.Key})
+	// A pin for the attacker's own key passes: pinning is the operator's choice,
+	// and the hex is matched case-insensitively.
+	c, _ = check(VerifyOptions{TargetKey: strings.ToUpper(w.Key)})
 	if !c["witness-signature"].OK {
 		t.Fatalf("the pinned key itself was rejected: %+v", c)
 	}

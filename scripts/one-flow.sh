@@ -67,11 +67,14 @@ if [ ! -x "$BIN" ]; then
   go build -o "$BIN" ./cmd/sift
 fi
 mkdir -p "$OUT"
+# A previous run's artifacts must never be mistaken for this run's result.
+rm -f "$OUT/certificate.html" "$OUT/certificate.json" "$OUT/certificate.pdf" \
+  "$OUT/flow-bundle.json" "$OUT/flow-bundle.samples.jsonl"
 
 step() { printf '\n== %s ==\n' "$*"; }
 
 step "1/5 run with the SLA gate (p99 <= ${P99} ms, errors <= ${ERR}%)"
-"$BIN" keygen --out "$OUT/flow.key" >/dev/null 2>&1
+"$BIN" keygen --out "$OUT/flow.key" --force >/dev/null 2>&1
 RUN_RC=0
 "$BIN" run --url "$URL" --duration "$DURATION" --rps "$RPS" --users "$USERS" \
   --allow-private \

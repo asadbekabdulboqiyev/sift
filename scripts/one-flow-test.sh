@@ -45,6 +45,14 @@ echo "== happy path (the SLA holds) =="
 grep -q "RESULT: YES" "$WORK/ok.log" || fail "the happy path did not print YES"
 [ -f "$WORK/ok/certificate.html" ] || fail "the happy path left no certificate"
 
+echo "== negative path into the same directory (stale artifacts) =="
+RC=0
+./scripts/one-flow.sh --url "$URL" --p99-ms 0.001 --error-pct 5 --duration 3 \
+  --out "$WORK/ok" --authorized T-1 >"$WORK/stale.log" 2>&1 || RC=$?
+[ "$RC" -ne 0 ] || fail "the stale negative path exited 0"
+grep -q "RESULT: NO" "$WORK/stale.log" || fail "the stale negative path did not print NO"
+if [ -f "$WORK/ok/certificate.html" ]; then fail "a previous run's certificate survived a NO result"; fi
+
 echo "== negative path (the p99 SLA is impossible) =="
 RC=0
 ./scripts/one-flow.sh --url "$URL" --p99-ms 0.001 --error-pct 5 --duration 3 \
