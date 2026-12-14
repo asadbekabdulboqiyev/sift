@@ -887,7 +887,7 @@ ${capacityLine}
         </div>
       </div>
       ${certHTMLDataBlock(m)}
-      ${certHTMLProvenance(m)}
+      ${certHTMLProvenance(m, true)}
       <div class="footnote">
         <span class="l">Ed25519 signature</span>
         ${escapeHtml(m.signature)}<br>
@@ -1456,7 +1456,7 @@ function certHTMLDataBlock(m) {
   return `<script type="application/sift-certificate+json" id="sift-certificate" data-encoding="base64">${encoded}</scr` + `ipt>`;
 }
 
-function certHTMLProvenance(m) {
+function certHTMLProvenance(m, modern = false) {
   const rows = [];
   const add = (label, value) => {
     if (!String(value || '').trim()) return;
@@ -1486,7 +1486,7 @@ function certHTMLProvenance(m) {
     const reason = m.revocationReason || 'no reason given';
     add('Revocation', `<span class="bad">REVOKED</span> at ${escapeHtml(displayOrDash(m.revokedAt))} (${escapeHtml(reason)})`);
   } else {
-    add('Revocation', '<span class="ok">active</span> · no revocation statement');
+    add('Revocation', modern ? '<span class="ok">not revoked here</span> · no revocation statement' : '<span class="ok">active</span> · no revocation statement');
   }
   add('Offline verification', '<code>sift certificate cert.json</code> · <code>sift certificate cert.pdf</code>');
   return `<div class="prov"><div class="h">Cryptographic provenance &amp; trust chain</div><table>${rows.join('')}</table></div>`;
@@ -2070,6 +2070,27 @@ export async function verifyCertificate(cert) {
         pass('seal-template', 'the seal matches the signed template');
       } else {
         fail('seal-template', 'the seal was altered after signing');
+      }
+      // The embedded JSON is normalized out of the template (it carries the
+      // signature), so it is bound separately: it must be this certificate.
+      const block = /<script[^>]*id="sift-certificate"[^>]*>([\s\S]*?)<\/script>/.exec(storedHtml);
+      let inner = null;
+      if (block) {
+        try {
+          const bin = atob(block[1].trim());
+          const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+          inner = JSON.parse(new TextDecoder().decode(bytes));
+        } catch { inner = null; }
+      }
+      if (!inner) {
+        fail('seal-payload', 'the seal carries no readable embedded certificate');
+      } else {
+        try {
+          if (signedPayload(inner) === signedPayload(cert)) pass('seal-payload', 'the embedded certificate matches this one');
+          else fail('seal-payload', 'the embedded certificate does not match this one');
+        } catch (e) {
+          fail('seal-payload', e.message);
+        }
       }
     }
 

@@ -636,7 +636,7 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
       </div>
     </div>
     ` + certHTMLDataBlock(m) + `
-    ` + certHTMLProvenance(m) + `
+    ` + certHTMLProvenance(m, false) + `
     <div class="footnote">
       <span class="l">Ed25519 signature</span><br>
       ` + html.EscapeString(m.Signature) + `<br>
@@ -762,7 +762,7 @@ func provenanceRevokeReason(c *Certificate) string {
 
 // certHTMLProvenance renders the trust chain block inside the seal. It is
 // deliberately inside the seal: every value here only exists after signing.
-func certHTMLProvenance(m DocumentMeta) string {
+func certHTMLProvenance(m DocumentMeta, modern bool) string {
 	var rows strings.Builder
 	add := func(label, value string) {
 		if strings.TrimSpace(value) == "" {
@@ -801,13 +801,21 @@ func certHTMLProvenance(m DocumentMeta) string {
 		add("Transparency log", "not anchored")
 	}
 
-	if m.Revoked {
-		reason := m.RevocationReason
-		if reason == "" {
-			reason = "no reason given"
-		}
+	reason := m.RevocationReason
+	if reason == "" {
+		reason = "no reason given"
+	}
+	switch {
+	case m.Revoked && modern:
+		// The badge is markup, so only the text is escaped; and an absent
+		// statement is not "active" - it is unconfirmed.
+		add("Revocation", fmt.Sprintf(`<span class="bad">REVOKED</span> at %s (%s)`, html.EscapeString(displayOrDash(m.RevokedAt)), html.EscapeString(reason)))
+	case m.Revoked:
+		// v3 is frozen: its exact bytes must never change.
 		add("Revocation", html.EscapeString(fmt.Sprintf(`<span class="bad">REVOKED</span> at %s (%s)`, displayOrDash(m.RevokedAt), reason)))
-	} else {
+	case modern:
+		add("Revocation", `<span class="ok">not revoked here</span> · no revocation statement`)
+	default:
 		add("Revocation", `<span class="ok">active</span> · no revocation statement`)
 	}
 	add("Offline verification", `<code>sift certificate cert.json</code> · <code>sift certificate cert.pdf</code>`)

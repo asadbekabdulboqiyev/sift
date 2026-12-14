@@ -1,9 +1,11 @@
 package certificate
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -149,6 +151,29 @@ func verifyV5(c *Certificate, pub ed25519.PublicKey, sig []byte) error {
 	}
 	if got != c.SealTemplateSHA {
 		return fmt.Errorf("certificate: the seal was altered after signing")
+	}
+	// The embedded certificate JSON is normalized out of the template (it
+	// carries the signature), so it is bound separately: it must be this
+	// certificate. Only the html field may differ, and that field is not part
+	// of the signed payload.
+	embedded := ExtractEmbeddedJSON([]byte(c.HTML))
+	if len(embedded) == 0 {
+		return fmt.Errorf("certificate: the seal carries no embedded certificate")
+	}
+	var inner Certificate
+	if err := json.Unmarshal(embedded, &inner); err != nil {
+		return fmt.Errorf("certificate: the embedded certificate is unreadable: %w", err)
+	}
+	wantPayload, err := SignedPayload(c)
+	if err != nil {
+		return err
+	}
+	gotPayload, err := SignedPayload(&inner)
+	if err != nil {
+		return fmt.Errorf("certificate: the embedded certificate does not match: %w", err)
+	}
+	if !bytes.Equal(wantPayload, gotPayload) {
+		return fmt.Errorf("certificate: the embedded certificate does not match this one")
 	}
 	return nil
 }

@@ -1,9 +1,9 @@
 {
   "first_size": 2,
   "second_size": 4,
-  "first_root": "ab0bd9313be9aa41a636d3c8ceb6803869bcd43e1dd6586776ebc79bcfbac97a",
-  "second_root": "e12c6ed45fab92a2456f82aeeba84ec28e159aa4c7a51be6d706e2ac78f94ec2",
+  "first_root": "1d128ae90c9cea277c768f64dba64dde2805403f74a966e8c7e823e102b0aac1",
+  "second_root": "a8e6ea3771ee29b26f967e5d7c5b7b5782dc0f0a7a8de76228bce6d872331420",
   "proof": [
-    "281a22540ce6acff28308e94fe5050a28187f68861054bb969be0a90c84c2790"
+    "38286f18f0514a351c28a53a99d80484a5f53d302465d638aee0d50c0b5901e4"
   ]
 }

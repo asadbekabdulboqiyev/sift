@@ -435,7 +435,7 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
         </div>
       </div>
       ` + certHTMLDataBlock(m) + `
-      ` + certHTMLProvenance(m) + `
+      ` + certHTMLProvenance(m, true) + `
       <div class="footnote">
         <span class="l">Ed25519 signature</span>
         ` + html.EscapeString(m.Signature) + `<br>

@@ -1,6 +1,8 @@
 package certificate
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -81,5 +83,42 @@ func TestV5DoesNotDisturbOldVersions(t *testing.T) {
 	}
 	if err := Verify(v4); err != nil {
 		t.Fatalf("v4 after v5: %v", err)
+	}
+}
+
+// The embedded certificate JSON is normalized out of the seal template (it
+// carries the signature), so it is bound separately: swapping it must fail.
+func TestV5RejectsAnEmbeddedCertificateSwap(t *testing.T) {
+	c := issueValidV5(t)
+	block := sealDataBlockRE.FindString(extractSealBlock(c.HTML))
+	if block == "" {
+		t.Fatal("no embedded certificate in the seal")
+	}
+	open := strings.Index(block, ">")
+	close := strings.LastIndex(block, "</script>")
+	raw, err := base64.StdEncoding.DecodeString(block[open+1 : close])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inner map[string]any
+	if err := json.Unmarshal(raw, &inner); err != nil {
+		t.Fatal(err)
+	}
+	// A field that IS in the signed payload (the signature is not).
+	inner["assessment"].(map[string]any)["target"] = "https://evil.example/swapped"
+	edited, err := json.Marshal(inner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newBlock := block[:open+1] + base64.StdEncoding.EncodeToString(edited) + block[close:]
+	page := strings.Replace(c.HTML, block, newBlock, 1)
+	if page == c.HTML {
+		t.Fatal("the data block was not found in the page")
+	}
+	bad := *c
+	bad.HTML = page
+	err = Verify(&bad)
+	if err == nil || !strings.Contains(err.Error(), "embedded certificate") {
+		t.Fatalf("a swapped embedded certificate was not rejected: %v", err)
 	}
 }
