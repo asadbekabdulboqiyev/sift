@@ -115,6 +115,8 @@ Output is a model-based estimate, not a guarantee it won't touch the service.
 
 ```
 sift certificate pentest.json                 # ISSUE from a report
+sift certificate pentest.json --v5 --out cert  # v5: signs the display fields
+sift certificate pentest.json --v4 --out cert  # v4: the A4 sheet layout
 sift certificate cert.json                    # VERIFY (pinned issuer required)
 sift certificate cert.pdf                     # VERIFY a PDF
 sift certificate cert.json --format pdf --out cert
@@ -125,6 +127,20 @@ sift trust add --key issuer.pub --label "School #12"
 
 The first issue creates a sealing key at `~/.Sift/certificate-key.pem`; back it
 up to keep the same signer identity.
+
+## One flow (measure, gate, assess, seal, verify)
+
+```
+./scripts/one-flow.sh --url http://127.0.0.1:8090/health \
+    --p99-ms 2000 --error-pct 5 --authorized <ticket>
+```
+
+It chains the existing commands, in order: `run` with the SLA flags (which
+seals a bundle), `verify` on that bundle, a depth-limited `pentest`, an
+`ss-cert/v5` certificate from its report, and the certificate verification.
+It ends with `RESULT: YES/NO`, the certificate file and the exact verify
+command. A missed SLA prints `NO` and issues no certificate;
+`scripts/one-flow-test.sh` proves both paths.
 
 ## Seal / gate a 360° audit report
 
