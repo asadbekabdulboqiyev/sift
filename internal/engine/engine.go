@@ -58,6 +58,9 @@ type stepResult struct {
 	latency time.Duration
 	status  int
 	errName string
+	// nonce is the target's per-epoch witness code echoed in the response
+	// header, empty when the target does not speak the witness protocol.
+	nonce string
 }
 
 // Worker is the per-virtual-user execution loop used by the engine. The

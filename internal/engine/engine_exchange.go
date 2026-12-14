@@ -168,12 +168,12 @@ func (e *Engine) httpExchangeForUser(userIndex int, ctx context.Context, fullURL
 		// run in the caller and must see the exact body bytes.
 		bodyCopy := append([]byte(nil), pooled.Bytes()...)
 		ReleaseBuffer(pooled)
-		return stepResult{latency: latency, status: status, errName: errName}, bodyCopy
+		return stepResult{latency: latency, status: status, errName: errName, nonce: resp.Header.Get("X-Sift-Nonce")}, bodyCopy
 	}
 	// No consumer — release the pooled buffer. Returning a nil body here is
 	// safe: with no assertions and no capture the caller never touches it.
 	ReleaseBuffer(pooled)
-	return stepResult{latency: latency, status: status, errName: errName}, nil
+	return stepResult{latency: latency, status: status, errName: errName, nonce: resp.Header.Get("X-Sift-Nonce")}, nil
 }
 
 func classifyError(err error, elapsed time.Duration) stepResult {

@@ -2,8 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -139,6 +143,47 @@ func quickScenarioTyped(name, url, method, data string, headers headerFlags, pro
 		return nil, err
 	}
 	return sc, nil
+}
+
+// fetchTargetWitness asks the target for its signed epoch list when the run
+// recorded any witness code. No nonce means the target does not speak the
+// protocol, so nothing is fetched. A target that issues codes but cannot
+// publish its signed list fails the run: an unverifiable witness is worse than
+// none.
+func fetchTargetWitness(scenario *config.Scenario, collector *evidence.Collector) (*attest.Witness, error) {
+	hasNonce := false
+	for _, r := range collector.Records() {
+		if r.Nonce != "" {
+			hasNonce = true
+			break
+		}
+	}
+	if !hasNonce {
+		return nil, nil
+	}
+	base := targetDisplay(scenario)
+	u, err := url.Parse(base)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return nil, fmt.Errorf("emit-bundle: samples carry target nonces but the target URL %q is unusable", base)
+	}
+	endpoint := u.Scheme + "://" + u.Host + "/__sift/epochs"
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get(endpoint) // #nosec G107 -- the operator chose the target
+	if err != nil {
+		return nil, fmt.Errorf("emit-bundle: samples carry target nonces but %s could not be read: %w", endpoint, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("emit-bundle: target witness endpoint %s returned %s", endpoint, resp.Status)
+	}
+	var w attest.Witness
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&w); err != nil {
+		return nil, fmt.Errorf("emit-bundle: target witness is not readable: %w", err)
+	}
+	if err := w.VerifySig(); err != nil {
+		return nil, fmt.Errorf("emit-bundle: target witness: %w", err)
+	}
+	return &w, nil
 }
 
 func targetDisplay(scenario *config.Scenario) string {
@@ -329,8 +374,15 @@ func emitEvidenceBundle(path, keyPath string, collector *evidence.Collector, sce
 		}
 	}
 
+	// If the target echoed witness codes, ask it for the signed epoch list.
+	witness, err := fetchTargetWitness(scenario, collector)
+	if err != nil {
+		return err
+	}
+
 	bundle, err := evidence.BuildBundle(evidence.BundleInput{
 		Collector:      collector,
+		Witness:        witness,
 		WorkerKey:      kp,
 		CoordinatorKey: kp,
 		Tool:           attest.Tool{Name: "Sift", Version: buildVersion},

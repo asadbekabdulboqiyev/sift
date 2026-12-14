@@ -28,6 +28,9 @@ type Sample struct {
 	// Bytes is the response body size in bytes, or -1 when unknown (the common
 	// case: the body is drained into a pooled buffer and discarded).
 	Bytes int64
+	// Nonce is the target's signed per-epoch witness code echoed by the
+	// response, empty when the target does not speak the witness protocol.
+	Nonce string
 }
 
 // SampleSink consumes measurements as they are taken during a run. The engine

@@ -1,14 +1,21 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 )
 
 var (
@@ -21,6 +28,59 @@ var (
 	// who arrived on schedule had to wait behind the client's own backlog.
 	slow = envMillis("DEMO_SLOW_MS")
 )
+
+// witnessState is the target half of the vpmp/v2 witness protocol: one random
+// code per epoch (a second), the arrivals it saw in each, and an Ed25519
+// signature over the whole list. Every response echoes the current code, so a
+// verifier can bound a generator's samples by what this target observed.
+type witnessState struct {
+	pub  ed25519.PublicKey
+	priv ed25519.PrivateKey
+
+	mu     sync.Mutex
+	epoch  int64
+	nonces map[int64]string
+	counts map[int64]uint64
+}
+
+func newWitnessState() *witnessState {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		log.Fatal(err)
+	}
+	return &witnessState{pub: pub, priv: priv, epoch: -1, nonces: map[int64]string{}, counts: map[int64]uint64{}}
+}
+
+// observe counts one arrival and returns the code of its epoch.
+func (w *witnessState) observe() string {
+	now := time.Now().Unix()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if now != w.epoch {
+		w.epoch = now
+		var b [16]byte
+		if _, err := rand.Read(b[:]); err != nil {
+			log.Fatal(err)
+		}
+		w.nonces[now] = hex.EncodeToString(b[:])
+	}
+	w.counts[now]++
+	return w.nonces[now]
+}
+
+// document snapshots and signs the epoch list.
+func (w *witnessState) document() attest.Witness {
+	w.mu.Lock()
+	epochs := make([]attest.WitnessEpoch, 0, len(w.counts))
+	for e, n := range w.counts {
+		epochs = append(epochs, attest.WitnessEpoch{Epoch: e, Nonce: w.nonces[e], Count: n})
+	}
+	w.mu.Unlock()
+	sort.Slice(epochs, func(i, j int) bool { return epochs[i].Epoch < epochs[j].Epoch })
+	doc := attest.Witness{Key: hex.EncodeToString(w.pub), Epochs: epochs}
+	doc.Sig = hex.EncodeToString(ed25519.Sign(w.priv, doc.SignedBytes()))
+	return doc
+}
 
 // envMillis parses a non-negative millisecond count from the environment,
 // returning 0 for anything unset or unparseable so the default stays fast.
@@ -43,7 +103,16 @@ func main() {
 		addr = os.Args[1]
 	}
 
+	witness := newWitnessState()
+	log.Printf("target witness key: %s", hex.EncodeToString(witness.pub))
+
 	port := http.NewServeMux()
+	port.HandleFunc("/__sift/epochs", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(witness.document()); err != nil {
+			log.Printf("epochs: %v", err)
+		}
+	})
 	port.HandleFunc("/health", handleHealth)
 	port.HandleFunc("/api/login", handleLogin)
 	port.HandleFunc("/api/profile", handleProfile)
@@ -53,9 +122,16 @@ func main() {
 
 	safeAddr := strings.NewReplacer("\n", "\\n", "\r", "\\r").Replace(addr)
 	log.Printf("demo target listening on %q (slow=%v)", safeAddr, slowEndpoint) // #nosec G706 -- demo logs sanitized operator-provided address
+	// Every request echoes the epoch code and counts as an arrival.
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/__sift/") {
+			w.Header().Set("X-Sift-Nonce", witness.observe())
+		}
+		port.ServeHTTP(w, r)
+	})
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           port,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

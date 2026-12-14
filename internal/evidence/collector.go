@@ -80,6 +80,7 @@ func (c *Collector) Emit(s engine.Sample) {
 		LatencyNS: s.LatencyNS,
 		Status:    s.Status,
 		Bytes:     s.Bytes,
+		Nonce:     s.Nonce,
 	}
 	if rec.Bytes < 0 {
 		rec.Bytes = 0

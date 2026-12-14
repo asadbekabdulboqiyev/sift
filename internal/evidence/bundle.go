@@ -38,6 +38,10 @@ type BundleInput struct {
 	// record of what was measured, and the correction is a claim the
 	// coordinator makes on top of it.
 	COCorrected bool
+	// Witness is the target's signed epoch list. When set, the bundle is
+	// vpmp/v2 and every sample must echo a code the target signed, with the
+	// signed per-epoch counts bounding the samples.
+	Witness *attest.Witness
 }
 
 // BuildBundle seals a run into a signed bundle.
@@ -80,6 +84,43 @@ func BuildBundle(in BundleInput) (attest.Bundle, error) {
 	}
 
 	recs := in.Collector.Records()
+
+	// The witness rules are checked here too: a producer must not seal a
+	// bundle that its own verifier would reject.
+	format := attest.FormatID
+	hasNonce := false
+	for i := range recs {
+		if recs[i].Nonce != "" {
+			hasNonce = true
+			break
+		}
+	}
+	if hasNonce && in.Witness == nil {
+		return attest.Bundle{}, errors.New("evidence: samples carry target nonces but no witness document was supplied")
+	}
+	if in.Witness != nil {
+		format = attest.FormatIDV2
+		if err := in.Witness.VerifySig(); err != nil {
+			return attest.Bundle{}, fmt.Errorf("evidence: target witness: %w", err)
+		}
+		counts := in.Witness.NonceCounts()
+		got := make(map[string]uint64, len(counts))
+		for i := range recs {
+			n := recs[i].Nonce
+			if n == "" {
+				return attest.Bundle{}, errors.New("evidence: the target witness is present but a sample carries no nonce")
+			}
+			if _, ok := counts[n]; !ok {
+				return attest.Bundle{}, fmt.Errorf("evidence: sample nonce %s is not one the target signed", n[:8])
+			}
+			got[n]++
+		}
+		for n, k := range got {
+			if k > counts[n] {
+				return attest.Bundle{}, fmt.Errorf("evidence: %d samples claim epoch %s but the target counted %d arrivals", k, n[:8], counts[n])
+			}
+		}
+	}
 
 	commit, err := attest.BuildCommit(in.WorkerKey, recs)
 	if err != nil {
@@ -145,7 +186,7 @@ func BuildBundle(in BundleInput) (attest.Bundle, error) {
 	}
 
 	b := attest.Bundle{
-		Format:    attest.FormatID,
+		Format:    format,
 		CreatedAt: created.UTC().Format(time.RFC3339),
 		Tool:      in.Tool,
 		Run:       in.Run,
@@ -156,6 +197,7 @@ func BuildBundle(in BundleInput) (attest.Bundle, error) {
 			Aggregate: workerAgg,
 		}},
 		Aggregate: agg,
+		Witness:   in.Witness,
 		Integrity: attest.Integrity{
 			ScheduleAccuracyPPM: honesty.ScheduleAccuracyPPM(plannedMilli, achievedMilli),
 			DroppedSamples:      dropped,

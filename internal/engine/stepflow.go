@@ -219,6 +219,7 @@ func (e *Engine) runWithRetries(ctx context.Context, step config.Step, slot int,
 					LatencyNS: last.latency.Nanoseconds(),
 					Status:    last.status,
 					Bytes:     bytes,
+					Nonce:     last.nonce,
 				})
 			}
 		}
