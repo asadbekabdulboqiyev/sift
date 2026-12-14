@@ -837,6 +837,40 @@ else
   exit 1
 fi
 
+step "4b/5  the target's witness bounds the samples (vpmp/v2)"
+if [ "${MODE}" = "live" ]; then
+  # The demo target signs one random code per second and the arrivals it saw;
+  # every sample echoes a code. Removing the witness is what a fabricated
+  # result looks like: the generator never involved the target.
+  python3 - "${BUNDLE}" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+w = d.get("witness") or {}
+epochs = w.get("epochs") or []
+print(f"  format: {d.get('format')} · target signed {len(epochs)} epochs · "
+      f"{sum(e.get('count', 0) for e in epochs)} arrivals counted")
+PY
+  cp "${BUNDLE}" "${BUNDLE}.witness"
+  python3 - "${BUNDLE}" <<'PY'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p))
+d.pop("witness", None)
+json.dump(d, open(p, "w"))
+PY
+  if verify_now; then
+    cp "${BUNDLE}.witness" "${BUNDLE}"
+    bad "a bundle without the target's witness was accepted"
+    exit 1
+  fi
+  cp "${BUNDLE}.witness" "${BUNDLE}"
+  rm -f "${BUNDLE}.witness"
+  ok "refused: a result made without the target is not valid (exit ${VERIFY_RC})"
+  note "the failure list above names the witness; the target's counts bound the samples"
+else
+  note "reference mode: the Python verifier emits vpmp/v1, so there is no witness"
+fi
+
 step "5/5  tamper with ONE byte, then verify again"
 cp "${BUNDLE}" "${BUNDLE}.bak"
 # Flip exactly one hexadecimal nibble inside the Merkle root. This changes the
