@@ -639,8 +639,13 @@ func (b *EngineBridge) emitAttestation(actualDuration time.Duration) error {
 		PlannedRPS: planned,
 	}
 
+	witness, err := evidence.FetchTargetWitness(target, collector.Records(), nil)
+	if err != nil {
+		return err
+	}
 	bundle, err := evidence.BuildBundle(evidence.BundleInput{
 		Collector:      collector,
+		Witness:        witness,
 		WorkerKey:      workerKey,
 		CoordinatorKey: coordKey,
 		Tool:           tool,
