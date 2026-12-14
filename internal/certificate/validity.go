@@ -47,6 +47,20 @@ func ValidityDuration(period string) (time.Duration, bool) {
 	return time.Duration(n) * unit, true
 }
 
+// ValidityEndsAt returns the instant the signed validity period ends.
+func (c Certificate) ValidityEndsAt() (time.Time, error) {
+	period := strings.TrimSpace(c.ValidityPeriod)
+	d, ok := ValidityDuration(period)
+	if !ok {
+		return time.Time{}, fmt.Errorf("validity period %q is not understood", period)
+	}
+	signedAt, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(c.Assessment.SignedAt))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("signed_at %q is not a timestamp", c.Assessment.SignedAt)
+	}
+	return signedAt.Add(d), nil
+}
+
 // ValidityAt checks the certificate's signed validity period against now. It
 // returns nil when the certificate is inside the period and a describing
 // error otherwise (including an unparsable period or signed_at).

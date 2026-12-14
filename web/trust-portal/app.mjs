@@ -886,6 +886,20 @@ function renderCertSteps({ cert, result }) {
   }
 }
 
+// validityEndsNs mirrors certificate.ValidityEndsAt: signed_at plus the
+// human-readable period ("90 days"). Null when either is unreadable.
+function validityEndsNs(period, signedAt) {
+  const fields = String(period || '').trim().toLowerCase().split(/\s+/);
+  if (fields.length !== 2) return null;
+  const n = Number(fields[0]);
+  if (!Number.isInteger(n) || n <= 0) return null;
+  const unit = { hour: 3600, day: 86400, week: 604800, month: 2592000, year: 31536000 }[fields[1].replace(/s$/, '')];
+  if (!unit) return null;
+  const at = parseRFC3339Nano(String(signedAt || '').trim());
+  if (at === null) return null;
+  return at + BigInt(n) * BigInt(unit) * 1_000_000_000n;
+}
+
 function renderCertFacts({ cert, pinned, trustLabel }) {
   $('factsEmpty').hidden = true;
   $('factsBody').hidden = false;
@@ -894,6 +908,15 @@ function renderCertFacts({ cert, pinned, trustLabel }) {
   const c = a.counts || {};
   const table = $('factTable');
   table.textContent = '';
+  // The lifecycle is stated, never assumed: an absent revocation proof is
+  // "unconfirmed", not "active", and an expired window is not hidden.
+  const expNs = validityEndsNs(cert.validity_period, cert.signed_at || cert.assessment?.signed_at);
+  let validityText = cert.validity_period || '';
+  if (expNs !== null) {
+    const expired = BigInt(Date.now()) * 1_000_000n > expNs;
+    const when = new Date(Number(expNs / 1_000_000n)).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    validityText += ` · ${expired ? t(state.lang, 'cert.expired') : t(state.lang, 'cert.inside')} · ${t(state.lang, 'cert.ends')} ${when}`;
+  }
   const rows = [
     [t(state.lang, 'cert.version'), cert.version || ''],
     [t(state.lang, 'cert.id'), cert.certificate_id || ''],
@@ -904,7 +927,8 @@ function renderCertFacts({ cert, pinned, trustLabel }) {
     [t(state.lang, 'cert.grade'), `${a.grade || '—'} · ${a.verdict || '—'}`],
     [t(state.lang, 'cert.counts'), `C${c.critical || 0} H${c.high || 0} M${c.medium || 0} L${c.low || 0} I${c.info || 0}`],
     [t(state.lang, 'meta.timestamp'), cert.signed_at || ''],
-    [t(state.lang, 'cert.validity'), cert.validity_period || ''],
+    [t(state.lang, 'cert.validity'), validityText],
+    [t(state.lang, 'cert.revocation'), cert.revocation ? t(state.lang, 'cert.revAttached') : t(state.lang, 'cert.revUnconfirmed')],
     [t(state.lang, 'cert.trust'), pinned ? t(state.lang, 'trust.pinned') : t(state.lang, 'meta.unpinned')],
   ];
   if (state.detRef) {

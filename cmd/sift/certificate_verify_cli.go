@@ -153,6 +153,26 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	fmt.Printf("  issuer:    %s\n", certificateIssuerLine(check))
 	fmt.Printf("  signed at: %s\n", displayTime(c.SignedAt))
 	fmt.Printf("  log:       %s\n", st.Describe())
+	// The lifecycle is stated, never assumed: an unconfirmed revocation is not
+	// "active", and an expired certificate is not hidden (integrity is still
+	// verifiable; --require-valid is what enforces the window).
+	if exp, verr := c.ValidityEndsAt(); verr == nil {
+		state := "inside the signed period"
+		if time.Now().After(exp) {
+			state = "EXPIRED (pass --require-valid to enforce)"
+		}
+		fmt.Printf("  validity:  %s · %s · ends %s\n", c.ValidityPeriod, state, exp.UTC().Format(time.RFC3339))
+	} else {
+		fmt.Printf("  validity:  %s (%v)\n", c.ValidityPeriod, verr)
+	}
+	switch {
+	case rev.Revoked:
+		fmt.Printf("  revocation: revoked at %s\n", displayTime(rev.RevokedAt))
+	case rev.Error != "":
+		fmt.Printf("  revocation: proof attached but not verified · status unconfirmed\n")
+	default:
+		fmt.Printf("  revocation: no proof attached · status unconfirmed\n")
+	}
 	if iv.Present {
 		if iv.Active {
 			fmt.Printf("  issuer:    key active in statement %d\n", iv.Sequence)
@@ -284,6 +304,26 @@ func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore
 	fmt.Printf("  page text: the certificate's own rendering (%s...)\n", firstN(res.RenderedSHA256, 16))
 	fmt.Printf("  page objects: identical to the document this certificate renders (%d objects)\n", res.ObjectsChecked)
 	fmt.Printf("  log:       %s\n", st.Describe())
+	// The lifecycle is stated, never assumed: an unconfirmed revocation is not
+	// "active", and an expired certificate is not hidden (integrity is still
+	// verifiable; --require-valid is what enforces the window).
+	if exp, verr := c.ValidityEndsAt(); verr == nil {
+		state := "inside the signed period"
+		if time.Now().After(exp) {
+			state = "EXPIRED (pass --require-valid to enforce)"
+		}
+		fmt.Printf("  validity:  %s · %s · ends %s\n", c.ValidityPeriod, state, exp.UTC().Format(time.RFC3339))
+	} else {
+		fmt.Printf("  validity:  %s (%v)\n", c.ValidityPeriod, verr)
+	}
+	switch {
+	case rev.Revoked:
+		fmt.Printf("  revocation: revoked at %s\n", displayTime(rev.RevokedAt))
+	case rev.Error != "":
+		fmt.Printf("  revocation: proof attached but not verified · status unconfirmed\n")
+	default:
+		fmt.Printf("  revocation: no proof attached · status unconfirmed\n")
+	}
 	if iv.Present {
 		if iv.Active {
 			fmt.Printf("  issuer:    key active in statement %d\n", iv.Sequence)
@@ -374,7 +414,14 @@ type certificateVerifyJSON struct {
 	RevokedAt        string `json:"revoked_at,omitempty"`
 	RevocationLogged bool   `json:"revocation_logged,omitempty"`
 	RevocationError  string `json:"revocation_error,omitempty"`
-	Error            string `json:"error,omitempty"`
+	// RevocationStatus is "revoked" only when a proof verified; otherwise
+	// "unconfirmed". A missing proof is not proof that nothing was revoked.
+	RevocationStatus string `json:"revocation_status,omitempty"`
+	// ValidityEndsAt is signed_at + validity_period; Expired says whether it
+	// has passed. Neither changes `valid`: integrity is forever.
+	ValidityEndsAt string `json:"validity_ends_at,omitempty"`
+	Expired        bool   `json:"expired"`
+	Error          string `json:"error,omitempty"`
 }
 
 // transparencyJSON is the inclusion-proof verdict for one certificate.
@@ -638,6 +685,14 @@ func certificateVerifyReport(path string, c *certificate.Certificate, check cert
 	}
 	if c != nil && c.Version != "" {
 		out.Format = c.Version
+	}
+	if exp, verr := c.ValidityEndsAt(); verr == nil {
+		out.ValidityEndsAt = exp.UTC().Format(time.RFC3339)
+		out.Expired = time.Now().After(exp)
+	}
+	out.RevocationStatus = "unconfirmed"
+	if rev.Revoked {
+		out.RevocationStatus = "revoked"
 	}
 	if iv.Present {
 		out.IssuerVerified = iv.Verified
