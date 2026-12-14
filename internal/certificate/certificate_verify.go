@@ -2,8 +2,11 @@ package certificate
 
 import (
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -42,6 +45,8 @@ func Verify(c *Certificate) error {
 		return verifyV3(c, pub, sig)
 	case VersionV4:
 		return verifyV4(c, pub, sig)
+	case VersionV5:
+		return verifyV5(c, pub, sig)
 	default:
 		return fmt.Errorf("certificate: unsupported version %q", c.Version)
 	}
@@ -125,6 +130,29 @@ func verifyV4(c *Certificate, pub ed25519.PublicKey, sig []byte) error {
 	return verifyEnvelopeSigned(c, pub, sig, canonicalV4)
 }
 
+// verifyV5 checks the v5 payload and, on top of the shared checks, that the
+// document is present and that its seal still normalizes to the signed
+// template hash. Editing seal text or a displayed value now fails.
+func verifyV5(c *Certificate, pub ed25519.PublicKey, sig []byte) error {
+	if err := verifyEnvelopeSigned(c, pub, sig, canonicalV5); err != nil {
+		return err
+	}
+	if strings.TrimSpace(c.HTML) == "" {
+		return fmt.Errorf("certificate: a %s certificate must carry its rendered document", VersionV5)
+	}
+	if len(c.SealTemplateSHA) != 64 {
+		return fmt.Errorf("certificate: seal_template_sha256 is missing or malformed")
+	}
+	got, err := SealTemplateHash(c.HTML, c.Signature, c.CertificateID)
+	if err != nil {
+		return err
+	}
+	if got != c.SealTemplateSHA {
+		return fmt.Errorf("certificate: the seal was altered after signing")
+	}
+	return nil
+}
+
 func verifyEnvelopeSigned(c *Certificate, pub ed25519.PublicKey, sig []byte, canonicalize func(*Certificate) ([]byte, error)) error {
 	msg, err := canonicalize(c)
 	if err != nil {
@@ -203,6 +231,46 @@ func sealDisplaysSignedValues(c *Certificate) bool {
 		}
 	}
 	return true
+}
+
+// The parts of the seal that only exist after signing. They are normalized
+// away before hashing: the signature is verified cryptographically on its own,
+// the certificate id is derived from the signature, the QR carries both, and
+// the embedded JSON is the certificate itself. Everything else in the seal
+// (stamp, provenance, labels, layout) is bound by the v5 signature.
+var (
+	sealQRBlockRE   = regexp.MustCompile(`(?s)<p style="margin:8px 0 0;text-align:center"><img[^>]*alt="Verification QR"[^>]*>.*?</p>`)
+	sealDataBlockRE = regexp.MustCompile(`(?s)<script[^>]*id="sift-certificate"[^>]*>.*?</script>`)
+)
+
+// sealTemplate is the normalized seal text: the signature and certificate id
+// displays are replaced by fixed tokens, and the QR code and embedded JSON are
+// removed.
+func sealTemplate(page, signature, certificateID string) (string, error) {
+	seal := extractSealBlock(page)
+	if seal == "" {
+		return "", errors.New("certificate: no seal block")
+	}
+	n := sealQRBlockRE.ReplaceAllString(seal, "")
+	n = sealDataBlockRE.ReplaceAllString(n, "")
+	if sig := strings.TrimSpace(signature); sig != "" {
+		n = strings.ReplaceAll(n, sig, "SIGNATURE")
+	}
+	if id := strings.TrimSpace(certificateID); id != "" {
+		n = strings.ReplaceAll(n, id, "ID")
+	}
+	return n, nil
+}
+
+// SealTemplateHash hashes the seal template of one page. v5 signs this hash,
+// so any edit to the seal outside the unbound parts above fails verification.
+func SealTemplateHash(page, signature, certificateID string) (string, error) {
+	n, err := sealTemplate(page, signature, certificateID)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(n))
+	return hex.EncodeToString(sum[:]), nil
 }
 
 func extractSealBlock(html string) string {
@@ -337,7 +405,7 @@ func validateEnvelope(c *Certificate) error {
 			return fmt.Errorf("certificate: previous_certificate_hash is not hex: %w", err)
 		}
 	}
-	if c.Version == VersionV2 || c.Version == VersionV3 || c.Version == VersionV4 {
+	if c.Version == VersionV2 || c.Version == VersionV3 || c.Version == VersionV4 || c.Version == VersionV5 {
 		// Both values are signed in v2/v3, so this is a consistency rule
 		// rather than a security boundary: the seal and the assessment must
 		// not claim two different signing times.

@@ -176,7 +176,7 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 	// v4 has its own layout (fixed A4 sheets, compact seal, paginated annex).
 	// v3's branch below is frozen forever: changing it would invalidate every
 	// v3 certificate already issued.
-	if version == VersionV4 {
+	if version == VersionV4 || version == VersionV5 {
 		return RenderHTMLMetaV4(a, m)
 	}
 

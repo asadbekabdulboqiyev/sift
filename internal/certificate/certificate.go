@@ -63,6 +63,15 @@ const VersionV3 = "ss-cert/v3"
 // document verifies against the exact page it was signed with.
 const VersionV4 = "ss-cert/v4"
 
+// VersionV5 signs what v4 could only display: the verifier URL, the
+// organization and a template hash of the seal. The seal itself cannot be
+// signed (it holds the signature), so v5 signs a normalized template of it:
+// the seal with the signature, key and certificate-id displays replaced by
+// their placeholders and the QR and embedded JSON removed. An edit to any
+// other seal text or value therefore fails verification. v1-v4 keep their
+// exact payloads and renderers forever.
+const VersionV5 = "ss-cert/v5"
+
 // Finding is one assessed defect. The fields after Evidence are ss-cert/v3
 // additions: they carry what the scanner and template engines actually
 // produced, and are omitted when empty so v1/v2 canonical payloads are
@@ -220,6 +229,9 @@ type Certificate struct {
 	// signed this document digest. Omitted when empty, so older certificates
 	// marshal exactly as before.
 	QRDet string `json:"qr_det,omitempty"`
+	// SealTemplateSHA is the v5 signed hash of the seal template (see
+	// SealTemplateHash). It closes the seal-tampering gap v3/v4 accept.
+	SealTemplateSHA string `json:"seal_template_sha256,omitempty"`
 	// Transparency is an unsigned, portable proof that this certificate is in
 	// the transparency log. It is excluded from the signed payload, so it can
 	// be attached after signing without invalidating the seal, and a recipient
@@ -510,6 +522,13 @@ type Envelope struct {
 	PreviousCertificateHash string
 	// ExperimentReference names the source experiment/run.
 	ExperimentReference string
+	// VerifyURL is the live verification URL. v5 signs it; earlier versions
+	// displayed it unsigned.
+	VerifyURL string
+	// Organization is the issuing organization. v5 signs it.
+	Organization string
+	// SealTemplateSHA is the hash of the normalized seal (v5).
+	SealTemplateSHA string
 }
 
 // SignV2 seals an assessment together with its envelope (ss-cert/v2).
@@ -556,6 +575,12 @@ func SignV4(kp *attest.Keypair, a Assessment, boundHTML string, env Envelope) (*
 	return signEnvelope(kp, a, boundHTML, env, VersionV4, canonicalV4)
 }
 
+// SignV5 seals an assessment as ss-cert/v5: v3's assessment payload plus the
+// signed display fields and seal-template hash.
+func SignV5(kp *attest.Keypair, a Assessment, boundHTML string, env Envelope) (*Certificate, error) {
+	return signEnvelope(kp, a, boundHTML, env, VersionV5, canonicalV5)
+}
+
 func signEnvelope(kp *attest.Keypair, a Assessment, boundHTML string, env Envelope, version string, canonicalize func(*Certificate) ([]byte, error)) (*Certificate, error) {
 	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
 		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
@@ -574,6 +599,9 @@ func signEnvelope(kp *attest.Keypair, a Assessment, boundHTML string, env Envelo
 		PreviousCertificateHash: env.PreviousCertificateHash,
 		ExperimentReference:     env.ExperimentReference,
 		ValidityPeriod:          env.ValidityPeriod,
+		VerifyURL:               env.VerifyURL,
+		Organization:            env.Organization,
+		SealTemplateSHA:         env.SealTemplateSHA,
 	}
 	msg, err := canonicalize(c)
 	if err != nil {
@@ -588,7 +616,7 @@ func signEnvelope(kp *attest.Keypair, a Assessment, boundHTML string, env Envelo
 	// The seal QR can carry a real signature if one is made while the private
 	// key is here. The compact detached form (digest | signature | issuer)
 	// fits one QR code; the portal verifies it offline.
-	if version == VersionV3 || version == VersionV4 {
+	if version == VersionV3 || version == VersionV4 || version == VersionV5 {
 		if digest, derr := hex.DecodeString(strings.ToLower(strings.TrimSpace(a.DocumentSHA))); derr == nil && len(digest) == sha256.Size {
 			detSig := ed25519.Sign(kp.Private, digest)
 			// hash(32) | signature(64) | issuer key id(8) = 104 bytes.
@@ -637,6 +665,43 @@ func canonicalV4(c *Certificate) ([]byte, error) {
 	return canonicalV3(c)
 }
 
+// canonicalV5 is the ss-cert/v5 signed payload: v3's canonical assessment,
+// the v1-v3 envelope fields, and the three values v4 could only display. Every
+// field is always present, in this fixed order, so two implementations cannot
+// disagree about what was signed.
+func canonicalV5(c *Certificate) ([]byte, error) {
+	if c == nil {
+		return nil, fmt.Errorf("certificate: nil certificate")
+	}
+	assessment, err := canonicalV3Assessment(c.Assessment)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(struct {
+		Version                 string          `json:"version"`
+		SignedAt                string          `json:"signed_at"`
+		ValidityPeriod          string          `json:"validity_period"`
+		PreviousCertificateHash string          `json:"previous_certificate_hash"`
+		ExperimentReference     string          `json:"experiment_reference"`
+		PublicKey               string          `json:"public_key"`
+		VerifyURL               string          `json:"verify_url"`
+		Organization            string          `json:"organization"`
+		SealTemplateSHA         string          `json:"seal_template_sha256"`
+		Assessment              json.RawMessage `json:"assessment"`
+	}{
+		Version:                 c.Version,
+		SignedAt:                c.SignedAt,
+		ValidityPeriod:          c.ValidityPeriod,
+		PreviousCertificateHash: c.PreviousCertificateHash,
+		ExperimentReference:     c.ExperimentReference,
+		PublicKey:               c.PublicKey,
+		VerifyURL:               c.VerifyURL,
+		Organization:            c.Organization,
+		SealTemplateSHA:         c.SealTemplateSHA,
+		Assessment:              assessment,
+	})
+}
+
 // canonicalEnvelope marshals the signed envelope around an already-canonical
 // assessment. json.RawMessage keeps the assessment's exact byte form.
 func canonicalEnvelope(c *Certificate, assessment []byte) ([]byte, error) {
@@ -676,6 +741,8 @@ func SignedPayload(c *Certificate) ([]byte, error) {
 		return canonicalV3(c)
 	case VersionV4:
 		return canonicalV4(c)
+	case VersionV5:
+		return canonicalV5(c)
 	default:
 		return nil, fmt.Errorf("certificate: unsupported version %q", c.Version)
 	}
@@ -705,7 +772,7 @@ func signedCertificateID(c *Certificate) string {
 		return ""
 	}
 	input := c.Signature + "\x00" + c.PublicKey + "\x00" + c.Assessment.SignedAt + "\x00" + c.Assessment.Target
-	if c.Version == VersionV2 || c.Version == VersionV3 || c.Version == VersionV4 {
+	if c.Version == VersionV2 || c.Version == VersionV3 || c.Version == VersionV4 || c.Version == VersionV5 {
 		input += "\x00" + c.PreviousCertificateHash + "\x00" + c.ExperimentReference + "\x00" + c.ValidityPeriod
 	} else {
 		// The historical v1 formula always appended three NUL-delimited
@@ -878,6 +945,13 @@ func VerifyBytesWithTrust(data []byte, store *attest.TrustStore, requireAnchor b
 
 // MarshalJSON writes the certificate as JSON.
 func (c *Certificate) MarshalJSON() ([]byte, error) {
+	// The v5 display fields and the seal hash are only written for v5: an
+	// older certificate must marshal to exactly the same bytes as before,
+	// because CertificateHash hashes this output.
+	verifyURL, organization, sealSHA := "", "", ""
+	if c.Version == VersionV5 {
+		verifyURL, organization, sealSHA = c.VerifyURL, c.Organization, c.SealTemplateSHA
+	}
 	return json.Marshal(struct {
 		Assessment              Assessment        `json:"assessment"`
 		Signature               string            `json:"signature"`
@@ -888,6 +962,9 @@ func (c *Certificate) MarshalJSON() ([]byte, error) {
 		CertificateID           string            `json:"certificate_id"`
 		PreviousCertificateHash string            `json:"previous_certificate_hash"`
 		QRDet                   string            `json:"qr_det,omitempty"`
+		VerifyURL               string            `json:"verify_url,omitempty"`
+		Organization            string            `json:"organization,omitempty"`
+		SealTemplateSHA         string            `json:"seal_template_sha256,omitempty"`
 		ExperimentReference     string            `json:"experiment_reference"`
 		ValidityPeriod          string            `json:"validity_period"`
 		Transparency            *translog.Bundle  `json:"transparency,omitempty"`
@@ -903,6 +980,9 @@ func (c *Certificate) MarshalJSON() ([]byte, error) {
 		CertificateID:           c.CertificateID,
 		PreviousCertificateHash: c.PreviousCertificateHash,
 		QRDet:                   c.QRDet,
+		VerifyURL:               verifyURL,
+		Organization:            organization,
+		SealTemplateSHA:         sealSHA,
 		ExperimentReference:     c.ExperimentReference,
 		ValidityPeriod:          c.ValidityPeriod,
 		Transparency:            c.Transparency,

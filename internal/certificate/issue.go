@@ -76,3 +76,42 @@ func IssueV4(kp *attest.Keypair, a Assessment, prevHash string, experimentRefere
 	cert.HTML = HTML(cert)
 	return cert, nil
 }
+
+// IssueV5 is Issue with the ss-cert/v5 payload: v3's assessment plus the
+// signed display fields and the seal-template hash. The template is computed
+// with one provisional signature, then the certificate is signed again with
+// the hash in its payload: the template normalizes the signature and id away,
+// so the second signature normalizes to the same template.
+func IssueV5(kp *attest.Keypair, a Assessment, prevHash string, experimentReference string) (*Certificate, error) {
+	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
+		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
+	}
+	if err := ValidateAssessmentInput(a); err != nil {
+		return nil, err
+	}
+	bound := RenderHTML(a, "SIGNATURE_PLACEHOLDER", "KEY_PLACEHOLDER", a.SignedAt, VersionV5)
+	env := Envelope{
+		SignedAt:                a.SignedAt,
+		ValidityPeriod:          validityPeriod,
+		PreviousCertificateHash: prevHash,
+		ExperimentReference:     experimentReference,
+	}
+
+	probe, err := SignV5(kp, a, bound, env)
+	if err != nil {
+		return nil, err
+	}
+	probe.CertificateID = CertificateID(probe)
+	env.SealTemplateSHA, err = SealTemplateHash(HTML(probe), probe.Signature, probe.CertificateID)
+	if err != nil {
+		return nil, err
+	}
+
+	cert, err := SignV5(kp, a, bound, env)
+	if err != nil {
+		return nil, err
+	}
+	cert.CertificateID = CertificateID(cert)
+	cert.HTML = HTML(cert)
+	return cert, nil
+}

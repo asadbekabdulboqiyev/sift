@@ -316,7 +316,7 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
 	if strings.TrimSpace(signedAt) == "" {
 		signedAt = a.SignedAt
 	}
-	v3 := version == VersionV3 || version == VersionV4
+	v3 := version == VersionV3 || version == VersionV4 || version == VersionV5
 
 	total := a.Counts.Critical + a.Counts.High + a.Counts.Medium + a.Counts.Low + a.Counts.Info
 	grade := strings.TrimSpace(a.Grade)
@@ -329,7 +329,7 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
 	}
 	verdictHead, verdictDetail, verdictTone := splitVerdict(verdict)
 	owaspText := fmt.Sprintf("%d/10", a.OWASPPass)
-	if version == VersionV4 && a.Profile == "templates" {
+	if (version == VersionV4 || version == VersionV5) && a.Profile == "templates" {
 		owaspText = "not assessed"
 	}
 	hasAnnex := len(a.Findings) > 0 || len(a.Compliance) > 0
