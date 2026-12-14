@@ -179,3 +179,122 @@ func TestBatteryV5Bindings(t *testing.T) {
 		t.Fatalf("v4 after v5: %v", err)
 	}
 }
+
+// TestBatteryQRDetEveryByte: every one of the 104 bytes of the detached
+// statement matters. A flip in the digest changes the digest, one in the
+// signature breaks it, one in the key id changes the id. 104 cases.
+func TestBatteryQRDetEveryByte(t *testing.T) {
+	kp := batteryKey(t)
+	c, err := IssueV5(kp, validAssessment(), "", "battery-bytes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(c.QRDet)
+	if err != nil || len(raw) != 104 {
+		t.Fatalf("qr_det: %v (%d bytes)", err, len(raw))
+	}
+	for i := 0; i < len(raw); i++ {
+		mut := append([]byte(nil), raw...)
+		mut[i] ^= 0x01
+		switch {
+		case i < 32:
+			if bytes.Equal(mut[:32], raw[:32]) {
+				t.Fatalf("byte %d: the digest did not change", i)
+			}
+		case i < 96:
+			if ed25519.Verify(kp.Public, raw[:32], mut[32:96]) {
+				t.Fatalf("byte %d: the signature still verifies", i)
+			}
+		default:
+			if bytes.Equal(mut[96:], raw[96:]) {
+				t.Fatalf("byte %d: the key id did not change", i)
+			}
+		}
+	}
+}
+
+// TestBatteryPageEdits: any visible edit of the printable page, annex
+// included, is refused; the genuine page is accepted.
+func TestBatteryPageEdits(t *testing.T) {
+	kp := batteryKey(t)
+	c, err := IssueV4(kp, validAssessment(), "", "battery-edits")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := HTML(c)
+	if err := VerifyEmbeddedPage(page, c); err != nil {
+		t.Fatalf("genuine: %v", err)
+	}
+	edits := map[string][2]string{
+		"h1":             {"Security Assessment Certificate", "Security Assessment Certificate!"},
+		"target":         {"https://example.com", "https://example.org"},
+		"issuer":         {"QA Lead", "QA Lead X"},
+		"verdict":        {"PASS", "PASX"},
+		"annex heading":  {"<h2>Findings</h2>", "<h2>Findings X</h2>"},
+		"annex severity": {`<span class="sev">HIGH</span>`, `<span class="sev">LOW</span>`},
+		"closing body":   {"</body>", " </body>"},
+	}
+	for name, e := range edits {
+		edited := strings.Replace(page, e[0], e[1], 1)
+		if edited == page {
+			t.Fatalf("%s: %q not found in the page", name, e[0])
+		}
+		if err := VerifyEmbeddedPage(edited, c); err == nil {
+			t.Fatalf("%s: an edited page was accepted", name)
+		}
+	}
+}
+
+// TestBatteryV5FieldEdits: every signed field of v5 fails when edited.
+func TestBatteryV5FieldEdits(t *testing.T) {
+	kp := batteryKey(t)
+	c, err := IssueV5(kp, validAssessment(), "", "battery-fields")
+	if err != nil {
+		t.Fatal(err)
+	}
+	edits := map[string]func(*Certificate){
+		"validity_period": func(x *Certificate) { x.ValidityPeriod = "1 hour" },
+		"signed_at":       func(x *Certificate) { x.SignedAt = "2027-01-01T00:00:00Z" },
+		"assessment target": func(x *Certificate) {
+			x.Assessment.Target = "https://evil.example/"
+		},
+		"grade":             func(x *Certificate) { x.Assessment.Grade = "A" },
+		"risk":              func(x *Certificate) { x.Assessment.RiskScore = 0 },
+		"public_key":        func(x *Certificate) { x.PublicKey = strings.Repeat("ab", 32) },
+		"seal_template_sha": func(x *Certificate) { x.SealTemplateSHA = strings.Repeat("0", 64) },
+		"verify_url":        func(x *Certificate) { x.VerifyURL = "https://evil.example/" },
+		"organization":      func(x *Certificate) { x.Organization = "Someone Else" },
+	}
+	for name, edit := range edits {
+		bad := *c
+		edit(&bad)
+		if err := Verify(&bad); err == nil {
+			t.Fatalf("%s: an edited certificate was accepted", name)
+		}
+	}
+}
+
+// TestBatteryWitnessShape: the target's epoch list is validated before any
+// signature is checked.
+func TestBatteryWitnessShape(t *testing.T) {
+	const k = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	ok := attest.Witness{Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 0, Nonce: "aabbccdd", Count: 0}, {Epoch: 1, Nonce: "11223344", Count: 5}}}
+	if err := ok.Validate(); err != nil {
+		t.Fatalf("a valid list was rejected: %v", err)
+	}
+	bad := map[string]attest.Witness{
+		"no epochs":       {Key: k},
+		"short key":       {Key: "ab", Epochs: ok.Epochs},
+		"duplicate nonce": {Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 1, Nonce: "aabbccdd"}, {Epoch: 2, Nonce: "aabbccdd"}}},
+		"decreasing":      {Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 2, Nonce: "aabbccdd"}, {Epoch: 1, Nonce: "11223344"}}},
+		"same epoch":      {Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 1, Nonce: "aabbccdd"}, {Epoch: 1, Nonce: "11223344"}}},
+		"short nonce":     {Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 1, Nonce: "aabb"}}},
+		"uppercase nonce": {Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 1, Nonce: "AABBCCDD"}}},
+		"odd nonce":       {Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 1, Nonce: "aabbccd"}}},
+	}
+	for name, w := range bad {
+		if err := w.Validate(); err == nil {
+			t.Fatalf("%s: accepted", name)
+		}
+	}
+}

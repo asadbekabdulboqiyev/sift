@@ -72,3 +72,52 @@ test('battery: a trust entry is evaluated at the signing time', () => {
   assert.ok(lookupTrustAt(store, key, before), 'inside the window it is trusted');
   assert.equal(lookupTrustAt(store, key, after), null, 'after retirement it is not');
 });
+
+test('battery: the detached payload parser accepts exactly the two documented forms', () => {
+  const good = 'ab'.repeat(32) + 'cd'.repeat(64) + 'ef'.repeat(8);
+  const cases = [
+    ['base64url', `#det=${Buffer.from(good, 'hex').toString('base64url')}`, true],
+    ['legacy hex', `#det=${good}${'ef'.repeat(24)}`, true],
+    ['short', '#det=abcd', false],
+    ['bad base64 length', `#det=${Buffer.from(good, 'hex').toString('base64url').slice(0, 100)}`, false],
+  ];
+  for (const [name, url, ok] of cases) {
+    const p = parseUrlPayload(url);
+    if (ok) assert.ok(p.detached, `${name}: ${p.error || 'no detached'}`);
+    else assert.match(p.error, /139 base64url/, name);
+  }
+  // An empty det is simply not a detached payload (no error to explain).
+  assert.equal(parseUrlPayload('#det=').detached, undefined);
+});
+
+test('battery: an Ed25519 key id resolves only to a unique pinned key', async () => {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const issuerHex = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex');
+  const digest = Buffer.from('42'.repeat(32), 'hex');
+  const sig = sign(null, digest, privateKey).toString('hex');
+  const store = (...keys) => ({ format: 'sift-trust/v1', issuers: keys.map((key) => ({ key })) });
+  const payload = { digestHex: digest.toString('hex'), sigHex: sig, issuerIDHex: issuerHex.slice(0, 16) };
+  assert.equal((await evaluateDetached({ ...payload, trustStore: store(issuerHex) })).kind, 'detached-valid');
+  assert.equal((await evaluateDetached({ ...payload, trustStore: store() })).kind, 'detached-unpinned');
+  assert.equal((await evaluateDetached({ ...payload, trustStore: store(issuerHex, issuerHex.slice(0, 16) + '00'.repeat(24)) })).kind, 'detached-invalid');
+  // A key id alone cannot verify: the full key must come from the store.
+  assert.equal((await evaluateDetached({ digestHex: payload.digestHex, sigHex: sig, issuerIDHex: 'ff'.repeat(8), trustStore: store(issuerHex) })).kind, 'detached-unpinned');
+});
+
+test('battery: v5 refuses each kind of seal edit', async () => {
+  const c = load('v5.json');
+  const edits = [
+    ['stamp', (h) => h.replace('tamper-evident', 'tamper-EVIDENT')],
+    ['added text', (h) => h.replace('<div class="stamp">', '<div class="stamp">FAKE ')[0] ? h.replace('<div class="stamp">', '<div class="stamp">FAKE ') : h],
+  ];
+  for (const [name, edit] of edits) {
+    const html = edit(c.html);
+    assert.notEqual(html, c.html, name);
+    const r = await verifyCertificate({ ...c, html });
+    assert.equal(r.valid, false, name);
+    assert.ok(r.errors.some((e) => e.name === 'seal-template'), `${name}: ${JSON.stringify(r.errors)}`);
+  }
+  // The QR lives outside the template on purpose: it carries the signature.
+  const qrEdit = c.html.replace(/alt="Verification QR"/, 'alt="Verification QR" data-x="1"');
+  assert.equal((await verifyCertificate({ ...c, html: qrEdit })).valid, true);
+});

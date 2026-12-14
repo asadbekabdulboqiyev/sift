@@ -357,3 +357,20 @@ func TestV1StatementStillVerifies(t *testing.T) {
 		t.Fatal("v1 and v2 signed bytes must differ")
 	}
 }
+
+// TestBatteryIssuerV1Ambiguity: the v1 encoding concatenates free text with
+// delimiters, so two different statements can sign identical bytes. v2
+// length-prefixes every field and cannot collide. Validation bounds the
+// practical risk (the ambiguous statement is malformed), which is why this
+// was a Low finding - but the encoding itself must not stay ambiguous.
+func TestIssuerV1Ambiguity(t *testing.T) {
+	a := Statement{Version: Version, Issuer: "I", Keys: []Key{{Key: "a|b", Status: "c"}}, SignerKey: "s"}
+	b := Statement{Version: Version, Issuer: "I", Keys: []Key{{Key: "a", Status: "b|c"}}, SignerKey: "s"}
+	if string(a.signedBytes()) != string(b.signedBytes()) {
+		t.Fatal("expected the v1 encodings to collide (the documented ambiguity)")
+	}
+	a.Version, b.Version = VersionV2, VersionV2
+	if string(a.signedBytes()) == string(b.signedBytes()) {
+		t.Fatal("v2 must not collide for the same pair")
+	}
+}
