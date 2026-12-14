@@ -213,7 +213,9 @@ export function parseUrlPayload(raw, depth = 0) {
     }
     return { detached: { digestHex: digest.trim(), sigHex: sig.trim(), issuerHex: issuer.trim() }, source: 'url-detached' };
   }
-  return { error: 'URL carries no vpmp payload' };
+  // `empty` marks a URL with no payload at all, as opposed to a malformed one:
+  // the page keeps its idle verdict for an ordinary visit.
+  return { error: 'URL carries no vpmp payload', empty: true };
 }
 
 function fromJson(text) {

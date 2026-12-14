@@ -200,6 +200,11 @@ test('payload parsing accepts URLs, raw JSON, base64url and rejects junk', () =>
 test('malformed inputs are refused with a reason, never an exception', () => {
   assert.throws(() => decodeBase64Url('a'), /invalid base64 length/);
   assert.match(parseUrlPayload('http://[::1').error, /invalid URL payload/);
+  // An ordinary visit carries no payload: the page must stay idle, not show an
+  // error. A malformed payload still errors.
+  assert.equal(parseUrlPayload('https://sift.example/verify/').empty, true);
+  assert.equal(parseUrlPayload('https://sift.example/verify/#det=abcd').empty, undefined);
+  assert.match(parseUrlPayload('https://sift.example/verify/#det=abcd').error, /139 base64url/);
   assert.match(parsePayloadText('{not json').error, /invalid JSON/);
   assert.match(parsePayloadText('{"hello": 1}').error, /not a vpmp\/v1 bundle/);
 

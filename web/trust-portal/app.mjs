@@ -2311,8 +2311,12 @@ function init() {
   const applyUrlPayload = () => {
     const p = parseUrlPayload(location.href);
     if (p.error) {
-      state.result = { kind: 'error', reason: p.error };
-      render(state.result);
+      // A plain visit has no payload at all: keep the idle verdict. Only a
+      // malformed payload replaces it with an error.
+      if (!p.empty) {
+        state.result = { kind: 'error', reason: p.error };
+        render(state.result);
+      }
       return;
     }
     if (p.bundleText || p.detached || p.certificateRef) handlePayload(location.href);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-Kpxv/oahf3wdSwl4XTisV99XwMDKZmwa5uIIMbAg3zA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-2QV3cqAUjG+HRHK23jiR0viu2l0DRdEbg8mdUR8Aosk='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
 <meta http-equiv="Referrer-Policy" content="no-referrer">
 <title>Sift Trust Portal — Cryptographic Verifier</title>
 <meta name="description" content="A zero-backend, offline verifier for Sift VPMP v1 certificates: canonical SHA-256 digest, Ed25519 signature, RFC 6962 Merkle proofs and trust pinning, entirely in your browser.">
@@ -826,7 +826,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     </div>
     <div class="colophon-hashes">
       <span><span data-i18n="footer.module">Verifier module SHA-256</span>: <code>a98008be0aa72fa05e16cda1bf6b25d2272658df00a778cb1f4054c4c6dfca9f</code></span>
-      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>939f1be0d4c2b09b5296a0f589d9a01e5a27e2cc9d2ba139652235e3b0609638</code></span>
+      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>3e2adfbeefd149789c144a6e9cc231866b24f9a6b40b7e604b0aed957d108a2a</code></span>
     </div>
   </footer>
 
@@ -13112,7 +13112,9 @@ export function parseUrlPayload(raw, depth = 0) {
     }
     return { detached: { digestHex: digest.trim(), sigHex: sig.trim(), issuerHex: issuer.trim() }, source: 'url-detached' };
   }
-  return { error: 'URL carries no vpmp payload' };
+  // `empty` marks a URL with no payload at all, as opposed to a malformed one:
+  // the page keeps its idle verdict for an ordinary visit.
+  return { error: 'URL carries no vpmp payload', empty: true };
 }
 
 function fromJson(text) {
@@ -19624,8 +19626,12 @@ function init() {
   const applyUrlPayload = () => {
     const p = parseUrlPayload(location.href);
     if (p.error) {
-      state.result = { kind: 'error', reason: p.error };
-      render(state.result);
+      // A plain visit has no payload at all: keep the idle verdict. Only a
+      // malformed payload replaces it with an error.
+      if (!p.empty) {
+        state.result = { kind: 'error', reason: p.error };
+        render(state.result);
+      }
       return;
     }
     if (p.bundleText || p.detached || p.certificateRef) handlePayload(location.href);
