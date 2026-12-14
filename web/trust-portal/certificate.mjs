@@ -11,6 +11,7 @@ import { sha256, utf8, bytesToHex, hexToBytes } from '../verifier/vpmp.mjs';
 const V2 = 'ss-cert/v2';
 const V3 = 'ss-cert/v3';
 const V4 = 'ss-cert/v4';
+const V5 = 'ss-cert/v5';
 
 /* ------------------------- Go-compatible encoding ------------------------ */
 
@@ -78,7 +79,7 @@ function cmpStr(a, b) {
 }
 
 const T = {
-  str: (v) => goQuote(v),
+  str: (v) => goQuote(v ?? ''), // an absent JSON field is Go's zero value
   int: (v) => String(v),
   float: (v) => goFloat(v),
   bool: (v) => (v ? 'true' : 'false'),
@@ -131,6 +132,12 @@ const ASSESSMENT_FIELDS = [
 const ENVELOPE_FIELDS = [
   ['version', 'str'], ['signed_at', 'str'], ['validity_period', 'str'],
   ['previous_certificate_hash', 'str'], ['experiment_reference', 'str'], ['public_key', 'str'],
+];
+// v5 signs the display fields and the seal-template hash too. The order is
+// the Go struct's, and every field is always present.
+const ENVELOPE_FIELDS_V5 = [
+  ...ENVELOPE_FIELDS,
+  ['verify_url', 'str'], ['organization', 'str'], ['seal_template_sha256', 'str'],
 ];
 
 /* --------------------------- canonical payload -------------------------- */
@@ -186,8 +193,12 @@ function canonicalAssessment(a, legacy = false) {
 }
 
 function canonicalEnvelope(c, assessmentJson) {
+  return canonicalEnvelopeFields(c, assessmentJson, ENVELOPE_FIELDS);
+}
+
+function canonicalEnvelopeFields(c, assessmentJson, fields) {
   const parts = [];
-  for (const [name, type] of ENVELOPE_FIELDS) parts.push(`${goQuote(name)}:${T[type](c[name])}`);
+  for (const [name, type] of fields) parts.push(`${goQuote(name)}:${T[type](c[name])}`);
   parts.push(`"assessment":${assessmentJson}`);
   return `{${parts.join(',')}}`;
 }
@@ -197,6 +208,7 @@ export function signedPayload(c) {
   if (!c || typeof c !== 'object') throw new Error('certificate: nil certificate');
   if (c.version === V2) return canonicalEnvelope(c, canonicalAssessment(c.assessment, true));
   if (c.version === V3 || c.version === V4) return canonicalEnvelope(c, canonicalAssessment(c.assessment, false));
+  if (c.version === V5) return canonicalEnvelopeFields(c, canonicalAssessment(c.assessment, false), ENVELOPE_FIELDS_V5);
   throw new Error(`certificate: unsupported version ${JSON.stringify(c.version)}`);
 }
 
@@ -248,6 +260,21 @@ function extractSealBlock(html) {
 // sealDisplaysSignedValues checks the seal text (outside the document hash)
 // still shows the material it claims: the full key and signature (as hex,
 // ignoring grouping), the certificate id, validity, issuer and signing time.
+// sealTemplate is the JS mirror of Go's sealTemplate: the signature and id
+// displays are tokenized and the QR code and embedded JSON removed.
+const SEAL_QR_RE = /<p style="margin:8px 0 0;text-align:center"><img[^>]*alt="Verification QR"[^>]*>[\s\S]*?<\/p>/;
+const SEAL_DATA_RE = /<script[^>]*id="sift-certificate"[^>]*>[\s\S]*?<\/script>/;
+function sealTemplate(page, signature, certificateID) {
+  const seal = extractSealBlock(String(page ?? ''));
+  if (!seal) return null;
+  let n = seal.replace(SEAL_QR_RE, '').replace(SEAL_DATA_RE, '');
+  const sig = String(signature || '').trim();
+  if (sig) n = n.split(sig).join('SIGNATURE');
+  const id = String(certificateID || '').trim();
+  if (id) n = n.split(id).join('ID');
+  return n;
+}
+
 function sealDisplaysSignedValues(c) {
   const seal = extractSealBlock(c.html || '');
   if (!seal) return false;
@@ -402,7 +429,7 @@ function validateEnvelope(c) {
   if (String(c.previous_certificate_hash || '') !== '') {
     if (!/^[0-9a-f]{64}$/i.test(c.previous_certificate_hash)) throw new Error('previous_certificate_hash is malformed');
   }
-  if (c.version === V2 || c.version === V3 || c.version === V4) {
+  if (c.version === V2 || c.version === V3 || c.version === V4 || c.version === V5) {
     if (c.signed_at !== c.assessment?.signed_at) throw new Error('signed_at does not match the assessment');
   }
 }
@@ -745,14 +772,14 @@ function RenderHTMLMetaV4(a, m) {
   const version = String(m.version || '').trim() || V4;
   let signedAt = String(m.signedAt || '').trim();
   if (!signedAt) signedAt = String(a.signed_at ?? '');
-  const v3 = version === V3 || version === V4;
+  const v3 = version === V3 || version === V4 || version === V5;
 
   const total = (a.counts?.critical || 0) + (a.counts?.high || 0) + (a.counts?.medium || 0) + (a.counts?.low || 0) + (a.counts?.info || 0);
   const grade = String(a.grade || '').trim() || '—';
   const verdict = String(a.verdict || '').trim() || '—';
   const { head: verdictHead, detail: verdictDetail, tone: verdictTone } = splitVerdict(verdict);
   let owaspText = `${a.owasp_pass}/10`;
-  if (version === V4 && a.profile === 'templates') owaspText = 'not assessed';
+  if ((version === V4 || version === V5) && a.profile === 'templates') owaspText = 'not assessed';
   const hasAnnex = (a.findings || []).length > 0 || (a.compliance || []).length > 0;
   const certID = String(m.certificateID || '').trim() || 'assigned on signing';
 
@@ -1476,7 +1503,7 @@ function RenderHTMLMeta(a, m) {
   if (!signedAt) signedAt = String(a.signed_at || '');
 
   // v4 has its own layout; the v3 branch below is frozen forever.
-  if (version === V4) return RenderHTMLMetaV4(a, m);
+  if (version === V4 || version === V5) return RenderHTMLMetaV4(a, m);
 
   const v3 = version === VersionV3;
   const findingsRows = [];
@@ -2033,6 +2060,16 @@ export async function verifyCertificate(cert) {
         fail('document-render', 'rendered document does not match the sealed certificate — the page was altered after signing');
       } else {
         pass('document-render', 'the stored page re-renders to the signed document');
+      }
+    }
+    if (cert.version === V5) {
+      const tmpl = storedHtml.trim() ? sealTemplate(storedHtml, cert.signature, cert.certificate_id) : null;
+      if (tmpl === null) {
+        fail('seal-template', 'a v5 certificate must carry its rendered document');
+      } else if (bytesToHex(sha256(utf8(tmpl))) === String(cert.seal_template_sha256 || '').toLowerCase()) {
+        pass('seal-template', 'the seal matches the signed template');
+      } else {
+        fail('seal-template', 'the seal was altered after signing');
       }
     }
 

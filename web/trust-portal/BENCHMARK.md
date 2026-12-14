@@ -6,7 +6,7 @@ result was produced by running the comparison, not by asserting it.
 
 - Date: 2026-12-14
 - Environment: Node v26.7.0, Go go1.26.12 darwin/arm64, darwin arm64
-- Built page SHA-256: `daf5b2d0391c9676942ac7a62dee38a354fb0f791dc26465c65d4f3d9c8c4a2e`
+- Built page SHA-256: `9f25f191c9788d68e1e9fc96ca9d318dc1244b8445e7eafac1d5bb3baa7c2d63`
 - VPMP verifier SHA-256: `5d306ccb017861f904d9dd2f39dacb6267a368cf1465f00b036821ca0c54db37`
 
 | # | Comparison | Giant / reference | Result | Time | Evidence |
@@ -17,10 +17,10 @@ result was produced by running the comparison, not by asserting it.
 | 4 | Timestamp and duration parsing vs Go time | Go time.Parse / ParseDuration | ✅ PASS | 0.1s | `time-parse-compare: OK — 822 inputs parse identically (300 random, seed 3)` |
 | 5 | RFC 6962 Merkle property tests (independent reference) | RFC 6962 / certificate-transparency-go | ✅ PASS | 0.5s | `ℹ tests 59 ℹ pass 59 ℹ fail 0` |
 | 6 | Ed25519 malleability / small-order key (Go and JS) | Wycheproof / RFC 8032 | ✅ PASS | 0.5s | `genuine=true malleated=false zeroKey=false` |
-| 7 | Go↔JS certificate verdict parity (payload, verdicts, trust, translog) | internal/certificate (Go reference) | ✅ PASS | 4.8s | `                    on every case, including the HTML renderer.` |
+| 7 | Go↔JS certificate verdict parity (payload, verdicts, trust, translog) | internal/certificate (Go reference) | ✅ PASS | 4.9s | `                    on every case, including the HTML renderer.` |
 | 8 | Go certificate package tests | internal/certificate | ✅ PASS | 0.1s | `ok  	github.com/asadbekabdulboqiyev/sift/internal/certificate	(cached)` |
-| 9 | Reproducible build (two builds, one hash) | — | ✅ PASS | 0.2s | `reproducible-build: OK — two builds hash to daf5b2d0391c9676942ac7a62dee38a354fb0f791dc26465c65d4f3d9c8c4a2e` |
-| 10 | Cross-browser verification (Chromium, Firefox, WebKit) | three browser engines | ✅ PASS | 88.6s | `=== Cross-browser test: ALL PASS ===` |
+| 9 | Reproducible build (two builds, one hash) | — | ✅ PASS | 0.2s | `reproducible-build: OK — two builds hash to 9f25f191c9788d68e1e9fc96ca9d318dc1244b8445e7eafac1d5bb3baa7c2d63` |
+| 10 | Cross-browser verification (Chromium, Firefox, WebKit) | three browser engines | ✅ PASS | 88.4s | `=== Cross-browser test: ALL PASS ===` |
 | 11 | Accessibility (axe-core, WCAG 2.0/2.1 AA) | WCAG | ✅ PASS | 3.9s | `=== A11Y RESULT: PASS ===` |
 | 12 | PWA offline install and offline verification | — | ✅ PASS | 0.5s | `pwa-offline-test: OK` |
 

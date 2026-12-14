@@ -30,16 +30,16 @@
       "kind": "artifact",
       "id": "Sift Demo Issuer",
       "sha256": "d3e6b341cf1faebcc88717326cc1ef8dbb2d9b2e54d5df73dcc218a524493e79",
-      "time": "2026-12-13T16:22:17.826319Z"
+      "time": "2026-12-14T01:50:04.870926Z"
     },
     "leaf_index": 0,
     "audit_path": null,
     "tree_head": {
       "tree_size": 1,
-      "root_hash": "00efab1ec6c5339feec9163db9eb50e8262496f7062b6bf880fd8eda9b78819a",
-      "timestamp": "2026-12-13T16:22:17.828769Z",
-      "public_key": "e6b5f9099adf34917dd69f5ddbdb3f034849915c147f6e17fbdd5040d6170338",
-      "signature": "77dd4b775b1fd0428605b33482dbe0c4ae44e31dfec104fcf3475bda73adb0685e71714ef17a20a084294442bda97c3025dd01aeb7e2f88d21a847ced81cf80d"
+      "root_hash": "eee5052825196becbecaa4a462b467ad7caa35cce9bf6dfa423084cbc0067db5",
+      "timestamp": "2026-12-14T01:50:04.874252Z",
+      "public_key": "4d8e3013b77337807001d4b84a4085bd92892dc86f4039e2fb29601624ee5a94",
+      "signature": "0fb49a3f48be9cec34650f9029914ff681db810139e047aad49c1134b0fd8cbc670103e4ee926d3016deef546c5e8c42c243392200649b2834659e15752e400c"
     }
   }
 }

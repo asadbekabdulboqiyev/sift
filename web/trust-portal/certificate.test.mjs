@@ -38,6 +38,25 @@ test('a real ss-cert/v3 certificate verifies', async () => {
   assert.equal(r.version, 'ss-cert/v3');
 });
 
+test('ss-cert/v5 signs the display fields and the seal template', async () => {
+  const c = load('v5.json');
+  let r = await verifyCertificate(c);
+  assert.equal(r.valid, true, JSON.stringify(r.errors));
+  assert.equal(r.version, 'ss-cert/v5');
+
+  // A seal edit keeps the document hash (the seal is excluded) but must fail
+  // the signed template.
+  const edited = { ...c, html: c.html.replace('tamper-evident', 'tamper-EVIDENT') };
+  assert.notEqual(edited.html, c.html);
+  r = await verifyCertificate(edited);
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.name === 'seal-template'), JSON.stringify(r.errors));
+
+  // verify_url is signed in v5.
+  r = await verifyCertificate({ ...c, verify_url: 'https://evil.example/verify/' });
+  assert.equal(r.valid, false);
+});
+
 test('the canonical signed payload does not depend on findings order', () => {
   // Reordering is a file-level change: the signed bytes must be identical.
   assert.equal(signedPayload(load('genuine.json')), signedPayload(load('reordered.json')));

@@ -35,7 +35,7 @@ cli=web/trust-portal/cert-verify-cli.mjs
 work=$(mktemp -d "${TMPDIR:-/tmp}/cert-parity.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 
-files=("$fixtures/genuine.json" "$fixtures/v4.json")
+files=("$fixtures/genuine.json" "$fixtures/v4.json" "$fixtures/v5.json")
 for f in "$fixtures"/tampered-*.json; do files+=("$f"); done
 
 failed=0
@@ -70,6 +70,7 @@ expect() {
 }
 expect genuine.json PASS
 expect v4.json PASS
+expect v5.json PASS
 for f in "$fixtures"/tampered-*.json; do expect "$(basename "$f")" FAIL; done
 
 # 4. The attached revocation statement: same status from both sides.

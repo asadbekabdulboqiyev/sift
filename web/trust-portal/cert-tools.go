@@ -201,6 +201,14 @@ func main() {
 		}
 		save(filepath.Join(dir, "v4.json"), *certV4)
 
+		// The ss-cert/v5 payload signs the display fields and the seal
+		// template; the layout is v4's.
+		certV5, err := certificate.IssueV5(kp, sampleAssessment(), "", "exp-demo-0001")
+		if err != nil {
+			panic(err)
+		}
+		save(filepath.Join(dir, "v5.json"), *certV5)
+
 		// An attached revocation: signed by the same issuer over the
 		// certificate's canonical signed payload. The field is outside the
 		// certificate's own signed payload, so the seal still verifies.
