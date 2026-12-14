@@ -34,7 +34,7 @@ which needs no target and sends no traffic. Runtime is a few seconds plus the
 load run.
 
 > **Read this before you speak.** The demo script auto-detects the binary capability:
-> - **LIVE** (default on v0.18.1+): runs real traffic, seals a bundle with the real
+> - **LIVE** (default): runs real traffic, seals a bundle with the real
 >   CLI, verifies it.
 > - **REFERENCE** (only when no binary can be found *and* Go isn't available to
 >   build one): prints an explicit notice and emits a spec-conformant bundle from
@@ -180,8 +180,8 @@ The `…` elisions above are the transcript's own convention: paths, the worker 
 
 The `Sift v…` line prints the version baked into the binary. The plain
 `go build` that the script itself performs leaves it at `Sift vdev`, as shown
-above; release artifacts set it with `-ldflags "-X github.com/asadbekabdulboqiyev/sift/internal/version.Version=0.18.1"`,
-which is why they print `Sift v0.18.1`. `sift --version` additionally appends
+above; release artifacts set it with `-ldflags "-X github.com/asadbekabdulboqiyev/sift/internal/version.Version=0.20.2"`,
+which is why they print `Sift v0.20.2`. `sift --version` additionally appends
 `[unofficial build]` while the version is `dev`.
 
 On a build without Go available, `── 1/5 Mode ──` reads:
@@ -280,7 +280,7 @@ Do say:
 - "We are not claiming fabrication is solved. A colluding generator and target
   can fabricate together."
 - "The market numbers in the pitch are labelled `ESTIMATE` and must be re-verified."
-- "The three commands (`keygen`, `run --emit-bundle`, `verify`) ship in v0.18.1."
+- "The three commands (`keygen`, `run --emit-bundle`, `verify`) ship in v0.20.2."
 
 Do **not** say:
 
@@ -288,7 +288,7 @@ Do **not** say:
 - "We have customers / pilots / revenue." (No traction to date; see `PITCH.md`
   Slide 10.)
 - "The protocol is specified but the CLI is in integration." (False — both ship
-  in v0.18.1.)
+  in v0.20.2.)
 
 ---
 

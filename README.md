@@ -102,7 +102,7 @@ Sift unifies multiple testing, assessment, and evidence workflows in one toolcha
 
 ## Key Capabilities
 
-### Sift v0.18.7
+### Sift v0.20.2
 
 Sift 360° — 1-Click Security & Capacity Audit
 Unified 1-click full diagnostic for **any `http(s)` target** with mode selection:
@@ -990,7 +990,7 @@ sift pentest --target https://example.com --dry-run
 
 ## Web Dashboard
 
-### Sift v0.18.7
+### Sift v0.20.2
 
 Sift 360° — 1-Click Security & Capacity Audit
 The dashboard features **Sift 360° — 1-Click Full Audit** with a large target URL input (any `http(s)` target) and mode selection:
