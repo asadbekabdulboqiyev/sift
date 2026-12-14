@@ -18,6 +18,7 @@
 Sift runs load and security checks against systems you own, then seals the results into an offline-verifiable evidence bundle.
 Install all six binaries from a checkout: `./scripts/install-local.sh` (or `make install`). A single `go install .../cmd/sift@latest` installs only `run`; `replay`, `scan`, `dashboard`, `master` and `worker` are separate executables (other options in [Installation](#installation)).
 Try the local demos: `make demo-verified` (seal, verify, tamper, restore) and `make demo-sla` (SLA gate on/off).
+One SLA-gated flow: `./scripts/one-flow.sh --url http://127.0.0.1:8090/health --p99-ms 2000 --error-pct 5` (the sealed bundle is the evidence; it ends with `SLA: HA/YO'Q`, the measured p99 and the error rate).
 New here? The [Documentation map](#documentation-map) gives one line per document.
 
 ## Table of Contents
@@ -26,6 +27,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 - [Overview](#overview)
 - [Key Capabilities](#key-capabilities)
 - [What's Included in 0.20.2](#whats-included-in-0202)
+- [What's Included on the one-flow branch (unreleased)](#whats-included-on-the-one-flow-branch-unreleased)
 - [What's Included in 0.20.1](#whats-included-in-0201)
 - [What's Included in 0.19.0](#whats-included-in-0190)
 - [What's Included in 0.18.7](#whats-included-in-0187)
@@ -211,6 +213,18 @@ In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahea
 - **Benchmark report:** `web/trust-portal/BENCHMARK.md` records every comparison against the reference implementations (JSON encoding, HTML renderer, QR encoder, RFC 6962, Ed25519 edge cases, Go↔JS parity, the Go certificate tests, browsers, accessibility, offline).
 - **Signed release with SBOMs:** v0.20.2 publishes per-archive SPDX SBOMs and cosign-signed bundles for checksums and every SBOM (produced locally by `scripts/release-local.sh` while the GitHub Actions billing issue blocks the CI release pipeline).
 - **Trust Portal threat model:** `web/trust-portal/THREAT_MODEL.md` documents assets, trust boundaries, attack vectors (T1–T10) and residual risks (R1–R5).
+
+## What's Included on the `one-flow` branch (unreleased)
+
+Work merged after 0.20.2, keeping every older format verifiable:
+
+- **`ss-cert/v5` certificates:** the display fields a reader sees (the verification URL and the organization) are signed, the seal template is bound by hash, and an embedded certificate is bound separately; `ss-cert/v1`-`v4` certificates verify forever.
+- **`vpmp/v2` target witness:** the target signs each epoch's nonce and its arrival count, the verifier bounds the samples by those signed counts, and `--target-key` pins the witness key (without a pin the witness is reported as unpinned, never as an independent party).
+- **Issuer statements v2:** each signed field is length-prefixed; `v1` statements keep verifying.
+- **Pinned bundle verification:** `sift verify --expect-key <hex>` fails unless the bundle is signed by that key.
+- **`urlcheck --offline`:** disables every network check (DNS/RDAP/HTTP) so the check runs in a sandbox; the offline olympiad demo uses it.
+- **`scripts/one-flow.sh`:** one command for an SLA-gated run whose final evidence is the sealed bundle, pinned to the saved key; the pentest is opt-in (`--pentest --authorized <ticket>`), and no certificate is issued because `ss-cert` cannot bind a load bundle. `scripts/one-flow-test.sh` covers both the pass and the fail path.
+- **Trust Portal:** a plain visit keeps the idle verdict (a URL without a payload is not an error), the sample certificate verifies in the browser, and simulating one tampered byte flips it to INVALID.
 
 ## What's Included in 0.20.1
 
@@ -1333,6 +1347,7 @@ The check enforces hard limits on p95/p99 latency, error-rate increase, RPS drop
 ## Verifiable Evidence (VPMP v1)
 
 Sift can emit cryptographically verifiable evidence bundles for runs.
+`vpmp/v1` bundles verify forever; `vpmp/v2` adds a signed target witness (per-epoch nonce and arrival count) that the verifier bounds the samples by.
 
 ![Dashboard Certificate and Attestation](docs/images/05-certificate.png)
 
@@ -1351,6 +1366,7 @@ sift verify --bundle run.bundle.json --samples run.bundle.json.samples.jsonl
 
 ### Verification Options
 - **CLI:** `sift verify`
+- **Pin the signer:** `sift verify --bundle … --expect-key <hex>` (a wrong key fails)
 - **Dashboard:** bundle metadata/download/verification workflows (where available)
 - **Independent browser verifier:** `docs/VERIFIER.html` (offline-capable asset)
 - **Node-based verifier tooling:** `web/verifier/verify-cli.mjs` and related scripts (if Node.js is installed)
