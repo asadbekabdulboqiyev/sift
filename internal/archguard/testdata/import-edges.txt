@@ -85,6 +85,7 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift-worker -> github.com/asadbekabdulbo
 github.com/asadbekabdulboqiyev/sift/cmd/sift-worker -> github.com/asadbekabdulboqiyev/sift/internal/opsserver
 github.com/asadbekabdulboqiyev/sift/cmd/sift-worker -> github.com/asadbekabdulboqiyev/sift/internal/probe
 github.com/asadbekabdulboqiyev/sift/cmd/sift-worker -> github.com/asadbekabdulboqiyev/sift/internal/version
+github.com/asadbekabdulboqiyev/sift/examples -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/examples/demo_store -> github.com/asadbekabdulboqiyev/sift/internal/verigate
 github.com/asadbekabdulboqiyev/sift/internal/adminlock -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/adminlock -> github.com/asadbekabdulboqiyev/sift/internal/shared

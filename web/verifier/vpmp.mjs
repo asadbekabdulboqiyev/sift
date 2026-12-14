@@ -354,6 +354,8 @@ export function encodeCanonical(v) {
 /* -------------------------------------------------------------------------- */
 
 const FORMAT_ID = 'vpmp/v1';
+const FORMAT_ID_V2 = 'vpmp/v2';
+const WITNESS_COVERS = 'sift-target-epochs/v1';
 const BUNDLE_COVERS = 'sha256(canonical-bundle-without-signature)';
 const EMPTY_ROOT_HEX = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 const MAX_WORKER_ID_LEN = 128;
@@ -729,6 +731,14 @@ function bundleCanonical(b, withSig) {
     },
     workers,
   };
+  if (b.witness) {
+    obj.witness = {
+      key: b.witness.key,
+      epochs: b.witness.epochs.map((e) => ({ count: e.count, epoch: e.epoch, nonce: e.nonce })),
+      sig: b.witness.sig,
+    };
+  }
+
   if (withSig) {
     obj.signature = {
       alg: b.signature.alg,
@@ -811,8 +821,8 @@ export async function verifyBundle(bundleText, samplesText, opts = {}) {
 
   // 2. format
   report.format = typeof b.format === 'string' ? b.format : '';
-  if (b.format === FORMAT_ID) pass('format', `format is ${FORMAT_ID}`);
-  else fail('format', `format is ${JSON.stringify(b.format)}, want ${FORMAT_ID}`);
+  if (b.format === FORMAT_ID || b.format === FORMAT_ID_V2) pass('format', `format is ${b.format}`);
+  else fail('format', `format is ${JSON.stringify(b.format)}, want ${FORMAT_ID} or ${FORMAT_ID_V2}`);
 
   // 3. structural validation (mirrors attest.Bundle.Validate)
   //
@@ -878,6 +888,9 @@ export async function verifyBundle(bundleText, samplesText, opts = {}) {
       for (const w of loaded.warnings) warn(w);
     }
   }
+
+  // 8b. the target's signed account (vpmp/v2) and the samples bound to it
+  await verifyWitness(b, samples);
 
   // 9. workers
   let total = 0;
@@ -1148,6 +1161,51 @@ export async function verifyBundle(bundleText, samplesText, opts = {}) {
     return { index: first < 0 ? null : first, fails };
   }
 
+  function witnessSignedBytes(w) {
+    const lines = [WITNESS_COVERS, String(w.key || '')];
+    for (const e of w.epochs || []) lines.push(`${e.epoch}|${e.nonce}|${e.count}`);
+    return lines.join('\n') + '\n';
+  }
+
+  async function verifyWitness(bundle, map) {
+    if (bundle.format !== FORMAT_ID_V2) {
+      if (map) {
+        for (const recs of map.values()) {
+          for (const e of recs) {
+            if (e.record.nonce) { fail('witness-nonce', 'a vpmp/v1 record carries a nonce, which the format does not have'); return; }
+          }
+        }
+      }
+      return;
+    }
+    const w = bundle.witness;
+    if (!w || typeof w !== 'object') { fail('witness-signature', 'no target witness in a vpmp/v2 bundle'); return; }
+    try {
+      const ok = await ed25519Verify(w.key, te.encode(witnessSignedBytes(w)), w.sig);
+      if (!ok) throw new Error('the target signature does not verify over the epoch list');
+      pass('witness-signature', `the target signed ${w.epochs.length} epochs`);
+    } catch (e) {
+      fail('witness-signature', e.message);
+      return;
+    }
+    const counts = new Map(w.epochs.map((e) => [e.nonce, e.count]));
+    const got = new Map();
+    if (map) {
+      for (const recs of map.values()) {
+        for (const e of recs) {
+          const n = e.record.nonce || '';
+          if (!n) { fail('witness-nonce', 'a sample carries no target nonce'); return; }
+          if (!counts.has(n)) { fail('witness-nonce', `sample nonce ${shortHex(n)} is not one the target signed`); return; }
+          got.set(n, (got.get(n) || 0n) + 1n);
+        }
+      }
+    }
+    for (const [n, k] of got) {
+      if (k > counts.get(n)) { fail('witness-count', `${k} samples claim epoch ${shortHex(n)} but the target counted only ${counts.get(n)} arrivals`); return; }
+    }
+    pass('witness-count', `${got.size} epochs corroborated by the target's signed counts`);
+  }
+
   function verifyGlobalAggregate(map) {
     const plannedMilli = decimalMilli(b.run.planned_rps);
     if (plannedMilli === null) {
@@ -1241,7 +1299,7 @@ export async function verifyBundle(bundleText, samplesText, opts = {}) {
 /* -------------------------------------------------------------------------- */
 
 function recordCanonical(r) {
-  return {
+  const out = {
     bytes: r.bytes,
     latency_ns: r.latency_ns,
     seq: r.seq,
@@ -1249,6 +1307,9 @@ function recordCanonical(r) {
     status: r.status,
     worker: r.worker,
   };
+  // vpmp/v1 leaves have no nonce member: only a present one is encoded.
+  if (r.nonce) out.nonce = r.nonce;
+  return out;
 }
 
 function recordsInFileOrder(entries) {
@@ -1287,6 +1348,11 @@ function validateRecord(r) {
   if (!own('latency_ns') || typeof r.latency_ns !== 'bigint' || r.latency_ns < 0n || r.latency_ns > MAX_INT64) return 'record: latency_ns is negative or missing';
   if (!own('bytes') || typeof r.bytes !== 'bigint' || r.bytes < 0n || r.bytes > MAX_INT64) return 'record: bytes is negative or missing';
   if (!own('status') || typeof r.status !== 'bigint' || r.status < 0n || r.status > BigInt(MAX_STATUS)) return 'record: status is out of range';
+  if (r.nonce !== undefined) {
+    if (typeof r.nonce !== 'string') return 'record: nonce is not a string';
+    if (r.nonce.length > 64) return 'record: nonce is too long';
+    if (r.nonce !== '' && (!/^[0-9a-f]+$/.test(r.nonce) || r.nonce.length % 2 !== 0)) return 'record: nonce is not lowercase hex';
+  }
   return null;
 }
 
@@ -1466,7 +1532,27 @@ function compareWorkerAgg(stats, claim) {
 }
 
 function validateBundle(b) {
-  if (b.format !== FORMAT_ID) return `bundle: format is ${JSON.stringify(b.format)}, want ${JSON.stringify(FORMAT_ID)}`;
+  if (b.format !== FORMAT_ID && b.format !== FORMAT_ID_V2) return `bundle: format is ${JSON.stringify(b.format)}, want ${JSON.stringify(FORMAT_ID)} or ${JSON.stringify(FORMAT_ID_V2)}`;
+  if (b.format === FORMAT_ID && b.witness !== undefined && b.witness !== null) return 'bundle: a vpmp/v1 bundle cannot carry a target witness';
+  if (b.format === FORMAT_ID_V2) {
+    const w = b.witness;
+    if (!w || typeof w !== 'object' || Array.isArray(w)) return 'bundle: a vpmp/v2 bundle must carry the target witness';
+    if (typeof w.key !== 'string' || !/^[0-9a-f]{64}$/.test(w.key)) return 'bundle: witness key must be 64 hex characters';
+    if (!Array.isArray(w.epochs) || w.epochs.length === 0) return 'bundle: the target signed no epochs';
+    const seen = new Set();
+    let last = -1n;
+    for (let i = 0; i < w.epochs.length; i++) {
+      const e = w.epochs[i];
+      if (!e || typeof e !== 'object') return 'bundle: witness epoch is malformed';
+      if (typeof e.epoch !== 'bigint' || (i > 0 && e.epoch <= last)) return 'bundle: witness epochs must strictly increase';
+      last = typeof e.epoch === 'bigint' ? e.epoch : -1n;
+      if (typeof e.nonce !== 'string' || !/^[0-9a-f]{8,64}$/.test(e.nonce)) return 'bundle: witness nonce is malformed';
+      if (seen.has(e.nonce)) return 'bundle: witness nonce appears twice';
+      seen.add(e.nonce);
+      if (typeof e.count !== 'bigint' || e.count < 0n) return 'bundle: witness count is malformed';
+    }
+    if (typeof w.sig !== 'string' || !/^[0-9a-f]{128}$/.test(w.sig)) return 'bundle: witness signature must be 128 hex characters';
+  }
   if (typeof b.created_at !== 'string' || !isRFC3339(b.created_at)) return `bundle: created_at ${JSON.stringify(b.created_at)} is not RFC3339`;
   if (!b.tool || typeof b.tool !== 'object') return 'bundle: tool is missing';
   {

@@ -10,7 +10,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 
 import {
   sha256,
@@ -346,4 +346,58 @@ test('hex helpers round-trip', () => {
   assert.deepEqual(hexToBytes(bytesToHex(new Uint8Array(b))), new Uint8Array(b));
   assert.throws(() => hexToBytes('abc'), /odd length/);
   assert.throws(() => hexToBytes('zz'), /invalid digit/);
+});
+
+/* --------------------------- target witness ------------------------------ */
+
+test('vpmp/v2 witness: format rules, signed nonces and the arrival bound', async () => {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const key = publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex');
+  const epochs = [{ epoch: 1, nonce: 'aa'.repeat(8), count: 1 }];
+  const signed = 'sift-target-epochs/v1\n' + key + '\n'
+    + epochs.map((e) => `${e.epoch}|${e.nonce}|${e.count}\n`).join('');
+  const sig = sign(null, Buffer.from(signed, 'utf8'), privateKey).toString('hex');
+  const witness = { key, epochs, sig };
+  const mk = (w, format = 'vpmp/v2') => JSON.stringify({
+    format, run: {}, workers: [], aggregate: {}, integrity: {}, signature: {},
+    ...(w ? { witness: w } : {}),
+  });
+  const line = (seq, nonce) => JSON.stringify({ bytes: 1, latency_ns: 2, seq, start_ns: seq, status: 200, worker: 'w1', ...(nonce ? { nonce } : {}) }) + '\n';
+  const check = (r, name) => r.checks.find((c) => c.name === name) || {};
+
+  // v1 refuses a witness, v2 requires one.
+  let r = await verifyBundle(mk(witness, 'vpmp/v1'), null);
+  assert.ok(r.errors.some((e) => e.check === 'bundle-schema' && /cannot carry a target witness/.test(e.detail)));
+  r = await verifyBundle(mk(null), null);
+  assert.ok(r.errors.some((e) => e.check === 'bundle-schema' && /must carry the target witness/.test(e.detail)));
+
+  // A genuine witness verifies and bounds the samples.
+  r = await verifyBundle(mk(witness), line(1, 'aa'.repeat(8)));
+  assert.equal(check(r, 'witness-signature').ok, true);
+  assert.equal(check(r, 'witness-count').ok, true);
+
+  // Two samples in an epoch the target counted once: the bound fails.
+  r = await verifyBundle(mk(witness), line(1, 'aa'.repeat(8)) + line(2, 'aa'.repeat(8)));
+  assert.equal(check(r, 'witness-count').ok, false);
+
+  // A nonce the target never signed.
+  r = await verifyBundle(mk(witness), line(1, 'bb'.repeat(8)));
+  assert.equal(check(r, 'witness-nonce').ok, false);
+
+  // The same nonce in v1 evidence, where the format has no such member.
+  r = await verifyBundle(mk(null, 'vpmp/v1'), line(1, 'aa'.repeat(8)));
+  assert.equal(check(r, 'witness-nonce').ok, false);
+
+  // An edited count breaks the target's signature.
+  const edited = { ...witness, epochs: [{ ...epochs[0], count: 2 }] };
+  r = await verifyBundle(mk(edited), line(1, 'aa'.repeat(8)));
+  assert.equal(check(r, 'witness-signature').ok, false);
+});
+
+test('loadSamples validates the optional nonce', () => {
+  const rec = (nonce) => `{"bytes":0,"latency_ns":1,"seq":1,"start_ns":0,"status":200,"worker":"w1","nonce":${JSON.stringify(nonce)}}\n`;
+  assert.equal(loadSamples(rec('00ff')).error, null);
+  assert.match(loadSamples(rec('XYZ')).error, /nonce is not lowercase hex/);
+  assert.match(loadSamples(rec('abc')).error, /nonce is not lowercase hex/);
+  assert.match(loadSamples(rec('ab'.repeat(33))).error, /nonce is too long/);
 });

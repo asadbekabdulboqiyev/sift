@@ -172,7 +172,7 @@ func fetchTargetWitness(scenario *config.Scenario, collector *evidence.Collector
 	if err != nil {
 		return nil, fmt.Errorf("emit-bundle: samples carry target nonces but %s could not be read: %w", endpoint, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("emit-bundle: target witness endpoint %s returned %s", endpoint, resp.Status)
 	}

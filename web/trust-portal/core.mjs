@@ -799,7 +799,8 @@ export function bundleMeta(bundleText) {
           hasCommitSig: !!w?.commit?.signature,
         }))
       : [],
-    // vpmp/v1 has no witness cosignature field. Report its presence honestly
+    // vpmp/v2 carries the target's signed epoch list; a v1 bundle has no
+    // witness member. Report presence honestly rather than assuming.
     // if a future version adds one instead of claiming a status we cannot check.
     witnessFields: ['witness', 'cosignature', 'cosignatures', 'transparency'].filter((k) => k in b),
   };

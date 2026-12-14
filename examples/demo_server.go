@@ -55,17 +55,19 @@ func newWitnessState() *witnessState {
 func (w *witnessState) observe() string {
 	now := time.Now().Unix()
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	if now != w.epoch {
 		w.epoch = now
 		var b [16]byte
 		if _, err := rand.Read(b[:]); err != nil {
+			w.mu.Unlock()
 			log.Fatal(err)
 		}
 		w.nonces[now] = hex.EncodeToString(b[:])
 	}
 	w.counts[now]++
-	return w.nonces[now]
+	nonce := w.nonces[now]
+	w.mu.Unlock()
+	return nonce
 }
 
 // document snapshots and signs the epoch list.
