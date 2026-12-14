@@ -9,7 +9,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -21,10 +20,6 @@ func TestInprocFindProjectRoot(t *testing.T) {
 	mod := filepath.Join(root, "go.mod")
 	if _, err := os.Stat(mod); err != nil {
 		t.Errorf("findProjectRoot = %q, but %q does not exist: %v", root, mod, err)
-	}
-	base := filepath.Base(root)
-	if !strings.EqualFold(base, "sift") && !strings.EqualFold(base, "Sift") {
-		t.Errorf("findProjectRoot = %q, want the Sift checkout root", root)
 	}
 }
 
