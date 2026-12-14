@@ -51,7 +51,7 @@ seal the identity     measure + commit   every check, exit 0/1
 |---|---|---|
 | **1 · Attested Measurement (VPMP v1)** | Ed25519-signed manifest, raw sample stream locked behind a Merkle root, commit-then-reveal config binding | *Is this result intact, attributable, and consistent with its own raw data?* |
 | **2 · Honest Latency** | Coordinated-omission correction over the raw stream, `co_extra_ns` auditable per request, bootstrap **95% CI**: `p99 = 41 ms [39–44 ms]` | *Is this number honest, and how sure are we?* |
-| **3 · Adversarial-in-the-loop** *(planned)* | VeriGate adaptive difficulty → the **target** would become an independent witness of the load actually delivered. Not in `vpmp/v1` yet: no target-side counts reach the verifier | *Did the load ever reach the target?* |
+| **3 · Adversarial-in-the-loop** | VeriGate adaptive difficulty → the **target** signs one code per epoch and the arrivals it saw; every sample echoes the code and the verifier bounds it by those counts (`vpmp/v2`) | *Did the load ever reach the target?* |
 
 **Verification is offline and needs no key server:** format · key binding ·
 Ed25519 signature · sample count · Merkle root · claim recomputation ·
@@ -76,7 +76,7 @@ agreeing is what "anyone can verify" has to mean.
 - No server-side latency corroboration; the measurement is the client's view.
 
 A dishonest operator must therefore sign their fake numbers at creation time —
-which is exactly the act the planned Pillar 3 outside witness aims to catch.
+which is exactly the act the Pillar 3 outside witness aims to catch.
 
 Sift also applies the same evidence discipline to its other tools (pentest,
 360° audit, URL safety, capacity Digital Twin); this sheet is about the one

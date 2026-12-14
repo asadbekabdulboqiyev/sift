@@ -55,7 +55,7 @@ the top.
 | 0:00 | `clear` | "Every website claim you've ever been sold looks like this." | blank terminal |
 | 0:05 | Type (don't run): `Sift run --url … --duration 10s` | "A load test. 52,000 requests per second, p99 of 41 milliseconds. Impressive. **How would you check it?**" | the command sits there, unexecuted |
 | 0:20 | `Ctrl-C` to clear the line | "You can't. You're trusting whoever produced the number. Sift changes that — three ideas, thirty seconds each." | — |
-| 0:25 | Show `docs/EXPLAINER.md` §2 headings, or just say it | "One: a **digital seal**. Two: the raw data locked behind one fingerprint. Three (planned): an **outside witness** that would catch a fake test." | — |
+| 0:25 | Show `docs/EXPLAINER.md` §2 headings, or just say it | "One: a **digital seal**. Two: the raw data locked behind one fingerprint. Three: an **outside witness** that catches a fake test." | — |
 | 0:40 | `./scripts/demo-verified.sh` | "One command. Watch the verdicts." | banner + `1/5 Mode` + `2/5 keygen` |
 | 0:55 | *(let it run)* | "It creates a signing key, runs the test, and emits **two files**: a signed cover sheet and one line of raw evidence per request." | `3/5 run` + bundle/samples sizes and sha256 |
 | 1:10 | *(let it run)* | "Now the part that matters. A third party verifies all of it — offline, trusting nobody." | `4/5` seven `[PASS]` lines + `VERDICT: PASS` |
@@ -275,8 +275,8 @@ Do say:
 - "In reference mode, no load was generated — the verification is real, the
   traffic is not."
 - "The signature proves *integrity and attribution*. It does **not** prove the
-  packets were sent. That is Pillar 3, and it is a roadmap item — stated plainly
-  in `docs/INVENTION.md` §7.2."
+  packets were sent by itself: that is Pillar 3, now implemented in `vpmp/v2`
+  as target-signed epoch codes and arrival counts."
 - "We are not claiming fabrication is solved. A colluding generator and target
   can fabricate together."
 - "The market numbers in the pitch are labelled `ESTIMATE` and must be re-verified."
@@ -300,7 +300,7 @@ Do **not** say:
 - **"Is this blockchain?"** No. A Merkle tree plus a signature plus, later, an
   append-only transparency log — no consensus, no tokens, no chain.
 - **"What stops a lying worker?"** Nothing in the MVP, and we say so. The
-  planned Pillar 3 external witness would raise the cost; per-request nonces
+  Pillar 3 external witness raises the cost; per-request nonces
   (v1.2) would close it for non-colluding attestors.
 - **"Can a verifier recompute without our tool?"** Yes — that is the point of
   publishing the canonicalisation, Merkle, percentile, and bootstrap rules.

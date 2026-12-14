@@ -64,7 +64,7 @@ The pillars are named identically across all Sift documents.
 |---|---|---|---|
 | 1 | **Attested Measurement (VPMP v1)** | Ed25519-signed manifest bound by a Merkle root to the raw per-request sample stream; commit-then-reveal binding to run configuration | failure modes 1, 3 |
 | 2 | **Honest Latency** | Coordinated-omission correction applied to the raw sample stream + bootstrap 95% confidence intervals declared in the manifest | failure mode 2 |
-| 3 | **Adversarial-in-the-loop** *(planned)* | VeriGate adaptive difficulty used as an independent witness: the *target* counts arrivals while the generator ramps difficulty, and the two accounts must agree. Not in `vpmp/v1` yet: the bundle carries no target-side counts, so the verifier cannot compare them (§8). | failure mode 4 |
+| 3 | **Adversarial-in-the-loop** | VeriGate adaptive difficulty used as an independent witness: the *target* signs one random code per epoch and the arrivals it saw, every sample echoes the code, and the verifier bounds the samples by the signed counts (`vpmp/v2`) | failure mode 4 |
 
 The novel object is the **measurement bundle**: a two-file, offline-verifiable
 artifact whose integrity, provenance, and claimed statistics can all be
@@ -78,8 +78,9 @@ re-derived by a party that trusts neither the tool vendors nor the operator.
 
 - **Signer / operator** — holds the Ed25519 private key; runs the measurement.
 - **Verifier** — any third party; holds only the bundle and the samples file.
-- **Target (witness)** — the system under test; in the planned Pillar 3 it
-  would also emit an arrival count (and, in v2, per-epoch nonces).
+- **Target (witness)** — the system under test; in `vpmp/v2` it also emits a
+  signed per-epoch code and arrival count, which the verifier checks against
+  the samples.
 
 Two producers ship with the implementation, and they emit the **identical**
 format: the **CLI** (`Sift run --emit-bundle`) and the **web dashboard**
@@ -224,9 +225,9 @@ Field notes:
 - **Every number in the manifest is an integer.** `rps_milli: 200000` is
   200.000 req/s; `error_rate_ppm: 2000` is 0.2%. See §5.3 for why floats are
   banned.
-- **`extensions`** is the reserved space for the planned Pillar 3 evidence
-  (`challenge_response`) and for transparency-log anchoring
-  (`audit_anchor`). Both are `null` in the MVP.
+- **`extensions`** is reserved for future evidence and for transparency-log
+  anchoring (`audit_anchor`); it is not part of `vpmp/v1`. The target witness
+  is the top-level `witness` member of `vpmp/v2`.
 
 ### 5.2 `bundle.samples.jsonl` (raw evidence)
 
@@ -245,7 +246,7 @@ One canonical JSON object per line, in emission order:
 | `co_extra_ns` | coordinated-omission schedule skew added back (0 if none) | yes |
 | `status` | HTTP status (or transport error code, 0) | yes |
 | `ok` | `true` if the sample counts as success | yes |
-| `epoch_nonce` | target-issued per-epoch nonce (Pillar 3, v2) | reserved, `null` in v1 |
+| `nonce` | target-issued per-epoch code (`vpmp/v2`) | optional: absent in v1, required and checked in v2 |
 
 ### 5.3 Canonicalisation (mandatory, normative)
 
@@ -338,7 +339,7 @@ Because checks 3 and 5 are cryptographic and check 6 is arithmetic, a bundle
 cannot be edited *after* signing without failing 3, and cannot have its raw
 data altered without failing 5. A dishonest operator who wants to publish fake
 numbers must therefore sign them at creation time — which is precisely the
-attack the planned Pillar 3 aims to detect.
+attack the Pillar 3 witness helps detect.
 
 ---
 
@@ -394,14 +395,14 @@ attack the planned Pillar 3 aims to detect.
 
 ### 7.3 Pillar 3 — what it establishes, and its own limits
 
-VeriGate's adaptive difficulty is **planned** to provide an independent
-witness. **Status: not implemented.** The `vpmp/v1` bundle carries no
-target-side arrival counts, so the verifier cannot compare the two accounts;
-the transparency-log witness cosignature is a different mechanism and is
-implemented. The intended design is:
+VeriGate's adaptive difficulty provides an independent witness in `vpmp/v2`:
 
-- the generator's claimed request count / arrival cadence, versus
-- the target's own observed arrival count and challenge-solve rate.
+- the target signs one random code per epoch together with the arrivals it counted, and echoes that code in every response;
+- every sample records the code it received;
+- the verifier checks the target's signature, that each sample's code is one the target signed, and that an epoch's samples cannot exceed its signed arrivals.
+
+This compares two independent accounts: the generator's claimed request count
+(the committed sample stream) versus the target's own observed arrivals.
 
 Agreement across two parties with opposed interests (the party being tested has
 no incentive to corroborate a fake test) is materially stronger than a
