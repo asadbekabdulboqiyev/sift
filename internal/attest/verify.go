@@ -325,6 +325,57 @@ func VerifyWith(b Bundle, samples map[string][]Record, opts VerifyOptions) (res 
 	return v.res
 }
 
+// verifyWitness checks the target's signed epoch list and binds every sample
+// to it: each nonce must be one the target signed, and the samples of an epoch
+// cannot exceed the arrivals the target counted for it.
+func (v *verifier) verifyWitness(b Bundle, samples map[string][]Record) {
+	if b.Format == FormatID {
+		// v1 evidence has no nonce member: one would be outside the format.
+		for _, recs := range samples {
+			for i := range recs {
+				if recs[i].Nonce != "" {
+					v.globalFail("witness-nonce", fmt.Sprintf("a %s record carries a nonce, which the format does not have", FormatID))
+					return
+				}
+			}
+		}
+		return
+	}
+	if b.Witness == nil {
+		v.globalFail("witness-signature", "no target witness in a "+FormatIDV2+" bundle")
+		return
+	}
+	if err := b.Witness.VerifySig(); err != nil {
+		v.globalFail("witness-signature", err.Error())
+		return
+	}
+	v.globalPass("witness-signature", fmt.Sprintf("the target signed %d epochs", len(b.Witness.Epochs)))
+
+	counts := b.Witness.NonceCounts()
+	got := make(map[string]uint64, len(counts))
+	for _, recs := range samples {
+		for i := range recs {
+			n := recs[i].Nonce
+			if n == "" {
+				v.globalFail("witness-nonce", "a sample carries no target nonce")
+				return
+			}
+			if _, ok := counts[n]; !ok {
+				v.globalFail("witness-nonce", fmt.Sprintf("sample nonce %s is not one the target signed", shortHex(n)))
+				return
+			}
+			got[n]++
+		}
+	}
+	for nonce, n := range got {
+		if n > counts[nonce] {
+			v.globalFail("witness-count", fmt.Sprintf("%d samples claim epoch %s but the target counted only %d arrivals", n, shortHex(nonce), counts[nonce]))
+			return
+		}
+	}
+	v.globalPass("witness-count", fmt.Sprintf("%d samples corroborated by the target's signed counts", len(got)))
+}
+
 // verifier carries the running result and options.
 type verifier struct {
 	opts VerifyOptions
@@ -357,8 +408,8 @@ func (v *verifier) workerFail(wr *WorkerReport, name, detail string, index *int6
 
 func (v *verifier) run(b Bundle, samples map[string][]Record) {
 	// 1. format
-	if b.Format == FormatID {
-		v.globalPass("format", "format is "+FormatID)
+	if b.Format == FormatID || b.Format == FormatIDV2 {
+		v.globalPass("format", "format is "+b.Format)
 	} else {
 		v.globalFail("format", fmt.Sprintf("format is %q, want %q", b.Format, FormatID))
 	}
@@ -387,6 +438,9 @@ func (v *verifier) run(b Bundle, samples map[string][]Record) {
 	// It runs even when the signature failed, because "who claims this" is
 	// useful information in a rejection report.
 	v.verifyIssuerTrust(b)
+
+	// 4c. the target's signed account (vpmp/v2) and the samples bound to it.
+	v.verifyWitness(b, samples)
 
 	// 5. duplicate worker ids
 	seen := make(map[string]int, len(b.Workers))

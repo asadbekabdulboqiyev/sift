@@ -69,6 +69,10 @@ import (
 // FormatID is the frozen format identifier carried by every bundle.
 const FormatID = "vpmp/v1"
 
+// FormatIDV2 adds the optional target witness (see witness.go). A v2 bundle
+// must carry one; a v1 bundle must not, and its canonical bytes are unchanged.
+const FormatIDV2 = "vpmp/v2"
+
 // BundleCovers is the documented subject of the coordinator signature.
 const BundleCovers = "sha256(canonical-bundle-without-signature)"
 
@@ -175,13 +179,17 @@ type BundleSignature struct {
 
 // Bundle is a complete evidence pack.
 type Bundle struct {
-	Format    string          `json:"format"`
-	CreatedAt string          `json:"created_at"`
-	Tool      Tool            `json:"tool"`
-	Run       Run             `json:"run"`
-	Workers   []WorkerBundle  `json:"workers"`
-	Aggregate Aggregate       `json:"aggregate"`
-	Integrity Integrity       `json:"integrity"`
+	Format    string         `json:"format"`
+	CreatedAt string         `json:"created_at"`
+	Tool      Tool           `json:"tool"`
+	Run       Run            `json:"run"`
+	Workers   []WorkerBundle `json:"workers"`
+	Aggregate Aggregate      `json:"aggregate"`
+	Integrity Integrity      `json:"integrity"`
+	// Witness is the target's signed corroboration. Optional in the type so a
+	// v1 bundle is unchanged; Validate requires it for vpmp/v2 and forbids it
+	// for vpmp/v1.
+	Witness   *Witness        `json:"witness,omitempty"`
 	Signature BundleSignature `json:"signature"`
 }
 
@@ -203,8 +211,19 @@ func sha256Sum(b []byte) []byte {
 // plausible-looking bundle whose numbers do not add up — but it is total: a
 // malformed bundle produces an error, never a panic.
 func (b Bundle) Validate() error {
-	if b.Format != FormatID {
-		return fmt.Errorf("bundle: format is %q, want %q", b.Format, FormatID)
+	if b.Format != FormatID && b.Format != FormatIDV2 {
+		return fmt.Errorf("bundle: format is %q, want %q or %q", b.Format, FormatID, FormatIDV2)
+	}
+	if b.Format == FormatID && b.Witness != nil {
+		return fmt.Errorf("bundle: a %s bundle cannot carry a target witness", FormatID)
+	}
+	if b.Format == FormatIDV2 {
+		if b.Witness == nil {
+			return fmt.Errorf("bundle: a %s bundle must carry the target witness", FormatIDV2)
+		}
+		if err := b.Witness.Validate(); err != nil {
+			return err
+		}
 	}
 	if _, err := time.Parse(time.RFC3339, b.CreatedAt); err != nil {
 		return fmt.Errorf("bundle: created_at %q is not RFC3339: %w", b.CreatedAt, err)
@@ -475,6 +494,22 @@ func (b Bundle) canonicalValue(withSig bool) (cObject, error) {
 		})
 	}
 	obj["workers"] = workers
+
+	if b.Witness != nil {
+		epochs := make(cArray, 0, len(b.Witness.Epochs))
+		for _, e := range b.Witness.Epochs {
+			epochs = append(epochs, cObject{
+				"count": cUint(e.Count),
+				"epoch": cInt(e.Epoch),
+				"nonce": cString(e.Nonce),
+			})
+		}
+		obj["witness"] = cObject{
+			"key":    cString(b.Witness.Key),
+			"epochs": epochs,
+			"sig":    cString(b.Witness.Sig),
+		}
+	}
 
 	if withSig {
 		obj["signature"] = cObject{
