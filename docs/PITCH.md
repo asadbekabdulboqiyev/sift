@@ -96,8 +96,10 @@ exit 1 = FAIL, CI-gateable).
 
 **MVP status:** Pillar 1 protocol + Pillar 2 correction logic implemented in the
 engine today; the `bundle`/`verify` CLI surface is **implemented and shipping**
-(see Slide 10). Pillar 3 machinery (VeriGate) ships in the product today; its
-witness-corroboration wiring into the bundle is **[ROADMAP] v1.1**.
+(see Slide 10). Pillar 3 machinery (VeriGate) ships in the product today, and the
+witness-corroboration wiring into the bundle ships in `vpmp/v2`: the target
+signs per-epoch codes and arrival counts, and the verifier checks every sample
+against them (pin the target key with `--target-key`).
 
 ---
 
@@ -232,7 +234,9 @@ shape as certificate authorities and timestamping services.
 
 **Next on the roadmap:**
 
-- **[ROADMAP] v1.1:** challenge–response nonce corroboration and transparency-log
+- **[SHIPPED] vpmp/v2:** target-signed epoch codes and arrival counts checked
+  against every sample (challenge–response corroboration).
+- **[ROADMAP] v1.2:** per-request unpredictable nonces and transparency-log
   anchoring of Merkle roots.
 
 **We are explicitly not claiming:** that fabrication is solved, that the signer's
@@ -273,7 +277,7 @@ v1.1 with 5 design partners).*
 
 | Allocation | Purpose |
 |---|---|
-| ~45% Engineering | Ship `vpmp/v1` bundle + `verify`, then challenge–response + transparency-log anchoring (v1.1) |
+| ~45% Engineering | Ship the `vpmp` bundle + `verify`, then per-request nonces + transparency-log anchoring (v1.2) |
 | ~25% Design partners | Convert 5 performance consultancies / regulated enterprises into signed pilots |
 | ~15% Standards & security | Public spec, reference verifier, crypto review, key-custody (HSM/TEE) design |
 | ~15% GTM & certificate channel | Pricing validation, audit/GRC partnership development |

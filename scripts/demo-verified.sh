@@ -869,13 +869,20 @@ PY
   note "the failure list above names the witness; the target's counts bound the samples"
 
   # A witness key is self-asserted unless it is pinned: anyone who controls the
-  # generator can invent a target. Pin the real key, then pin a wrong one.
-  TARGET_KEY="$(python3 -c 'import json,sys;print((json.load(open(sys.argv[1])).get("witness") or {}).get("key",""))' "${BUNDLE}")"
-  if "$BIN" verify --bundle "${BUNDLE}" --samples "${SAMPLES}" --allow-unpinned --target-key "${TARGET_KEY}" >/dev/null 2>&1; then
-    ok "the witness key is pinned (${TARGET_KEY:0:8}…): PASS"
+  # generator can invent a target. The pin must come from OUTSIDE the evidence,
+  # in advance (here the target's startup line), never from the bundle you are
+  # checking - reading it from the bundle would pin the attacker's own key.
+  TARGET_KEY="${SIFT_TARGET_KEY:-}"
+  if [ -n "${TARGET_KEY}" ]; then
+    note "the pin is the target operator's key, obtained separately in advance: ${TARGET_KEY:0:8}…"
+    if "$BIN" verify --bundle "${BUNDLE}" --samples "${SAMPLES}" --allow-unpinned --target-key "${TARGET_KEY}" >/dev/null 2>&1; then
+      ok "the witness key is pinned: PASS"
+    else
+      bad "the real target key was refused"
+      exit 1
+    fi
   else
-    bad "the real target key was refused"
-    exit 1
+    note "no out-of-band target key supplied (SIFT_TARGET_KEY): pin step skipped"
   fi
   WRONG_KEY="$(printf '0%.0s' $(seq 64))"
   if "$BIN" verify --bundle "${BUNDLE}" --samples "${SAMPLES}" --allow-unpinned --target-key "${WRONG_KEY}" >/dev/null 2>&1; then

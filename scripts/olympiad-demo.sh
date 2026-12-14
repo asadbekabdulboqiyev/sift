@@ -46,7 +46,10 @@ curl -fsS -o /dev/null "http://$TARGET/health" || { echo "target did not start";
 echo "target is healthy: http://$TARGET/health"
 
 say "1/2  verifiable measurement (seal, verify, tamper, restore)"
-DEMO_URL="http://$TARGET/health" bash scripts/demo-verified.sh
+# The target announces its witness key at startup. That line is the only
+# out-of-band source a pin may come from - never the bundle being checked.
+TARGET_WITNESS_KEY="$(sed -n 's/^.*target witness key: \([0-9a-f]*\).*/\1/p' "$WORK/target.log" | head -n 1)"
+DEMO_URL="http://$TARGET/health" SIFT_TARGET_KEY="$TARGET_WITNESS_KEY" bash scripts/demo-verified.sh
 
 say "2/2  URL safety check (offline heuristics; verdict is advisory, not a guarantee)"
 check() {
