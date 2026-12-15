@@ -31,6 +31,14 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dir = join(here, 'sample', 'certificates');
 const load = (name) => JSON.parse(readFileSync(join(dir, name), 'utf8'));
 
+test('an issuer with special characters still verifies', async () => {
+  // Regression: the seal check compared the raw issuer against HTML-escaped
+  // markup, so a valid certificate whose issuer contains &, <, > or quotes
+  // was rejected.
+  const r = await verifyCertificate(load('special-issuer.json'));
+  assert.equal(r.valid, true, JSON.stringify(r.errors));
+});
+
 test('a real ss-cert/v3 certificate verifies', async () => {
   const r = await verifyCertificate(load('genuine.json'));
   assert.equal(r.valid, true, JSON.stringify(r.errors));

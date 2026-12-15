@@ -275,8 +275,26 @@ function sealTemplate(page, signature, certificateID) {
   return n;
 }
 
+// unescapeHTML reverses the entities the Go renderer writes (html.EscapeString
+// produces &amp; &lt; &gt; &#34; &#39;), plus the named quotes and any numeric
+// form, in a single pass like Go's html.UnescapeString: &amp;lt; becomes &lt;,
+// never <.
+function unescapeHTML(s) {
+  return String(s ?? '')
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
 function sealDisplaysSignedValues(c) {
-  const seal = extractSealBlock(c.html || '');
+  // The renderer HTML-escapes displayed text (an issuer may legitimately
+  // contain &, <, > or quotes), so the checks run on the unescaped seal -
+  // the same rule as Go's sealDisplaysSignedValues.
+  const seal = unescapeHTML(extractSealBlock(c.html || ''));
   if (!seal) return false;
   // Exactly the checks Go's sealDisplaysSignedValues performs: every critical
   // signed/displayed value must still be present in the stored seal.
