@@ -196,8 +196,12 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 			return nil, err
 		}
 		c.VerifyURL = verifyURLFromRequest(r, c.CertificateID)
-		c.HTML = certificate.HTML(c)
+		// Organization must be set before the page is rendered: the seal
+		// embeds a copy of this certificate as JSON, so a field assigned
+		// after the render makes the stored page disagree with the signed
+		// certificate and the certificate fails its own verification.
 		c.Organization = strings.TrimSpace(req.Organization)
+		c.HTML = certificate.HTML(c)
 		return c, nil
 	})
 	if err != nil {
