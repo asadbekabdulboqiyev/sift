@@ -359,3 +359,26 @@ func TestVerifyChainDetectsRemovedReorderedAndTruncatedLinks(t *testing.T) {
 		t.Fatalf("chain check must be additive: single Verify broke: %v", err)
 	}
 }
+
+// TestIssueSpecialCharactersInIssuerStillVerifies is the regression test for
+// the seal check comparing raw text against escaped markup: an issuer with &,
+// <, > or quotes produced a valid certificate that VerifyBytes rejected.
+func TestIssueSpecialCharactersInIssuerStillVerifies(t *testing.T) {
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatalf("GenerateKeypair: %v", err)
+	}
+	a := validAssessment()
+	a.Issuer = `QA & Co <qa@example.com> "quoted" 'single'`
+	c, err := Issue(kp, a, "", "exp-ref")
+	if err != nil {
+		t.Fatalf("Issue: %v", err)
+	}
+	raw, err := c.MarshalJSON()
+	if err != nil {
+		t.Fatalf("MarshalJSON: %v", err)
+	}
+	if _, err := VerifyBytes(raw); err != nil {
+		t.Fatalf("a valid certificate with a special-character issuer was rejected: %v", err)
+	}
+}

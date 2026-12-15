@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"regexp"
 	"strings"
 	"time"
@@ -229,6 +230,11 @@ func sealDisplaysSignedValues(c *Certificate) bool {
 	if seal == "" {
 		return false
 	}
+	// The renderer HTML-escapes displayed text (an issuer may legitimately
+	// contain &, <, > or quotes), so compare against the unescaped seal:
+	// matching the raw value against escaped markup rejected every valid
+	// certificate whose issuer had a special character.
+	seal = html.UnescapeString(seal)
 	// Critical signed/displayed values must remain present in stored seal.
 	checks := []string{
 		strings.TrimSpace(c.Signature),
