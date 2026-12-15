@@ -45,6 +45,23 @@ func TestFindLimitStepsBattery(t *testing.T) {
 	}
 }
 
+// TestFindLimitStepsLargeStagesStaysSmall pins that a huge stages request is
+// not turned into a proportional allocation: the ladder stops at MaxUsers, so
+// the result and its capacity must stay tiny. 1e6 stages used to allocate
+// 8 MiB (and 1e9 would have asked for 8 GiB and killed the process).
+func TestFindLimitStepsLargeStagesStaysSmall(t *testing.T) {
+	steps := FindLimitSteps(10, 1_000_000)
+	if len(steps) > 32 {
+		t.Fatalf("len = %d, want <= 32 (the ladder stops at MaxUsers)", len(steps))
+	}
+	if cap(steps) > 32 {
+		t.Fatalf("cap = %d, want <= 32: the capacity hint must not scale with stages", cap(steps))
+	}
+	if steps[len(steps)-1] != MaxUsers {
+		t.Fatalf("last stage = %d, want MaxUsers (%d)", steps[len(steps)-1], MaxUsers)
+	}
+}
+
 // TestStopOnCrashValidation pins that the flag is accepted on the step profile
 // and rejected everywhere else.
 func TestStopOnCrashValidation(t *testing.T) {

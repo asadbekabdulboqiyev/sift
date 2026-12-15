@@ -730,7 +730,17 @@ func FindLimitSteps(start, stages int) []int {
 	if stages < 1 {
 		stages = 1
 	}
-	out := make([]int, 0, stages)
+	// The loop below stops at MaxUsers, so it can never append more than the
+	// doubling ladder's length (about 18 entries for MaxUsers = 100000).
+	// Sizing the slice by the caller's stages value turned one request with
+	// stages = 1e9 into an 8 GiB allocation that killed the process. Capping
+	// the hint keeps huge inputs cheap; append still grows the slice if a
+	// larger MaxUsers ever makes the ladder longer.
+	capHint := stages
+	if capHint > 32 {
+		capHint = 32
+	}
+	out := make([]int, 0, capHint)
 	v := start
 	for len(out) < stages {
 		if v > MaxUsers {
