@@ -155,6 +155,7 @@ func (s *demoServer) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /account", s.handleAccount)
 	mux.HandleFunc("GET /admin", s.handleAdminPage)
 	mux.HandleFunc("GET /health", s.handleHealth)
+	mux.HandleFunc("GET /debug", s.handleDebug)
 
 	// API: auth
 	mux.HandleFunc("POST /api/auth/login", s.apiLogin)
@@ -418,6 +419,18 @@ func (s *demoServer) handleAdminPage(w http.ResponseWriter, r *http.Request) {
 func (s *demoServer) handleHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = io.WriteString(w, `{"status":"ok","time":"`+time.Now().UTC().Format(time.RFC3339)+`"}`+"\n")
+}
+
+func (s *demoServer) handleDebug(w http.ResponseWriter, r *http.Request) {
+	// Intentional demo weakness: exposed debug endpoint (information disclosure).
+	// Easy to explain: debug endpoint productionda yopilishi kerak.
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"debug":   true,
+		"service": "voltstore-demo",
+		"version": "0.18.5-demo",
+		"env":     "local-demo",
+		"note":    "intentional debug endpoint for pentest demo explanation",
+	})
 }
 
 //------------------------------------------------------------------------------
