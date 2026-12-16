@@ -122,8 +122,20 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     $('sub').textContent=sub||'';
   }
   function riskRank(v){
-    var s=String(v||'').toLowerCase().trim().replace(/ risk$/,'').trim();
-    if(s==='low') return 1; if(s==='moderate'||s==='medium') return 2; if(s==='high') return 3; if(s==='critical') return 4; return 0;
+    var s=String(v||'').toLowerCase().trim();
+    if(!s) return 0;
+    // Verdicts are sentences ("HIGH RISK -- Urgent remediation recommended"),
+    // so look for the word instead of matching the whole string: the old exact
+    // match returned 0 for every such verdict and the gate then skipped the
+    // risk constraint entirely.
+    if(/\bcritical\b/.test(s)) return 4;
+    if(/\bhigh\b/.test(s)) return 3;
+    if(/\b(moderate|medium)\b/.test(s)) return 2;
+    if(/\b(low|pass|clean|safe|ok)\b/.test(s)) return 1;
+    // A bare grade is the last fallback the assessment offers.
+    var g=s.match(/^(?:grade\s*)?([a-f])$/);
+    if(g) return {a:1,b:2,c:2,d:3,f:4}[g[1]];
+    return 0;
   }
   function updateGate(valid, cert, extra){
     var a=(cert&&cert.assessment)||{};
@@ -133,7 +145,10 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
     var rr = riskRank(risk);
     var max = 2; // moderate
     var minScore = 80;
-    var ok = !!valid && score >= minScore && (rr>0 ? rr<=max : true);
+    // An unrecognized non-empty risk label fails closed: a PASS next to a
+    // label nobody parsed would be the gate lying about what it checked.
+    var riskKnown = risk === '' || rr > 0;
+    var ok = !!valid && score >= minScore && riskKnown && (rr === 0 || rr <= max);
     var gv=$('gateVerdict'), gr=$('gateReason'), box=$('gateBox');
     if(gv){ gv.textContent = ok ? 'PASS' : 'FAIL'; gv.style.color = ok ? '#22c55e' : '#ef4444'; }
     if(box){ box.style.borderColor = ok ? 'rgba(34,197,94,.35)' : 'rgba(239,68,68,.35)'; box.style.background = ok ? 'rgba(34,197,94,.06)' : 'rgba(239,68,68,.06)'; }
@@ -149,6 +164,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
       if(!valid) reasons.push('reason: signature/hash verification failed');
       if(score>=0 && score<minScore) reasons.push('reason: score below threshold');
       if(rr>max && max>0) reasons.push('reason: risk above threshold');
+      if(!riskKnown) reasons.push('reason: risk label not recognized');
       gr.textContent = 'Policy: signature valid AND score >= 80 AND risk <= moderate. ' + reasons.join(' • ');
     }
   }
@@ -581,7 +597,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;color:#d6e3ff;font-size:
   // The proof helpers below are defined outside this closure, so the status
   // surface they report through is exposed explicitly instead of relying on
   // scope they do not have.
-  window.__siftVerify = { setStatus: setStatus };
+  window.__siftVerify = { setStatus: setStatus, updateGate: updateGate, riskRank: riskRank };
   load().catch(function(e){ setStatus('bad','Error', String(e)); $('details').textContent=String(e); });
 })();
 

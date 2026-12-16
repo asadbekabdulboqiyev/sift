@@ -23,9 +23,13 @@ const browserVerifyHarness = `
 const fs = require('fs'), vm = require('vm');
 const src = fs.readFileSync(process.argv[2], 'utf8');
 const bundle = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
-const stub = new Proxy({}, {get: (t, k) => k === 'style' ? {} : (k === 'addEventListener' ? () => {} : undefined), set: () => true});
+const els = new Map();
+const el = (id) => {
+  if (!els.has(id)) els.set(id, new Proxy({}, {get: (t, k) => k === 'style' ? (t.style || (t.style = {})) : (k === 'addEventListener' ? () => {} : t[k]), set: (t, k, v) => { t[k] = v; return true; }}));
+  return els.get(id);
+};
 const ctx = {crypto: globalThis.crypto, TextEncoder, URLSearchParams, console,
-  location: {search: ''}, document: {getElementById: () => stub, querySelector: () => stub},
+  location: {search: ''}, document: {getElementById: el, querySelector: () => el('query')},
   window: {}, fetch: async () => ({ok: false, status: 0, json: async () => ({})})};
 vm.createContext(ctx);
 vm.runInContext(src, ctx);
@@ -45,7 +49,32 @@ vm.runInContext(src, ctx);
     malformed: ctx.issuerKeyUsable({status: 'active', not_after: 'nope'}, at),
     unlisted: ctx.issuerKeyUsable(null, at)
   };
-  console.log(JSON.stringify({good, tampered, issuer}));
+  // The risk gate: an unrecognized label must fail closed, a verdict
+  // sentence must be parsed by the word it contains, and a low score or an
+  // invalid signature must fail regardless of the label.
+  const api = ctx.window.__siftVerify;
+  const gate = (valid, score, label) => {
+    api.updateGate(valid, {assessment: {risk_score: score, ...label}}, null);
+    return ctx.document.getElementById('gateVerdict').textContent;
+  };
+  const gates = {
+    highVerdict: gate(true, 95, {verdict: 'HIGH RISK -- Urgent remediation recommended'}),
+    passVerdict: gate(true, 95, {verdict: 'PASS', grade: 'A'}),
+    lowLevel: gate(true, 95, {risk_level: 'low'}),
+    criticalLevel: gate(true, 95, {risk_level: 'critical'}),
+    gradeF: gate(true, 95, {grade: 'F'}),
+    unknownLabel: gate(true, 95, {risk_level: 'mystery'}),
+    lowScore: gate(true, 36, {risk_level: 'low'}),
+    invalidSignature: gate(false, 95, {risk_level: 'low'}),
+    ranks: {
+      highSentence: api.riskRank('HIGH RISK -- Urgent remediation recommended'),
+      low: api.riskRank('low'),
+      unknown: api.riskRank('mystery'),
+      gradeA: api.riskRank('A'),
+      gradeF: api.riskRank('F')
+    }
+  };
+  console.log(JSON.stringify({good, tampered, issuer, gates}));
 })();
 `
 
@@ -123,6 +152,23 @@ func TestBrowserVerifierUnderNode(t *testing.T) {
 		t.Fatalf("node harness: %v\n%s", err, out)
 	}
 	var res struct {
+		Gates struct {
+			HighVerdict      string `json:"highVerdict"`
+			PassVerdict      string `json:"passVerdict"`
+			LowLevel         string `json:"lowLevel"`
+			CriticalLevel    string `json:"criticalLevel"`
+			GradeF           string `json:"gradeF"`
+			UnknownLabel     string `json:"unknownLabel"`
+			LowScore         string `json:"lowScore"`
+			InvalidSignature string `json:"invalidSignature"`
+			Ranks            struct {
+				HighSentence int `json:"highSentence"`
+				Low          int `json:"low"`
+				Unknown      int `json:"unknown"`
+				GradeA       int `json:"gradeA"`
+				GradeF       int `json:"gradeF"`
+			} `json:"ranks"`
+		} `json:"gates"`
 		Good struct {
 			Inclusion bool  `json:"inclusion"`
 			Head      *bool `json:"head"`
@@ -158,6 +204,62 @@ func TestBrowserVerifierUnderNode(t *testing.T) {
 	} {
 		if got := res.Issuer[name].Usable; got != want {
 			t.Errorf("issuer %s usable = %v, want %v", name, got, want)
+		}
+	}
+
+	// The risk gate must never show PASS for a label it did not understand,
+	// nor for a high/critical label, a low score or an invalid signature.
+	for name, want := range map[string]string{
+		"highVerdict":      "FAIL",
+		"passVerdict":      "PASS",
+		"lowLevel":         "PASS",
+		"criticalLevel":    "FAIL",
+		"gradeF":           "FAIL",
+		"unknownLabel":     "FAIL",
+		"lowScore":         "FAIL",
+		"invalidSignature": "FAIL",
+	} {
+		var got string
+		switch name {
+		case "highVerdict":
+			got = res.Gates.HighVerdict
+		case "passVerdict":
+			got = res.Gates.PassVerdict
+		case "lowLevel":
+			got = res.Gates.LowLevel
+		case "criticalLevel":
+			got = res.Gates.CriticalLevel
+		case "gradeF":
+			got = res.Gates.GradeF
+		case "unknownLabel":
+			got = res.Gates.UnknownLabel
+		case "lowScore":
+			got = res.Gates.LowScore
+		case "invalidSignature":
+			got = res.Gates.InvalidSignature
+		}
+		if got != want {
+			t.Errorf("risk gate %s = %q, want %q", name, got, want)
+		}
+	}
+	for name, want := range map[string]int{
+		"highSentence": 3, "low": 1, "unknown": 0, "gradeA": 1, "gradeF": 4,
+	} {
+		var got int
+		switch name {
+		case "highSentence":
+			got = res.Gates.Ranks.HighSentence
+		case "low":
+			got = res.Gates.Ranks.Low
+		case "unknown":
+			got = res.Gates.Ranks.Unknown
+		case "gradeA":
+			got = res.Gates.Ranks.GradeA
+		case "gradeF":
+			got = res.Gates.Ranks.GradeF
+		}
+		if got != want {
+			t.Errorf("riskRank %s = %d, want %d", name, got, want)
 		}
 	}
 }
