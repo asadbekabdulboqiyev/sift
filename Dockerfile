@@ -94,7 +94,7 @@ RUN /out/Sift --version
 # pinned minor even before the tag itself is refreshed.
 # alpine:3.24, pinned to the manifest-list digest so a tag move cannot change
 # the runtime base. `apk upgrade` below still applies package-level patches.
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
 ARG VERSION=dev
 ARG REVISION=""
