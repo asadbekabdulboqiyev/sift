@@ -309,7 +309,10 @@ func TestServeHTTP_StartRunPOST(t *testing.T) {
 		}
 	})
 
-	body := `{"target_url":"https://example.com","users":25,"duration_seconds":60}`
+	// A public IP literal, not a name: the authorization gate classifies the
+	// target and a live DNS lookup of example.com made this test flaky (a
+	// transient resolver failure turned the expected 200 into a 500).
+	body := `{"target_url":"https://8.8.8.8","users":25,"duration_seconds":60}`
 	req := httptest.NewRequest("POST", "/api/run/start", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -1440,7 +1443,8 @@ func TestServeHTTP_UnknownAPIPathIsJSON404(t *testing.T) {
 func TestRunStartStopWithoutHandlerAreHonest(t *testing.T) {
 	s := NewServer()
 
-	req := httptest.NewRequest("POST", "/api/run/start", strings.NewReader(`{"target_url":"https://example.com"}`))
+	// A public IP literal keeps the gate hermetic: no DNS lookup can fail.
+	req := httptest.NewRequest("POST", "/api/run/start", strings.NewReader(`{"target_url":"https://8.8.8.8"}`))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, req)
