@@ -110,19 +110,35 @@ start_demo_target() {
   esac
   DEMO_ADDR="${URL#*://}"
   DEMO_ADDR="${DEMO_ADDR%%/*}"
+  # Prefer the witness-capable demo target (examples/demo_server): it issues a
+  # per-epoch code in every response and publishes /__sift/epochs, which is
+  # what makes the vpmp/v2 witness checks below real. The VoltStore demo
+  # (examples/demo_store) does neither, so it is only the fallback.
   demo_bin=""
-  for cand in "$(dirname "${BIN:-/nonexistent}")/demo-store" "./bin/demo-store"; do
+  for cand in "$(dirname "${BIN:-/nonexistent}")/demo-server" "./bin/demo-server"; do
     if [ -x "${cand}" ]; then demo_bin="${cand}"; break; fi
+  done
+  if [ -z "${demo_bin}" ] && command -v go >/dev/null 2>&1; then
+    demo_bin="${WORK}/demo-server"
+    go build -o "${demo_bin}" ./examples/demo_server.go >/dev/null 2>&1 || demo_bin=""
+  fi
+  for cand in "$(dirname "${BIN:-/nonexistent}")/demo-store" "./bin/demo-store"; do
+    if [ -z "${demo_bin}" ] && [ -x "${cand}" ]; then demo_bin="${cand}"; break; fi
   done
   if [ -z "${demo_bin}" ] && command -v go >/dev/null 2>&1; then
     demo_bin="${WORK}/demo-store"
     go build -o "${demo_bin}" ./examples/demo_store >/dev/null 2>&1 || demo_bin=""
   fi
   [ -n "${demo_bin}" ] || return 1
-  "${demo_bin}" -addr "${DEMO_ADDR}" >"${WORK}/demo-store.log" 2>&1 &
+  case "$(basename "${demo_bin}")" in
+    demo-server*) "${demo_bin}" "${DEMO_ADDR}" >"${WORK}/demo-server.log" 2>&1 & ;;
+    *)            "${demo_bin}" -addr "${DEMO_ADDR}" >"${WORK}/demo-store.log" 2>&1 & ;;
+  esac
   DEMO_PID=$!
+  # A race build (or a loaded host) can take several seconds to bind: wait up
+  # to 20s before declaring the target unreachable.
   tries=0
-  while [ "${tries}" -lt 40 ]; do
+  while [ "${tries}" -lt 200 ]; do
     if curl -s -o /dev/null -m 1 "${URL}"; then return 0; fi
     tries=$((tries + 1))
     sleep 0.1
@@ -130,6 +146,16 @@ start_demo_target() {
   kill "${DEMO_PID}" 2>/dev/null || true
   DEMO_PID=""
   return 1
+}
+
+# target_has_witness reports whether the target publishes the witness epoch
+# list. A target that issues no witness codes cannot produce a vpmp/v2 bundle,
+# so the witness section must say so instead of asserting a fiction.
+target_has_witness() {
+  local origin code
+  origin="$(printf '%s' "${URL}" | sed -E 's#^(https?://[^/]+).*#\1#')"
+  code="$(curl -s -o /dev/null -m 2 -w '%{http_code}' "${origin}/__sift/epochs" 2>/dev/null || true)"
+  [ "${code}" = "200" ]
 }
 
 KEY="${WORK}/sift-demo.key"
@@ -838,7 +864,7 @@ else
 fi
 
 step "4b/5  the target's witness bounds the samples (vpmp/v2)"
-if [ "${MODE}" = "live" ]; then
+if [ "${MODE}" = "live" ] && target_has_witness; then
   # The demo target signs one random code per second and the arrivals it saw;
   # every sample echoes a code. Removing the witness is what a fabricated
   # result looks like: the generator never involved the target.
@@ -892,6 +918,8 @@ PY
     ok "a witness under a different pin is refused"
   fi
   note "without --target-key the witness key is self-asserted (reported unpinned)"
+elif [ "${MODE}" = "live" ]; then
+  note "this target issues no witness codes (no /__sift/epochs): the vpmp/v2 witness checks are skipped"
 else
   note "reference mode: the Python verifier emits vpmp/v1, so there is no witness"
 fi
