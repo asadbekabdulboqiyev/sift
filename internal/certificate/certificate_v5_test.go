@@ -50,6 +50,35 @@ func TestV5SignsDisplayFields(t *testing.T) {
 	}
 }
 
+// IssueV5Display signs the display fields it is given: they survive
+// verification, and editing either of them afterwards fails.
+func TestIssueV5DisplaySignsGivenFields(t *testing.T) {
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := IssueV5Display(kp, validAssessment(), "", "exp-v5-display", " https://sift.example/verify ", " QA & Co <qa@example.com> ")
+	if err != nil {
+		t.Fatalf("IssueV5Display: %v", err)
+	}
+	if c.VerifyURL != "https://sift.example/verify" || c.Organization != "QA & Co <qa@example.com>" {
+		t.Fatalf("display fields not set: %q %q", c.VerifyURL, c.Organization)
+	}
+	if err := Verify(c); err != nil {
+		t.Fatalf("Verify: %v", err)
+	}
+	for name, edit := range map[string]func(*Certificate){
+		"verify_url":   func(x *Certificate) { x.VerifyURL = "https://evil.example/verify/" },
+		"organization": func(x *Certificate) { x.Organization = "Someone Else" },
+	} {
+		spoof := *c
+		edit(&spoof)
+		if err := Verify(&spoof); err == nil {
+			t.Fatalf("an edited %s was accepted", name)
+		}
+	}
+}
+
 // Editing seal text (which the document hash excludes) fails the seal binding.
 func TestV5RejectsSealEdits(t *testing.T) {
 	c := issueValidV5(t)

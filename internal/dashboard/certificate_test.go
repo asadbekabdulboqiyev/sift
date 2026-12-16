@@ -167,8 +167,8 @@ func TestCertificateIssueProducesSignedCertificate(t *testing.T) {
 	if cert.Signature == "" || cert.PublicKey == "" {
 		t.Errorf("seal missing: %+v", cert)
 	}
-	if cert.Version != certificate.VersionV3 {
-		t.Errorf("version = %q, want %q", cert.Version, certificate.VersionV3)
+	if cert.Version != certificate.VersionV5 {
+		t.Errorf("version = %q, want %q", cert.Version, certificate.VersionV5)
 	}
 
 	if got := w.Header().Get("X-Certificate-ID"); got != cert.CertificateID {
@@ -792,17 +792,31 @@ func TestCertificateRevokeStatusSurfaces(t *testing.T) {
 		t.Fatal("certificate get has no revocation proof (transparency-off path dropped it)")
 	}
 
-	// HTML download renders REVOKED, not the frozen-at-issuance "active".
+	// HTML download keeps the signed page: v5 signs the seal template and the
+	// revocation provenance is part of the seal, so a proof attached after
+	// signing cannot be rendered into the page without invalidating the
+	// certificate. The revocation therefore travels in the JSON download (and
+	// in the verify verdict), which is asserted here; the signed page must
+	// still not claim the certificate is active.
 	dw := httptest.NewRecorder()
 	s.handleCertificateDownload(dw, httptest.NewRequest(http.MethodGet, "/api/certificate/download/"+issued.CertificateID+"?format=html", nil))
 	if dw.Code != http.StatusOK {
 		t.Fatalf("html download = %d: %s", dw.Code, dw.Body.String())
 	}
-	if !strings.Contains(dw.Body.String(), "REVOKED") {
-		t.Error("HTML download does not say REVOKED")
-	}
 	if strings.Contains(dw.Body.String(), ">active<") {
-		t.Error("HTML download still says active")
+		t.Error("HTML download says active")
+	}
+	jw := httptest.NewRecorder()
+	s.handleCertificateDownload(jw, httptest.NewRequest(http.MethodGet, "/api/certificate/download/"+issued.CertificateID+"?format=json", nil))
+	if jw.Code != http.StatusOK {
+		t.Fatalf("json download = %d: %s", jw.Code, jw.Body.String())
+	}
+	var downloaded certificate.Certificate
+	if err := json.Unmarshal(jw.Body.Bytes(), &downloaded); err != nil {
+		t.Fatal(err)
+	}
+	if downloaded.Revocation == nil {
+		t.Error("JSON download carries no revocation proof")
 	}
 
 	// Timeline top-level + stage agree.
@@ -1038,7 +1052,7 @@ func templatesReportJSON() map[string]any {
 }
 
 // A templates result is certifiable from the dashboard too, with the same
-// v3 evidence tuple the CLI records.
+// v5 evidence tuple the CLI records.
 func TestCertificateIssueFromTemplatesReport(t *testing.T) {
 	resetCertStoreForTest(t)
 	t.Setenv("SIFT_HOME", t.TempDir())
@@ -1051,8 +1065,8 @@ func TestCertificateIssueFromTemplatesReport(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &cert); err != nil {
 		t.Fatalf("decode cert: %v", err)
 	}
-	if cert.Version != certificate.VersionV3 {
-		t.Errorf("version = %q, want %q", cert.Version, certificate.VersionV3)
+	if cert.Version != certificate.VersionV5 {
+		t.Errorf("version = %q, want %q", cert.Version, certificate.VersionV5)
 	}
 	if cert.Assessment.Profile != "templates" {
 		t.Errorf("profile = %q, want templates", cert.Assessment.Profile)

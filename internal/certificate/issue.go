@@ -3,6 +3,7 @@ package certificate
 import (
 	"crypto/ed25519"
 	"fmt"
+	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 )
@@ -82,7 +83,24 @@ func IssueV4(kp *attest.Keypair, a Assessment, prevHash string, experimentRefere
 // with one provisional signature, then the certificate is signed again with
 // the hash in its payload: the template normalizes the signature and id away,
 // so the second signature normalizes to the same template.
+//
+// The display fields are left empty; use IssueV5Display to sign them.
 func IssueV5(kp *attest.Keypair, a Assessment, prevHash string, experimentReference string) (*Certificate, error) {
+	return issueV5(kp, a, prevHash, experimentReference, Envelope{})
+}
+
+// IssueV5Display is IssueV5 with the v5 display fields set before signing, so
+// the signature covers them: the live verification URL and the issuing
+// organization. A field assigned after signing would leave the stored page
+// disagreeing with the signed certificate.
+func IssueV5Display(kp *attest.Keypair, a Assessment, prevHash, experimentReference, verifyURL, organization string) (*Certificate, error) {
+	return issueV5(kp, a, prevHash, experimentReference, Envelope{
+		VerifyURL:    strings.TrimSpace(verifyURL),
+		Organization: strings.TrimSpace(organization),
+	})
+}
+
+func issueV5(kp *attest.Keypair, a Assessment, prevHash string, experimentReference string, env Envelope) (*Certificate, error) {
 	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
 		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
 	}
@@ -90,12 +108,10 @@ func IssueV5(kp *attest.Keypair, a Assessment, prevHash string, experimentRefere
 		return nil, err
 	}
 	bound := RenderHTML(a, "SIGNATURE_PLACEHOLDER", "KEY_PLACEHOLDER", a.SignedAt, VersionV5)
-	env := Envelope{
-		SignedAt:                a.SignedAt,
-		ValidityPeriod:          validityPeriod,
-		PreviousCertificateHash: prevHash,
-		ExperimentReference:     experimentReference,
-	}
+	env.SignedAt = a.SignedAt
+	env.ValidityPeriod = validityPeriod
+	env.PreviousCertificateHash = prevHash
+	env.ExperimentReference = experimentReference
 
 	probe, err := SignV5(kp, a, bound, env)
 	if err != nil {

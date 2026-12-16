@@ -20,7 +20,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -191,17 +190,10 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 	// Sign under the store lock: the chain link is part of the signed
 	// envelope, so it must be the predecessor the store will actually record.
 	storedCert, _, err := certStoreIssueSigned(func(prevHash string) (*certificate.Certificate, error) {
-		c, err := certificate.Issue(kp, a, prevHash, experimentRef)
+		c, err := certificate.IssueV5Display(kp, a, prevHash, experimentRef, "", strings.TrimSpace(req.Organization))
 		if err != nil {
 			return nil, err
 		}
-		c.VerifyURL = verifyURLFromRequest(r, c.CertificateID)
-		// Organization must be set before the page is rendered: the seal
-		// embeds a copy of this certificate as JSON, so a field assigned
-		// after the render makes the stored page disagree with the signed
-		// certificate and the certificate fails its own verification.
-		c.Organization = strings.TrimSpace(req.Organization)
-		c.HTML = certificate.HTML(c)
 		return c, nil
 	})
 	if err != nil {
@@ -231,7 +223,14 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 			// Response only: the stored certificate stays exactly as signed.
 			out := *cert
 			out.Transparency = &b
-			out.HTML = certificate.HTML(&out)
+			// v5 signs the seal template, and the transparency provenance is
+			// part of the seal: re-rendering the page after attaching a proof
+			// that did not exist at signing time would invalidate it. The
+			// proof lives in the JSON the verifiers read; older versions keep
+			// the historical re-render.
+			if out.Version != certificate.VersionV5 {
+				out.HTML = certificate.HTML(&out)
+			}
 			cert = &out
 		}
 	}
@@ -270,24 +269,6 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 	}
 }
 
-func verifyURLFromRequest(r *http.Request, certID string) string {
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	if xf := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); xf != "" {
-		parts := strings.Split(xf, ",")
-		if len(parts) > 0 && strings.TrimSpace(parts[0]) != "" {
-			scheme = strings.TrimSpace(parts[0])
-		}
-	}
-	host := strings.TrimSpace(r.Host)
-	if host == "" {
-		host = "127.0.0.1:8787"
-	}
-	return scheme + "://" + host + "/verify?id=" + url.QueryEscape(strings.TrimSpace(certID))
-}
-
 func writeCertificateJSONError(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -319,7 +300,7 @@ func (s *Server) certificateWithTransparency(cert certificate.Certificate) certi
 	payload, err := certificate.SignedPayload(&cert)
 	if err != nil {
 		if changed {
-			cert.HTML = certificate.HTML(&cert)
+			rerenderAfterProof(&cert)
 		}
 		return cert
 	}
@@ -332,9 +313,20 @@ func (s *Server) certificateWithTransparency(cert certificate.Certificate) certi
 		changed = true
 	}
 	if changed {
-		cert.HTML = certificate.HTML(&cert)
+		rerenderAfterProof(&cert)
 	}
 	return cert
+}
+
+// rerenderAfterProof refreshes the page after a post-signature proof was
+// attached, except for v5: it signs the seal template and the provenance is
+// part of the seal, so rendering a proof that did not exist at signing time
+// into the page would invalidate the certificate. The proof still travels in
+// the JSON, which is what the verifiers read.
+func rerenderAfterProof(cert *certificate.Certificate) {
+	if cert.Version != certificate.VersionV5 {
+		cert.HTML = certificate.HTML(cert)
+	}
 }
 
 // handleCertificateDownload returns a stored certificate in the requested

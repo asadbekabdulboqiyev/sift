@@ -360,14 +360,19 @@ func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr 
 			}
 			// Embed the portable proof in the artifact itself, so one shared
 			// file verifies with no log access. The bundle is outside the
-			// signed payload and the HTML seal is outside the document hash,
-			// so re-rendering after embedding keeps the certificate valid.
+			// signed payload and, for v3 and older, the HTML seal is outside
+			// the document hash, so re-rendering after embedding keeps those
+			// certificates valid. v5 signs the seal template and the
+			// provenance is part of the seal, so its page stays exactly as
+			// signed: the proof travels in the JSON.
 			b, berr := tr.Bundle(idx)
 			if berr != nil {
 				fatal(fmt.Errorf("build transparency bundle: %w", berr))
 			}
 			cert.Transparency = &b
-			cert.HTML = certificate.HTML(cert)
+			if cert.Version != certificate.VersionV5 {
+				cert.HTML = certificate.HTML(cert)
+			}
 		}
 	}
 
