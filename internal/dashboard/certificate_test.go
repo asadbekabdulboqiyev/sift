@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
@@ -1073,5 +1074,38 @@ func TestCertificateIssueFromTemplatesReport(t *testing.T) {
 	}
 	if len(cert.Assessment.Findings) != 1 || cert.Assessment.Findings[0].URL == "" {
 		t.Errorf("evidence tuple lost: %+v", cert.Assessment.Findings)
+	}
+}
+
+// TestCertificateExpiryStatus pins that the signed validity period is
+// actually applied: an artifact past it is reported as expired (not active),
+// a fresh one stays active, and an unparseable period makes no claim.
+func TestCertificateExpiryStatus(t *testing.T) {
+	resetCertStoreForTest(t)
+	t.Setenv("SIFT_HOME", t.TempDir())
+
+	base := certificate.Certificate{
+		CertificateID:  "ss-cert-expiry-test",
+		SignedAt:       "2026-01-01T00:00:00Z",
+		ValidityPeriod: "90 days",
+	}
+	st := dashboardCertificateRevocationStatus(base)
+	if !st.Expired || st.Status != "expired" {
+		t.Fatalf("an old certificate is %q (expired=%v), want expired", st.Status, st.Expired)
+	}
+	if st.ExpiresAt != "2026-04-01T00:00:00Z" {
+		t.Errorf("expires_at = %q, want 2026-04-01T00:00:00Z", st.ExpiresAt)
+	}
+
+	fresh := base
+	fresh.SignedAt = time.Now().UTC().Add(-24 * time.Hour).Format(time.RFC3339)
+	if st := dashboardCertificateRevocationStatus(fresh); st.Expired || st.Status != "active" {
+		t.Fatalf("a fresh certificate is %q (expired=%v), want active", st.Status, st.Expired)
+	}
+
+	odd := base
+	odd.ValidityPeriod = "until further notice"
+	if st := dashboardCertificateRevocationStatus(odd); st.Expired {
+		t.Error("an unparseable validity period must not claim expiry")
 	}
 }

@@ -475,6 +475,7 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 		"valid":                     true && !revoked,
 		"revoked":                   revoked,
 		"status":                    revStatus.Status,
+		"expired":                   revStatus.Expired,
 		"revocation_logged":         revStatus.Logged,
 		"revocation_proof_verified": revStatus.ProofVerified,
 		"certificate_id":            cert.CertificateID,
@@ -496,6 +497,9 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 	}
 	if revStatus.RevokedAt != "" {
 		resp["revoked_at"] = revStatus.RevokedAt
+	}
+	if revStatus.ExpiresAt != "" {
+		resp["expires_at"] = revStatus.ExpiresAt
 	}
 	// Transparency: a valid signature is not enough when a log exists or the
 	// operator requires one. Check never creates a log as a side effect.
@@ -776,7 +780,9 @@ func verifyCertificateRevocation(cert *certificate.Certificate, p *revocation.Pr
 // from the artifact alone.
 type certificateRevocationStatus struct {
 	Revoked       bool
-	Status        string // "active" | "revoked"
+	Status        string // "active" | "revoked" | "expired"
+	Expired       bool
+	ExpiresAt     string
 	Reason        string
 	RevokedAt     string
 	Logged        bool
@@ -834,7 +840,48 @@ func dashboardCertificateRevocationStatus(cert certificate.Certificate) certific
 	if st.Revoked && st.Reason == "" {
 		st.Reason = "certificate has been revoked"
 	}
+	// Validity is signed but was never enforced or shown: an artifact older
+	// than its validity period is reported as expired, so a reader knows the
+	// claim is out of its trust window even offline, when no revocation source
+	// is reachable. Revocation wins over expiry.
+	if expires, ok := certificateValidity(cert.ValidityPeriod, cert.SignedAt); ok {
+		st.ExpiresAt = expires.UTC().Format(time.RFC3339)
+		if !st.Revoked && time.Now().After(expires) {
+			st.Expired = true
+			st.Status = "expired"
+		}
+	}
 	return st
+}
+
+// certificateValidity returns when the signed validity period ends. The
+// period is a human-readable signed string ("90 days"); an unrecognized form
+// yields no claim rather than a guess.
+func certificateValidity(validityPeriod, signedAt string) (time.Time, bool) {
+	signed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(signedAt))
+	if err != nil {
+		return time.Time{}, false
+	}
+	fields := strings.Fields(strings.ToLower(strings.TrimSpace(validityPeriod)))
+	if len(fields) != 2 {
+		return time.Time{}, false
+	}
+	n, err := strconv.Atoi(fields[0])
+	if err != nil || n <= 0 {
+		return time.Time{}, false
+	}
+	var unit time.Duration
+	switch strings.TrimSuffix(fields[1], "s") {
+	case "day":
+		unit = 24 * time.Hour
+	case "hour", "hr":
+		unit = time.Hour
+	case "minute", "min":
+		unit = time.Minute
+	default:
+		return time.Time{}, false
+	}
+	return signed.Add(time.Duration(n) * unit), true
 }
 
 // dashboardRevocationStatusByID is the ID-only fallback used when the

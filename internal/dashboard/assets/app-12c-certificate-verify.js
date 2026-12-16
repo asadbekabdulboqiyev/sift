@@ -77,6 +77,14 @@ function certVerifyFile(file) {
         if (res.revoked_at) certAppendFact(facts, 'Revoked at', res.revoked_at);
         certVerifyStatusMsg('Certificate is revoked.', 'bad');
         toast('Certificate revoked', 'error');
+      } else if (res.expired) {
+        verdict.className = 'cert-verdict bad';
+        verdict.textContent = 'EXPIRED \u2014 the signed validity period ended' + (res.expires_at ? ' (' + res.expires_at + ')' : '') + '.';
+        certAppendFact(facts, 'Certificate ID', res.certificate_id);
+        certAppendFact(facts, 'Signed at', res.signed_at);
+        if (res.expires_at) certAppendFact(facts, 'Expired at', res.expires_at);
+        certVerifyStatusMsg('Certificate is expired.', 'bad');
+        toast('Certificate expired', 'error');
       } else if (!resWrap.ok && res.valid !== false) {
         var msg = res.error || res.reason || res.message || ('HTTP ' + resWrap.status);
         verdict.className = 'cert-verdict bad';
