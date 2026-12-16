@@ -69,6 +69,7 @@ func cmdCertificate() {
 		logKeyFile     string
 		witnessKeyFile string
 		revocationPath string
+		statusListPath string
 		issuerPath     string
 		issuerKeyPath  string
 		requireValid   bool
@@ -104,6 +105,7 @@ func cmdCertificate() {
 	fs.StringVar(&logKeyFile, "log-key", "", "pin the transparency log public key (hex or PEM) when checking an embedded/bundle proof")
 	fs.StringVar(&witnessKeyFile, "witness-key", "", "pin the witness public key (hex or PEM) when checking an embedded/bundle proof")
 	fs.StringVar(&revocationPath, "revocation", "", "external revocation proof to check against this certificate")
+	fs.StringVar(&statusListPath, "status-list", "", "issuer-signed status list (JSON) to check this certificate's id against, offline")
 	fs.StringVar(&issuerPath, "issuer-statement", "", "issuer statement (or chain) that must list this certificate's signing key as active")
 	fs.StringVar(&issuerKeyPath, "issuer-key", "", "pin the issuer key (hex or PEM) the statement chain must start with")
 	fs.BoolVar(&requireValid, "require-valid", false, "fail unless the certificate is inside its signed validity period (opt-in: certificates stay verifiable as evidence)")
@@ -205,7 +207,7 @@ func cmdCertificate() {
 	}
 
 	if certPath != "" {
-		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath, issuerPath, issuerKeyPath, requireValid)
+		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath, statusListPath, issuerPath, issuerKeyPath, requireValid)
 		return
 	}
 

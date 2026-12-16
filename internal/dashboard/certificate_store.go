@@ -398,6 +398,21 @@ func certStoreRevoke(id, reason string) (bool, error) {
 	return true, nil
 }
 
+// revokedStoreIDs snapshots every locally revoked certificate id, for the
+// signed status list.
+func revokedStoreIDs() []string {
+	if err := revokedStoreEnsure(); err != nil {
+		return nil
+	}
+	revokedStoreMu.Lock()
+	defer revokedStoreMu.Unlock()
+	out := make([]string, 0, len(revokedStore))
+	for id := range revokedStore {
+		out = append(out, id)
+	}
+	return out
+}
+
 // certStoreRevocationProof returns the signed revocation proof for id, if any.
 func certStoreRevocationProof(id string) *revocation.Proof {
 	return certStoreRevocationSnapshot(id).Proof

@@ -24,7 +24,7 @@ import (
 // and the JSON reports. The command dispatch and issuing stay in
 // cmd_certificate.go.
 
-func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue string, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath, issuerPath, issuerKeyPath string, requireValid bool) {
+func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue string, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath, statusListPath, issuerPath, issuerKeyPath string, requireValid bool) {
 	data, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- path is an operator-selected certificate file
 	if err != nil {
 		fatal(fmt.Errorf("read certificate: %w", err))
@@ -53,7 +53,7 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	if bytes.HasPrefix(data, []byte("%PDF-")) {
 		// A PDF already is the printable copy; re-issuing it would only
 		// re-render the same pages.
-		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath, issuerPath, issuerKeyPath, requireValid)
+		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath, statusListPath, issuerPath, issuerKeyPath, requireValid)
 		return
 	}
 
@@ -83,6 +83,7 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	if rev.Present && rev.Error != "" {
 		fmt.Fprintln(os.Stderr, "warning: revocation proof ignored:", rev.Error)
 	}
+	applyCertificateStatusList(&rev, c, statusListPath)
 	iv := checkIssuerStatement(c, issuerPath, issuerKeyPath)
 	if iv.Error != "" {
 		if asJSON {
@@ -173,6 +174,13 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	default:
 		fmt.Printf("  revocation: no proof attached · status unconfirmed\n")
 	}
+	if rev.StatusListChecked && !rev.Revoked {
+		if rev.StatusListError != "" {
+			fmt.Printf("  status list: unverified · %s\n", rev.StatusListError)
+		} else {
+			fmt.Printf("  status list: not revoked as of %s\n", rev.StatusListIssuedAt)
+		}
+	}
 	if iv.Present {
 		if iv.Active {
 			fmt.Printf("  issuer:    key active in statement %d\n", iv.Sequence)
@@ -213,7 +221,7 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 // JSON must verify, and the text drawn on the pages must hash to the value in
 // the seal. The second check is what makes the paper copy answerable — without
 // it a valid JSON could be pasted into a PDF that says something else.
-func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath, issuerPath, issuerKeyPath string, requireValid bool) {
+func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath, statusListPath, issuerPath, issuerKeyPath string, requireValid bool) {
 	res, err := certificate.VerifyPDF(data, store, requireAnchor)
 	if err != nil {
 		if asJSON {
@@ -234,6 +242,7 @@ func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore
 	if rev.Present && rev.Error != "" {
 		fmt.Fprintln(os.Stderr, "warning: revocation proof ignored:", rev.Error)
 	}
+	applyCertificateStatusList(&rev, res.Certificate, statusListPath)
 	iv := checkIssuerStatement(res.Certificate, issuerPath, issuerKeyPath)
 	if iv.Error != "" {
 		if asJSON {
@@ -414,6 +423,10 @@ type certificateVerifyJSON struct {
 	RevokedAt        string `json:"revoked_at,omitempty"`
 	RevocationLogged bool   `json:"revocation_logged,omitempty"`
 	RevocationError  string `json:"revocation_error,omitempty"`
+	// StatusList is present when an issuer-signed status list was supplied:
+	// its signed timestamp, and why it could not be used when that is the case.
+	StatusListIssuedAt string `json:"status_list_issued_at,omitempty"`
+	StatusListError    string `json:"status_list_error,omitempty"`
 	// RevocationStatus is "revoked" only when a proof verified; otherwise
 	// "unconfirmed". A missing proof is not proof that nothing was revoked.
 	RevocationStatus string `json:"revocation_status,omitempty"`
@@ -626,6 +639,58 @@ type revocationVerdict struct {
 	RevokedAt string
 	Logged    bool
 	Error     string
+	// StatusListChecked is set when an issuer-signed status list was
+	// supplied; StatusListIssuedAt is its signed timestamp and
+	// StatusListError says why it could not be used.
+	StatusListChecked  bool
+	StatusListIssuedAt string
+	StatusListError    string
+}
+
+// checkCertificateStatusList checks cert against an issuer-signed status list
+// (the CRL-like snapshot the dashboard serves): the list must parse and verify,
+// and it must be signed by the certificate's own issuer key. It is offline by
+// definition - the list is a file the operator carries.
+func checkCertificateStatusList(c *certificate.Certificate, path string) revocationVerdict {
+	raw, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- operator-selected status list
+	if err != nil {
+		return revocationVerdict{Present: true, Error: err.Error()}
+	}
+	list, err := revocation.ParseStatusList(raw)
+	if err != nil {
+		return revocationVerdict{Present: true, Error: err.Error()}
+	}
+	if err := list.VerifySignature(); err != nil {
+		return revocationVerdict{Present: true, Error: err.Error()}
+	}
+	if !strings.EqualFold(list.IssuerKey, c.PublicKey) {
+		return revocationVerdict{Present: true, Error: "the list is signed by a different key, not this certificate's issuer"}
+	}
+	at, err := list.IssuedAtTime()
+	if err != nil {
+		return revocationVerdict{Present: true, Error: err.Error()}
+	}
+	return revocationVerdict{Present: true, Revoked: list.IsRevoked(c.CertificateID), StatusListIssuedAt: at.Format(time.RFC3339)}
+}
+
+// applyCertificateStatusList folds a status list verdict into rev, so every
+// surface (text, JSON) reports the same lifecycle.
+func applyCertificateStatusList(rev *revocationVerdict, c *certificate.Certificate, path string) {
+	if path == "" || c == nil {
+		return
+	}
+	sl := checkCertificateStatusList(c, path)
+	rev.StatusListChecked = sl.Present
+	rev.StatusListIssuedAt = sl.StatusListIssuedAt
+	rev.StatusListError = sl.Error
+	if sl.Error != "" {
+		fmt.Fprintln(os.Stderr, "warning: status list ignored:", sl.Error)
+	}
+	if sl.Revoked && !rev.Revoked {
+		rev.Revoked = true
+		rev.Reason = "listed in the issuer's status list"
+		rev.RevokedAt = sl.StatusListIssuedAt
+	}
 }
 
 // checkCertificateRevocation verifies an embedded or externally supplied
@@ -705,6 +770,10 @@ func certificateVerifyReport(path string, c *certificate.Certificate, check cert
 		out.RevokedAt = rev.RevokedAt
 		out.RevocationLogged = rev.Logged
 		out.RevocationError = rev.Error
+	}
+	if rev.StatusListChecked {
+		out.StatusListIssuedAt = rev.StatusListIssuedAt
+		out.StatusListError = rev.StatusListError
 	}
 	if st.Present || tr.Enabled || tr.Require {
 		out.Transparency = transparencyJSONOf(st, tr)
