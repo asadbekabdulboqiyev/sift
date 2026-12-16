@@ -1088,6 +1088,7 @@ func TestCertificateExpiryStatus(t *testing.T) {
 		CertificateID:  "ss-cert-expiry-test",
 		SignedAt:       "2026-01-01T00:00:00Z",
 		ValidityPeriod: "90 days",
+		Assessment:     certificate.Assessment{SignedAt: "2026-01-01T00:00:00Z"},
 	}
 	st := dashboardCertificateRevocationStatus(base)
 	if !st.Expired || st.Status != "expired" {
@@ -1099,6 +1100,7 @@ func TestCertificateExpiryStatus(t *testing.T) {
 
 	fresh := base
 	fresh.SignedAt = time.Now().UTC().Add(-24 * time.Hour).Format(time.RFC3339)
+	fresh.Assessment.SignedAt = fresh.SignedAt
 	if st := dashboardCertificateRevocationStatus(fresh); st.Expired || st.Status != "active" {
 		t.Fatalf("a fresh certificate is %q (expired=%v), want active", st.Status, st.Expired)
 	}

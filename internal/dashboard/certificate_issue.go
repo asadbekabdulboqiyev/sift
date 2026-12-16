@@ -844,7 +844,7 @@ func dashboardCertificateRevocationStatus(cert certificate.Certificate) certific
 	// than its validity period is reported as expired, so a reader knows the
 	// claim is out of its trust window even offline, when no revocation source
 	// is reachable. Revocation wins over expiry.
-	if expires, ok := certificateValidity(cert.ValidityPeriod, cert.SignedAt); ok {
+	if expires, err := cert.ValidityEndsAt(); err == nil {
 		st.ExpiresAt = expires.UTC().Format(time.RFC3339)
 		if !st.Revoked && time.Now().After(expires) {
 			st.Expired = true
@@ -852,36 +852,6 @@ func dashboardCertificateRevocationStatus(cert certificate.Certificate) certific
 		}
 	}
 	return st
-}
-
-// certificateValidity returns when the signed validity period ends. The
-// period is a human-readable signed string ("90 days"); an unrecognized form
-// yields no claim rather than a guess.
-func certificateValidity(validityPeriod, signedAt string) (time.Time, bool) {
-	signed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(signedAt))
-	if err != nil {
-		return time.Time{}, false
-	}
-	fields := strings.Fields(strings.ToLower(strings.TrimSpace(validityPeriod)))
-	if len(fields) != 2 {
-		return time.Time{}, false
-	}
-	n, err := strconv.Atoi(fields[0])
-	if err != nil || n <= 0 {
-		return time.Time{}, false
-	}
-	var unit time.Duration
-	switch strings.TrimSuffix(fields[1], "s") {
-	case "day":
-		unit = 24 * time.Hour
-	case "hour", "hr":
-		unit = time.Hour
-	case "minute", "min":
-		unit = time.Minute
-	default:
-		return time.Time{}, false
-	}
-	return signed.Add(time.Duration(n) * unit), true
 }
 
 // dashboardRevocationStatusByID is the ID-only fallback used when the
