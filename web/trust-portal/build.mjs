@@ -136,8 +136,8 @@ function build() {
 
 // ── PWA: an installable, offline copy of the same single-file page ─────────
 // The manifest and the service worker live next to index.html. The worker is
-// cache-first and versioned by the verifier hash, so a new build replaces the
-// old cache on activation and an offline visit always serves the tested page.
+// cache-first and versioned by the built page hash, so a new build replaces
+// the old cache on activation and an offline visit always serves the tested page.
 
 function pwaFiles(cacheKey) {
   const icon = 'data:image/svg+xml;base64,' + Buffer.from(
@@ -203,7 +203,11 @@ self.addEventListener('fetch', (event) => {
 
 const check = process.argv.includes('--check');
 const { html, modHash } = build();
-const pwa = pwaFiles(modHash.slice(0, 16));
+// The offline cache is keyed by the built page, not just the vpmp module:
+// a change to certificate.mjs (or any other part) changes the page, and a
+// stale cache name would keep serving the previous verifier to every
+// returning visitor.
+const pwa = pwaFiles(sha256(html).slice(0, 16));
 const pwaPaths = {
   manifest: join(dirname(paths.out), 'manifest.webmanifest'),
   sw: join(dirname(paths.out), 'sw.js'),
