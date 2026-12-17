@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-8BoB8q59rGG8X/QW3J/0UBmWN0mWt93EWUvgmZtD+Uo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-XvptJsru85uVce9zujSa6Ae0BzfKJl/UtBQrJgWdqAE='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
 <meta http-equiv="Referrer-Policy" content="no-referrer">
 <title>Sift Trust Portal — Cryptographic Verifier</title>
 <meta name="description" content="A zero-backend, offline verifier for Sift VPMP v1 certificates: canonical SHA-256 digest, Ed25519 signature, RFC 6962 Merkle proofs and trust pinning, entirely in your browser.">
@@ -826,7 +826,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     </div>
     <div class="colophon-hashes">
       <span><span data-i18n="footer.module">Verifier module SHA-256</span>: <code>a98008be0aa72fa05e16cda1bf6b25d2272658df00a778cb1f4054c4c6dfca9f</code></span>
-      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>e094309cfe556ee9a90e6805889085251e002186a61ea199ac4a07216893a81b</code></span>
+      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>a0cb17d83526c974e442b2db15a76855ad910e65ba51ea9b51b125d6ec48f855</code></span>
     </div>
   </footer>
 
@@ -13054,11 +13054,12 @@ export function parseUrlPayload(raw, depth = 0) {
     }
   }
 
-  // Compact detached form: digest | signature | issuer key id.
-  // Current form: base64url of 104 bytes (32 digest + 64 signature + 8 key
-  // id) = 139 characters, which fits a version-10 QR at EC M (213 bytes,
-  // measured) together with the verifier URL. Legacy form: 256 hex chars
-  // carrying the full 32-byte issuer key; still accepted so old codes work.
+  // Compact detached form. Current statement: digest | issuer key id, 54
+  // base64url characters (40 bytes); it carries NO signature, because a QR
+  // binds its own rendered pixels - the signature lives in the seal and this
+  // code is a reference, never evidence. Legacy statement: digest | signature
+  // | key id, 139 base64url characters (104 bytes), still accepted so old
+  // codes keep working. Legacy hex form: 256 hex chars with the full key.
   const compact = get('det');
   if (compact) {
     const clean = String(compact).trim();
@@ -13075,8 +13076,16 @@ export function parseUrlPayload(raw, depth = 0) {
     } catch {
       raw = null;
     }
+    if (raw && raw.length === 40) {
+      // No signature: name the document digest and the signer key id so the
+      // portal can match them against a certificate the user loads.
+      return {
+        certificateRef: { id: '', sha: bytesToHex(raw.subarray(0, 32)), keyID: bytesToHex(raw.subarray(32, 40)) },
+        source: 'url-detached-compact-v2',
+      };
+    }
     if (!raw || raw.length !== 104) {
-      return { error: 'compact detached payload must be 139 base64url characters: 32-byte digest, 64-byte signature, 8-byte issuer key id (or the legacy 256 hex with the full key)' };
+      return { error: 'compact detached payload must be 54 base64url characters (32-byte digest, 8-byte issuer key id) or 139 (legacy: 32-byte digest, 64-byte signature, 8-byte issuer key id; or the legacy 256 hex with the full key)' };
     }
     return {
       detached: {

@@ -219,6 +219,8 @@ In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahea
 Work merged after 0.20.2, keeping every older format verifiable:
 
 - **`ss-cert/v5` certificates:** the display fields a reader sees (the verification URL and the organization) are signed, the seal template is bound by hash, and an embedded certificate is bound separately; `ss-cert/v1`-`v4` certificates verify forever.
+- **Revocation stays outside the signed document:** the revocation status block renders outside the seal and is excluded from the document hash in both the Go and the JavaScript verifiers, so a revoked copy still verifies as the document that was signed; the revocation itself is authenticated by its attached proof or the status list, never by the page hash. `sift certificate revoke` no longer rewrites the stored page.
+- **Signature-free verification QR:** the seal's QR carries the document digest and the issuer key id (40 bytes); the signature stays in the seal, so the code no longer depends on the image it attests.
 - **`vpmp/v2` target witness:** the target signs each epoch's nonce and its arrival count, the verifier bounds the samples by those signed counts, and `--target-key` pins the witness key (without a pin the witness is reported as unpinned, never as an independent party).
 - **Issuer statements v2:** each signed field is length-prefixed; `v1` statements keep verifying.
 - **Pinned bundle verification:** `sift verify --expect-key <hex>` fails unless the bundle is signed by that key.

@@ -204,7 +204,7 @@ test('malformed inputs are refused with a reason, never an exception', () => {
   // error. A malformed payload still errors.
   assert.equal(parseUrlPayload('https://sift.example/verify/').empty, true);
   assert.equal(parseUrlPayload('https://sift.example/verify/#det=abcd').empty, undefined);
-  assert.match(parseUrlPayload('https://sift.example/verify/#det=abcd').error, /139 base64url/);
+  assert.match(parseUrlPayload('https://sift.example/verify/#det=abcd').error, /54 base64url/);
   assert.match(parsePayloadText('{not json').error, /invalid JSON/);
   assert.match(parsePayloadText('{"hello": 1}').error, /not a vpmp\/v1 bundle/);
 
@@ -419,8 +419,19 @@ test('the compact detached payload carries a complete signature in a QR-sized UR
   assert.equal(legacy.source, 'url-detached-compact-legacy');
   assert.deepEqual(legacy.detached, { digestHex, sigHex, issuerHex });
 
-  assert.match(parseUrlPayload('#det=abcd').error, /139 base64url/);
-  assert.match(parseUrlPayload('#det=' + 'zz'.repeat(128)).error, /139 base64url/);
+  // The current statement carries no signature: digest(32) + key id(8) = 40
+  // bytes; it is a reference that names the document and the signer.
+  const current = Buffer.concat([
+    Buffer.from(digestHex, 'hex'),
+    Buffer.from(issuerHex, 'hex').subarray(0, 8),
+  ]).toString('base64url');
+  const parsedCurrent = parseUrlPayload(`#det=${current}`);
+  assert.equal(parsedCurrent.source, 'url-detached-compact-v2');
+  assert.equal(parsedCurrent.detached, undefined, 'a signature-free code is never treated as evidence');
+  assert.deepEqual(parsedCurrent.certificateRef, { id: '', sha: digestHex, keyID: issuerHex.slice(0, 16) });
+
+  assert.match(parseUrlPayload('#det=abcd').error, /54 base64url/);
+  assert.match(parseUrlPayload('#det=' + 'zz'.repeat(128)).error, /54 base64url/);
 });
 
 test('multi-part QR payloads assemble only when complete and consistent', () => {

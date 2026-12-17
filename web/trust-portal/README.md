@@ -99,16 +99,15 @@ present it is reported as a weaker verdict and never as VERIFIED.
 For a QR code there is also a compact detached form:
 
 ```
-#det=<256 hex: digest(64) | signature(128) | issuer key(64)>
+#det=<54 base64url characters: digest(32 bytes) | issuer key id(8 bytes)>
 ```
 
-It is exactly the same three values concatenated, 261 bytes in total, so it
-fits the 268-byte byte-mode capacity of a version-10 QR code (the largest the
-in-repo encoders produce). That is what makes a printed QR able to carry a
-*complete* Ed25519 signature: the browser decodes the image, verifies the
-signature with Web Crypto and reports SIGNATURE VALID (or SIGNATURE INVALID).
-The three-field form cannot fit in a version-10 code together with a real
-signature, and a signed certificate or issuer statement cannot fit at all.
+It carries no signature on purpose: a QR code binds its own rendered pixels,
+so a signature inside the code would depend on the very image it attests. The
+code names the document digest and the signer key id, and the portal matches
+them against a certificate you load - a reference, never evidence. The legacy
+104-byte form (digest | signature | key id) and the 256-hex form with the full
+issuer key still parse, so old printed codes keep working.
 
 ### Embedding the attestation in HTML and PDF certificates
 

@@ -155,11 +155,12 @@ export function parseUrlPayload(raw, depth = 0) {
     }
   }
 
-  // Compact detached form: digest | signature | issuer key id.
-  // Current form: base64url of 104 bytes (32 digest + 64 signature + 8 key
-  // id) = 139 characters, which fits a version-10 QR at EC M (213 bytes,
-  // measured) together with the verifier URL. Legacy form: 256 hex chars
-  // carrying the full 32-byte issuer key; still accepted so old codes work.
+  // Compact detached form. Current statement: digest | issuer key id, 54
+  // base64url characters (40 bytes); it carries NO signature, because a QR
+  // binds its own rendered pixels - the signature lives in the seal and this
+  // code is a reference, never evidence. Legacy statement: digest | signature
+  // | key id, 139 base64url characters (104 bytes), still accepted so old
+  // codes keep working. Legacy hex form: 256 hex chars with the full key.
   const compact = get('det');
   if (compact) {
     const clean = String(compact).trim();
@@ -176,8 +177,16 @@ export function parseUrlPayload(raw, depth = 0) {
     } catch {
       raw = null;
     }
+    if (raw && raw.length === 40) {
+      // No signature: name the document digest and the signer key id so the
+      // portal can match them against a certificate the user loads.
+      return {
+        certificateRef: { id: '', sha: bytesToHex(raw.subarray(0, 32)), keyID: bytesToHex(raw.subarray(32, 40)) },
+        source: 'url-detached-compact-v2',
+      };
+    }
     if (!raw || raw.length !== 104) {
-      return { error: 'compact detached payload must be 139 base64url characters: 32-byte digest, 64-byte signature, 8-byte issuer key id (or the legacy 256 hex with the full key)' };
+      return { error: 'compact detached payload must be 54 base64url characters (32-byte digest, 8-byte issuer key id) or 139 (legacy: 32-byte digest, 64-byte signature, 8-byte issuer key id; or the legacy 256 hex with the full key)' };
     }
     return {
       detached: {

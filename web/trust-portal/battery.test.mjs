@@ -73,18 +73,21 @@ test('battery: a trust entry is evaluated at the signing time', () => {
   assert.equal(lookupTrustAt(store, key, after), null, 'after retirement it is not');
 });
 
-test('battery: the detached payload parser accepts exactly the two documented forms', () => {
+test('battery: the detached payload parser accepts exactly the documented forms', () => {
   const good = 'ab'.repeat(32) + 'cd'.repeat(64) + 'ef'.repeat(8);
+  const current = 'ab'.repeat(32) + 'ef'.repeat(8);
   const cases = [
-    ['base64url', `#det=${Buffer.from(good, 'hex').toString('base64url')}`, true],
-    ['legacy hex', `#det=${good}${'ef'.repeat(24)}`, true],
+    ['base64url legacy statement', `#det=${Buffer.from(good, 'hex').toString('base64url')}`, 'detached'],
+    ['current signature-free statement', `#det=${Buffer.from(current, 'hex').toString('base64url')}`, 'ref'],
+    ['legacy hex', `#det=${good}${'ef'.repeat(24)}`, 'detached'],
     ['short', '#det=abcd', false],
     ['bad base64 length', `#det=${Buffer.from(good, 'hex').toString('base64url').slice(0, 100)}`, false],
   ];
-  for (const [name, url, ok] of cases) {
+  for (const [name, url, want] of cases) {
     const p = parseUrlPayload(url);
-    if (ok) assert.ok(p.detached, `${name}: ${p.error || 'no detached'}`);
-    else assert.match(p.error, /139 base64url/, name);
+    if (want === 'detached') assert.ok(p.detached, `${name}: ${p.error || 'no detached'}`);
+    else if (want === 'ref') assert.ok(p.certificateRef, `${name}: ${p.error || 'no reference'}`);
+    else assert.match(p.error, /54 base64url/, name);
   }
   // An empty det is simply not a detached payload (no error to explain).
   assert.equal(parseUrlPayload('#det=').detached, undefined);
