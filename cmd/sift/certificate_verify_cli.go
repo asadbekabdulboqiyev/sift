@@ -751,9 +751,11 @@ func certificateVerifyReport(path string, c *certificate.Certificate, check cert
 	if c != nil && c.Version != "" {
 		out.Format = c.Version
 	}
-	if exp, verr := c.ValidityEndsAt(); verr == nil {
-		out.ValidityEndsAt = exp.UTC().Format(time.RFC3339)
-		out.Expired = time.Now().After(exp)
+	if c != nil {
+		if exp, verr := c.ValidityEndsAt(); verr == nil {
+			out.ValidityEndsAt = exp.UTC().Format(time.RFC3339)
+			out.Expired = time.Now().After(exp)
+		}
 	}
 	out.RevocationStatus = "unconfirmed"
 	if rev.Revoked {

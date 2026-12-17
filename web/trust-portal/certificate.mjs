@@ -235,8 +235,29 @@ export function stripSeal(html) {
   return h.slice(0, start);
 }
 
+// stripRevocationBlock removes the post-signing revocation status block.
+// Revocation arrives after signing and is rendered outside the seal, so it is
+// not part of DocumentSHA and must not participate in document hashing.
+export function stripRevocationBlock(html) {
+  const h = String(html ?? '');
+  const open = '<div class="revocation">';
+  const close = '</div>';
+  const start = h.indexOf(open);
+  if (start < 0) return h;
+  const rest = h.slice(start);
+  let depth = 0;
+  for (let i = 0; i < rest.length; i++) {
+    if (rest.startsWith('<div', i)) depth++;
+    else if (rest.startsWith(close, i)) {
+      depth--;
+      if (depth === 0) return h.slice(0, start) + rest.slice(i + close.length);
+    }
+  }
+  return h.slice(0, start);
+}
+
 export function documentSHA(html) {
-  return bytesToHex(sha256(utf8(stripSeal(html))));
+  return bytesToHex(sha256(utf8(stripRevocationBlock(stripSeal(html)))));
 }
 
 function extractSealBlock(html) {
@@ -906,6 +927,7 @@ ${capacityLine}
       </div>
       ${certHTMLDataBlock(m)}
       ${certHTMLProvenance(m, true)}
+      ${m.revoked ? certHTMLRevocationBlock(true, m.revokedAt, m.revocationReason) : certHTMLRevocationBlock(false, '', '')}
       <div class="footnote">
         <span class="l">Ed25519 signature</span>
         ${escapeHtml(m.signature)}<br>
@@ -1446,8 +1468,13 @@ function certQRPayloadMeta(m, a) {
 }
 
 function certHTMLQRBlock(m, a) {
-  // Same rule as Go: prefer the detached statement, never lose the QR.
+  // Same rule as Go: the verifier URL the issuer signed comes first (v5),
+  // then the detached statement (digest | issuer key id, no signature), then
+  // a plain reference URL. A QR code binds its rendered pixels, so the
+  // signature stays out of the QR and lives in the seal.
   const candidates = [];
+  const verifyURL = String(m.verifyURL || '').trim();
+  if (verifyURL) candidates.push(verifyURL);
   if (String(m.qrDet || '').trim()) candidates.push(`${DEFAULT_VERIFY_URL}#det=${String(m.qrDet).trim()}`);
   candidates.push(certQRPayloadMeta(m, a));
   let uri = '';
@@ -1500,14 +1527,18 @@ function certHTMLProvenance(m, modern = false) {
   } else {
     add('Transparency log', 'not anchored');
   }
-  if (m.revoked) {
-    const reason = m.revocationReason || 'no reason given';
-    add('Revocation', `<span class="bad">REVOKED</span> at ${escapeHtml(displayOrDash(m.revokedAt))} (${escapeHtml(reason)})`);
-  } else {
-    add('Revocation', modern ? '<span class="ok">not revoked here</span> · no revocation statement' : '<span class="ok">active</span> · no revocation statement');
-  }
   add('Offline verification', '<code>sift certificate cert.json</code> · <code>sift certificate cert.pdf</code>');
   return `<div class="prov"><div class="h">Cryptographic provenance &amp; trust chain</div><table>${rows.join('')}</table></div>`;
+}
+
+// certHTMLRevocationBlock renders the revocation status outside the seal,
+// because revocation arrives after signing and can never be part of the
+// sealed template.
+function certHTMLRevocationBlock(revoked, revokedAt, reason) {
+  if (revoked) {
+    return `<div class="revocation"><span class="bad">REVOKED</span> at ${escapeHtml(displayOrDash(revokedAt))} · ${escapeHtml(reason || 'no reason given')}</div>`;
+  }
+  return `<div class="revocation"><span class="ok">not revoked here</span> · no revocation statement</div>`;
 }
 
 /* --------------------------- RenderHTMLMeta --------------------------- */
@@ -1979,9 +2010,9 @@ export function renderCertificateHTML(cert) {
     transparencySize: 0,
     transparencyRoot: '',
     witnessCosigned: false,
-    revoked: false,
-    revokedAt: '',
-    revocationReason: '',
+    revoked: !!cert.revocation,
+    revokedAt: cert.revocation && cert.revocation.statement ? cert.revocation.statement.revoked_at || '' : '',
+    revocationReason: cert.revocation && cert.revocation.statement ? cert.revocation.statement.reason || '' : '',
   };
   // Embed the signed certificate JSON inside the seal (base64), exactly like Go.
   try { m.certificateJSON = JSON.stringify(cert); } catch { m.certificateJSON = ''; }

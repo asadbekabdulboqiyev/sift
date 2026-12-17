@@ -441,9 +441,11 @@ func stripSeal(html string) string {
 }
 
 // documentSHA returns the SHA-256 hex of the rendered document body, with the
-// signature seal block excluded.
+// signature seal block excluded. The revocation status block is excluded too:
+// revocation arrives after signing, so it can never be part of what was
+// signed (it is authenticated by its own proof or the status list instead).
 func documentSHA(html string) string {
-	sum := sha256.Sum256([]byte(stripSeal(html)))
+	sum := sha256.Sum256([]byte(stripRevocationBlock(stripSeal(html))))
 	return hex.EncodeToString(sum[:])
 }
 
@@ -611,11 +613,11 @@ func signEnvelope(kp *attest.Keypair, a Assessment, boundHTML string, env Envelo
 	// fits one QR code; the portal verifies it offline.
 	if version == VersionV3 || version == VersionV4 || version == VersionV5 {
 		if digest, derr := hex.DecodeString(strings.ToLower(strings.TrimSpace(a.DocumentSHA))); derr == nil && len(digest) == sha256.Size {
-			detSig := ed25519.Sign(kp.Private, digest)
-			// hash(32) | signature(64) | issuer key id(8) = 104 bytes.
-			raw := make([]byte, 0, len(digest)+len(detSig)+8)
+			// hash(32) | issuer key id(8) = 40 bytes. The signature stays out
+			// of the QR: it belongs in the seal, not inside the image it
+			// attests.
+			raw := make([]byte, 0, len(digest)+8)
 			raw = append(raw, digest...)
-			raw = append(raw, detSig...)
 			raw = append(raw, kp.Public[:8]...)
 			c.QRDet = base64.RawURLEncoding.EncodeToString(raw)
 		}

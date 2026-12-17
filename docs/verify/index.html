@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-bblJ7UBa4Cdn8h1gZdFD5Mg7bzcxb0j+Lnej0Xhb4wo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-8BoB8q59rGG8X/QW3J/0UBmWN0mWt93EWUvgmZtD+Uo='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
 <meta http-equiv="Referrer-Policy" content="no-referrer">
 <title>Sift Trust Portal — Cryptographic Verifier</title>
 <meta name="description" content="A zero-backend, offline verifier for Sift VPMP v1 certificates: canonical SHA-256 digest, Ed25519 signature, RFC 6962 Merkle proofs and trust pinning, entirely in your browser.">
@@ -826,7 +826,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     </div>
     <div class="colophon-hashes">
       <span><span data-i18n="footer.module">Verifier module SHA-256</span>: <code>a98008be0aa72fa05e16cda1bf6b25d2272658df00a778cb1f4054c4c6dfca9f</code></span>
-      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>7cdbb8e1c33cc31bcd80ef38eec446ae9aa7a1d320369b014dae4a309678c210</code></span>
+      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>e094309cfe556ee9a90e6805889085251e002186a61ea199ac4a07216893a81b</code></span>
     </div>
   </footer>
 
@@ -14067,8 +14067,29 @@ export function stripSeal(html) {
   return h.slice(0, start);
 }
 
+// stripRevocationBlock removes the post-signing revocation status block.
+// Revocation arrives after signing and is rendered outside the seal, so it is
+// not part of DocumentSHA and must not participate in document hashing.
+export function stripRevocationBlock(html) {
+  const h = String(html ?? '');
+  const open = '<div class="revocation">';
+  const close = '</div>';
+  const start = h.indexOf(open);
+  if (start < 0) return h;
+  const rest = h.slice(start);
+  let depth = 0;
+  for (let i = 0; i < rest.length; i++) {
+    if (rest.startsWith('<div', i)) depth++;
+    else if (rest.startsWith(close, i)) {
+      depth--;
+      if (depth === 0) return h.slice(0, start) + rest.slice(i + close.length);
+    }
+  }
+  return h.slice(0, start);
+}
+
 export function documentSHA(html) {
-  return bytesToHex(sha256(utf8(stripSeal(html))));
+  return bytesToHex(sha256(utf8(stripRevocationBlock(stripSeal(html)))));
 }
 
 function extractSealBlock(html) {
@@ -14738,6 +14759,7 @@ ${capacityLine}
       </div>
       ${certHTMLDataBlock(m)}
       ${certHTMLProvenance(m, true)}
+      ${m.revoked ? certHTMLRevocationBlock(true, m.revokedAt, m.revocationReason) : certHTMLRevocationBlock(false, '', '')}
       <div class="footnote">
         <span class="l">Ed25519 signature</span>
         ${escapeHtml(m.signature)}<br>
@@ -15278,8 +15300,13 @@ function certQRPayloadMeta(m, a) {
 }
 
 function certHTMLQRBlock(m, a) {
-  // Same rule as Go: prefer the detached statement, never lose the QR.
+  // Same rule as Go: the verifier URL the issuer signed comes first (v5),
+  // then the detached statement (digest | issuer key id, no signature), then
+  // a plain reference URL. A QR code binds its rendered pixels, so the
+  // signature stays out of the QR and lives in the seal.
   const candidates = [];
+  const verifyURL = String(m.verifyURL || '').trim();
+  if (verifyURL) candidates.push(verifyURL);
   if (String(m.qrDet || '').trim()) candidates.push(`${DEFAULT_VERIFY_URL}#det=${String(m.qrDet).trim()}`);
   candidates.push(certQRPayloadMeta(m, a));
   let uri = '';
@@ -15332,14 +15359,18 @@ function certHTMLProvenance(m, modern = false) {
   } else {
     add('Transparency log', 'not anchored');
   }
-  if (m.revoked) {
-    const reason = m.revocationReason || 'no reason given';
-    add('Revocation', `<span class="bad">REVOKED</span> at ${escapeHtml(displayOrDash(m.revokedAt))} (${escapeHtml(reason)})`);
-  } else {
-    add('Revocation', modern ? '<span class="ok">not revoked here</span> · no revocation statement' : '<span class="ok">active</span> · no revocation statement');
-  }
   add('Offline verification', '<code>sift certificate cert.json</code> · <code>sift certificate cert.pdf</code>');
   return `<div class="prov"><div class="h">Cryptographic provenance &amp; trust chain</div><table>${rows.join('')}</table></div>`;
+}
+
+// certHTMLRevocationBlock renders the revocation status outside the seal,
+// because revocation arrives after signing and can never be part of the
+// sealed template.
+function certHTMLRevocationBlock(revoked, revokedAt, reason) {
+  if (revoked) {
+    return `<div class="revocation"><span class="bad">REVOKED</span> at ${escapeHtml(displayOrDash(revokedAt))} · ${escapeHtml(reason || 'no reason given')}</div>`;
+  }
+  return `<div class="revocation"><span class="ok">not revoked here</span> · no revocation statement</div>`;
 }
 
 /* --------------------------- RenderHTMLMeta --------------------------- */
@@ -15811,9 +15842,9 @@ export function renderCertificateHTML(cert) {
     transparencySize: 0,
     transparencyRoot: '',
     witnessCosigned: false,
-    revoked: false,
-    revokedAt: '',
-    revocationReason: '',
+    revoked: !!cert.revocation,
+    revokedAt: cert.revocation && cert.revocation.statement ? cert.revocation.statement.revoked_at || '' : '',
+    revocationReason: cert.revocation && cert.revocation.statement ? cert.revocation.statement.reason || '' : '',
   };
   // Embed the signed certificate JSON inside the seal (base64), exactly like Go.
   try { m.certificateJSON = JSON.stringify(cert); } catch { m.certificateJSON = ''; }

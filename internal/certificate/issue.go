@@ -34,7 +34,7 @@ func Issue(kp *attest.Keypair, a Assessment, prevHash string, experimentReferenc
 	if err := ValidateAssessmentInput(a); err != nil {
 		return nil, err
 	}
-	bound := RenderHTML(a, "SIGNATURE_PLACEHOLDER", "KEY_PLACEHOLDER", a.SignedAt, VersionV3)
+	bound := RenderHTML(a, "SIGNATURE_PLACEHOLDER", "KEY_PLACEHOLDER", a.SignedAt, VersionV3) + certHTMLRevocationBlock(false, "", "")
 	cert, err := SignV3(kp, a, bound, Envelope{
 		SignedAt:                a.SignedAt,
 		ValidityPeriod:          validityPeriod,
@@ -63,7 +63,7 @@ func IssueV4(kp *attest.Keypair, a Assessment, prevHash string, experimentRefere
 	if err := ValidateAssessmentInput(a); err != nil {
 		return nil, err
 	}
-	bound := RenderHTML(a, "SIGNATURE_PLACEHOLDER", "KEY_PLACEHOLDER", a.SignedAt, VersionV4)
+	bound := RenderHTML(a, "SIGNATURE_PLACEHOLDER", "KEY_PLACEHOLDER", a.SignedAt, VersionV4) + certHTMLRevocationBlock(false, "", "")
 	cert, err := SignV4(kp, a, bound, Envelope{
 		SignedAt:                a.SignedAt,
 		ValidityPeriod:          validityPeriod,
@@ -107,7 +107,7 @@ func issueV5(kp *attest.Keypair, a Assessment, prevHash string, experimentRefere
 	if err := ValidateAssessmentInput(a); err != nil {
 		return nil, err
 	}
-	bound := RenderHTML(a, "SIGNATURE_PLACEHOLDER", "KEY_PLACEHOLDER", a.SignedAt, VersionV5)
+	bound := RenderHTML(a, "SIGNATURE_PLACEHOLDER", "KEY_PLACEHOLDER", a.SignedAt, VersionV5) + certHTMLRevocationBlock(false, "", "")
 	env.SignedAt = a.SignedAt
 	env.ValidityPeriod = validityPeriod
 	env.PreviousCertificateHash = prevHash

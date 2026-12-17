@@ -120,7 +120,10 @@ func cmdCertificateRevoke() {
 		}
 	}
 	cert.Revocation = &proof
-	cert.HTML = certificate.HTML(&cert)
+	// Do not rewrite cert.HTML: DocumentSHA was computed over the not-revoked
+	// rendering at issue time. Rewriting it with a revoked revocation block
+	// would make the page hash disagree with the signed document hash and
+	// every verify would fail with "document hash mismatch".
 
 	outPath := out
 	if outPath == "" {

@@ -204,6 +204,10 @@ func verifyEnvelopeSigned(c *Certificate, pub ed25519.PublicKey, sig []byte, can
 	// stored seal when it still displays the signed signature/certificate id/
 	// validity/previous-link/key material.
 	if strings.TrimSpace(c.HTML) != "" && c.HTML != HTML(c) {
+		// The stored page may lag the renderer or the post-signing lifecycle
+		// (revocation is rendered outside the seal): re-render and compare the
+		// signed document hash. documentSHA ignores the seal and the
+		// revocation block, so only genuine body edits fail here.
 		if documentSHA(HTML(c)) != c.Assessment.DocumentSHA {
 			return fmt.Errorf("certificate: rendered document does not match the sealed certificate — the seal block was altered")
 		}

@@ -185,9 +185,11 @@ func TestRenderedProvenanceVerifies(t *testing.T) {
 	c.Revocation = &revocation.Proof{Statement: revocation.Statement{
 		ArtifactKind: "certificate", ArtifactID: c.CertificateID, Reason: "test reason", RevokedAt: "2026-12-01T00:00:00Z",
 	}}
-	c.HTML = certificate.HTML(c)
+	// cert.HTML must not be rewritten here: DocumentSHA was computed over the
+	// not-revoked rendering at issue time. Rewriting it with a revoked block
+	// would break the document-hash check.
 
-	html := certificate.HTML(c)
+	html := certificate.HTML(c) // revocation block renders outside the seal
 	for _, want := range []string{"Cryptographic provenance", "Issuer statement", "sequence 2", "Merkle root", "witness cosignature", "REVOKED", "test reason"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("HTML provenance is missing %q", want)

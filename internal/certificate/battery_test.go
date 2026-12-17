@@ -7,7 +7,6 @@ package certificate
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -27,7 +26,10 @@ func batteryKey(t *testing.T) *attest.Keypair {
 	return kp
 }
 
-// TestBatteryDetachedQRStatement: the QR carries hash | signature | key id.
+// TestBatteryDetachedQRStatement: the QR carries hash | key id (40 bytes).
+// The signature is deliberately absent: a QR binds its rendered pixels, so a
+// signature inside it would depend on the image it attests. The seal carries
+// the signature; `sift certificate --verify` checks it.
 func TestBatteryDetachedQRStatement(t *testing.T) {
 	kp := batteryKey(t)
 	c, err := IssueV5(kp, validAssessment(), "", "battery-qr")
@@ -35,28 +37,18 @@ func TestBatteryDetachedQRStatement(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(c.QRDet)
-	if err != nil || len(raw) != 104 {
+	if err != nil || len(raw) != 40 {
 		t.Fatalf("qr_det: %v (%d bytes)", err, len(raw))
 	}
-	digest, sig, id := raw[:32], raw[32:96], raw[96:]
+	digest, id := raw[:32], raw[32:]
 	if hex.EncodeToString(digest) != c.Assessment.DocumentSHA {
 		t.Fatal("the QR digest is not the signed document hash")
 	}
 	if !bytes.Equal(id, kp.Public[:8]) {
 		t.Fatal("the key id is not the issuer key's first 8 bytes")
 	}
-	if !ed25519.Verify(kp.Public, digest, sig) {
-		t.Fatal("the genuine signature does not verify")
-	}
 
-	// One flipped bit must fail.
-	bad := append([]byte(nil), sig...)
-	bad[0] ^= 0x01
-	if ed25519.Verify(kp.Public, digest, bad) {
-		t.Fatal("a flipped bit verified")
-	}
-
-	// Another certificate's signature must not verify over this digest.
+	// Another certificate must have a different digest.
 	other := validAssessment()
 	other.Target = "https://other.example/different"
 	c2, err := IssueV5(kp, other, "", "battery-qr-2")
@@ -66,9 +58,6 @@ func TestBatteryDetachedQRStatement(t *testing.T) {
 	raw2, _ := base64.RawURLEncoding.DecodeString(c2.QRDet)
 	if bytes.Equal(digest, raw2[:32]) {
 		t.Fatal("two certificates share a digest")
-	}
-	if ed25519.Verify(kp.Public, digest, raw2[32:96]) {
-		t.Fatal("another certificate's signature verified over this digest")
 	}
 
 	// The URL plus the statement must still fit the seal encoder.
@@ -183,9 +172,11 @@ func TestBatteryV5Bindings(t *testing.T) {
 	}
 }
 
-// TestBatteryQRDetEveryByte: every one of the 104 bytes of the detached
-// statement matters. A flip in the digest changes the digest, one in the
-// signature breaks it, one in the key id changes the id. 104 cases.
+// TestBatteryQRDetEveryByte: every one of the 40 bytes of the detached
+// statement matters. A flip in the digest changes the digest, one in the key
+// id changes the id. 40 cases. The statement carries no signature on purpose:
+// a QR code binds its own rendered pixels, so a signature inside it would
+// depend on the very image it attests.
 func TestBatteryQRDetEveryByte(t *testing.T) {
 	kp := batteryKey(t)
 	c, err := IssueV5(kp, validAssessment(), "", "battery-bytes")
@@ -193,25 +184,23 @@ func TestBatteryQRDetEveryByte(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(c.QRDet)
-	if err != nil || len(raw) != 104 {
+	if err != nil || len(raw) != 40 {
 		t.Fatalf("qr_det: %v (%d bytes)", err, len(raw))
+	}
+	wantDigest := raw[:32]
+	wantID := raw[32:]
+	if !bytes.Equal(wantID, kp.Public[:8]) {
+		t.Fatalf("the key id is not the issuer key prefix")
 	}
 	for i := 0; i < len(raw); i++ {
 		mut := append([]byte(nil), raw...)
 		mut[i] ^= 0x01
-		switch {
-		case i < 32:
-			if bytes.Equal(mut[:32], raw[:32]) {
+		if i < 32 {
+			if bytes.Equal(mut[:32], wantDigest) {
 				t.Fatalf("byte %d: the digest did not change", i)
 			}
-		case i < 96:
-			if ed25519.Verify(kp.Public, raw[:32], mut[32:96]) {
-				t.Fatalf("byte %d: the signature still verifies", i)
-			}
-		default:
-			if bytes.Equal(mut[96:], raw[96:]) {
-				t.Fatalf("byte %d: the key id did not change", i)
-			}
+		} else if bytes.Equal(mut[32:], wantID) {
+			t.Fatalf("byte %d: the key id did not change", i)
 		}
 	}
 }

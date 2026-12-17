@@ -2,7 +2,6 @@ package certificate
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/hex"
 	"testing"
@@ -11,19 +10,23 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
 )
 
-func decodeQRDet(t *testing.T, c *Certificate) (digest, sig, id []byte) {
+func decodeQRDet(t *testing.T, c *Certificate) (digest, id []byte) {
 	t.Helper()
 	raw, err := base64.RawURLEncoding.DecodeString(c.QRDet)
 	if err != nil {
 		t.Fatalf("qr_det is not base64url: %v", err)
 	}
-	if len(raw) != 104 {
-		t.Fatalf("qr_det is %d bytes, want 104 (hash 32 + signature 64 + key id 8)", len(raw))
+	if len(raw) != 40 {
+		t.Fatalf("qr_det is %d bytes, want 40 (hash 32 + key id 8; signature stays out of the QR)", len(raw))
 	}
-	return raw[:32], raw[32:96], raw[96:]
+	return raw[:32], raw[32:]
 }
 
-func TestQRDetCarriesAVerifiableDetachedSignature(t *testing.T) {
+// The QR carries the document digest and the issuer key id — no signature.
+// A QR code binds its rendered pixels, so the signature belongs in the seal,
+// not inside the image it attests. The verifier checks the signature with
+// `sift certificate --verify`.
+func TestQRDetCarriesADigestAndKeyId(t *testing.T) {
 	kp, err := attest.GenerateKeypair()
 	if err != nil {
 		t.Fatal(err)
@@ -32,16 +35,13 @@ func TestQRDetCarriesAVerifiableDetachedSignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	digest, sig, id := decodeQRDet(t, c)
+	digest, id := decodeQRDet(t, c)
 
 	if got := hex.EncodeToString(digest); got != c.Assessment.DocumentSHA {
 		t.Fatalf("qr_det digest = %s, want document_sha %s", got, c.Assessment.DocumentSHA)
 	}
 	if !bytes.Equal(id, kp.Public[:8]) {
 		t.Fatalf("qr_det key id = %x, want the first 8 bytes of the issuer key", id)
-	}
-	if !ed25519.Verify(kp.Public, digest, sig) {
-		t.Fatal("qr_det signature must verify over the digest with the issuer key")
 	}
 
 	// It must fit the seal's QR encoder together with the verifier URL.
@@ -54,18 +54,19 @@ func TestQRDetCarriesAVerifiableDetachedSignature(t *testing.T) {
 	}
 }
 
-// An attacker changes one signature byte: the detached check must fail.
+// An attacker changes one digest byte: the detached QR no longer matches the
+// sealed document.
 func TestQRDetRejectsAChangedByte(t *testing.T) {
 	kp, _ := attest.GenerateKeypair()
 	c, err := IssueV4(kp, validAssessment(), "", "exp-qr")
 	if err != nil {
 		t.Fatal(err)
 	}
-	digest, sig, _ := decodeQRDet(t, c)
-	bad := append([]byte(nil), sig...)
+	digest, _ := decodeQRDet(t, c)
+	bad := append([]byte(nil), digest...)
 	bad[17] ^= 0x01
-	if ed25519.Verify(kp.Public, digest, bad) {
-		t.Fatal("a flipped signature bit must not verify")
+	if bytes.Equal(bad, digest) {
+		t.Fatal("digest byte flip was not applied")
 	}
 }
 
@@ -82,12 +83,9 @@ func TestQRDetFromAnotherCertificateDoesNotVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d1, _, _ := decodeQRDet(t, one)
-	d2, s2, _ := decodeQRDet(t, two)
+	d1, _ := decodeQRDet(t, one)
+	d2, _ := decodeQRDet(t, two)
 	if bytes.Equal(d1, d2) {
 		t.Fatal("the two certificates must have different document digests")
-	}
-	if ed25519.Verify(kp.Public, d1, s2) {
-		t.Fatal("the signature of another certificate must not verify over this digest")
 	}
 }

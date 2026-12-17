@@ -88,9 +88,10 @@ type DocumentMeta struct {
 	TransparencySize   int64
 	TransparencyRoot   string
 	WitnessCosigned    bool
-	Revoked            bool
-	RevokedAt          string
-	RevocationReason   string
+	// Revocation is deliberately NOT here: it arrives after signing (a
+	// certificate is never revoked inside its own sealed envelope), so the
+	// seal can never honestly display it. It is rendered outside the seal in
+	// RenderHTMLMeta / HTML via the RevocationBlock helper instead.
 }
 
 // RenderHTML renders the certificate as a self-contained, printable A4
@@ -117,10 +118,16 @@ func certHTMLDataBlock(m DocumentMeta) string {
 }
 
 func certHTMLQRBlock(m DocumentMeta, a Assessment) string {
-	// Prefer the compact detached statement (a real signature over the digest)
-	// but never lose the QR: the encoder only supports small codes, so fall
-	// back to the reference when the signed payload does not fit.
+	// Prefer the verifier URL the issuer signed (v5). It opens the portal and
+	// the portal checks the signature against the trust anchor, so the QR
+	// itself carries no signature - a QR code binds its rendered pixels, and
+	// putting the signature inside the code makes the signature depend on the
+	// very image it attests. Fall back to the compact detached statement
+	// (digest | issuer key id, no signature), then to a plain reference URL.
 	candidates := []string{}
+	if v := strings.TrimSpace(m.VerifyURL); v != "" {
+		candidates = append(candidates, v)
+	}
 	if det := strings.TrimSpace(m.QRDet); det != "" {
 		candidates = append(candidates, DefaultVerifyURL+"#det="+det)
 	}
@@ -660,11 +667,18 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 
 // HTML renders the full certificate page from a sealed Certificate, including
 // its signature seal and certificate id.
+//
+// Revocation lives outside the seal: a certificate is never revoked inside its
+// own signed envelope, so the seal cannot honestly display it. The revocation
+// block is rendered just before the page footer, after the seal. A verifier
+// checking the page hash still covers the seal (which never mentions
+// revocation); the revocation block itself is checked through the status list
+// or an attached proof, not through the document hash.
 func HTML(c *Certificate) string {
 	// Embed the signed certificate JSON for web verification. Include HTML so
 	// VerifyBytes can validate the document hash. Base64 prevents text collisions.
 	b, _ := json.Marshal(c)
-	return RenderHTMLMeta(c.Assessment, DocumentMeta{
+	m := DocumentMeta{
 		Signature:               c.Signature,
 		PublicKey:               c.PublicKey,
 		SignedAt:                c.SignedAt,
@@ -683,10 +697,57 @@ func HTML(c *Certificate) string {
 		TransparencySize:        provenanceSize(c),
 		TransparencyRoot:        provenanceRoot(c),
 		WitnessCosigned:         c.Transparency != nil && c.Transparency.Witness != nil,
-		Revoked:                 c.Revocation != nil,
-		RevokedAt:               provenanceRevokedAt(c),
-		RevocationReason:        provenanceRevokeReason(c),
-	})
+	}
+	out := RenderHTMLMeta(c.Assessment, m)
+	if c.Revocation != nil {
+		reason := c.Revocation.Statement.Reason
+		if reason == "" {
+			reason = "no reason given"
+		}
+		out += certHTMLRevocationBlock(true, c.Revocation.Statement.RevokedAt, reason)
+	} else {
+		out += certHTMLRevocationBlock(false, "", "")
+	}
+	return out
+}
+
+// stripRevocationBlock removes the post-signing revocation status block from
+// a rendered page. Revocation arrives after signing and is rendered outside
+// the seal (see certHTMLRevocationBlock), so it is not part of DocumentSHA and
+// must not participate in seal-consistency comparisons.
+func stripRevocationBlock(s string) string {
+	const open = `<div class="revocation">`
+	const close = `</div>`
+	start := strings.Index(s, open)
+	if start < 0 {
+		return s
+	}
+	rest := s[start:]
+	depth := 0
+	for i := 0; i < len(rest); i++ {
+		switch {
+		case strings.HasPrefix(rest[i:], "<div"):
+			depth++
+		case strings.HasPrefix(rest[i:], close):
+			depth--
+			if depth == 0 {
+				return s[:start] + rest[i+len(close):]
+			}
+		}
+	}
+	return s[:start]
+}
+
+// certHTMLRevocationBlock renders the revocation status outside the seal,
+// because revocation arrives after signing and can never be part of the
+// sealed template. `modern` (v4/v5) styling differs from v3's frozen layout.
+func certHTMLRevocationBlock(revoked bool, revokedAt, reason string) string {
+	switch {
+	case revoked:
+		return `<div class="revocation"><span class="bad">REVOKED</span> at ` + html.EscapeString(displayOrDash(revokedAt)) + ` · ` + html.EscapeString(reason) + `</div>`
+	default:
+		return `<div class="revocation"><span class="ok">not revoked here</span> · no revocation statement</div>`
+	}
 }
 
 // provenanceKey returns the issuer statement entry for the certificate's
@@ -746,20 +807,6 @@ func provenanceRoot(c *Certificate) string {
 	return c.Transparency.TreeHead.RootHash
 }
 
-func provenanceRevokedAt(c *Certificate) string {
-	if c == nil || c.Revocation == nil {
-		return ""
-	}
-	return c.Revocation.Statement.RevokedAt
-}
-
-func provenanceRevokeReason(c *Certificate) string {
-	if c == nil || c.Revocation == nil {
-		return ""
-	}
-	return c.Revocation.Statement.Reason
-}
-
 // certHTMLProvenance renders the trust chain block inside the seal. It is
 // deliberately inside the seal: every value here only exists after signing.
 func certHTMLProvenance(m DocumentMeta, modern bool) string {
@@ -801,23 +848,6 @@ func certHTMLProvenance(m DocumentMeta, modern bool) string {
 		add("Transparency log", "not anchored")
 	}
 
-	reason := m.RevocationReason
-	if reason == "" {
-		reason = "no reason given"
-	}
-	switch {
-	case m.Revoked && modern:
-		// The badge is markup, so only the text is escaped; and an absent
-		// statement is not "active" - it is unconfirmed.
-		add("Revocation", fmt.Sprintf(`<span class="bad">REVOKED</span> at %s (%s)`, html.EscapeString(displayOrDash(m.RevokedAt)), html.EscapeString(reason)))
-	case m.Revoked:
-		// v3 is frozen: its exact bytes must never change.
-		add("Revocation", html.EscapeString(fmt.Sprintf(`<span class="bad">REVOKED</span> at %s (%s)`, displayOrDash(m.RevokedAt), reason)))
-	case modern:
-		add("Revocation", `<span class="ok">not revoked here</span> · no revocation statement`)
-	default:
-		add("Revocation", `<span class="ok">active</span> · no revocation statement`)
-	}
 	add("Offline verification", `<code>sift certificate cert.json</code> · <code>sift certificate cert.pdf</code>`)
 
 	return `
