@@ -125,11 +125,12 @@ audit log ship today. The `vpmp/v1` bundle format, `keygen` / `verify` /
 exit 0/1) are **implemented and shipping in v0.20.2**.
 `./scripts/demo-verified.sh` demonstrates integrity → 1-byte tamper → detection.
 
-Verification rests on two independent implementations and three CI gates
-(`make verifier`): 123 JavaScript unit tests, a drift guard that fails the build
-if the shipped offline page stops matching the tested module, and a parity test
-that compares Go and JavaScript verdicts on a genuine bundle and four tampered
-ones.
+Verification rests on independent implementations that share no code (Go as
+the reference, JavaScript in the browser, Python for evidence bundles) and the
+CI gates in `make verifier`: 128 JavaScript unit tests, a drift guard that fails
+the build if the shipped offline page stops matching the tested module, and a
+parity test that compares Go and JavaScript verdicts on a genuine bundle and
+four tampered ones.
 
 ---
 
