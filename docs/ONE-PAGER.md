@@ -78,6 +78,13 @@ agreeing is what "anyone can verify" has to mean.
 A dishonest operator must therefore sign their fake numbers at creation time —
 which is exactly the act the Pillar 3 outside witness aims to catch.
 
+**Load evidence and certificate evidence are separate artifacts.** A `ss-cert`
+certificate records a security assessment (its signed assessment payload); it
+does **not** bind the load-test bundle, so a certificate is never evidence that
+a load test ran. `scripts/one-flow.sh` issues no certificate for exactly this
+reason: the sealed bundle is the load evidence, and the certificate is a
+different artifact.
+
 Sift also applies the same evidence discipline to its other tools (pentest,
 360° audit, URL safety, capacity Digital Twin); this sheet is about the one
 result you can verify end to end.
@@ -92,7 +99,7 @@ result you can verify end to end.
 | Team | USD 99 / month | CI gates, team signing keys, retention |
 | Business | USD 499 / month | Multiple teams, certificate issuance allowance |
 | Enterprise self-hosted | USD 25k–75k / year | Regulated / air-gapped: evidence never leaves the perimeter |
-| Certificate-as-a-Service | USD 0.50–2.00 per **verified report** | The neutral stamp: binds `key_id` + `scenario_hash` + Merkle root, anchored to a transparency log |
+| Certificate-as-a-Service | USD 0.50–2.00 per **verified report** | The neutral stamp over a signed assessment, anchored to a transparency log (it does not bind the load bundle) |
 
 ---
 

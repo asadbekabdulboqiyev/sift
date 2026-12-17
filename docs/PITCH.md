@@ -171,11 +171,12 @@ Four revenue lines, ordered by expected contribution:
    regulated and public-sector buyers where results cannot leave the perimeter.
    **USD 25k–75k/year** plus support. *Designed range.*
 3. **Certificate-as-a-Service (the asymmetric bet).** Per **verified report**:
-   issue a certificate binding `key_id`, `scenario_hash`, and the bundle's
-   Merkle root, anchored to a transparency log. **USD 0.50–2.00 per certified
-   bundle**, or a bundled annual issuance allowance at the Business/Enterprise
-   tier. Buyers want the *third-party stamp*, not just the tool. *Designed
-   pricing.*
+   issue a certificate over the signed assessment, anchored to a transparency
+   log. **USD 0.50–2.00 per certified report**, or a bundled annual issuance
+   allowance at the Business/Enterprise tier. The certificate covers the
+   assessment, not the load test: `ss-cert` cannot bind a `vpmp` load bundle,
+   so a certificate is never evidence that load ran. Buyers want the
+   *third-party stamp*, not just the tool. *Designed pricing.*
 4. **Audit & assurance integrations.** Sell into audit/GRC and MSP workflows:
    the evidence artifact becomes an attachment in existing audit tooling.
    Referral/rev-share and API consumption. *Designed.*

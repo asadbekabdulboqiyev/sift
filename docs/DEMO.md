@@ -98,7 +98,7 @@ Useful variations:
 ```bash
 DEMO_COUNT=400 ./scripts/demo-verified.sh          # more samples
 NO_COLOR=1 ./scripts/demo-verified.sh              # plain output (piped logs)
-VERIBENCH_KEEP=1 ./scripts/demo-verified.sh        # keep the temp bundle to inspect
+SIFT_DEMO_KEEP=1 ./scripts/demo-verified.sh        # keep the temp bundle to inspect
 SIFT_BIN=/usr/local/bin/Sift ./scripts/demo-verified.sh
 ```
 
@@ -219,7 +219,7 @@ NOTE  REFERENCE mode — no Sift binary was found or could be built.
 **Bonus check to run live if asked** — tamper with the *samples* file instead:
 
 ```bash
-VERIBENCH_KEEP=1 ./scripts/demo-verified.sh
+SIFT_DEMO_KEEP=1 ./scripts/demo-verified.sh
 # then edit one sample line and re-verify: Merkle root FAILs and
 # "per-sample internal consistency" FAILs too (lat_ns != t_end_ns - t_start_ns).
 ```

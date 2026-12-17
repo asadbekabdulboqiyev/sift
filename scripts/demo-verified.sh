@@ -90,7 +90,8 @@ cleanup() {
   if [ -n "${DEMO_PID}" ]; then
     kill "${DEMO_PID}" 2>/dev/null || true
   fi
-  if [ "${SIFT_DEMO_KEEP:-0}" = "1" ]; then
+  # SIFT_DEMO_KEEP is the current name; VERIBENCH_KEEP is the legacy one.
+  if [ "${SIFT_DEMO_KEEP:-0}" = "1" ] || [ "${VERIBENCH_KEEP:-0}" = "1" ]; then
     note "temp dir kept: ${WORK}"
   else
     rm -rf "${WORK}"
@@ -204,7 +205,7 @@ find_bin() {
 # audit verify) and would produce false positives.
 probe_sub() {
   local out
-  out="$("$BIN" "$1" --veribench-probe 2>&1 || true)"
+  out="$("$BIN" "$1" --sift-probe 2>&1 || true)"
   case "${out}" in *"unknown command"*) return 1 ;; *) return 0 ;; esac
 }
 
@@ -511,7 +512,9 @@ def emit_samples(count, seed, base_ns, duration_ns):
 
 
 def cmd_emit(out, samples_path, count, duration_s, target, seed):
-    key = json.load(open(os.environ["VERIBENCH_KEY"]))
+    # SIFT_KEY is the current name; VERIBENCH_KEY is the legacy one, still
+    # accepted so old demo invocations keep working.
+    key = json.load(open(os.environ.get("SIFT_KEY") or os.environ["VERIBENCH_KEY"]))
     sk = b64d(key["private_key_b64"])
     pk = b64d(key["public_key_b64"])
     duration_ns = int(duration_s) * 1_000_000_000
@@ -824,7 +827,7 @@ if [ "${MODE}" = "live" ]; then
     say  "       the point of the exercise: a bad result is recorded, not hidden."
   fi
 else
-  VERIBENCH_KEY="${KEY}" python3 "${REF}" emit \
+  SIFT_KEY="${KEY}" python3 "${REF}" emit \
     --out "${BUNDLE}" --samples "${SAMPLES}" --count "${COUNT}" \
     --duration 10 --target "${URL}"
   note "(reference bundle: ${COUNT} samples, synthetic — no traffic was sent)"
