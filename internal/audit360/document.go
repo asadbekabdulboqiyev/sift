@@ -1,6 +1,8 @@
 package audit360
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -21,6 +23,39 @@ func audit360QRPayload(r *Audit360Report) string {
 		b, _ = json.Marshal(payload)
 	}
 	return string(b)
+}
+
+// sealDigestHex is the SHA-256 of the canonical sealed payload, hex encoded:
+// the digest every signature in this document is made over. "unavailable" when
+// the report cannot be canonicalized.
+func sealDigestHex(r *Audit360Report) string {
+	if r == nil {
+		return "unavailable"
+	}
+	payload, err := canonicalSealPayload(r)
+	if err != nil {
+		return "unavailable"
+	}
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
+}
+
+// quorumSignoffs returns the quorum approval ids recorded in the report's
+// notes. The sealed schema has no quorum field yet, so only a documented
+// "quorum approval: <id>" note counts and nothing is inferred from free text.
+func quorumSignoffs(r *Audit360Report) []string {
+	if r == nil {
+		return nil
+	}
+	var ids []string
+	for _, n := range r.Notes {
+		if id, ok := strings.CutPrefix(strings.TrimSpace(n), "quorum approval: "); ok {
+			if id = strings.TrimSpace(id); id != "" {
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids
 }
 
 // RenderHTML returns a self-contained, professional, print-ready HTML document
@@ -67,6 +102,11 @@ func RenderHTML(r *Audit360Report) string {
 	capHTML := renderCapacity(r)
 	configHTML := renderConfig(r.TestConfiguration)
 
+	sealDigest := sealDigestHex(r)
+	quorumText := "not recorded in this report"
+	if ids := quorumSignoffs(r); len(ids) > 0 {
+		quorumText = strings.Join(ids, ", ")
+	}
 	rawHash := displayDash(strings.TrimSpace(r.RawEvidenceHash))
 	rawFmt := displayDash(strings.TrimSpace(r.RawEvidenceFormat))
 	scoringVer := displayDash(strings.TrimSpace(r.ScoringVersion))
@@ -89,11 +129,23 @@ func RenderHTML(r *Audit360Report) string {
 *{box-sizing:border-box}
 body{margin:0;background:linear-gradient(180deg,#eef4fb 0%,var(--bg) 180px);color:var(--ink);font:14px/1.55 "Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 .wrap{max-width:980px;margin:28px auto;padding:0 18px}
-.doc{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 40px rgba(15,23,42,.08);overflow:hidden}
-.hero{padding:28px 30px;background:linear-gradient(135deg,var(--brand),#12395f 55%,var(--brand2));color:#fff}
-.kicker{font-size:12px;letter-spacing:.14em;text-transform:uppercase;opacity:.9}
-h1{margin:6px 0 4px;font-size:28px;line-height:1.2}
-.sub{margin:0;opacity:.92}
+.doc{position:relative;background:var(--card);border:1px solid #c3d0e0;border-radius:4px;box-shadow:0 12px 40px rgba(15,23,42,.08);overflow:hidden}
+.doc::before{content:"";position:absolute;inset:7px;border:1px solid var(--brand);pointer-events:none;z-index:4}
+.doc::after{content:"";position:absolute;inset:10px;border:1px solid rgba(14,116,144,.45);pointer-events:none;z-index:4}
+.hero{position:relative;padding:36px 34px 26px;background:linear-gradient(135deg,var(--brand),#12395f 55%,var(--brand2));color:#fff}
+.kicker{font-size:11px;letter-spacing:.22em;text-transform:uppercase;opacity:.9;font-weight:600}
+h1{margin:8px 0 6px;font-size:26px;line-height:1.25;letter-spacing:.04em;font-weight:700}
+.sub{margin:0;opacity:.92;max-width:72ch}
+.guilloche{height:16px;border-top:1px solid #9fb3c8;border-bottom:1px solid #9fb3c8;
+  background:
+    repeating-linear-gradient(45deg, rgba(11,59,102,.22) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(-45deg, rgba(14,116,144,.20) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(90deg, rgba(11,59,102,.10) 0 1px, transparent 1px 14px);
+  background-color:#f3f7fc}
+.compliance{display:flex;flex-wrap:wrap;gap:8px;padding:12px 30px;background:#fff;border-bottom:1px solid var(--line)}
+.tag{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:4px;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.03em;color:#334155;background:#f8fafc;font-variant-numeric:tabular-nums}
+.tag-brand{border-color:var(--brand);color:var(--brand);background:#eef4fb;font-weight:700}
+.tag-muted{color:var(--muted);background:#fbfdff}
 .meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;padding:18px 30px;background:#f8fbff;border-bottom:1px solid var(--line)}
 .pill{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .pill .l{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
@@ -135,16 +187,24 @@ li{margin:4px 0}
 <body>
 <div class="wrap"><div class="doc">
   <div class="hero">
-    <div class="kicker">Sift 360° Diagnostics · VPMP Sealed Report</div>
-    <h1>Signed Audit & Resilience Assessment</h1>
-    <p class="sub">Professional security and capacity diagnostics document with cryptographic seal metadata.</p>
+    <div class="kicker">Sift 360° Diagnostics · VPMP Sealed Attestation</div>
+    <h1>CRYPTOGRAPHIC SECURITY &amp; RESILIENCE ATTESTATION</h1>
+    <p class="sub">Tamper-evident security and capacity assessment. The sealed payload digest below binds every reported field; verify it before relying on any number in this document.</p>
   </div>
+  <div class="guilloche" aria-hidden="true"></div>
 
   <div class="meta">
     <div class="pill"><div class="l">Target</div><div class="v">` + html.EscapeString(target) + `</div></div>
     <div class="pill"><div class="l">Timestamp (UTC)</div><div class="v">` + html.EscapeString(ts) + `</div></div>
     <div class="pill"><div class="l">Risk level</div><div class="v"><span class="badge ` + riskClass + `">` + html.EscapeString(risk) + `</span></div></div>
     <div class="pill"><div class="l">Certificate ID</div><div class="v">` + html.EscapeString(certID) + `</div></div>
+  </div>
+
+  <div class="compliance" aria-label="Compliance mapping">
+    <span class="tag tag-brand">VPMP v2 · sift.audit360/v2</span>
+    <span class="tag">ISO/IEC 27001:2022 · no framework assessment attached</span>
+    <span class="tag">PCI-DSS v4.0 · no framework assessment attached</span>
+    <span class="tag tag-muted">Tags report mappings, not certification.</span>
   </div>
 
   <div class="section">
@@ -187,16 +247,20 @@ li{margin:4px 0}
 
   <div class="section seal">
     <h2>Cryptographic seal (signature)</h2>
-    <div style="display:grid;grid-template-columns:1fr 180px;gap:16px;align-items:start">
+    <div class="seal-grid">
     <div>
     <div class="kv" style="margin-bottom:12px">
       <div class="k">Certificate ID</div><div class="v"><code>` + html.EscapeString(certID) + `</code></div>
-      <div class="k">Signature status</div><div class="v"><span class="badge ` + sigClass + `">` + html.EscapeString(sigState) + `</span></div>
+      <div class="k">Seal status</div><div class="v"><span class="badge ` + sigClass + `">` + html.EscapeString(sigState) + `</span></div>
+      <div class="k">Classical signature</div><div class="v"><span class="badge ` + sigClass + `">Ed25519 · ` + map[bool]string{true: "present", false: "absent"}[sig != ""] + `</span></div>
+      <div class="k">Post-quantum signature</div><div class="v"><span class="badge warn">ML-DSA-65 · not present</span> <span class="muted">this build has no FIPS 204 implementation</span></div>
+      <div class="k">Signed payload digest</div><div class="v"><code>` + html.EscapeString(sealDigest) + `</code> <span class="muted">(SHA-256 of the canonical sealed payload)</span></div>
+      <div class="k">Quorum sign-off</div><div class="v">` + html.EscapeString(quorumText) + `</div>
       <div class="k">Signer public key (hex)</div><div class="v"><code>` + html.EscapeString(displayDash(pubKey)) + `</code></div>
     </div>
     <div class="muted" style="margin-bottom:6px">VPMP signature (hex, Ed25519 over canonical sealed payload digest):</div>
     <pre>` + html.EscapeString(displayDash(sig)) + `</pre>
-    <p class="muted" style="margin:10px 0 0">This document presents the sealed audit360 report fields. Verification is performed against the canonical sealed payload (certificate ID bound to payload digest) using the signer public key and signature. QR is reference only.</p>
+    <p class="muted" style="margin:10px 0 0">This document presents the sealed audit360 report fields. Verification is performed against the canonical sealed payload (certificate ID bound to payload digest) using the signer public key and signature. The QR is a reference, not a signature.</p>
     </div>
     ` + qrBlock + `
     </div>
@@ -226,7 +290,8 @@ li{margin:4px 0}
 func RenderPDF(r *Audit360Report) ([]byte, error) {
 	d := newA360PDF()
 	if r == nil {
-		d.hero("SIFT 360° — SIGNED AUDIT & RESILIENCE REPORT", "No report data.", "", "")
+		d.hero("CRYPTOGRAPHIC SECURITY & RESILIENCE ATTESTATION", "Sift 360° Diagnostics · VPMP Sealed Attestation", "", "")
+		d.mutedCard("No report data.")
 		d.footer("Sift 360° Signed Audit Report")
 		return d.bytes()
 	}
@@ -245,7 +310,7 @@ func RenderPDF(r *Audit360Report) ([]byte, error) {
 		riskTone = "bad"
 	}
 
-	d.hero("SIFT 360° — SIGNED AUDIT & RESILIENCE REPORT", "Sift 360° Diagnostics · VPMP Sealed Report", certID, risk)
+	d.hero("CRYPTOGRAPHIC SECURITY & RESILIENCE ATTESTATION", "Sift 360° Diagnostics · VPMP Sealed Attestation", certID, risk)
 	d.metaRow([][2]string{
 		{"Target", displayDash(r.TargetURL)},
 		{"Timestamp (UTC)", displayDash(r.Timestamp)},
@@ -297,9 +362,17 @@ func RenderPDF(r *Audit360Report) ([]byte, error) {
 	d.section("Cryptographic seal (signature)")
 	qrPayload := audit360QRPayload(r)
 	qrSize := 84.0
+	quorumText := "not recorded in this report"
+	if ids := quorumSignoffs(r); len(ids) > 0 {
+		quorumText = strings.Join(ids, ", ")
+	}
 	d.kvGrid([][2]string{
 		{"Certificate ID", truncatePDF(certID, 52)},
-		{"Signature status", map[bool]string{true: "Present (VPMP Ed25519 seal)", false: "Unavailable"}[sigPresent]},
+		{"Seal status", map[bool]string{true: "Present (VPMP Ed25519 seal)", false: "Unavailable"}[sigPresent]},
+		{"Classical signature", map[bool]string{true: "Ed25519 present", false: "Ed25519 absent"}[sigPresent]},
+		{"Post-quantum signature", "ML-DSA-65 not present (no FIPS 204 in this build)"},
+		{"Signed payload digest", truncatePDF(sealDigestHex(r), 52)},
+		{"Quorum sign-off", truncatePDF(quorumText, 52)},
 		{"Signer public key", truncatePDF(displayDash(pubKey), 52)},
 	})
 	// Draw QR as a reserved block below the seal grid to avoid overlap with metadata.

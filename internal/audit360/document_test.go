@@ -200,8 +200,8 @@ func TestRenderPDFProducesValidPDF(t *testing.T) {
 		t.Errorf("RenderPDF output does not end with %%%%EOF")
 	}
 	for _, want := range []string{
-		"SIFT 360",
-		"SIGNED AUDIT",
+		"CRYPTOGRAPHIC SECURITY",
+		"RESILIENCE ATTESTATION",
 		report.CertificateID,
 		report.TargetURL,
 		"72 / 100",

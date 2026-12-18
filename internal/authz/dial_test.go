@@ -162,3 +162,40 @@ func TestApprovedPeersControl(t *testing.T) {
 		t.Fatalf("unparseable peer must fail closed, got: %v", err)
 	}
 }
+
+// TestDialGuardComposesWithTheClassCheck proves the air-gap hook runs before
+// the class check and that its refusal wins, while a permissive guard leaves
+// the historical behaviour untouched.
+func TestDialGuardComposesWithTheClassCheck(t *testing.T) {
+	control := DialControl(ClassPrivate)
+
+	prev := SetDialGuard(func(network, address string) error {
+		if strings.HasPrefix(address, "8.8.8.8") {
+			return errDialGuardTest
+		}
+		return nil
+	})
+	t.Cleanup(func() { SetDialGuard(prev) })
+
+	if err := control("tcp", "8.8.8.8:53", nil); err != errDialGuardTest {
+		t.Fatalf("guard refusal = %v, want the guard error", err)
+	}
+	if err := control("tcp", "10.0.0.5:443", nil); err != nil {
+		t.Fatalf("private address through the guard = %v", err)
+	}
+	// The class check still applies after the guard.
+	if err := control("tcp", "169.254.169.254:80", nil); err == nil {
+		t.Fatal("metadata address allowed")
+	}
+
+	SetDialGuard(nil)
+	if err := DialControl(ClassPublic)("tcp", "8.8.8.8:53", nil); err != nil {
+		t.Fatalf("without a guard, public = %v", err)
+	}
+}
+
+var errDialGuardTest = &dialGuardTestError{}
+
+type dialGuardTestError struct{}
+
+func (*dialGuardTestError) Error() string { return "test dial guard refusal" }

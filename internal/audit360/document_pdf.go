@@ -56,6 +56,10 @@ func (d *a360PDF) newPage() {
 		d.cur.Reset()
 	}
 	d.y = d.pageH - 40
+	// Institutional double-line frame. The hero band is drawn over its top,
+	// the way a certificate header bleeds over the border.
+	d.strokeRect(20, 20, d.pageW-40, d.pageH-40, colNavy, 1.0)
+	d.strokeRect(24, 24, d.pageW-48, d.pageH-48, colTeal, 0.35)
 }
 
 func (d *a360PDF) ensure(h float64) {

@@ -287,3 +287,38 @@ an `mldsa65` signature instead of silently checking only Ed25519. When a
 FIPS 204 implementation becomes available, `HybridSigner` can follow the
 existing `attest.Signer` abstraction, and the verifiers (Go, JS, Python) must
 learn the second signature before any bundle carries one.
+
+## 15. Executive interface and attestation documents
+
+Dashboard (`internal/dashboard`):
+
+- Theme: Tactical Obsidian dark (default) and Swiss-Banking light, switched by
+  the header toggle and persisted in `localStorage["sift.theme"]`. Fonts are
+  local-first stacks (`IBM Plex Sans`/`Inter`, `IBM Plex Mono`/`JetBrains
+  Mono`) with tabular numerals on live metrics; no network fonts, so it works
+  air-gapped.
+- `GET /api/posture` reports what this process actually runs: posture
+  (`ENTERPRISE`, `AIR-GAPPED` or `STANDALONE`), the signature suite (always
+  `Ed25519`: hybrid PQ is not implemented and is never claimed), the
+  `SIFT_SIGNER` scheme (`LOCAL`/`VAULT`/`AWS KMS`/`PKCS#11 HSM`), the quorum
+  registry (threshold, officers, pending requests), the verified session
+  workspace and whether a SIEM dispatcher is wired. The posture strip and the
+  CISO Executive Overview consume it; unknown values render as `—`.
+- Demo shortcuts moved into a collapsible "Sandbox & Validation Targets"
+  drawer, so the hero and the executive panel stay about production actions.
+
+Attestation documents (`internal/audit360`):
+
+- HTML and PDF now carry an institutional double-line (guilloche-inspired)
+  frame, the "CRYPTOGRAPHIC SECURITY & RESILIENCE ATTESTATION" header, a
+  compliance-mapping strip (VPMP v2 always; ISO/IEC 27001 and PCI-DSS tags
+  state when no framework assessment is attached), the classical Ed25519
+  signature with the post-quantum ML-DSA-65 row explicitly marked absent, the
+  SHA-256 of the canonical sealed payload, and quorum sign-off ids when they
+  are recorded as "quorum approval: <id>" notes.
+- The `ss-cert/v1..v5` certificate renderers are deliberately frozen: they are
+  re-rendered to verify already-issued certificates, so a visual redesign
+  there would invalidate every existing certificate. The Go/JS byte-exact
+  parity fuzz (`scripts/fuzz-cert-render.mjs`) therefore still passes with
+  zero divergence; a new CA-grade signed certificate would be a new
+  `ss-cert` version.

@@ -64,6 +64,10 @@ func printIssuerGuide() {
   --transparency        anchor the statement in the transparency log
   --witness             cosign the tree head with the local witness
 
+  sift issuer rotate --compromise marks the signing key compromised, so it
+  requires an approved quorum request (action issuer.revoke, resource <key hex>)
+  whenever an officer registry is configured; see: sift quorum --help
+
 The statement lists every signing key with a status (active, superseded,
 compromised) and an optional validity window. Each statement chains to the
 previous one and is signed by a key that was active in it, so a verifier that

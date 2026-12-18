@@ -146,7 +146,7 @@ document.addEventListener('click', function(e) {
       return;
     }
 
-    var demoUrlBtn = t.closest('#btnLoadDemo');
+    var demoUrlBtn = t.closest('#btnLoadDemo, #btnLoadDemoOnboarding');
     if (demoUrlBtn && typeof loadDemoUrl === 'function') {
       e.preventDefault();
       e.stopImmediatePropagation();

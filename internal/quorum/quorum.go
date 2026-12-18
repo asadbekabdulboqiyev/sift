@@ -218,6 +218,12 @@ func New(store Store, officers []Officer, threshold int) (*Service, error) {
 	return &Service{store: store, officers: byID, threshold: threshold, ttl: 24 * time.Hour, now: time.Now}, nil
 }
 
+// Registry returns the configured approval threshold and the number of
+// registered officers.
+func (s *Service) Registry() (threshold, officers int) {
+	return s.threshold, len(s.officers)
+}
+
 // SetTTL overrides the request lifetime.
 func (s *Service) SetTTL(d time.Duration) {
 	if d > 0 {
