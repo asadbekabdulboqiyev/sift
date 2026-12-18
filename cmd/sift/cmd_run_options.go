@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/cliux"
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"github.com/asadbekabdulboqiyev/sift/internal/fingerprint"
+	"github.com/asadbekabdulboqiyev/sift/internal/secrets"
 )
 
 // runOptions is the parsed CLI surface of `Sift run`. It is built by
@@ -280,6 +282,13 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 		}
 		if nameSet {
 			sc.Name = o.name
+		}
+		// Resolve vault:// / env:// credential references in memory right
+		// before execution. Offline scenarios carry none and skip this.
+		if config.ScenarioHasSecretRefs(sc) {
+			if err := config.ResolveScenarioSecrets(context.Background(), sc, secrets.VaultRefResolverFromEnv()); err != nil {
+				fatal(err)
+			}
 		}
 		scenario = sc
 	} else {

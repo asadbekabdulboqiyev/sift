@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -31,7 +32,22 @@ func (s *Server) ensureAudit360Manager() *audit360.Manager {
 		// Seal with the persistent 360° identity, not a throwaway key: a report
 		// a customer downloads must be attributable to this install, which is
 		// what lets `sift audit360 verify --key <hex>` mean something.
-		s.audit360 = audit360.NewManagerWithSignerKey(audit360SigningKeyPath())
+		//
+		// SIFT_SIGNER switches that identity to an enterprise backend (Vault
+		// Transit, PKCS#11, ...). A broken reference never silently falls back
+		// to the local key: the manager receives an always-failing signer, so
+		// the report records why it is unsigned (fail closed, no downgrade).
+		if ref := strings.TrimSpace(os.Getenv("SIFT_SIGNER")); ref != "" {
+			if sgn, err := attest.ResolveSigner(context.Background(), ref); err != nil {
+				// #nosec G706 -- ref is quoted with %q, so it cannot forge a log line.
+				log.Printf("dashboard: SIFT_SIGNER %q is unusable: %v", ref, err)
+				s.audit360 = audit360.NewManagerWithSigner(attest.ErrorSigner{Err: err})
+			} else {
+				s.audit360 = audit360.NewManagerWithSigner(sgn)
+			}
+		} else {
+			s.audit360 = audit360.NewManagerWithSignerKey(audit360SigningKeyPath())
+		}
 		// Let the live War Room stream the real Merkle-anchor and witness
 		// steps instead of a canned animation.
 		s.audit360.SetSealAnchorer(s.anchorAudit360)

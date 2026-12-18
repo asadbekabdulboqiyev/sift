@@ -42,6 +42,11 @@ type Options struct {
 	// is recorded in the report notes instead of being dropped, because a run
 	// that silently fell back to an ephemeral key is not attributable.
 	SignerKeyErr error
+	// Signer, when set, seals the report through a remote or hardware
+	// identity (Vault Transit, PKCS#11, ...) and takes precedence over
+	// SignerKey. The v1 report format is Ed25519-only, so the signer must
+	// expose an Ed25519 public key.
+	Signer attest.Signer
 	// Live, when set, receives fine-grained events for a live War Room view:
 	// each discovered weakness, each load-ramp point and each seal step. It is
 	// best-effort: a slow consumer must never stall the audit.
@@ -302,39 +307,51 @@ func Run(ctx context.Context, opt Options, sink progressSink) (*Audit360Report, 
 	if opt.SignerKeyErr != nil {
 		rep.Notes = append(rep.Notes, "Attestation sealing warning: signer key unavailable: "+opt.SignerKeyErr.Error())
 	}
-	kp, kerr := opt.SignerKey, error(nil)
-	if kp == nil {
-		kp, kerr = attest.GenerateKeypair()
-	}
-	if kerr != nil || kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
-		// Best-effort fallback: preserve a deterministic certificate id bound to
-		// the final payload without claiming a cryptographic signature.
-		if kerr != nil {
-			sealErr = kerr
-			rep.Notes = append(rep.Notes, "Attestation sealing warning: "+kerr.Error())
-		}
-		if payload, perr := canonicalSealPayload(rep); perr != nil {
-			rep.CertificateID = "unavailable"
+	if opt.Signer != nil {
+		// Enterprise identity: the private key never enters this process.
+		if _, _, _, serr := SealWithSigner(ctx, rep, opt.Signer); serr != nil {
+			sealErr = serr
 			rep.VPMPSignature = ""
-			rep.Notes = append(rep.Notes, "Attestation sealing warning: "+perr.Error())
-			if sealErr == nil {
-				sealErr = perr
+			if strings.TrimSpace(rep.CertificateID) == "" {
+				rep.CertificateID = "unavailable"
 			}
-		} else {
-			digest := sha256.Sum256(payload)
-			rep.CertificateID = hex.EncodeToString(digest[:16])
+			rep.Notes = append(rep.Notes, "Attestation sealing warning: "+serr.Error())
+		}
+	} else {
+		kp, kerr := opt.SignerKey, error(nil)
+		if kp == nil {
+			kp, kerr = attest.GenerateKeypair()
+		}
+		if kerr != nil || kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
+			// Best-effort fallback: preserve a deterministic certificate id bound to
+			// the final payload without claiming a cryptographic signature.
+			if kerr != nil {
+				sealErr = kerr
+				rep.Notes = append(rep.Notes, "Attestation sealing warning: "+kerr.Error())
+			}
+			if payload, perr := canonicalSealPayload(rep); perr != nil {
+				rep.CertificateID = "unavailable"
+				rep.VPMPSignature = ""
+				rep.Notes = append(rep.Notes, "Attestation sealing warning: "+perr.Error())
+				if sealErr == nil {
+					sealErr = perr
+				}
+			} else {
+				digest := sha256.Sum256(payload)
+				rep.CertificateID = hex.EncodeToString(digest[:16])
+				rep.VPMPSignature = ""
+			}
+		} else if _, _, _, serr := SealWithKey(rep, kp); serr != nil {
+			// The key was usable but sealing failed (canonicalization or signing).
+			// Keep the report usable and say so, rather than emitting a signature
+			// that does not check out.
 			rep.VPMPSignature = ""
+			if strings.TrimSpace(rep.CertificateID) == "" {
+				rep.CertificateID = "unavailable"
+			}
+			rep.Notes = append(rep.Notes, "Attestation sealing warning: "+serr.Error())
+			sealErr = serr
 		}
-	} else if _, _, _, serr := SealWithKey(rep, kp); serr != nil {
-		// The key was usable but sealing failed (canonicalization or signing).
-		// Keep the report usable and say so, rather than emitting a signature
-		// that does not check out.
-		rep.VPMPSignature = ""
-		if strings.TrimSpace(rep.CertificateID) == "" {
-			rep.CertificateID = "unavailable"
-		}
-		rep.Notes = append(rep.Notes, "Attestation sealing warning: "+serr.Error())
-		sealErr = serr
 	}
 
 	if sealErr != nil && rep.VPMPSignature == "" {

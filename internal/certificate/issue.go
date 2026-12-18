@@ -104,6 +104,15 @@ func issueV5(kp *attest.Keypair, a Assessment, prevHash string, experimentRefere
 	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
 		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
 	}
+	return issueV5With(func(a Assessment, bound string, env Envelope) (*Certificate, error) {
+		return SignV5(kp, a, bound, env)
+	}, a, prevHash, experimentReference, env)
+}
+
+// issueV5With is the two-pass v5 issuance over an arbitrary V5 signer: the
+// first pass computes the seal template hash, the second signs it. A remote
+// signer therefore costs exactly two signing calls, same as a local key.
+func issueV5With(signV5 func(Assessment, string, Envelope) (*Certificate, error), a Assessment, prevHash string, experimentReference string, env Envelope) (*Certificate, error) {
 	if err := ValidateAssessmentInput(a); err != nil {
 		return nil, err
 	}
@@ -113,7 +122,7 @@ func issueV5(kp *attest.Keypair, a Assessment, prevHash string, experimentRefere
 	env.PreviousCertificateHash = prevHash
 	env.ExperimentReference = experimentReference
 
-	probe, err := SignV5(kp, a, bound, env)
+	probe, err := signV5(a, bound, env)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +132,7 @@ func issueV5(kp *attest.Keypair, a Assessment, prevHash string, experimentRefere
 		return nil, err
 	}
 
-	cert, err := SignV5(kp, a, bound, env)
+	cert, err := signV5(a, bound, env)
 	if err != nil {
 		return nil, err
 	}

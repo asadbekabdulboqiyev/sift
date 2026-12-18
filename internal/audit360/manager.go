@@ -21,9 +21,11 @@ type Manager struct {
 
 	// signerPath, when set, is the persistent Ed25519 key every report is
 	// sealed with, so the seal names a stable identity a verifier can pin.
+	// signer (a remote KMS/HSM identity) takes precedence over signerPath.
 	signerMu   sync.Mutex
 	signerPath string
 	signer     *attest.Keypair
+	remoteSign attest.Signer
 
 	// sealMu guards sealAnchor, the hook that anchors a sealed report and
 	// cosigns it so the live stream can show the real Merkle/witness steps.
@@ -81,6 +83,30 @@ func NewManagerWithSignerKey(path string) *Manager {
 	m := NewManager()
 	m.signerPath = path
 	return m
+}
+
+// NewManagerWithSigner seals every report with s, a remote or hardware
+// identity (Vault Transit, PKCS#11, ...). It takes precedence over any local
+// key path.
+func NewManagerWithSigner(s attest.Signer) *Manager {
+	m := NewManager()
+	m.SetSigner(s)
+	return m
+}
+
+// SetSigner installs the signing identity used by subsequent runs. A nil s
+// clears it and restores the local key-file behaviour.
+func (m *Manager) SetSigner(s attest.Signer) {
+	m.signerMu.Lock()
+	m.remoteSign = s
+	m.signerMu.Unlock()
+}
+
+// configuredSigner returns the remote signer, if one was installed.
+func (m *Manager) configuredSigner() attest.Signer {
+	m.signerMu.Lock()
+	defer m.signerMu.Unlock()
+	return m.remoteSign
 }
 
 // signerKeypair returns the configured signing identity, loading it once.
@@ -210,8 +236,13 @@ func (m *Manager) run(ctx context.Context, j *job, target string, maxDur time.Du
 	})
 	j.publishStatus()
 
-	kp, kerr := m.signerKeypair()
-	rep, err := Run(ctx, Options{TargetURL: target, MaxDuration: maxDur, DemoStoreURL: j.demoStore, Mode: j.mode, DialControl: control, SignerKey: kp, SignerKeyErr: kerr, Live: func(ev LiveEvent) {
+	remote := m.configuredSigner()
+	var kp *attest.Keypair
+	var kerr error
+	if remote == nil {
+		kp, kerr = m.signerKeypair()
+	}
+	rep, err := Run(ctx, Options{TargetURL: target, MaxDuration: maxDur, DemoStoreURL: j.demoStore, Mode: j.mode, DialControl: control, SignerKey: kp, SignerKeyErr: kerr, Signer: remote, Live: func(ev LiveEvent) {
 		// publishLive numbers and buffers the event: the SSE/polling
 		// replay contract (Last-Event-ID, ?after=) depends on it. Plain
 		// publish sent live events unnumbered and unbuffered, so a

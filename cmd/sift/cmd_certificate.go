@@ -19,6 +19,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/json"
 	"flag"
@@ -73,6 +74,7 @@ func cmdCertificate() {
 		issuerPath     string
 		issuerKeyPath  string
 		requireValid   bool
+		signerRef      string
 	)
 
 	fs := flag.NewFlagSet("certificate", flag.ContinueOnError)
@@ -82,6 +84,7 @@ func cmdCertificate() {
 	fs.StringVar(&out, "out", "cert", "output certificate stem (json/html/pdf derived from it)")
 	fs.StringVar(&format, "format", "all", "output format: json, html, pdf, all")
 	fs.StringVar(&keyPath, "key", "", "Ed25519 keypair PEM that seals the certificate (default: persistent key in the Sift home)")
+	fs.StringVar(&signerRef, "signer", "", "resolve signing through an external signer: file://, vault://, awskms:// or pkcs11:// (env SIFT_SIGNER); remote signers require --v5")
 	fs.StringVar(&issuer, "issuer", "Sift assessment", "certificate issuer name")
 	fs.BoolVar(&verify, "verify", false, "force verify mode")
 	fs.StringVar(&certPath, "cert", "", "certificate file to verify")
@@ -218,7 +221,7 @@ func cmdCertificate() {
 	if v4Layout && v5Layout {
 		fatal(fmt.Errorf("--v4 and --v5 are mutually exclusive"))
 	}
-	issueCertificate(from, out, format, keyPath, issuer, quiet, tr, bundleOut, v4Layout, v5Layout)
+	issueCertificate(from, out, format, keyPath, signerRef, issuer, quiet, tr, bundleOut, v4Layout, v5Layout)
 }
 
 // hasCertFlags reports whether the operator passed any flag at all, so a bare
@@ -288,7 +291,7 @@ func detectCertificateInput(path string) (certificateInput, error) {
 	return inputUnknown, fmt.Errorf("%s is JSON but not a file we can use — expected a pentest report (needs \"target\"), a certificate (needs \"assessment\"+\"signature\"), or an attestation bundle (needs \"format\":%q)", path, attest.FormatID)
 }
 
-func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr transparency.Config, bundleOut string, v4Layout, v5Layout bool) {
+func issueCertificate(from, out, format, keyPath, signerRef, issuer string, quiet bool, tr transparency.Config, bundleOut string, v4Layout, v5Layout bool) {
 	raw, err := os.ReadFile(filepath.Clean(from)) // #nosec G304 -- path is an operator-selected pentest report file
 	if err != nil {
 		fatal(fmt.Errorf("read report: %w", err))
@@ -315,27 +318,70 @@ func issueCertificate(from, out, format, keyPath, issuer string, quiet bool, tr 
 		a = certificate.BuildAssessment(pr, issuer, binaryVersion())
 	}
 
-	if keyPath == "" {
-		keyPath = defaultCertificateKeyPath()
+	// Signing identity: an explicit --signer (or SIFT_SIGNER) wins over the
+	// local key file. A local file:// signer keeps the classic keypair path;
+	// any other backend signs remotely and needs the v5 format, the only one
+	// that signs through the Signer abstraction.
+	ref := strings.TrimSpace(signerRef)
+	if ref == "" {
+		ref = strings.TrimSpace(os.Getenv("SIFT_SIGNER"))
 	}
-	kp, created, err := attest.LoadOrCreateKeypairPEM(keyPath)
-	if err != nil {
-		fatal(fmt.Errorf("load sealing key: %w", err))
+	if ref != "" && keyPath != "" {
+		fatal(fmt.Errorf("certificate: use either --key or --signer, not both"))
 	}
-	if created && !quiet {
-		fmt.Fprintf(os.Stderr, "sealing key created: %s (mode 0600)\n", keyPath)
+	var (
+		cert         *certificate.Certificate
+		remoteSigner attest.Signer
+		kp           *attest.Keypair
+	)
+	if ref != "" {
+		s, err := attest.ResolveSigner(context.Background(), ref)
+		if err != nil {
+			fatal(fmt.Errorf("resolve signer: %w", err))
+		}
+		if lp, ok := s.(*attest.LocalPEMSigner); ok {
+			kp, err = lp.Keypair()
+			if err != nil {
+				fatal(fmt.Errorf("load sealing key: %w", err))
+			}
+		} else {
+			remoteSigner = s
+		}
+	} else {
+		if keyPath == "" {
+			keyPath = defaultCertificateKeyPath()
+		}
+		var created bool
+		var err error
+		kp, created, err = attest.LoadOrCreateKeypairPEM(keyPath)
+		if err != nil {
+			fatal(fmt.Errorf("load sealing key: %w", err))
+		}
+		if created && !quiet {
+			fmt.Fprintf(os.Stderr, "sealing key created: %s (mode 0600)\n", keyPath)
+		}
 	}
 
-	issue := certificate.Issue
-	switch {
-	case v5Layout:
-		issue = certificate.IssueV5
-	case v4Layout:
-		issue = certificate.IssueV4
-	}
-	cert, err := issue(kp, a, "", "")
-	if err != nil {
-		fatal(fmt.Errorf("sign certificate: %w", err))
+	if remoteSigner != nil {
+		if !v5Layout {
+			fatal(fmt.Errorf("certificate: a remote signer requires --v5 (ss-cert/v5 is the format that signs through a Signer)"))
+		}
+		cert, err = certificate.IssueV5WithSigner(context.Background(), remoteSigner, a, "", "", "", "")
+		if err != nil {
+			fatal(fmt.Errorf("sign certificate: %w", err))
+		}
+	} else {
+		issue := certificate.Issue
+		switch {
+		case v5Layout:
+			issue = certificate.IssueV5
+		case v4Layout:
+			issue = certificate.IssueV4
+		}
+		cert, err = issue(kp, a, "", "")
+		if err != nil {
+			fatal(fmt.Errorf("sign certificate: %w", err))
+		}
 	}
 
 	// Lifecycle: a certificate is signed AND, when transparency is on,

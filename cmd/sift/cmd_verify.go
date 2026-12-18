@@ -17,6 +17,7 @@ package main
 // unchanged; this is a CLI policy decision.
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -35,8 +36,9 @@ import (
 func cmdKeygen() {
 	fs := flag.NewFlagSet("keygen", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	out := fs.String("out", "", "path to write the Ed25519 keypair (required)")
+	out := fs.String("out", "", "path to write the Ed25519 keypair (required unless --signer is used)")
 	force := fs.Bool("force", false, "overwrite an existing key file")
+	signerRef := fs.String("signer", "", "resolve an external signer (file://, vault://, awskms://, pkcs11://) and print its key instead of generating a local one")
 
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		if err == flag.ErrHelp {
@@ -45,6 +47,22 @@ func cmdKeygen() {
 		}
 		keygenUsage()
 		exitProcess(1)
+	}
+	// --signer inspects an existing identity: no key file is written.
+	if ref := strings.TrimSpace(*signerRef); ref != "" {
+		if fs.NArg() > 0 {
+			keygenUsage()
+			exitProcess(1)
+		}
+		s, err := attest.ResolveSigner(context.Background(), ref)
+		if err != nil {
+			fatal(err)
+		}
+		if pub := s.PublicKey(); pub != nil {
+			fmt.Printf("public key: %s\n", attest.PublicKeyHexAny(pub))
+		}
+		fmt.Printf("key id: %s\n", s.KeyID())
+		return
 	}
 	if strings.TrimSpace(*out) == "" || fs.NArg() > 0 {
 		keygenUsage()

@@ -1,6 +1,7 @@
 package audit360
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -86,6 +87,46 @@ func SealWithKey(report *Audit360Report, kp *attest.Keypair) (certID, signature,
 	certID = hex.EncodeToString(digest[:16])
 
 	sig, err := attest.Sign(kp, digest[:])
+	if err != nil {
+		return certID, "", pubHex, fmt.Errorf("audit360: sign failed: %w", err)
+	}
+	signature = hex.EncodeToString(sig)
+	report.CertificateID = certID
+	report.VPMPSignature = signature
+	return certID, signature, pubHex, nil
+}
+
+// SealWithSigner seals the report in place with s, the enterprise-KMS variant
+// of SealWithKey. It mirrors SealWithKey exactly: the signer's public key is
+// appended to the notes before canonicalization, so the key is covered by the
+// signature it is used to check.
+//
+// The ss-cert/v1 report format and its verifier are Ed25519-only, so a signer
+// whose public key is not Ed25519 is refused instead of emitting a signature
+// that `sift audit360 verify` could never check.
+func SealWithSigner(ctx context.Context, report *Audit360Report, s attest.Signer) (certID, signature, pubHex string, err error) {
+	if report == nil {
+		return "", "", "", fmt.Errorf("audit360: cannot seal nil report")
+	}
+	if s == nil {
+		return "", "", "", fmt.Errorf("audit360: sealing requires a signer")
+	}
+	pub, ok := s.PublicKey().(ed25519.PublicKey)
+	if !ok || len(pub) != ed25519.PublicKeySize {
+		return "", "", "", fmt.Errorf("audit360: the v1 report format requires an Ed25519 signer (got %s)", s.KeyID())
+	}
+
+	pubHex = attest.PublicKeyHex(pub)
+	report.Notes = append(report.Notes, SignerNotePrefix+pubHex)
+
+	payload, err := canonicalSealPayload(report)
+	if err != nil {
+		return "", "", pubHex, err
+	}
+	digest := sha256.Sum256(payload)
+	certID = hex.EncodeToString(digest[:16])
+
+	sig, err := s.Sign(ctx, digest[:])
 	if err != nil {
 		return certID, "", pubHex, fmt.Errorf("audit360: sign failed: %w", err)
 	}

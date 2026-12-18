@@ -580,6 +580,16 @@ func signEnvelope(kp *attest.Keypair, a Assessment, boundHTML string, env Envelo
 	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
 		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
 	}
+	return signEnvelopeWith(func(msg []byte) ([]byte, error) { return attest.Sign(kp, msg) }, kp.Public, a, boundHTML, env, version, canonicalize)
+}
+
+// signEnvelopeWith is signEnvelope over an arbitrary Ed25519 signing
+// function, so a key held by a KMS/HSM can produce the exact same signed
+// bytes as a local key.
+func signEnvelopeWith(signMsg func([]byte) ([]byte, error), pub ed25519.PublicKey, a Assessment, boundHTML string, env Envelope, version string, canonicalize func(*Certificate) ([]byte, error)) (*Certificate, error) {
+	if signMsg == nil || len(pub) != ed25519.PublicKeySize {
+		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 signer")
+	}
 	a.DocumentSHA = documentSHA(boundHTML)
 	signedAt := strings.TrimSpace(env.SignedAt)
 	if signedAt == "" {
@@ -587,7 +597,7 @@ func signEnvelope(kp *attest.Keypair, a Assessment, boundHTML string, env Envelo
 	}
 	c := &Certificate{
 		Assessment:              a,
-		PublicKey:               hex.EncodeToString(kp.Public),
+		PublicKey:               hex.EncodeToString(pub),
 		SignedAt:                signedAt,
 		Version:                 version,
 		HTML:                    boundHTML,
@@ -602,7 +612,7 @@ func signEnvelope(kp *attest.Keypair, a Assessment, boundHTML string, env Envelo
 	if err != nil {
 		return nil, fmt.Errorf("certificate: canonicalize envelope: %w", err)
 	}
-	sig, err := attest.Sign(kp, msg)
+	sig, err := signMsg(msg)
 	if err != nil {
 		return nil, fmt.Errorf("certificate: sign: %w", err)
 	}
@@ -618,7 +628,7 @@ func signEnvelope(kp *attest.Keypair, a Assessment, boundHTML string, env Envelo
 			// attests.
 			raw := make([]byte, 0, len(digest)+8)
 			raw = append(raw, digest...)
-			raw = append(raw, kp.Public[:8]...)
+			raw = append(raw, pub[:8]...)
 			c.QRDet = base64.RawURLEncoding.EncodeToString(raw)
 		}
 	}
