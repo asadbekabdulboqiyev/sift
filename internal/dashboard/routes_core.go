@@ -6,6 +6,13 @@ package dashboard
 // handler and /api/certificate/download/<name> being a prefix match.
 func coreRoutes() []appRoute {
 	return []appRoute{
+		// Unauthenticated identity endpoints (exempted in ServeHTTP): they
+		// rate-limit themselves and return bearer sessions, never cookies.
+		{path: "/api/auth/ldap", handler: (*Server).handleAuthLDAP},
+		{path: "/api/auth/saml/start", handler: (*Server).handleAuthSAMLStart},
+		{path: "/api/auth/saml/metadata", handler: (*Server).handleAuthSAMLMetadata},
+		{path: "/api/auth/saml/acs", handler: (*Server).handleAuthSAMLACS},
+
 		{path: "/ws", handler: (*Server).handleWebSocket},
 		{path: "/api/snapshot", handler: (*Server).handleSnapshot},
 		{path: "/api/run", handler: (*Server).handleRunAPI},

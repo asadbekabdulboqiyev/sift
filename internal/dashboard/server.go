@@ -291,6 +291,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/metrics":
 		s.serveOps(w, r, s.metricsHandler, false)
 		return
+	// Identity endpoints must be reachable before a caller has a credential.
+	// Each handler applies the rate limiter itself and returns a bearer
+	// session token in JSON (no cookie, so no CSRF surface).
+	case "/api/auth/ldap", "/api/auth/saml/start", "/api/auth/saml/metadata", "/api/auth/saml/acs":
+		h := s.recoverMiddleware(http.HandlerFunc(s.serveApp))
+		h.ServeHTTP(w, r)
+		return
 	}
 
 	h := s.recoverMiddleware(http.HandlerFunc(s.serveApp))

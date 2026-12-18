@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"strings"
+	"time"
 )
 
 // AuthOptions configures the dashboard control-plane gate from CLI flags or
@@ -49,13 +50,28 @@ type AuthOptions struct {
 	// RBACRole is a role assignment in the form "subject:role1,role2".
 	// Repeatable for multiple subjects.
 	RBACRole []string
+
+	// LDAP authenticates username/password logins (internal/ldap.Client).
+	LDAP LDAPAuthenticator
+	// LDAPTenant is the workspace LDAP principals belong to.
+	LDAPTenant string
+	// SAML validates assertion responses (internal/saml.Config).
+	SAML SAMLValidator
+	// SAMLSSOURL is the IdP SSO endpoint for AuthnRequest redirects.
+	SAMLSSOURL string
+	// SAMLRoleMap maps assertion group values to Sift roles.
+	SAMLRoleMap map[string]string
+	// SAMLTenant is the workspace SAML principals belong to.
+	SAMLTenant string
+	// SessionTTL bounds an issued SSO session (default 8h).
+	SessionTTL time.Duration
 }
 
 // HasCredentials reports whether at least one credential is enrolled. Only
 // bearer tokens and API keys authenticate callers; an origin allowlist alone
 // still rejects every caller (secure by default).
 func (o AuthOptions) HasCredentials() bool {
-	return len(o.Tokens) > 0 || len(o.APIKeyHashes) > 0 || o.OIDCIssuer != ""
+	return len(o.Tokens) > 0 || len(o.APIKeyHashes) > 0 || o.OIDCIssuer != "" || o.LDAP != nil || o.SAML != nil
 }
 
 // ApplyAuth builds the authentication middleware from opt, installs it on the
@@ -95,6 +111,15 @@ func (s *Server) ApplyAuth(opt AuthOptions) *Auth {
 		OIDCRoleMap:    opt.OIDCRoleMap,
 		RBACEnabled:    opt.RBACEnabled,
 		RBACRoles:      rbacRoles,
+		SSO: ssoConfig{
+			LDAP:        opt.LDAP,
+			LDAPTenant:  opt.LDAPTenant,
+			SAML:        opt.SAML,
+			SAMLSSOURL:  opt.SAMLSSOURL,
+			SAMLRoleMap: opt.SAMLRoleMap,
+			SAMLTenant:  opt.SAMLTenant,
+			SessionTTL:  opt.SessionTTL,
+		},
 	})
 	s.auth = a
 	s.SetAuthMiddleware(a.Middleware)

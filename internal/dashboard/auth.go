@@ -17,6 +17,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/oidc"
 	"github.com/asadbekabdulboqiyev/sift/internal/rbac"
 	"github.com/asadbekabdulboqiyev/sift/internal/store"
+	"github.com/asadbekabdulboqiyev/sift/internal/tenant"
 )
 
 // --- Authentication / authorization middleware -------------------------------
@@ -114,6 +115,19 @@ type AuthConfig struct {
 	// Empty means all authenticated users get no roles (denied by default
 	// when RBACEnabled is true).
 	RBACRoles map[string][]string
+
+	// TenantClaim is the OIDC claim that names the workspace (tenant) a
+	// principal belongs to. Defaults to "tenant". It is never read from a
+	// client-controlled header: only from a verified token.
+	TenantClaim string
+
+	// RequireTenant rejects (403) an authenticated request whose token names
+	// no tenant. Enable it on shared dashboards so an unscoped principal
+	// cannot see cross-tenant data.
+	RequireTenant bool
+
+	// SSO carries the LDAP and SAML identity sources (see auth_sso.go).
+	SSO ssoConfig
 }
 
 // Auth is the control-plane authentication middleware.
@@ -128,8 +142,10 @@ type Auth struct {
 	rbacEnabled bool
 	rbacRoles   map[string][]string
 
-	mu      sync.Mutex
-	buckets map[string]*tokenBucket
+	mu          sync.Mutex
+	buckets     map[string]*tokenBucket
+	sessions    map[string]authSession
+	samlPending map[string]time.Time
 
 	stopCh    chan struct{}
 	doneCh    chan struct{}
@@ -216,10 +232,14 @@ func (a *Auth) Middleware(next http.Handler) http.Handler {
 			return
 		}
 
-		subject, roles, ok := a.authenticate(r)
+		subject, roles, tenantID, ok := a.authenticate(r)
 		if !ok {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			http.Error(w, "authentication required", http.StatusUnauthorized)
+			return
+		}
+		if a.cfg.RequireTenant && tenantID == "" {
+			http.Error(w, "tenant: token names no workspace", http.StatusForbidden)
 			return
 		}
 
@@ -241,7 +261,11 @@ func (a *Auth) Middleware(next http.Handler) http.Handler {
 			return
 		}
 
-		next.ServeHTTP(w, r.WithContext(WithPrincipalAndRoles(r.Context(), subject, roles)))
+		ctx := WithPrincipalAndRoles(r.Context(), subject, roles)
+		if tenantID != "" {
+			ctx = tenant.WithContext(ctx, tenantID)
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -285,15 +309,19 @@ func PrincipalFromContext(ctx context.Context) (string, bool) {
 
 // --- Authentication ---------------------------------------------------------
 
-// authenticate returns the principal subject and whether the request is
-// authenticated. Bearer credentials take precedence over mTLS.
-func (a *Auth) authenticate(r *http.Request) (string, []string, bool) {
+// authenticate returns the principal subject, roles, tenant and whether the
+// request is authenticated. Bearer credentials take precedence over mTLS.
+// The tenant comes only from a verified token claim.
+func (a *Auth) authenticate(r *http.Request) (subject string, roles []string, tenantID string, ok bool) {
 	if token, ok := bearerToken(r); ok {
 		if a.matchBearer(token) {
-			return "bearer:" + shortID(HashKey(token)), nil, true
+			return "bearer:" + shortID(HashKey(token)), nil, "", true
 		}
 		if a.matchAPIKey(token) {
-			return "apikey:" + shortID(HashKey(token)), nil, true
+			return "apikey:" + shortID(HashKey(token)), nil, "", true
+		}
+		if sess, ok := a.sessionFor(token); ok {
+			return sess.subject, sess.roles, sess.tenantID, true
 		}
 		// Try OIDC ID token verification
 		if a.oidcClient != nil {
@@ -304,15 +332,47 @@ func (a *Auth) authenticate(r *http.Request) (string, []string, bool) {
 					sub, _ = claims["email"].(string)
 				}
 				if sub != "" {
-					return sub, a.rolesFromClaims(claims), true
+					return sub, a.rolesFromClaims(claims), a.tenantFromClaims(claims), true
 				}
 			}
 		}
 	}
 	if cn, ok := a.matchMTLS(r); ok {
-		return cn, nil, true
+		return cn, nil, "", true
 	}
-	return "", nil, false
+	return "", nil, "", false
+}
+
+// tenantFromClaims reads the configured tenant claim from a verified token.
+// Values that are not safe path segments are ignored (fail closed).
+func (a *Auth) tenantFromClaims(claims map[string]any) string {
+	name := a.cfg.TenantClaim
+	if name == "" {
+		name = "tenant"
+	}
+	v, _ := claims[name].(string)
+	v = strings.TrimSpace(v)
+	if v == "" || !safeTenantValue(v) {
+		return ""
+	}
+	return v
+}
+
+// safeTenantValue mirrors storage.ValidSegment without importing the storage
+// package into the auth path.
+func safeTenantValue(s string) bool {
+	if s == "" || len(s) > 128 || s == "." || s == ".." {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '.', c == '_', c == '-':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // rolesFromClaims is the single conversion point from an OIDC ID token to
@@ -733,12 +793,15 @@ func (a *Auth) janitor() {
 func (a *Auth) sweep() {
 	now := time.Now()
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	for key, bucket := range a.buckets {
 		if now.Sub(bucket.lastSeen) > authBucketTTL {
 			delete(a.buckets, key)
 		}
 	}
+	a.mu.Unlock()
+	// Sessions and pending SAML requests get their own lock pass; doing it
+	// here keeps one janitor for every expiring map.
+	a.sweepSessions(now)
 }
 
 // --- Credential helpers ------------------------------------------------------
