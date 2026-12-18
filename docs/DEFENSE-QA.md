@@ -118,3 +118,56 @@ RFC 6962 reference, and Wycheproof vectors.
 
 The verifier exits 1 with the exact failing check. The demo does this live:
 intact PASS, one byte changed FAIL, restored PASS.
+
+## 18. Where does the target key come from, and what if the target matches its
+own key?
+
+The target key is supplied by the judge/operator with `--target-key`. Without
+it the warning says "self-asserted, not an independent party" and verification
+fails closed for strong verdicts. Matching its own key is exactly the risk:
+then generator and target can collude, which Sift states plainly instead of
+pretending the bundle is proof.
+
+## 19. How does this differ from k6, JMeter or Gatling?
+
+They are generators (what to measure). Sift is an evidence layer (how to prove
+what was measured): signed manifest, Merkle-locked raw samples, offline
+verifier. They ship no offline verifiable bundle; Sift ships both a Go and a
+JavaScript verifier that agree on every case.
+
+## 20. Signed results already exist elsewhere (e.g. K-Veritas). What is new
+here?
+
+The whole chain is public: an open bundle format, a reference verifier anyone
+can reimplement, honest-latency correction, and independent Go/JavaScript/Python
+verifiers that must agree or CI fails. A signed PDF from a vendor you cannot
+audit is not the same as evidence you can re-derive from raw samples offline.
+
+## 21. Why does a certificate not bind a load test?
+
+A `ss-cert` certificate seals a security assessment (target, verdict, findings)
+— not a load bundle. `sift one-flow` deliberately issues no certificate: the
+load evidence is the sealed `vpmp` bundle, and a certificate over it would
+confuse two different artifacts.
+
+## 22. There are no real users yet. What do you say?
+
+None claimed. The pitch marks every customer figure as estimate and states "no
+revenue to date." What exists is reproducible code: `make verify`, `make
+verifier`, `make secrets` all pass on a clean clone, and `demo-verified` runs
+offline.
+
+## 23. Who wrote the code, and how was AI used?
+
+Honestly: this repository was produced in an AI-assisted workflow. AI drafted
+code, tests and documentation, but every substantive change was run through the
+same gates (`make verify`, `make verifier`, `make secrets`) before merge. No
+substantial change was accepted without those checks, and no number in the
+demo was invented.
+
+## 24. Why do 360-degree audit and pentest belong here?
+
+They are consumers of the same evidence discipline: their reports are sealed
+into verifiable bundles/certificates too. The load-test bundle is one instance;
+360° and pentest reuse the seal, the trust store, and the offline verifier — so
+the core is not rewritten per tool.
