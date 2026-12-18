@@ -210,6 +210,13 @@ Examples:
 		RBACEnabled:    *authRBACEnabled,
 		RBACRole:       authRBAC,
 	}
+	// Enterprise SSO (LDAP/SAML) is opt-in through SIFT_* environment
+	// variables; a partial configuration is a startup error, not a downgrade.
+	if err := authOpts.ApplySSOFromEnv(); err != nil {
+		fmt.Fprintln(os.Stderr, "FATAL: SSO configuration:", err)
+		//nolint:gocritic // startup validation; the only pending defer is a best-effort pprof shutdown
+		os.Exit(1)
+	}
 	var auth *dashboard.Auth
 	switch {
 	case authOpts.HasCredentials():
@@ -234,7 +241,20 @@ Examples:
 	checker := health.NewChecker()
 	checker.Register("dashboard", func(context.Context) error { return nil })
 	srv.SetHealthHandlers(checker.LivenessHandler(), checker.ReadinessHandler())
-	srv.SetMetricsHandler(selfMetrics.Handler())
+	// Enterprise process metrics: the run telemetry plus the long-lived facts
+	// a SOC scrapes. Only collectors whose component exists in this process
+	// are registered here; KMS, SIEM and database collectors are registered by
+	// deployments that run those components (see docs/ENTERPRISE-ARCHITECTURE.md).
+	enterpriseMetrics := prom.NewRegistry()
+	prom.RegisterActiveScans(enterpriseMetrics, func() int64 {
+		runMu.Lock()
+		defer runMu.Unlock()
+		if runActive {
+			return 1
+		}
+		return 0
+	})
+	srv.SetMetricsHandler(prom.Combine(selfMetrics.Handler(), enterpriseMetrics.Handler()))
 
 	fmt.Println("╔═══════════════════════════════════════════════════════════════╗")
 	fmt.Println("║  Sift dashboard — real-time load telemetry             ║")

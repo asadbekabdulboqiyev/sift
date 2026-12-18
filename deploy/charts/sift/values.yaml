@@ -202,3 +202,38 @@ ingress:
     # - secretName: sift-dashboard-tls
     #   hosts:
     #     - dashboard.example.com
+
+# ── Enterprise dependencies ──────────────────────────────────────────────────
+# Opt-in backing services for the enterprise backends: PostgreSQL
+# (internal/storage), MinIO (ArtifactBlobStore) and Vault (Transit signer).
+# All disabled by default, so the chart renders exactly what it did before.
+# Secrets are never rendered: create the referenced Secrets yourself, e.g.
+#   kubectl create secret generic sift-postgres --from-literal=password=...
+enterprise:
+  postgres:
+    enabled: false
+    image: postgres:16-alpine
+    user: sift
+    database: sift
+    existingSecret: sift-postgres
+    passwordKey: password
+    storage: 20Gi
+    storageClassName: ""
+    resources: {}
+  minio:
+    enabled: false
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    user: sift
+    existingSecret: sift-minio
+    passwordKey: password
+    storage: 50Gi
+    storageClassName: ""
+    resources: {}
+  vault:
+    enabled: false
+    # DEV mode only (in-memory, root token). Production: use an HA Vault and
+    # point SIFT_SIGNER/VAULT_ADDR at it instead of enabling this block.
+    image: hashicorp/vault:1.19
+    existingSecret: sift-vault
+    tokenKey: token
+    resources: {}
