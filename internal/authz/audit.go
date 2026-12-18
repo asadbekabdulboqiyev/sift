@@ -46,6 +46,11 @@ func (e Entry) digest() string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// EntryDigest returns the hash an Entry carries once appended: SHA-256 over
+// the previous hash and the entry with Hash cleared. It is exported so stores
+// that keep the same chain in a database compute the identical digest.
+func EntryDigest(e Entry) string { return e.digest() }
+
 // pathLocks serializes Append across every Log handle targeting the same file.
 // The mutex inside Log guards only one instance, but callers open a fresh Log
 // per entry (dashboard scans, WS/HTTP runs, the admin switch and the CLI).
