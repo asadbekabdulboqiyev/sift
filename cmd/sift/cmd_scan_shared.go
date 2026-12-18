@@ -79,6 +79,8 @@ func addScanGateFlags(fs *flag.FlagSet, sf *scanFlags) {
 		"audit log file (default ~/.Sift/audit.jsonl)")
 	fs.StringVar(&sf.gate.webhook, "notify-webhook", "",
 		"webhook URL for audit notifications")
+	fs.BoolVar(&sf.gate.airGapped, "air-gapped", false,
+		"block all outbound egress outside loopback/private networks (or set SIFT_AIR_GAPPED=true)")
 	fs.Var(&sf.allow, "allow",
 		"scope pattern (repeatable): example.com, *.example.com, 10.0.0.0/8")
 	fs.BoolVar(&sf.allowAll, "allow-all", false,

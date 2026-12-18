@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/cliux"
+	"github.com/asadbekabdulboqiyev/sift/internal/guard"
 	"github.com/asadbekabdulboqiyev/sift/internal/version"
 )
 
@@ -22,7 +23,7 @@ var knownCommands = []string{
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan",
 	"authorize", "audit", "healthcheck", "keygen", "trust", "verify", "certificate", "audit360", "urlcheck", "admin",
-	"baseline", "translog", "issuer",
+	"baseline", "translog", "issuer", "quorum", "intel",
 	"test", "secure", "evidence", // alias groups; see commandGroups
 	"help", "version",
 }
@@ -66,6 +67,11 @@ var commandGroups = map[string]commandGroup{
 }
 
 func main() {
+	// Air-gapped deployments set SIFT_AIR_GAPPED: install the dial guard
+	// before any command can open a socket.
+	if guard.FromEnv() {
+		applyAirGap(true)
+	}
 	// Resolve additive alias groups before the existing dispatch. Direct
 	// command names never enter this path, so their parsing is unchanged.
 	resolveGroupAlias()
@@ -173,6 +179,12 @@ func main() {
 			return
 		case "issuer":
 			cmdIssuer()
+			return
+		case "quorum":
+			cmdQuorum()
+			return
+		case "intel":
+			cmdIntel()
 			return
 		case "admin":
 			cmdAdmin()
@@ -312,6 +324,8 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    healthcheck Probe a URL and report whether it is healthy (2xx)
    translog    Append-only signed evidence log (RFC 6962): append|sth|prove|verify|consistency|anchor|verify-anchor|anchors|witness|cosign-verify|entries
    issuer      Manage issuer statement chains: init|rotate|verify|show
+   quorum      M-of-N cryptographic approval: request|approve|status|list
+   intel       Signed offline intelligence bundles: import
    admin       Local admin area: code, status, unlock/lock the bypass switch
    help        Show this help
    version     Show version

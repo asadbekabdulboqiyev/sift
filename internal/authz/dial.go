@@ -16,8 +16,33 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"sync/atomic"
 	"syscall"
 )
+
+// dialGuard is an extra process-wide check consulted before the class check.
+// Air-gapped mode installs it (see internal/guard) so an address the policy
+// allows still cannot leave the private network.
+var dialGuard atomic.Pointer[func(network, address string) error]
+
+// SetDialGuard installs the extra dial check and returns the previous one.
+// Passing nil removes it.
+func SetDialGuard(f func(network, address string) error) func(network, address string) error {
+	prev := currentDialGuard()
+	if f == nil {
+		dialGuard.Store(nil)
+	} else {
+		dialGuard.Store(&f)
+	}
+	return prev
+}
+
+func currentDialGuard() func(network, address string) error {
+	if p := dialGuard.Load(); p != nil {
+		return *p
+	}
+	return nil
+}
 
 // DialControl returns a net.Dialer.Control hook that refuses a connection whose
 // actual peer is classified more restrictively than approved.
@@ -29,6 +54,11 @@ import (
 // what was approved — the rebinding case — is refused.
 func DialControl(approved Class) func(network, address string, c syscall.RawConn) error {
 	return func(network, address string, _ syscall.RawConn) error {
+		if g := currentDialGuard(); g != nil {
+			if err := g(network, address); err != nil {
+				return err
+			}
+		}
 		ip, ok := peerIP(address)
 		if !ok {
 			return nil // not an address this hook can judge; the dial reports its own error
@@ -119,6 +149,11 @@ func DenyClasses(denied ...Class) func(network, address string, c syscall.RawCon
 		set[c] = true
 	}
 	return func(network, address string, _ syscall.RawConn) error {
+		if g := currentDialGuard(); g != nil {
+			if err := g(network, address); err != nil {
+				return err
+			}
+		}
 		ip, ok := peerIP(address)
 		if !ok {
 			return nil

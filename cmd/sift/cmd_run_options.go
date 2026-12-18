@@ -59,6 +59,7 @@ type runOptions struct {
 	preWarmConns         int
 	targetRPS            int
 	mode                 string
+	environment          string
 	dashListen           string
 	tlsFP                string
 	noHTTP2              bool
@@ -134,6 +135,7 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.StringVar(&o.authzOpts.policyPath, "policy", "", "authorization policy file (default ~/.Sift/authz.json)")
 	fs.StringVar(&o.authzOpts.auditPath, "audit-log", "", "audit log file (default ~/.Sift/audit.jsonl)")
 	fs.StringVar(&o.authzOpts.webhook, "notify-webhook", "", "webhook URL for audit notifications")
+	fs.BoolVar(&o.authzOpts.airGapped, "air-gapped", false, "block all outbound egress outside loopback/private networks (or set SIFT_AIR_GAPPED=true)")
 	fs.Float64Var(&o.expectP99, "expect-p99-ms", 0, "SLA: max p99 latency (ms)")
 	fs.Float64Var(&o.expectAvg, "expect-avg-ms", 0, "SLA: max avg latency (ms)")
 	fs.Float64Var(&o.expectErrRate, "expect-error-rate", 0, "SLA: max error rate (%%)")
@@ -147,6 +149,7 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.StringVar(&o.reportDir, "report-dir", "./reports", "report output directory")
 	fs.BoolVar(&o.showVersion, "version", false, "print version")
 	fs.StringVar(&o.mode, "mode", "cli", "output mode: cli (terminal report) | dashboard (real-time web dashboard)")
+	fs.StringVar(&o.environment, "environment", "", "deployment environment tag; \"production\" requires an approved quorum request (or set SIFT_ENVIRONMENT)")
 	fs.StringVar(&o.dashListen, "listen", "127.0.0.1:8888", "dashboard listen address (with --mode dashboard)")
 	fs.BoolVar(&o.otelEnabled, "otel", false, "enable OpenTelemetry tracing (or set SIFT_OTEL_ENABLED=true)")
 	fs.StringVar(&o.otelEndpoint, "otel-endpoint", "", "OTLP/HTTP collector host:port (default $OTEL_EXPORTER_OTLP_ENDPOINT)")
@@ -221,6 +224,9 @@ func parseRunOptions() *runOptions {
 	if o.showVersion {
 		fmt.Printf("Sift v%s\n", buildVersion)
 		return o
+	}
+	if o.environment == "" {
+		o.environment = os.Getenv("SIFT_ENVIRONMENT")
 	}
 
 	// Reject non-finite thresholds before scenario loading, authorization or

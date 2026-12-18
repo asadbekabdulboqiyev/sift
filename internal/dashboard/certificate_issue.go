@@ -30,6 +30,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 	"github.com/asadbekabdulboqiyev/sift/internal/issuer"
+	"github.com/asadbekabdulboqiyev/sift/internal/quorum"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
@@ -590,6 +591,10 @@ func (s *Server) handleCertificateRevoke(w http.ResponseWriter, r *http.Request)
 	}
 	if !s.checkPermission(authz.OpCertRevoke, "certificate", "") {
 		writeCertificateJSONError(w, http.StatusForbidden, "missing permission for certificate revocation")
+		return
+	}
+	if err := s.requireQuorum(r, quorum.ActionIssuerRevoke, req.CertificateID); err != nil {
+		writeCertificateJSONError(w, http.StatusForbidden, "quorum approval required: "+err.Error())
 		return
 	}
 	if err := certStoreEnsure(); err != nil {

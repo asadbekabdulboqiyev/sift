@@ -226,3 +226,64 @@ registered (no fake zero series).
   reachable, and skipped otherwise.
 - The Windows/Linux demo binaries are cross-built, not executed on those
   systems.
+
+## 12. Multi-party quorum (`internal/quorum`)
+
+High-impact actions can require M-of-N approval from security officers:
+
+| Action | Constant | Enforced by |
+|---|---|---|
+| Production-tagged load/intrusive run | `pentest.production` | `sift run --environment production`, `sift pentest --environment production` |
+| Issuer-key revocation | `issuer.revoke` | `sift certificate revoke`, `sift issuer rotate --compromise`, dashboard `/api/certificate/revoke` |
+
+- Officer registry: JSON `{"threshold": 2, "officers": [{"id": "alice", "public_key": "<ed25519 hex>"}]}`
+  at `$SIFT_QUORUM_OFFICERS` (default `<SIFT_HOME>/quorum-officers.json`).
+- Requests live in `$SIFT_QUORUM_DIR` (default `<SIFT_HOME>/quorum`) as one
+  JSON document per request, tenant-scoped.
+- An approval is the officer's Ed25519 signature over `Request.Digest()`
+  (id, tenant, action, resource, threshold, sorted officer set, expiry). The
+  service verifies it against the registered key; duplicates and unknown
+  officers are refused. `Require` re-verifies every signature at the
+  enforcement point, because the request file is on disk.
+- CLI: `sift quorum request|approve|status|list`; the dashboard exposes
+  `/api/quorum/{list,status,request,approve}`. The dashboard never signs:
+  approvals arrive as pre-made signatures (an HSM can hold the key).
+- Backward compatibility: `certificate revoke` and `issuer rotate --compromise`
+  only require quorum when a registry is configured. A `production`-tagged
+  run always requires one: without a registry it refuses to start.
+
+## 13. Air-gapped mode and offline intel (`internal/guard`, `internal/intel`)
+
+- `--air-gapped` (run, pentest, scanners) or `SIFT_AIR_GAPPED=true` (all
+  commands) installs a dial-level control: only loopback, RFC1918 and IPv6 ULA
+  peers are reachable. Public, link-local (metadata), CGNAT, multicast and
+  unspecified addresses are refused before the socket connects. The process
+  resolver is replaced with one whose DNS dials go through the same control,
+  and the default HTTP transport gets the guarded dialer, so modules that
+  never see an explicit dialer (NVD, RDAP, OIDC discovery, http.DefaultClient)
+  are covered.
+- Every refusal appends a JSON line to `<SIFT_HOME>/airgap-audit.jsonl`; the
+  dial is refused even if the audit write fails.
+- `sift intel import --bundle <file.tar.zst> --key <pub>` verifies a detached
+  Ed25519 signature over the archive, then a signed manifest (`manifest.json`
+  with SHA-256 and size per file) over every extracted entry. Path traversal,
+  links/devices, unlisted files, size bombs and hash mismatches are refused.
+  `--nvd-cache` seeds an NVD cache directory from the bundle's `nvd/` entries,
+  and `templates/` entries are usable directly with `--templates`.
+
+## 14. Post-quantum readiness
+
+Hybrid `Ed25519 + ML-DSA-65` is **not implemented**. This environment is
+offline and contains no FIPS 204 implementation: Go 1.26's standard library
+ships `crypto/mlkem` (ML-KEM) but no `crypto/mldsa`; the cached
+`cloudflare/circl@v1.3.8` Dilithium3 is not FIPS 204 and its `go-ristretto`
+dependency is not in the module cache; no JavaScript or Python ML-DSA library
+is installed for the verifiers. Writing a home-grown lattice signature from
+scratch would not be a credible cryptographic implementation, so none was
+written.
+
+What already fails closed: `sift intel import` refuses a bundle that carries
+an `mldsa65` signature instead of silently checking only Ed25519. When a
+FIPS 204 implementation becomes available, `HybridSigner` can follow the
+existing `attest.Signer` abstraction, and the verifiers (Go, JS, Python) must
+learn the second signature before any bundle carries one.

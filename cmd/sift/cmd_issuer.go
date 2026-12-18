@@ -25,6 +25,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 	"github.com/asadbekabdulboqiyev/sift/internal/issuer"
+	"github.com/asadbekabdulboqiyev/sift/internal/quorum"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
 
@@ -222,6 +223,9 @@ func issuerRotate(args []string) {
 	}
 	now := time.Now()
 	signerKey := hex.EncodeToString(kp.Public)
+	if compromise {
+		requireQuorum(quorum.ActionIssuerRevoke, signerKey)
+	}
 	if !prev.KeyUsableAt(signerKey, now) {
 		fatal(fmt.Errorf("the signing key is not active in the current statement"))
 	}

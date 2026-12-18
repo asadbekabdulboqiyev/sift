@@ -13,6 +13,7 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/quorum"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
@@ -61,6 +62,7 @@ func cmdCertificateRevoke() {
 	if err := certificate.Verify(&cert); err != nil {
 		fatal(fmt.Errorf("refusing to revoke an invalid certificate: %w", err))
 	}
+	requireQuorum(quorum.ActionIssuerRevoke, cert.CertificateID)
 	usedDefaultKey := keyPath == ""
 	if usedDefaultKey {
 		keyPath = defaultCertificateKeyPath()

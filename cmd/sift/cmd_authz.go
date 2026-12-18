@@ -13,6 +13,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"github.com/asadbekabdulboqiyev/sift/internal/gate"
+	"github.com/asadbekabdulboqiyev/sift/internal/guard"
 )
 
 // authzDeniedExitCode is returned when a run is blocked by the authorization
@@ -27,6 +28,7 @@ type gateOptions struct {
 	webhook      string
 	allowPrivate bool
 	authorized   string
+	airGapped    bool
 
 	// adminBypass reports whether the local, time-limited admin unlock is
 	// active. nil means "ask the real adminlock store".
@@ -99,7 +101,38 @@ func evaluateAuthz(op authz.Operation, targets []string, g gateOptions) (authzOu
 // enforceAuthz gates a run: it classifies the targets, writes an audit record,
 // and either returns or terminates with the denial exit code.
 func enforceAuthz(op authz.Operation, targets []string, argv []string, g gateOptions) authzOutcome {
-	return gate.Enforce(op, targets, argv, g.gateConfig(), gateHooks())
+	applyAirGap(g.airGapped)
+	out := gate.Enforce(op, targets, argv, g.gateConfig(), gateHooks())
+	requireAirGapTargets(targets)
+	return out
+}
+
+// applyAirGap turns on air-gap mode when the flag or SIFT_AIR_GAPPED asks for
+// it, and installs the guard as the authorization dial hook. Idempotent: the
+// guard is installed once per process.
+func applyAirGap(flagValue bool) {
+	if !flagValue && !guard.FromEnv() {
+		return
+	}
+	if guard.Enabled() {
+		return
+	}
+	guard.Install()
+	authz.SetDialGuard(guard.CheckAddr)
+}
+
+// requireAirGapTargets refuses a target outside the private network before any
+// traffic. The dial hook would block it anyway, but a clear admission error
+// beats a run where every request silently fails.
+func requireAirGapTargets(targets []string) {
+	if !guard.Enabled() {
+		return
+	}
+	for _, target := range targets {
+		if err := guard.CheckURL(target); err != nil {
+			fatal(err)
+		}
+	}
 }
 
 // authzDecision evaluates the policy and appends the audit record, without
@@ -107,6 +140,7 @@ func enforceAuthz(op authz.Operation, targets []string, argv []string, g gateOpt
 // the program; `pentest --dry-run` calls this one so it can show the decision
 // as part of the plan instead of refusing to show the plan at all.
 func authzDecision(op authz.Operation, targets []string, argv []string, g gateOptions) authzOutcome {
+	applyAirGap(g.airGapped)
 	return gate.Decision(op, targets, argv, g.gateConfig(), gateHooks())
 }
 

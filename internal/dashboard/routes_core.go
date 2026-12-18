@@ -61,6 +61,10 @@ func coreRoutes() []appRoute {
 		{path: "/api/trust", handler: (*Server).handleTrustGet},
 		{path: "/api/trust/import", handler: (*Server).handleTrustImport},
 		{path: "/api/trust/sync", handler: (*Server).handleTrustSync},
+		{path: "/api/quorum/list", handler: (*Server).handleQuorumList},
+		{path: "/api/quorum/status", handler: (*Server).handleQuorumStatus},
+		{path: "/api/quorum/request", handler: (*Server).handleQuorumRequest},
+		{path: "/api/quorum/approve", handler: (*Server).handleQuorumApprove},
 		{path: "/api/timeline", handler: (*Server).handleTimeline},
 	}
 }
