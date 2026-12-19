@@ -265,6 +265,12 @@ func (s *Server) AddHistoryEntry(entry HistoryEntry) {
 // --- HTTP Handlers ----------------------------------------------------------
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	recoverMiddleware(http.HandlerFunc(s.serveHTTP)).ServeHTTP(w, r)
+}
+
+// serveHTTP is the request path proper; ServeHTTP wraps it in the panic
+// containment middleware.
+func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	// The rebinding gate runs before anything else, including the operations
 	// endpoints: a browser tricked into addressing this dashboard as
 	// "evil.com:8888" must not reach any handler. It keys on the connection's
