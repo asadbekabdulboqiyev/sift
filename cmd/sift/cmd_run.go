@@ -16,6 +16,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"github.com/asadbekabdulboqiyev/sift/internal/engine"
 	"github.com/asadbekabdulboqiyev/sift/internal/evidence"
+	"github.com/asadbekabdulboqiyev/sift/internal/guard"
 	"github.com/asadbekabdulboqiyev/sift/internal/quorum"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
 )
@@ -71,6 +72,20 @@ func cmdRun() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// SIGUSR1 is the emergency kill switch: it latches the circuit breaker,
+	// refuses every new dial and cancels the run.
+	go func() {
+		usr1 := make(chan os.Signal, 1)
+		signal.Notify(usr1, syscall.SIGUSR1)
+		defer signal.Stop(usr1)
+		select {
+		case <-usr1:
+			fmt.Fprintln(os.Stderr, "emergency stop: SIGUSR1 received, halting outbound traffic")
+			guard.EmergencyStop()
+			stop()
+		case <-ctx.Done():
+		}
+	}()
 	go func() {
 		<-ctx.Done()
 		second := make(chan os.Signal, 1)

@@ -118,7 +118,7 @@ func applyAirGap(flagValue bool) {
 		return
 	}
 	guard.Install()
-	authz.SetDialGuard(guard.CheckAddr)
+	authz.SetDialGuard(guard.DialGuard)
 }
 
 // requireAirGapTargets refuses a target outside the private network before any

@@ -20,6 +20,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"github.com/asadbekabdulboqiyev/sift/internal/dashboard"
 	"github.com/asadbekabdulboqiyev/sift/internal/engine"
+	"github.com/asadbekabdulboqiyev/sift/internal/guard"
 	"github.com/asadbekabdulboqiyev/sift/internal/health"
 	prom "github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter"
 	"github.com/asadbekabdulboqiyev/sift/internal/otel"
@@ -212,6 +213,10 @@ Examples:
 	}
 	// Enterprise SSO (LDAP/SAML) is opt-in through SIFT_* environment
 	// variables; a partial configuration is a startup error, not a downgrade.
+	// One dial guard for the whole process: the emergency latch and the
+	// air-gap rule are consulted before every outbound connection.
+	authz.SetDialGuard(guard.DialGuard)
+
 	if err := authOpts.ApplySSOFromEnv(); err != nil {
 		fmt.Fprintln(os.Stderr, "FATAL: SSO configuration:", err)
 		//nolint:gocritic // startup validation; the only pending defer is a best-effort pprof shutdown

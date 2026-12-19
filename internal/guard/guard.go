@@ -158,12 +158,10 @@ func CheckAddr(network, address string) error {
 	return fmt.Errorf("%w: %s", ErrBlocked, reason)
 }
 
-// Control is a net.Dialer.Control-compatible hook.
+// Control is a net.Dialer.Control-compatible hook: the circuit breaker and
+// the emergency latch are checked even when air-gap mode is off.
 func Control(network, address string, _ syscall.RawConn) error {
-	if !Enabled() {
-		return nil
-	}
-	return CheckAddr(network, address)
+	return DialGuard(network, address)
 }
 
 // Dialer returns a dialer whose every connection goes through the guard.

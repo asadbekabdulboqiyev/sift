@@ -55,6 +55,7 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift-dashboard -> github.com/asadbekabdu
 github.com/asadbekabdulboqiyev/sift/cmd/sift-dashboard -> github.com/asadbekabdulboqiyev/sift/internal/config
 github.com/asadbekabdulboqiyev/sift/cmd/sift-dashboard -> github.com/asadbekabdulboqiyev/sift/internal/dashboard
 github.com/asadbekabdulboqiyev/sift/cmd/sift-dashboard -> github.com/asadbekabdulboqiyev/sift/internal/engine
+github.com/asadbekabdulboqiyev/sift/cmd/sift-dashboard -> github.com/asadbekabdulboqiyev/sift/internal/guard
 github.com/asadbekabdulboqiyev/sift/cmd/sift-dashboard -> github.com/asadbekabdulboqiyev/sift/internal/health
 github.com/asadbekabdulboqiyev/sift/cmd/sift-dashboard -> github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter
 github.com/asadbekabdulboqiyev/sift/cmd/sift-dashboard -> github.com/asadbekabdulboqiyev/sift/internal/otel
