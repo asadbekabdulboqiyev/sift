@@ -196,6 +196,45 @@ In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahea
 
 ---
 
+## What's Included in 0.23.0 (bankfull)
+
+**Banking application security & assurance packages**
+
+- **BOLA/IDOR differential scanner** (`internal/scanner/bola`): replays one
+  user's API requests as a second user and unauthenticated, comparing status,
+  structural JSON shape and sensitive-field leakage; flags Broken Function
+  Level Authorization on admin-shaped functions. Zero-false-positive rules:
+  a 401/403 for the second user is never a finding.
+- **Financial business-logic fuzzer** (`internal/scanner/bizlogic`): hostile
+  amount/currency mutations (negative, sub-cent, integer overflow, currency
+  mismatch), multi-step YAML payment flows with step-skipping and state-replay
+  checks, and OTP evasion via forwarding-header spoofing and parameter
+  pollution. A mutation counts only when the server accepts it (2xx plus a
+  success marker or an echoed amount).
+- **Attack-surface drift** (`internal/drift`): compares a signed baseline with
+  a fresh scan (endpoints, ports, TLS ciphers, findings, CVEs), ranks TLS
+  downgrades, emits deterministic alerts through pluggable emitters (SIEM or
+  ticketing bridges), and provides a persistent interval scheduler core
+  (`Engine.Tick`) for a dashboard or master loop.
+- **Banking HTTP transport** (`internal/httpclient`): mutual TLS client
+  certificates (PEM or PKCS#12) and OAuth2/OIDC access tokens that refresh on
+  401 with rotated refresh-token persistence and single-flight refresh under
+  concurrency.
+
+**Also in this line (v0.22.0-sovereign)**
+
+- ISO 8583 message engine: `sift iso8583 decode|fuzz`.
+- SOAP/WSDL checks and the synchronized race-spend detector:
+  `sift pentest --soap-wsdl <file> --test-race-spend --race-url <url>`.
+- `sift quorum split-recovery|recover` (Shamir break-glass) and
+  `make repro` (bit-for-bit reproducible builds with in-toto provenance).
+
+Hybrid post-quantum signatures (ML-DSA-65) are **not** implemented: this
+environment has no FIPS 204 implementation, and nothing claims them at runtime.
+The dashboard's drift scheduler loop and CISO widgets are not wired yet, and
+`internal/httpclient` is implemented and tested but not yet consumed by the
+runner or pentest engine.
+
 ## What's Included in 0.20.2
 
 **Trust Portal: the browser verifier reaches verifier-grade completeness**
