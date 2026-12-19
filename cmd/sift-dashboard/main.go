@@ -101,6 +101,7 @@ func main() {
 	authTrustProxy := flag.Bool("auth-trust-proxy", false, "Honor X-Forwarded-For / X-Real-IP for the limiter (only behind a trusted proxy)")
 	authRBACEnabled := flag.Bool("auth-rbac-enabled", false, "Enable role-based access control for state-changing endpoints")
 	insecure := flag.Bool("insecure", false, "Acknowledge running the unauthenticated control API on a non-loopback address (demo only)")
+	mode := flag.String("mode", "banking", "Operating posture shown by the UI: banking (all institutional capabilities, default) or standalone (light single-operator view)")
 	enterpriseDSN := flag.String("enterprise-dsn", os.Getenv("SIFT_DATABASE_URL"), "PostgreSQL DSN for enterprise HA state (shared emergency latch; default $SIFT_DATABASE_URL; empty disables)")
 	otelEnabled := flag.Bool("otel", false, "Enable OpenTelemetry tracing (or set SIFT_OTEL_ENABLED=true)")
 	otelEndpoint := flag.String("otel-endpoint", "", "OTLP/HTTP collector host:port (default $OTEL_EXPORTER_OTLP_ENDPOINT)")
@@ -146,6 +147,7 @@ Examples:
 	})
 
 	srv := dashboard.NewServer()
+	srv.SetMode(*mode)
 	// OpenTelemetry is opt-in: with no endpoint the middleware is never
 	// installed and the request path stays exactly as before.
 	var tracer *otel.Provider

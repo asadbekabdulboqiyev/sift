@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -98,6 +99,11 @@ type Server struct {
 	// when a caller does not know better.
 	version string
 
+	// mode is the operating posture served to the page ("banking" default,
+	// "standalone" light). Stored atomically because tests and hosts may set
+	// it while handlers already serve /api/version.
+	mode atomic.Value // string
+
 	// translog is the process-wide transparency log handle, opened lazily so
 	// the dashboard and the CLI share one append-only log safely. Guarded by
 	// translogMu.
@@ -167,6 +173,24 @@ func (s *Server) versionOrDefault() string {
 		return "dev"
 	}
 	return s.version
+}
+
+// SetMode records the operating posture served to the page. Anything other
+// than "standalone" selects the default banking posture.
+func (s *Server) SetMode(mode string) {
+	if strings.EqualFold(strings.TrimSpace(mode), ModeStandalone) {
+		s.mode.Store(ModeStandalone)
+		return
+	}
+	s.mode.Store(ModeBanking)
+}
+
+// Mode returns the configured posture ("banking" when unset).
+func (s *Server) Mode() string {
+	if v, ok := s.mode.Load().(string); ok && v != "" {
+		return v
+	}
+	return ModeBanking
 }
 
 // SetTranslogDir points the dashboard at a specific transparency-log

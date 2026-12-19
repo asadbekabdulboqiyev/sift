@@ -153,6 +153,7 @@ github.com/asadbekabdulboqiyev/sift/internal/certificate -> github.com/asadbekab
 github.com/asadbekabdulboqiyev/sift/internal/config -> github.com/asadbekabdulboqiyev/sift/internal/fingerprint
 github.com/asadbekabdulboqiyev/sift/internal/config -> github.com/asadbekabdulboqiyev/sift/internal/secrets
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/adminlock
+github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/adversary
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/alertwire
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/app
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/attest

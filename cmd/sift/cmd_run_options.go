@@ -96,6 +96,7 @@ type runOptions struct {
 	dashAuthBurst       int
 	dashAuthProxy       bool
 	dashAuthInsecure    bool
+	dashMode            string
 
 	otelEnabled  bool
 	otelEndpoint string
@@ -195,6 +196,7 @@ func addRunDashboardFlags(fs *flag.FlagSet, o *runOptions) {
 	fs.BoolVar(&o.dashAuthProxy, "dashboard-auth-trust-proxy", false, "honor X-Forwarded-For / X-Real-IP for the limiter (only behind a trusted proxy)")
 	fs.BoolVar(&o.dashAuthRBACEnabled, "dashboard-auth-rbac-enabled", false, "enable role-based access control for dashboard endpoints")
 	fs.BoolVar(&o.dashAuthInsecure, "dashboard-insecure", false, "acknowledge running the unauthenticated dashboard control API on a non-loopback address (demo only)")
+	fs.StringVar(&o.dashMode, "dashboard-mode", "banking", "operating posture shown by the dashboard UI: banking (all institutional capabilities, default) or standalone (light single-operator view)")
 }
 
 // isFiniteFloat rejects NaN and +/-Inf. flag.Float64Var accepts all three

@@ -40,9 +40,10 @@ func approvedDashDialClass(targetURL string) (authz.Class, error) {
 // telemetry built from the actual load engine (no simulation). The run is
 // started from the browser's Start button using the CLI-provided scenario as
 // the default configuration.
-func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, dashAuth dashboard.AuthOptions) {
+func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, dashAuth dashboard.AuthOptions, dashMode string) {
 	srv := dashboard.NewServer()
 	srv.SetVersion(buildVersion)
+	srv.SetMode(dashMode)
 	if p := otel.Global(); p != nil {
 		srv.SetTracingMiddleware(p.Middleware)
 	}

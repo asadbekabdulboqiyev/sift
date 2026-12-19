@@ -280,7 +280,7 @@ func interactiveDashboard(r *bufio.Reader) {
 
 	openBrowser("http://" + listen)
 	fmt.Printf("\nWeb Server dashboard: http://%s — already open in your browser. Press Start to run.\n\n", listen)
-	runWithDashboard(sc, listen, "./reports", dashboard.AuthOptions{})
+	runWithDashboard(sc, listen, "./reports", dashboard.AuthOptions{}, dashboard.ModeBanking)
 }
 
 // interactiveCLI gathers settings on the command line, then runs the real load

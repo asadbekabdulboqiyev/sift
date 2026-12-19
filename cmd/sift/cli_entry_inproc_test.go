@@ -204,7 +204,7 @@ func TestInprocRunWithDashboardRefusesOpenBind(t *testing.T) {
 
 	t.Run("non-loopback without auth", func(t *testing.T) {
 		res := runCommandFn(t, func() {
-			runWithDashboard(sc, "0.0.0.0:0", t.TempDir(), dashboard.AuthOptions{})
+			runWithDashboard(sc, "0.0.0.0:0", t.TempDir(), dashboard.AuthOptions{}, dashboard.ModeBanking)
 		}, "dashboard")
 		if res.code != 1 {
 			t.Fatalf("exit = %d, want 1 (stderr: %s)", res.code, res.stderr)
@@ -223,7 +223,7 @@ func TestInprocRunWithDashboardRefusesOpenBind(t *testing.T) {
 		t.Cleanup(func() { _ = ln.Close() })
 
 		res := runCommandFn(t, func() {
-			runWithDashboard(sc, addr, t.TempDir(), dashboard.AuthOptions{})
+			runWithDashboard(sc, addr, t.TempDir(), dashboard.AuthOptions{}, dashboard.ModeBanking)
 		}, "dashboard")
 		if res.code != 1 {
 			t.Fatalf("exit = %d, want 1 (stderr: %s)", res.code, res.stderr)

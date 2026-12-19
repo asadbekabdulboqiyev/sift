@@ -62,7 +62,7 @@ func cmdRun() {
 	// Dashboard mode: open the real-time WebSocket dashboard and drive the
 	// real load engine from the browser. No terminal report is printed.
 	if opts.mode == "dashboard" {
-		runWithDashboard(opts.scenario, opts.dashListen, opts.reportDir, dashboardAuthOptions(opts))
+		runWithDashboard(opts.scenario, opts.dashListen, opts.reportDir, dashboardAuthOptions(opts), opts.dashMode)
 		return
 	}
 
