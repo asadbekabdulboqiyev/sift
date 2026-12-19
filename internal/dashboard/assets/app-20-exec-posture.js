@@ -199,7 +199,7 @@
     // Quorum
     if (p && p.quorum) {
       if (!p.quorum.configured) {
-        setTileValue('cisoQuorum', 'NOT CONFIGURED', 'is-warn');
+        setTileValue('cisoQuorum', 'Not configured', 'is-warn');
         text(byId('cisoQuorumSub'), 'Quorum policy not configured');
       } else {
         var pending = Number(p.quorum.pending);

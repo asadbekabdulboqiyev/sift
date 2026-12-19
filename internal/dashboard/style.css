@@ -4474,3 +4474,113 @@ html[data-theme="light"] .theme-seg-light { background: var(--bg-raised); color:
   .header { grid-template-columns: minmax(0, 1fr); height: auto; padding: 10px 16px; gap: 8px; }
   .cmdbar-center { flex-wrap: wrap; }
 }
+
+/* ==========================================================================
+   UI POLISH v1.0.0 - rail header, sidebar connection status, 360 inline form
+   ========================================================================== */
+
+/* The brand header must fit a 240px rail without the version tag colliding
+   with the collapse button: the brand takes the free space, the toggle never
+   shrinks, and the version keeps a tiny ellipsis as a last-resort guard. */
+.rail-head { gap: 6px; padding: 2px 2px 12px; }
+.rail-brand { flex: 1 1 auto; min-width: 0; gap: 6px; }
+.rail-wordmark { letter-spacing: .14em; }
+.rail-version {
+  font-size: 8.5px;
+  letter-spacing: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rail-toggle { flex: none; width: 22px; height: 22px; margin-left: 0; }
+
+/* Connection status lives in the sidebar footer, not the command bar. */
+.sb-foot { gap: 8px; justify-content: space-between; }
+.sb-foot .conn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: .02em;
+  color: var(--pass-soft);
+  white-space: nowrap;
+}
+.sb-foot .conn-dot { margin-right: 0; flex: none; }
+.app.rail-collapsed .sb-foot .conn-label { display: none; }
+
+/* Sift 360°: one inline form row (target + mode + CTA), details below. */
+.a360-form { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.a360-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 760px;
+  min-width: 0;
+}
+.a360-inline .a360-input-wrap { flex: 1 1 auto; min-width: 0; }
+.a360-inline .a360-target-input { width: 100%; height: 42px; }
+.a360-inline .a360-modes {
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  flex-wrap: nowrap;
+}
+.a360-inline .a360-mode { border: 0; border-radius: 4px; padding: 6px 12px; white-space: nowrap; text-transform: none; }
+.a360-inline .a360-mode.active { background: var(--tint-accent); color: var(--text-primary); }
+.a360-inline .a360-start {
+  flex: none;
+  min-width: 0;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 6px;
+  white-space: nowrap;
+  text-transform: none;
+}
+.a360-check { display: inline-flex; align-items: center; gap: 8px; color: var(--text-secondary); font-size: 12px; }
+.a360-form .form-help { max-width: 760px; }
+
+/* Sentence-case action buttons with a refined 6px radius. */
+.diagnostics-actions .btn {
+  text-transform: none;
+  border-radius: 6px;
+  padding: 7px 14px;
+  letter-spacing: .01em;
+}
+
+/* Quorum is a status, not a metric: a compact 13px semibold badge instead of
+   giant overflowing orange text. The id selector outranks .ciso-tile-value. */
+#cisoQuorum {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  line-height: 1.5;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--tint-neutral);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+#cisoQuorum.is-warn {
+  background: var(--tint-warn);
+  border-color: color-mix(in srgb, var(--warn-soft) 30%, transparent);
+  color: var(--warn-soft);
+}
+#cisoQuorum.is-good {
+  background: var(--tint-pass);
+  border-color: color-mix(in srgb, var(--pass-soft) 30%, transparent);
+  color: var(--pass-soft);
+}
+
+@media (max-width: 760px) {
+  .a360-inline { flex-wrap: wrap; }
+  .a360-inline .a360-input-wrap { flex-basis: 100%; }
+}

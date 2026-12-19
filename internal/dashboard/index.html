@@ -57,7 +57,8 @@
         </button>
       </div>
     </nav>
-    <div class="sb-foot">
+    <div class="sb-foot" id="sidebar-footer">
+      <span class="conn-label" id="connLabel"><span class="conn-dot connected" id="connDot"></span>Connected</span>
       <a class="sb-foot-link" href="https://github.com/asadbekabdulboqiyev/sift" target="_blank" rel="noopener noreferrer">GitHub</a>
     </div>
   </aside>
@@ -81,7 +82,6 @@
       <span class="posture-pill" id="posturePillCircuit"><span class="posture-k">CIRCUIT</span><span class="posture-v" id="postureCircuit">—</span></span>
     </div>
     <div class="cmdbar-right">
-      <span class="conn-label" id="connLabel"><span class="conn-dot connected" id="connDot"></span>Connecting...</span>
       <button class="theme-seg" id="btnThemeToggle" type="button" aria-pressed="false" aria-label="Switch to light theme" title="Switch theme">
         <span class="theme-seg-opt theme-seg-dark">Dark</span>
         <span class="theme-seg-opt theme-seg-light">Light</span>
@@ -95,12 +95,6 @@
 
   <main class="main" id="main">
   <section class="view" id="viewOverview" aria-label="Overview">
-    <div class="page-head page-head--compact">
-      <p class="page-kicker">Load testing</p>
-      <h1 class="page-title">Overview</h1>
-      <p class="page-sub">Configure a run, watch live metrics, and review results in real time.</p>
-    </div>
-
   <section class="card ciso-overview" aria-labelledby="cisoOverviewTitle">
     <div class="ciso-overview-head">
       <div>
@@ -146,8 +140,8 @@
         <div class="card-subtitle">Local readiness checks and the standalone verification page.</div>
       </div>
       <div class="diagnostics-actions">
-        <a class="btn btn-ghost btn-sm" href="/verify" target="_blank" rel="noopener">Open Verify page</a>
-        <button class="btn btn-ghost btn-sm" id="btnSystemCheck" type="button">Run check</button>
+        <a class="btn btn-ghost btn-sm" href="/verify" target="_blank" rel="noopener">Open Verify Page</a>
+        <button class="btn btn-ghost btn-sm" id="btnSystemCheck" type="button">Run Diagnostics</button>
       </div>
     </div>
     <div id="systemCheckOut" class="ins-out">Not checked yet.</div>
@@ -164,28 +158,24 @@
       <div class="a360-badge">VPMP v1 attested</div>
     </div>
     <form id="audit360Form" class="a360-form" novalidate autocomplete="off">
-      <div class="a360-row">
-        <div class="a360-field a360-field--grow">
-          <label class="form-label" for="a360Target">Target URL</label>
-          <div class="a360-input-wrap">
-            <input id="a360Target" class="form-input form-input-lg a360-target-input" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://example.com" aria-describedby="a360TargetHelp a360Error">
-          </div>
-          <div class="form-help" id="a360TargetHelp">Enter any <code>http(s)</code> URL you are authorized to test. <strong>Passive</strong>: non-intrusive checks only (no active load). <strong>Standard</strong>: requires authorization confirmation and may run an active load/breaking-point test. Demo targets are available in <strong>Sandbox &amp; Validation Targets</strong>.</div>
+      <div class="a360-inline">
+        <label class="sr-only" for="a360Target">Target URL</label>
+        <div class="a360-input-wrap">
+          <input id="a360Target" class="form-input a360-target-input" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://example.com" aria-describedby="a360TargetHelp a360Error">
         </div>
-      </div>
-      <div class="a360-row a360-row--meta">
         <div class="a360-modes" role="group" aria-label="Audit mode">
           <button type="button" class="btn btn-ghost btn-sm a360-mode tip tp-58" data-mode="passive" id="a360ModePassive" aria-pressed="false" data-tip="Passive: non-intrusive checks only">Passive</button>
           <button type="button" class="btn btn-ghost btn-sm a360-mode active tip tp-58" data-mode="standard" id="a360ModeStandard" aria-pressed="true" data-tip="Standard: requires authorization, may run load test">Standard</button>
         </div>
-        <label class="a360-check" id="a360AuthWrap">
-          <input id="a360Authorized" type="checkbox">
-          <span>I confirm explicit authorization to test this target.</span>
-        </label>
         <button type="submit" class="btn btn-start a360-start tip tp-58" id="a360StartBtn" data-tip="Start the 1-click Sift 360° audit">
-          <span>Run Sift 360° Audit</span>
+          <span>Start 360° Audit</span>
         </button>
       </div>
+      <label class="a360-check" id="a360AuthWrap">
+        <input id="a360Authorized" type="checkbox">
+        <span>I confirm explicit authorization to test this target.</span>
+      </label>
+      <div class="form-help" id="a360TargetHelp">Enter any <code>http(s)</code> URL you are authorized to test. <strong>Passive</strong>: non-intrusive checks only (no active load). <strong>Standard</strong>: requires authorization confirmation and may run an active load/breaking-point test. Demo targets are available in <strong>Sandbox &amp; Validation Targets</strong>.</div>
       <p class="field-error" id="a360Error" role="alert"></p>
       <p id="a360UrlSafetyWarn" class="field-hint warn-box" style="display:none"></p>
     </form>
