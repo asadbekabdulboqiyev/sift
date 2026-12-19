@@ -32,6 +32,26 @@ it before deployment, and the console is rebuilt as a quiet CISO overview.
     `$SIFT_HOME/shield-status.json`; the dashboard serves them at
     `GET /api/shield/status` (`requests_inspected`, `threats_blocked`,
     `race_bursts_blocked`, `active_policies`).
+- **Gluttony deception shield (`sift shield --mode mirror|--gluttony`).**
+  - **Shadow mirror (`--mode mirror`):** answers `202 Accepted` immediately
+    and inspects mirrored traffic on a bounded worker pool; the upstream is
+    never dialed. Detected attackers are banned in a bounded LRU (capacity +
+    TTL) and a signed forensic receipt is sealed.
+  - **Stateless deception honeypot (`--gluttony`):** detected attackers get a
+    deterministic decoy banking response (masked account, synthetic
+    transaction id) with an `X-Sift-Gluttony-Receipt` header instead of an
+    error - no upstream contact, no sleep tarpits, no held sockets.
+  - **Forensic receipts:** `sift.shield.receipt/v1`, hash-chained and
+    Ed25519-signed when a key is configured, kept in a bounded ring of 4096.
+    They carry the rule, method, sanitized path, client and an irreversible
+    payload digest - never headers, query strings, bodies or tokens.
+  - **XXE detection** joins the policy set (now 7), and the status snapshot
+    gained `mode`, `attacks_swallowed` and `upstream_protected_pct`.
+- **Zero-config audit autopilot (`sift audit <url>`).** Read-only BAS +
+  BOLA/business-logic probes + a bounded load check under the circuit
+  breaker, gated by the same authorization policy, emitting an `ss-cert/v6`
+  bundle (JSON + A4 PKCS#7 PDF + W3C VC) into `--out-dir` (default
+  `./audit-out`). `sift audit show|verify` still reads the decision trail.
 - **Operating mode selector:** `sift-dashboard -mode banking|standalone`
   (banking default) and `sift run --dashboard --dashboard-mode`; a persisted
   segmented switch in the command bar only changes what the page shows - every

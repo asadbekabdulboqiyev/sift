@@ -383,6 +383,10 @@ func cmdAudit() {
 		auditUsage()
 		exitProcess(2)
 	}
+	if strings.HasPrefix(args[0], "http://") || strings.HasPrefix(args[0], "https://") {
+		cmdAuditAutopilot(args)
+		return
+	}
 	switch args[0] {
 	case "show", "ls":
 		auditShow(args[1:])
@@ -398,7 +402,14 @@ func cmdAudit() {
 }
 
 func auditUsage() {
-	fmt.Fprint(os.Stderr, `usage: Sift audit <show|verify> [flags]
+	fmt.Fprint(os.Stderr, `usage: Sift audit <target-url> [flags]
+       Sift audit <show|verify> [flags]
+
+  <target-url>                      run a safe read-only audit autopilot and emit a ss-cert/v6 bundle
+    --authorized <ticket>           authorization ticket id (required for non-loopback targets)
+    --out-dir ./audit-out           output directory
+    --timeout 90s                   overall timeout
+    --json                          machine-readable summary
 
   show    [--log PATH] [--limit N]   print recorded decisions
   verify  [--log PATH]               verify the hash chain (detect tampering)

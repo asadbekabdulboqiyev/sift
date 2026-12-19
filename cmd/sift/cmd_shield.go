@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/guardproxy"
 	"github.com/asadbekabdulboqiyev/sift/internal/shield"
@@ -33,6 +34,11 @@ func cmdShield() {
 	burstThreshold := fs.Int("burst-threshold", 4, "max spend-path requests per burst window before blocking")
 	burstWindow := fs.Duration("burst-window", 250*time.Millisecond, "burst window duration")
 	maxBody := fs.Int64("max-body", 1<<20, "max request body bytes to inspect")
+	mode := fs.String("mode", "inline", "shield mode: inline or mirror")
+	gluttony := fs.Bool("gluttony", false, "inline deception: absorb attackers into decoy honeypot responses")
+	forensicKeyPath := fs.String("forensic-key", filepath.Join(authz.ConfigHome(), "shield-forensic-key.pem"), "Ed25519 key for signing forensic receipts (created if missing)")
+	workers := fs.Int("workers", 4, "mirror inspection workers")
+	mirrorQueue := fs.Int("mirror-queue", 1024, "bounded mirror inspection queue")
 
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -71,14 +77,57 @@ func cmdShield() {
 	defer func() { _ = guardCloser.Close() }()
 	upstreamClient := &http.Client{Transport: guardedTransport}
 
+	// Load or create forensic signing key (best-effort but explicit).
+	var forensicKey *attest.Keypair
+	if kpPath := strings.TrimSpace(*forensicKeyPath); kpPath != "" {
+		if kp, err := attest.LoadKeypairPEM(kpPath); err == nil {
+			forensicKey = kp
+		} else if errors.Is(err, os.ErrNotExist) {
+			kp, genErr := attest.GenerateKeypair()
+			if genErr != nil {
+				fmt.Fprintln(os.Stderr, "shield: generate forensic key:", genErr)
+				exitProcess(1)
+			}
+			if saveErr := attest.SaveKeypairPEM(kp, kpPath); saveErr != nil {
+				fmt.Fprintln(os.Stderr, "shield: save forensic key:", saveErr)
+				exitProcess(1)
+			}
+			forensicKey = kp
+		} else {
+			// If missing due to path not existing, LoadKeypairPEM returns a parse/open error; check file existence.
+			if _, statErr := os.Stat(kpPath); errors.Is(statErr, os.ErrNotExist) {
+				kp, genErr := attest.GenerateKeypair()
+				if genErr != nil {
+					fmt.Fprintln(os.Stderr, "shield: generate forensic key:", genErr)
+					exitProcess(1)
+				}
+				if saveErr := attest.SaveKeypairPEM(kp, kpPath); saveErr != nil {
+					fmt.Fprintln(os.Stderr, "shield: save forensic key:", saveErr)
+					exitProcess(1)
+				}
+				forensicKey = kp
+			} else {
+				fmt.Fprintln(os.Stderr, "shield: load forensic key:", err)
+				exitProcess(1)
+			}
+		}
+	}
+
 	cfg := shield.Config{
-		Upstream:       u,
-		Client:         upstreamClient,
-		AuditPath:      strings.TrimSpace(*auditPath),
-		MaxBodyBytes:   *maxBody,
-		BurstWindow:    *burstWindow,
-		BurstThreshold: *burstThreshold,
-		Actor:          "sift-shield",
+		Upstream:          u,
+		Client:            upstreamClient,
+		AuditPath:         strings.TrimSpace(*auditPath),
+		MaxBodyBytes:      *maxBody,
+		BurstWindow:       *burstWindow,
+		BurstThreshold:    *burstThreshold,
+		Actor:             "sift-shield",
+		Mode:              strings.TrimSpace(*mode),
+		Gluttony:          *gluttony,
+		ForensicKey:       forensicKey,
+		Workers:           *workers,
+		MirrorQueue:       *mirrorQueue,
+		MaxForensicEvents: 4096,
+		BanCapacity:       1024,
 	}
 
 	var siemSink *siem.Sink
@@ -114,6 +163,7 @@ func cmdShield() {
 			Listen:    *listen,
 			Upstream:  u.String(),
 			UpdatedAt: time.Now().UTC(),
+			Mode:      gw.Mode(),
 			Counters:  gw.Counters(),
 		}
 		if err := shield.WriteStatus(statusFile, st); err != nil {
@@ -152,7 +202,11 @@ func cmdShield() {
 		errCh <- srv.ListenAndServe()
 	}()
 
-	fmt.Fprintf(os.Stderr, "sift shield: listening on %s -> upstream %s (policy: %d active)\n", *listen, u.String(), gw.Counters().ActivePolicies)
+	if gw.Mode() == "mirror" {
+		fmt.Fprintf(os.Stderr, "sift shield: listening on %s (mode=mirror, upstream not dialed; shadow tap) (policy: %d active)\n", *listen, gw.Counters().ActivePolicies)
+	} else {
+		fmt.Fprintf(os.Stderr, "sift shield: listening on %s -> upstream %s (mode=inline, gluttony=%v) (policy: %d active)\n", *listen, u.String(), *gluttony, gw.Counters().ActivePolicies)
+	}
 
 	select {
 	case <-ctx.Done():
@@ -179,12 +233,17 @@ func cmdShield() {
 func shieldUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, `Usage:
   sift shield --listen 127.0.0.1:8443 --upstream http://127.0.0.1:8080 \
-    [--audit PATH] [--siem-webhook URL] [--status PATH] \
+    [--mode inline|mirror] [--gluttony] [--audit PATH] [--siem-webhook URL] [--status PATH] \
     [--burst-threshold N] [--burst-window 250ms] [--max-body BYTES]
 
 Options:
   --listen            Listen address (default 127.0.0.1:8443)
-  --upstream          Upstream base URL (required)
+  --upstream          Upstream base URL (required; in mirror mode never dialed)
+  --mode              inline (default) or mirror (shadow tap, 202 + async inspect)
+  --gluttony          Inline deception: absorb attacks into decoy honeypot responses
+  --forensic-key      Ed25519 PEM key for signing forensic receipts (default: ~/.Sift/shield-forensic-key.pem)
+  --workers           Mirror inspection workers (default 4)
+  --mirror-queue      Bounded mirror inspection queue (default 1024)
   --audit             Hash-chained audit log path (default: ~/.Sift/audit.jsonl; empty disables)
   --siem-webhook      SIEM webhook URL (optional)
   --status            Status JSON path (default: ~/.Sift/shield-status.json)

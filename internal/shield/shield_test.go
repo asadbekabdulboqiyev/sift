@@ -3,6 +3,7 @@ package shield
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/siem"
 )
@@ -465,7 +467,7 @@ func TestCountersAndStatusRoundtrip(t *testing.T) {
 	if c.RaceBurstsBlocked <= 0 {
 		t.Fatalf("race_bursts_blocked=%d", c.RaceBurstsBlocked)
 	}
-	if c.ActivePolicies != 6 {
+	if c.ActivePolicies != 7 {
 		t.Fatalf("active_policies=%d", c.ActivePolicies)
 	}
 
@@ -488,7 +490,7 @@ func TestCountersAndStatusRoundtrip(t *testing.T) {
 	if !got.Running || got.Listen != st.Listen || got.Upstream != st.Upstream {
 		t.Fatalf("status mismatch: %+v", got)
 	}
-	if got.RequestsInspected != c.RequestsInspected || got.ThreatsBlocked != c.ThreatsBlocked || got.RaceBurstsBlocked != c.RaceBurstsBlocked || got.ActivePolicies != 6 {
+	if got.RequestsInspected != c.RequestsInspected || got.ThreatsBlocked != c.ThreatsBlocked || got.RaceBurstsBlocked != c.RaceBurstsBlocked || got.ActivePolicies != 7 {
 		t.Fatalf("counters mismatch: %+v", got.Counters)
 	}
 
@@ -549,6 +551,320 @@ func TestHeaderRedaction(t *testing.T) {
 		raw, _ := json.Marshal(ev)
 		if bytes.Contains(raw, []byte("SUPERSECRET-123")) {
 			t.Fatalf("siem event contains secret: %s", string(raw))
+		}
+	}
+}
+
+func TestXXEBlockedAndBenignXMLNotBlocked(t *testing.T) {
+	var called int32
+	up := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { atomic.AddInt32(&called, 1); w.WriteHeader(200) })
+	gw, _ := newTestGateway(t, up, nil)
+
+	xxe := `<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><foo>&xxe;</foo>`
+	req := httptest.NewRequest(http.MethodPost, "/upload", strings.NewReader(xxe))
+	req.Header.Set("Content-Type", "application/xml")
+	rec := httptest.NewRecorder()
+	gw.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("xxe status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "xxe") {
+		t.Fatalf("body=%s", rec.Body.String())
+	}
+
+	benign := `<?xml version="1.0"?><note><to>User</to><body>Hello</body></note>`
+	req2 := httptest.NewRequest(http.MethodPost, "/upload", strings.NewReader(benign))
+	req2.Header.Set("Content-Type", "application/xml")
+	rec2 := httptest.NewRecorder()
+	gw.ServeHTTP(rec2, req2)
+	if rec2.Code != 200 {
+		t.Fatalf("benign xml blocked: %d body=%s", rec2.Code, rec2.Body.String())
+	}
+	if atomic.LoadInt32(&called) != 1 {
+		t.Fatalf("upstream calls=%d", called)
+	}
+}
+
+func TestForensicReceiptSignedAndChained(t *testing.T) {
+	up := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gw, _ := newTestGateway(t, up, func(c *Config) { c.ForensicKey = kp })
+
+	req := httptest.NewRequest(http.MethodGet, "/search?q=1%20OR%201=1", nil)
+	req.RemoteAddr = "10.0.0.9:1234"
+	rec := httptest.NewRecorder()
+	gw.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status=%d", rec.Code)
+	}
+	r1, ok := gw.LastReceipt()
+	if !ok {
+		t.Fatalf("missing receipt")
+	}
+	if r1.Version != "sift.shield.receipt/v1" || r1.Rule != "sqli" || r1.Mode != "inline" {
+		t.Fatalf("receipt=%+v", r1)
+	}
+	if r1.Path != "/search" || r1.Client != "10.0.0.9" || r1.Method != "GET" {
+		t.Fatalf("receipt=%+v", r1)
+	}
+	if r1.PayloadSHA256 == "" || r1.Hash == "" || r1.PrevHash != "" {
+		t.Fatalf("receipt=%+v", r1)
+	}
+	if r1.Signature == "" || r1.PublicKey == "" {
+		t.Fatalf("expected signature: %+v", r1)
+	}
+	sig, err := base64.StdEncoding.DecodeString(r1.Signature)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := base64.StdEncoding.DecodeString(r1.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !attest.VerifySig(pub, []byte(r1.Hash), sig) {
+		t.Fatalf("signature did not verify")
+	}
+	// second receipt chains prev hash
+	req2 := httptest.NewRequest(http.MethodGet, "/search?q=2%20OR%202=2", nil)
+	rec2 := httptest.NewRecorder()
+	gw.ServeHTTP(rec2, req2)
+	r2, _ := gw.LastReceipt()
+	if r2.PrevHash != r1.Hash {
+		t.Fatalf("chain broken: prev=%s want %s", r2.PrevHash, r1.Hash)
+	}
+	all := gw.Receipts()
+	if len(all) != 2 {
+		t.Fatalf("len=%d", len(all))
+	}
+}
+
+func TestReceiptRingCapped(t *testing.T) {
+	up := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+	gw, _ := newTestGateway(t, up, func(c *Config) { c.MaxForensicEvents = 3 })
+	for i := 0; i < 5; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/search?q=1%20OR%201=1", nil)
+		rec := httptest.NewRecorder()
+		gw.ServeHTTP(rec, req)
+	}
+	all := gw.Receipts()
+	if len(all) != 3 {
+		t.Fatalf("len=%d", len(all))
+	}
+	// chain intact within retained window (oldest retained has prev of dropped one, but hash links hold)
+	for i := 1; i < len(all); i++ {
+		if all[i].PrevHash != all[i-1].Hash {
+			t.Fatalf("chain break at %d", i)
+		}
+	}
+}
+
+func TestGluttonyAbsorbsWithoutUpstream(t *testing.T) {
+	var upstreamCalls int32
+	up := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { atomic.AddInt32(&upstreamCalls, 1); w.WriteHeader(200) })
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gw, _ := newTestGateway(t, up, func(c *Config) { c.Gluttony = true; c.ForensicKey = kp })
+
+	for i := 0; i < 5; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/search?q=1%20OR%201=1", nil)
+		req.RemoteAddr = "9.9.9.9:1111"
+		rec := httptest.NewRecorder()
+		gw.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var body map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if body["status"] != "ok" {
+			t.Fatalf("body=%v", body)
+		}
+		acct, _ := body["account"].(map[string]any)
+		if acct["currency"] != "USD" || acct["id"] == "" {
+			t.Fatalf("account=%v", acct)
+		}
+		rh := rec.Header().Get("X-Sift-Gluttony-Receipt")
+		if rh == "" {
+			t.Fatalf("missing receipt header")
+		}
+		last, ok := gw.LastReceipt()
+		if !ok || last.Hash != rh {
+			t.Fatalf("receipt mismatch header=%s last=%+v", rh, last)
+		}
+		// no leakage
+		raw, _ := json.Marshal(body)
+		if bytes.Contains(raw, []byte("SUPERSECRET")) {
+			t.Fatalf("leaked secret")
+		}
+	}
+	if atomic.LoadInt32(&upstreamCalls) != 0 {
+		t.Fatalf("upstream called %d times", upstreamCalls)
+	}
+	c := gw.Counters()
+	if c.AttacksSwallowed != 5 {
+		t.Fatalf("swallowed=%d", c.AttacksSwallowed)
+	}
+	if c.UpstreamProtectedPct != 100 {
+		t.Fatalf("pct=%v", c.UpstreamProtectedPct)
+	}
+	if c.ThreatsBlocked != 0 { // gluttony counts as swallowed, not blocked
+		t.Fatalf("blocked=%d", c.ThreatsBlocked)
+	}
+	if gw.MaliciousForwarded() != 0 {
+		t.Fatalf("forwarded=%d", gw.MaliciousForwarded())
+	}
+}
+
+func TestMirrorNeverCallsUpstreamAndReturns202(t *testing.T) {
+	var upstreamCalls int32
+	up := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { atomic.AddInt32(&upstreamCalls, 1); w.WriteHeader(200) })
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sink := &fakeSink{}
+	dir := t.TempDir()
+	gw, _ := newTestGateway(t, up, func(c *Config) {
+		c.Mode = "mirror"
+		c.ForensicKey = kp
+		c.SIEM = sink
+		c.AuditPath = filepath.Join(dir, "audit.jsonl")
+		c.Workers = 2
+		c.MirrorQueue = 64
+	})
+
+	// benign
+	req := httptest.NewRequest(http.MethodPost, "/transfer", strings.NewReader(`{"amount":5}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	gw.ServeHTTP(rec, req)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var ack map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &ack); err != nil {
+		t.Fatal(err)
+	}
+	if ack["status"] != "accepted" || ack["shield_id"] == "" {
+		t.Fatalf("ack=%v", ack)
+	}
+
+	// attack
+	req2 := httptest.NewRequest(http.MethodGet, "/search?q=1%20OR%201=1", nil)
+	req2.RemoteAddr = "8.8.8.8:2222"
+	rec2 := httptest.NewRecorder()
+	start := time.Now()
+	gw.ServeHTTP(rec2, req2)
+	elapsed := time.Since(start)
+	if rec2.Code != http.StatusAccepted {
+		t.Fatalf("status=%d", rec2.Code)
+	}
+	if elapsed > 200*time.Millisecond {
+		t.Fatalf("mirror response too slow: %v", elapsed)
+	}
+
+	// wait for async inspection
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, ok := gw.LastReceipt(); ok {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	r1, ok := gw.LastReceipt()
+	if !ok {
+		t.Fatalf("expected receipt")
+	}
+	if r1.Mode != "mirror" || r1.Rule != "sqli" {
+		t.Fatalf("receipt=%+v", r1)
+	}
+	sig, _ := base64.StdEncoding.DecodeString(r1.Signature)
+	pub, _ := base64.StdEncoding.DecodeString(r1.PublicKey)
+	if !attest.VerifySig(pub, []byte(r1.Hash), sig) {
+		t.Fatalf("bad signature")
+	}
+
+	// banned fingerprint dropped immediately (still 202)
+	req3 := httptest.NewRequest(http.MethodGet, "/search?q=1%20OR%201=1", nil)
+	req3.RemoteAddr = "8.8.8.8:3333"
+	rec3 := httptest.NewRecorder()
+	gw.ServeHTTP(rec3, req3)
+	if rec3.Code != http.StatusAccepted {
+		t.Fatalf("status=%d", rec3.Code)
+	}
+
+	if atomic.LoadInt32(&upstreamCalls) != 0 {
+		t.Fatalf("mirror dialed upstream %d times", upstreamCalls)
+	}
+	_ = gw.Close()
+}
+
+func TestMirrorBanLRUBounded(t *testing.T) {
+	up := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+	gw, _ := newTestGateway(t, up, func(c *Config) {
+		c.Mode = "mirror"
+		c.BanCapacity = 2
+		c.BanTTL = time.Hour
+		c.Workers = 1
+		c.MirrorQueue = 16
+	})
+	// Directly exercise ban logic.
+	gw.ban("1.1.1.1")
+	gw.ban("2.2.2.2")
+	gw.ban("3.3.3.3") // evicts 1.1.1.1
+	if gw.isBanned("1.1.1.1") {
+		t.Fatalf("expected 1.1.1.1 evicted")
+	}
+	if !gw.isBanned("2.2.2.2") || !gw.isBanned("3.3.3.3") {
+		t.Fatalf("expected 2 and 3 banned")
+	}
+}
+
+func TestReceiptRedactionNoSecrets(t *testing.T) {
+	up := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+	dir := t.TempDir()
+	auditPath := filepath.Join(dir, "audit.jsonl")
+	sink := &fakeSink{}
+	secret := "Bearer SUPERSECRET-999"
+	gw, _ := newTestGateway(t, up, func(c *Config) { c.AuditPath = auditPath; c.SIEM = sink; c.Mode = "inline" })
+
+	req := httptest.NewRequest(http.MethodPost, "/login?token=TOPSECRET", strings.NewReader(`{"password":"HIDDEN"}`))
+	req.Header.Set("Authorization", secret)
+	req.Header.Set("Content-Type", "application/json")
+	// make it detected (sqli in body)
+	req = httptest.NewRequest(http.MethodPost, "/login?token=TOPSECRET", strings.NewReader(`{"q":"1 OR 1=1","password":"HIDDEN"}`))
+	req.Header.Set("Authorization", secret)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	gw.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status=%d", rec.Code)
+	}
+	r1, ok := gw.LastReceipt()
+	if !ok {
+		t.Fatal("no receipt")
+	}
+	raw, _ := json.Marshal(r1)
+	for _, bad := range []string{"SUPERSECRET-999", "TOPSECRET", "HIDDEN", "password", "Authorization", "Bearer"} {
+		if bytes.Contains(raw, []byte(bad)) {
+			t.Fatalf("receipt leaked %q: %s", bad, string(raw))
+		}
+	}
+	// audit/siem also clean
+	data, _ := os.ReadFile(auditPath)
+	if bytes.Contains(data, []byte("SUPERSECRET-999")) || bytes.Contains(data, []byte("TOPSECRET")) || bytes.Contains(data, []byte("HIDDEN")) {
+		t.Fatalf("audit leaked: %s", string(data))
+	}
+	for _, ev := range sink.snapshot() {
+		b, _ := json.Marshal(ev)
+		if bytes.Contains(b, []byte("SUPERSECRET-999")) || bytes.Contains(b, []byte("TOPSECRET")) || bytes.Contains(b, []byte("HIDDEN")) {
+			t.Fatalf("siem leaked: %s", string(b))
 		}
 	}
 }

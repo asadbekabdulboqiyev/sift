@@ -124,7 +124,7 @@
       </div>
       <div class="bank-kpi">
         <div class="bank-kpi-k">Inline gateway &amp; circuit</div>
-        <div class="bank-kpi-v bank-kpi-inline"><span>Sift Shield</span><span class="bank-pill ok" id="kpiGuard">CLOSED</span></div>
+        <div class="bank-kpi-v bank-kpi-inline"><span>Sift Shield</span><span class="bank-pill ok" id="kpiGuard">CLOSED</span><span class="bank-pill" id="kpiShieldMode">INLINE</span></div>
         <div class="bank-kpi-s" id="kpiGuardSub">38ms auto-abort &middot; air-gap guarded dials</div>
       </div>
       <div class="bank-kpi">
@@ -185,7 +185,9 @@
           </div>
           <div class="bank-op-row"><span class="bank-op-k">Error rate</span><span id="bankErrLabel">&mdash;</span></div>
           <div class="bank-op-row"><span class="bank-op-k">State</span><span class="bank-pill ok" id="bankCircuitState">CLOSED</span></div>
-          <div class="bank-op-row"><span class="bank-op-k">Shield</span><span id="bankShieldSummary">offline</span></div>
+          <div class="bank-op-row"><span class="bank-op-k">Shield mode</span><span id="bankShieldMode">OFFLINE</span></div>
+          <div class="bank-op-row"><span class="bank-op-k">Attacks swallowed</span><span id="bankShieldSwallowed">0 &middot; upstream 100.0%</span></div>
+          <div class="bank-op-row"><span class="bank-op-k">Blocked</span><span id="bankShieldSummary">offline</span></div>
           <div class="bank-op-foot" id="bankCircuitFoot">Every outbound dial is guarded; the breaker aborts a failing target.</div>
         </section>
       </aside>

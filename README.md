@@ -90,7 +90,8 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 
 - **Load & performance** - multi-protocol high-throughput engine (HTTP/HTTPS, WebSocket, gRPC, TCP, UDP) with profiles, YAML scenarios, SLA/regression gates and a measured 118,487 req/s loopback median on an M2 laptop.
 - **Banking & adversary security** - non-destructive MITRE ATT&CK emulation, BOLA/IDOR, business-logic and ISO 8583 fuzzing, SOAP/WSDL checks, attack-surface drift scheduling, 360 degree audits and a one-command pentest.
-- **Inline API protection** - `sift shield`, a reverse-proxy gateway that blocks synchronized race-spend bursts, injection and parameter tampering (SQLi, SSTI, path traversal, JWT `alg:none`, mass assignment) in real time, records every block in the hash-chained audit trail and dispatches it to SIEM.
+- **Inline API protection & deception** - `sift shield`, a reverse-proxy gateway that blocks synchronized race-spend bursts, injection and parameter tampering (SQLi, SSTI, XXE, path traversal, JWT `alg:none`, mass assignment) in real time, can run as a zero-risk shadow mirror or absorb attackers into a stateless decoy honeypot (`--gluttony`), seals signed forensic receipts, records every event in the hash-chained audit trail and dispatches it to SIEM.
+- **Zero-config audit autopilot** - `sift audit https://bank.example` runs read-only BAS, BOLA/business-logic probes and a bounded load check under the circuit breaker, then writes a complete `ss-cert/v6` bundle (JSON + A4 PKCS#7 PDF + W3C VC) with no complex flags.
 - **Institutional evidence** - VPMP v1 bundles, `ss-cert/v6` certificates (PDF PKCS#7, W3C VC 2.0, X.509), a transparency log with revocation and issuer statements, verified independently by Go, Python and the browser Trust Portal.
 - **Sovereign & HA operations** - M-of-N quorum, Shamir break-glass, air-gap dial guard, mlock, Vault/KMS/HSM signers, PostgreSQL + S3 HA storage, a distributed kill switch, LDAP/SAML SSO, SIEM, SMTP/HMAC alerting and `sift doctor`.
 
@@ -124,13 +125,21 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 - Async SIEM (CEF/syslog), **HMAC-SHA256 signed webhooks / RFC 5321 SMTP alerting**, and **`sift doctor`** pre-flight diagnostics (fd limits, mlock, key permissions, trust store, clock/NTP skew, Vault/PostgreSQL/S3/SIEM reachability).
 
 #### 5. Inline API protection gateway (`sift shield`)
-- Place it in front of a bank API and it inspects every request: `sift shield --listen 127.0.0.1:8443 --upstream http://127.0.0.1:8080`.
+- Place it in front of a bank API and it inspects every request: `sift shield --listen 127.0.0.1:8443 --upstream http://127.0.0.1:8080 [--mode inline|mirror] [--gluttony]`.
 - **Race-spend / double-spend guard:** a sliding-window burst guard keyed by client, method and path blocks synchronized parallel spends on transfer/payment paths (`429`), and the key map is bounded so a spoofed flood cannot grow it.
-- **Injection & tampering filter:** SQLi, SSTI, path traversal, forged `alg:none` JWTs and unauthorized mass-assignment fields (`isAdmin`, `role`, `balance`) are refused before they reach the upstream.
-- **Immutable audit & SIEM:** every block carries an `X-Sift-Shield-Id`, is appended to the hash-chained audit trail (`sift audit`) and is emitted to the configured SIEM sink. Credentials and bodies are never recorded.
-- **Telemetry:** the gateway publishes its counters and the CISO console serves them at `/api/shield/status` (`requests_inspected`, `threats_blocked`, `race_bursts_blocked`, `active_policies`).
+- **Injection & tampering filter (7 policies):** SQLi, SSTI, XXE, path traversal, forged `alg:none` JWTs and unauthorized mass-assignment fields (`isAdmin`, `role`, `balance`) are refused before they reach the upstream.
+- **Shadow mirror (`--mode mirror`):** a zero-risk tap that answers `202 Accepted` immediately and inspects on a bounded worker pool - the upstream is never dialed. Detected attackers are banned in a bounded LRU and a signed forensic receipt is sealed (hash-chained, Ed25519, bounded ring of 4096).
+- **Stateless deception honeypot (`--gluttony`):** instead of a `403/429`, detected attackers receive a deterministic decoy banking response (masked account, synthetic transaction id) with an `X-Sift-Gluttony-Receipt` header - the attacker wastes time on a fake environment while nothing reaches the upstream. No sleep tarpits, no open sockets.
+- **Immutable audit & SIEM:** every event carries an `X-Sift-Shield-Id`, is appended to the hash-chained audit trail and is emitted to the configured SIEM sink. Credentials, query strings and bodies are never recorded.
+- **Telemetry:** the gateway publishes its counters and the CISO console serves them at `/api/shield/status` (`requests_inspected`, `threats_blocked`, `race_bursts_blocked`, `attacks_swallowed`, `upstream_protected_pct`, `active_policies`, `mode`).
 
-#### 6. Modern left-rail CISO console
+#### 6. Zero-config audit autopilot (`sift audit`)
+- `sift audit https://bank.example [--authorized TICKET-1] [--out-dir ./audit-out]` runs, in order: read-only BAS verification, BOLA/business-logic probes, and a bounded load check under the circuit breaker.
+- Authorization is the same gate as every other assessment (the ticket names an approved entry; loopback needs one too).
+- It writes a complete bundle into the out directory: the signed `ss-cert/v6` JSON, the A4 PKCS#7 PDF and the W3C Verifiable Credential. Verify the JSON offline with `sift certificate <file>`.
+- `sift audit show|verify` still reads and checks the hash-chained decision trail.
+
+#### 7. Modern left-rail CISO console
 - **Tactical Obsidian Dark** and **Swiss-Banking Light** themes with strict token parity: 240 px collapsible navigation rail, sticky command bar with live AIR-GAP/SIGNER/QUORUM/CIRCUIT posture, executive overview, scanner and War Room panels, certificates, governance and admin views.
 
 #### Also on board

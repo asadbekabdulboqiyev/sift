@@ -283,7 +283,9 @@ func TestCmdAuditDispatch(t *testing.T) {
 	}
 
 	_, errOut := run("help")
-	if !strings.Contains(errOut, "usage: Sift audit <show|verify>") {
+	// The usage now leads with the zero-config autopilot and keeps the
+	// trail viewer as the second form.
+	if !strings.Contains(errOut, "usage: Sift audit <target-url>") || !strings.Contains(errOut, "Sift audit <show|verify>") {
 		t.Errorf("audit help stderr = %q", errOut)
 	}
 }

@@ -195,12 +195,18 @@
       var threats = d ? Number(d.threats_blocked) || 0 : 0;
       var bursts = d ? Number(d.race_bursts_blocked) || 0 : 0;
       var inspected = d ? Number(d.requests_inspected) || 0 : 0;
+      var swallowed = d ? Number(d.attacks_swallowed) || 0 : 0;
+      var mode = running ? String((d && d.mode) || 'inline').toUpperCase() : 'OFFLINE';
+      var protectedPct = d && isFinite(Number(d.upstream_protected_pct)) ? Number(d.upstream_protected_pct) : 100;
+      setText('bankShieldMode', mode);
+      setText('kpiShieldMode', running ? mode : 'OFF');
+      setText('bankShieldSwallowed', swallowed + ' \u00b7 upstream ' + protectedPct.toFixed(1) + '%');
       setText('bankShieldSummary', running
         ? (threats + ' blocked · ' + bursts + ' burst' + (bursts === 1 ? '' : 's'))
         : 'offline');
       syncRows = syncRows.filter(function (r) { return r.key !== 'shield'; });
       syncRows.push(row('shield', Date.now(), 'SHIELD',
-        running ? ('Inline gateway · ' + inspected + ' inspected · ' + threats + ' threats blocked') : 'Inline gateway · not running',
+        running ? ('Inline gateway · ' + mode + ' · ' + inspected + ' inspected · ' + threats + ' blocked · ' + swallowed + ' swallowed') : 'Inline gateway · not running',
         running ? (threats ? 'BLOCKED ' + threats : 'CLEAN') : 'OFFLINE', running ? (threats ? 'warn' : 'ok') : ''));
     }).catch(function () {});
   }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -23,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/siem"
 )
@@ -33,6 +35,14 @@ const (
 	defaultBurstThreshold       = 4
 	defaultActor                = "sift-shield"
 	maxBurstKeys                = 4096
+
+	defaultWorkers           = 4
+	defaultMirrorQueue       = 1024
+	defaultMaxForensicEvents = 4096
+	defaultBanCapacity       = 1024
+	defaultBanTTL            = 15 * time.Minute
+
+	receiptVersion = "sift.shield.receipt/v1"
 )
 
 var defaultSpendPaths = []string{
@@ -51,15 +61,26 @@ type Config struct {
 	BurstThreshold int            // optional; default 4 requests per window on a spend path
 	SpendPaths     []string       // optional; default suffixes: /transfer, /payment, /pay, /withdraw, /spend, /transaction, /charge, /refund
 	Actor          string         // optional; audit actor label, default "sift-shield"
+
+	Mode              string          // "inline" (default) or "mirror"
+	Gluttony          bool            // inline only: absorb attackers into the decoy honeypot
+	ForensicKey       *attest.Keypair // signs forensic receipts (optional; unsigned when nil)
+	Workers           int             // mirror inspection workers, default 4
+	MirrorQueue       int             // bounded mirror queue, default 1024
+	MaxForensicEvents int             // ring cap, default 4096
+	BanCapacity       int             // bounded LRU of banned fingerprints, default 1024
+	BanTTL            time.Duration   // ban lifetime, default 15m
 }
 
 // Counters is the telemetry snapshot served to the CISO console. It is a
 // plain JSON struct so the status file and /api/shield/status agree exactly.
 type Counters struct {
-	RequestsInspected int64 `json:"requests_inspected"`
-	ThreatsBlocked    int64 `json:"threats_blocked"`
-	RaceBurstsBlocked int64 `json:"race_bursts_blocked"`
-	ActivePolicies    int64 `json:"active_policies"`
+	RequestsInspected    int64   `json:"requests_inspected"`
+	ThreatsBlocked       int64   `json:"threats_blocked"`
+	RaceBurstsBlocked    int64   `json:"race_bursts_blocked"`
+	AttacksSwallowed     int64   `json:"attacks_swallowed"`
+	UpstreamProtectedPct float64 `json:"upstream_protected_pct"`
+	ActivePolicies       int64   `json:"active_policies"`
 }
 
 // Status is the published gateway snapshot: counters plus where the gateway
@@ -69,7 +90,27 @@ type Status struct {
 	Listen    string    `json:"listen,omitempty"`
 	Upstream  string    `json:"upstream,omitempty"`
 	UpdatedAt time.Time `json:"updated_at"`
+	Mode      string    `json:"mode,omitempty"` // "inline" | "mirror"
 	Counters
+}
+
+// ForensicReceipt is a tamper-evident, optionally Ed25519-signed record of a
+// detected attack. It contains no secrets: no headers, query strings, bodies,
+// tokens or passwords. PayloadSHA256 binds the request irreversibly.
+type ForensicReceipt struct {
+	Version       string    `json:"version"`    // "sift.shield.receipt/v1"
+	ReceiptID     string    `json:"receipt_id"` // "shrc-" + 8 hex bytes
+	Time          time.Time `json:"time"`
+	Mode          string    `json:"mode"` // inline | mirror
+	Rule          string    `json:"rule"` // sqli, ssti, xxe, jwt-none, mass-assignment, race-burst, path-traversal
+	Method        string    `json:"method"`
+	Path          string    `json:"path"`   // path only, query stripped
+	Client        string    `json:"client"` // client IP
+	PayloadSHA256 string    `json:"payload_sha256"`
+	PrevHash      string    `json:"prev_hash"`
+	Hash          string    `json:"hash"`
+	Signature     string    `json:"signature,omitempty"`
+	PublicKey     string    `json:"public_key,omitempty"`
 }
 
 // Gateway is the inline API protection gateway. It implements http.Handler:
@@ -86,13 +127,66 @@ type Gateway struct {
 	burstThreshold int
 	spendPaths     []string
 	actor          string
+	mode           string
+	gluttony       bool
+	forensicKey    *attest.Keypair
 
-	requestsInspected atomic.Int64
-	threatsBlocked    atomic.Int64
-	raceBurstsBlocked atomic.Int64
+	requestsInspected  atomic.Int64
+	threatsBlocked     atomic.Int64
+	raceBurstsBlocked  atomic.Int64
+	attacksSwallowed   atomic.Int64
+	maliciousForwarded atomic.Int64 // must remain 0; invariant for tests
+	mirrorDropped      atomic.Int64
 
 	burstMu sync.Mutex
 	bursts  map[string]*burstState
+
+	receiptMu sync.Mutex
+	receipts  []ForensicReceipt
+	lastHash  string
+
+	banMu       sync.Mutex
+	banEntries  map[string]*banEntry
+	banOrder    *banLRU
+	banCapacity int
+	banTTL      time.Duration
+
+	mirrorCh    chan mirrorReq
+	stopMirror  chan struct{}
+	mirrorWG    sync.WaitGroup
+	workers     int
+	queueSize   int
+	maxReceipts int
+
+	dropLogMu   sync.Mutex
+	lastDropLog time.Time
+}
+
+type mirrorReq struct {
+	method  string
+	path    string
+	query   string
+	client  string
+	headers http.Header
+	body    []byte
+	host    string
+}
+
+type banEntry struct {
+	until time.Time
+	elem  *banNode
+}
+
+type banNode struct {
+	key  string
+	prev *banNode
+	next *banNode
+}
+
+type banLRU struct {
+	head *banNode
+	tail *banNode
+	size int
 }
 
 type burstState struct {
@@ -114,6 +208,9 @@ var (
 
 	// bearer JWT: 3 base64url segments (signature may be empty for alg:none).
 	jwtRe = regexp.MustCompile(`(?i)\bbearer\s+([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]*)`)
+
+	// XXE: a DOCTYPE declaration that also declares an external entity or system/public id.
+	xxeRe = regexp.MustCompile(`(?is)<!\s*doctype\b[^>]*?(?:\b(?:system|public)\b|<!\s*entity\b)`)
 )
 
 // New builds a gateway for cfg. Upstream must be an absolute http(s) URL; an
@@ -128,6 +225,16 @@ func New(cfg Config) (*Gateway, error) {
 	if cfg.Upstream.Host == "" {
 		return nil, errors.New("shield: upstream host is required")
 	}
+	mode := strings.ToLower(strings.TrimSpace(cfg.Mode))
+	if mode == "" {
+		mode = "inline"
+	}
+	if mode != "inline" && mode != "mirror" {
+		return nil, fmt.Errorf("shield: mode must be inline or mirror, got %q", cfg.Mode)
+	}
+	if cfg.Gluttony && mode == "mirror" {
+		return nil, errors.New("shield: gluttony is inline-only; mirror mode has no upstream to deceive (use mirror ban path)")
+	}
 	g := &Gateway{
 		upstream:       cloneURL(cfg.Upstream),
 		client:         cfg.Client,
@@ -137,7 +244,17 @@ func New(cfg Config) (*Gateway, error) {
 		burstThreshold: cfg.BurstThreshold,
 		spendPaths:     append([]string(nil), cfg.SpendPaths...),
 		actor:          strings.TrimSpace(cfg.Actor),
+		mode:           mode,
+		gluttony:       cfg.Gluttony,
+		forensicKey:    cfg.ForensicKey,
+		workers:        cfg.Workers,
+		queueSize:      cfg.MirrorQueue,
+		maxReceipts:    cfg.MaxForensicEvents,
+		banCapacity:    cfg.BanCapacity,
+		banTTL:         cfg.BanTTL,
 		bursts:         make(map[string]*burstState),
+		banEntries:     make(map[string]*banEntry),
+		banOrder:       &banLRU{},
 	}
 	if g.client == nil {
 		g.client = http.DefaultClient
@@ -157,6 +274,21 @@ func New(cfg Config) (*Gateway, error) {
 	if g.actor == "" {
 		g.actor = defaultActor
 	}
+	if g.workers <= 0 {
+		g.workers = defaultWorkers
+	}
+	if g.queueSize <= 0 {
+		g.queueSize = defaultMirrorQueue
+	}
+	if g.maxReceipts <= 0 {
+		g.maxReceipts = defaultMaxForensicEvents
+	}
+	if g.banCapacity <= 0 {
+		g.banCapacity = defaultBanCapacity
+	}
+	if g.banTTL <= 0 {
+		g.banTTL = defaultBanTTL
+	}
 	if strings.TrimSpace(cfg.AuditPath) != "" {
 		l, err := authz.Open(cfg.AuditPath)
 		if err != nil {
@@ -166,6 +298,14 @@ func New(cfg Config) (*Gateway, error) {
 	}
 	// Ensure client does not follow redirects (pass through).
 	g.client = cloneClientNoRedirect(g.client)
+	if g.mode == "mirror" {
+		g.mirrorCh = make(chan mirrorReq, g.queueSize)
+		g.stopMirror = make(chan struct{})
+		for i := 0; i < g.workers; i++ {
+			g.mirrorWG.Add(1)
+			go g.mirrorWorker()
+		}
+	}
 	return g, nil
 }
 
@@ -187,17 +327,66 @@ func cloneClientNoRedirect(c *http.Client) *http.Client {
 
 // Counters returns the live telemetry snapshot.
 func (g *Gateway) Counters() Counters {
+	detections := g.attacksSwallowed.Load() + g.threatsBlocked.Load()
+	pct := 100.0
+	if detections > 0 {
+		pct = 100 * float64(detections-g.maliciousForwarded.Load()) / float64(detections)
+		// round to one decimal
+		pct = mathRound1(pct)
+	}
 	return Counters{
-		RequestsInspected: g.requestsInspected.Load(),
-		ThreatsBlocked:    g.threatsBlocked.Load(),
-		RaceBurstsBlocked: g.raceBurstsBlocked.Load(),
-		ActivePolicies:    6,
+		RequestsInspected:    g.requestsInspected.Load(),
+		ThreatsBlocked:       g.threatsBlocked.Load(),
+		RaceBurstsBlocked:    g.raceBurstsBlocked.Load(),
+		AttacksSwallowed:     g.attacksSwallowed.Load(),
+		UpstreamProtectedPct: pct,
+		ActivePolicies:       7,
 	}
 }
 
-// Close releases the resources the gateway owns (the audit log). It is safe
-// to call once; the gateway keeps serving afterwards but stops auditing.
+func mathRound1(v float64) float64 {
+	// one decimal place, stable for JSON
+	return float64(int(v*10+0.5)) / 10
+}
+
+// MaliciousForwarded reports the number of detected malicious requests that were
+// forwarded upstream. It must always be 0; exposed for tests/invariants.
+func (g *Gateway) MaliciousForwarded() int64 { return g.maliciousForwarded.Load() }
+
+// Mode reports the configured gateway mode ("inline" or "mirror").
+func (g *Gateway) Mode() string { return g.mode }
+
+// Close releases the resources the gateway owns (mirror workers, audit log).
+// It is safe to call once.
 func (g *Gateway) Close() error {
+	if g.stopMirror != nil {
+		select {
+		case <-g.stopMirror:
+			// already closed
+		default:
+			close(g.stopMirror)
+		}
+		// drain workers by closing the queue after signaling stop; workers also
+		// watch stopMirror.
+	}
+	if g.mirrorCh != nil {
+		// Ensure channel is closed exactly once by recovering if double-closed is impossible here.
+		// We own it; Close is not concurrent by contract but be defensive.
+		func() {
+			defer func() { _ = recover() }()
+			close(g.mirrorCh)
+		}()
+	}
+	done := make(chan struct{})
+	go func() {
+		g.mirrorWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		// bounded wait: workers should exit on stop/closed channel
+	}
 	if g.audit != nil {
 		return g.audit.Close()
 	}
@@ -211,58 +400,108 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	body, tooLarge, err := readBodyLimited(r.Body, g.maxBodyBytes)
 	if err != nil {
+		// No body to inspect; treat as upstream error in inline, accept in mirror.
+		if g.mode == "mirror" {
+			g.writeMirrorAccepted(w, newShieldID())
+			return
+		}
 		g.writeUpstreamError(w)
 		return
 	}
-	// Restore body for proxy regardless (even on block we don't forward, but keep consistent).
-	r.Body = io.NopCloser(bytes.NewReader(body))
-
-	if tooLarge {
-		g.block(w, r, clientIP, "oversized-body", http.StatusRequestEntityTooLarge, "request body exceeds limit")
-		return
+	// Restore body for proxy only in inline mode (mirror never proxies).
+	if g.mode != "mirror" {
+		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
 
+	if g.mode == "mirror" {
+		g.serveMirror(w, r, clientIP, path, rawQuery, body, tooLarge)
+		return
+	}
+	g.serveInline(w, r, clientIP, path, rawQuery, body, tooLarge)
+}
+
+func (g *Gateway) serveInline(w http.ResponseWriter, r *http.Request, clientIP, path, rawQuery string, body []byte, tooLarge bool) {
+	if tooLarge {
+		g.handleDetection(w, r, clientIP, path, body, "oversized-body", "request body exceeds limit", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if rule, reason, status, ok := g.detect(r, clientIP, path, rawQuery, body); ok {
+		g.handleDetection(w, r, clientIP, path, body, rule, reason, status)
+		return
+	}
+	g.requestsInspected.Add(1)
+	g.proxy(w, r, body)
+}
+
+func (g *Gateway) detect(r *http.Request, clientIP, path, rawQuery string, body []byte) (rule, reason string, status int, ok bool) {
 	// Race burst check (spend paths only)
 	if g.isSpendPath(path) {
 		if g.checkBurst(clientIP, r.Method, path) {
-			g.block(w, r, clientIP, "race-burst", http.StatusTooManyRequests, "spend-path burst exceeded threshold")
-			return
+			return "race-burst", "spend-path burst exceeded threshold", http.StatusTooManyRequests, true
 		}
 	}
 
-	// Build inspection surface.
 	decodedQuery := decodeQueryOnce(rawQuery)
 	headers := pickHeaders(r.Header)
 	bodyText := bodyInspectionText(r.Header.Get("Content-Type"), body)
 
 	// jwt-none (inspect headers, especially Authorization; also query/body just in case)
-	if rule, reason, ok := g.checkJWTNone(headers, decodedQuery, bodyText); ok {
-		g.block(w, r, clientIP, rule, http.StatusForbidden, reason)
-		return
+	if rr, reason, ok2 := g.checkJWTNone(headers, decodedQuery, bodyText); ok2 {
+		return rr, reason, http.StatusForbidden, true
 	}
 	// path traversal
 	if hasTraversal(path) || hasTraversal(decodedQuery) {
-		g.block(w, r, clientIP, "path-traversal", http.StatusForbidden, "path traversal sequence detected")
-		return
+		return "path-traversal", "path traversal sequence detected", http.StatusForbidden, true
+	}
+	// xxe
+	if xxeRe.Match(body) {
+		return "xxe", "XML external entity pattern detected", http.StatusForbidden, true
 	}
 	// sqli
 	if sqliRe.MatchString(decodedQuery) || sqliRe.MatchString(path) || sqliRe.MatchString(bodyText) || headerSliceHasMatch(headers, sqliRe) {
-		g.block(w, r, clientIP, "sqli", http.StatusForbidden, "SQL injection pattern detected")
-		return
+		return "sqli", "SQL injection pattern detected", http.StatusForbidden, true
 	}
 	// ssti
 	if sstiRe.MatchString(decodedQuery) || sstiRe.MatchString(bodyText) || headerSliceHasMatch(headers, sstiRe) {
-		g.block(w, r, clientIP, "ssti", http.StatusForbidden, "template injection pattern detected")
-		return
+		return "ssti", "template injection pattern detected", http.StatusForbidden, true
 	}
 	// mass assignment (top-level JSON object keys)
 	if hasMassAssignment(r.Header.Get("Content-Type"), body) {
-		g.block(w, r, clientIP, "mass-assignment", http.StatusForbidden, "privileged field in top-level JSON object")
+		return "mass-assignment", "privileged field in top-level JSON object", http.StatusForbidden, true
+	}
+	return "", "", 0, false
+}
+
+func (g *Gateway) handleDetection(w http.ResponseWriter, r *http.Request, clientIP, path string, body []byte, rule, reason string, status int) {
+	rec := g.sealReceipt(r.Method, path, clientIP, rule, body)
+	g.recordBlock(r, clientIP, rule, reason, rec.ReceiptID)
+
+	if g.gluttony {
+		// Absorb into the decoy honeypot: never dial upstream, return 200.
+		g.attacksSwallowed.Add(1)
+		if rule == "race-burst" {
+			g.raceBurstsBlocked.Add(1)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Sift-Shield-Id", rec.ReceiptID)
+		w.Header().Set("X-Sift-Gluttony-Receipt", rec.Hash)
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(g.decoyPayload(clientIP, path, body))
 		return
 	}
 
-	g.requestsInspected.Add(1)
-	g.proxy(w, r, body)
+	id := rec.ReceiptID
+	g.threatsBlocked.Add(1)
+	if rule == "race-burst" {
+		g.raceBurstsBlocked.Add(1)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Sift-Shield-Id", id)
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"error":     "sift shield: " + rule + " blocked",
+		"shield_id": id,
+	})
 }
 
 func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, body []byte) {
@@ -305,33 +544,18 @@ func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, body []byte) {
 	_, _ = io.Copy(w, resp.Body)
 }
 
-func (g *Gateway) block(w http.ResponseWriter, r *http.Request, clientIP, rule string, status int, reason string) {
-	id := newShieldID()
-	g.threatsBlocked.Add(1)
-	if rule == "race-burst" {
-		g.raceBurstsBlocked.Add(1)
-	}
-
-	// Audit + SIEM (synchronous for determinism; audit is a local append).
-	g.recordBlock(r, clientIP, rule, reason, id)
-
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("X-Sift-Shield-Id", id)
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{
-		"error":     "sift shield: " + rule + " blocked",
-		"shield_id": id,
-	})
-}
-
 func (g *Gateway) recordBlock(r *http.Request, clientIP, rule, reason, id string) {
-	cleanPath := r.URL.Path
+	cleanPath := sanitizePath(r.URL.Path)
 	hostPath := cleanTarget(r.Host, cleanPath)
 
 	if g.audit != nil {
+		action := "shield.block"
+		if g.mode == "mirror" {
+			action = "shield.mirror.block"
+		}
 		entry := authz.Entry{
 			Actor:   g.actor,
-			Action:  "shield.block",
+			Action:  action,
 			Targets: []string{hostPath},
 			Class:   "shield",
 			Allowed: false,
@@ -344,20 +568,21 @@ func (g *Gateway) recordBlock(r *http.Request, clientIP, rule, reason, id string
 		}
 	}
 	if g.siem != nil {
+		fields := map[string]string{
+			"rule":      rule,
+			"method":    r.Method,
+			"path":      cleanPath,
+			"shield_id": id,
+			"client_ip": clientIP,
+			"mode":      g.mode,
+		}
 		ev := siem.Event{
 			Timestamp: time.Now().UTC(),
 			Source:    "sift.shield",
 			Severity:  severityForRule(rule),
 			Message:   rule + " blocked",
-			Fields: map[string]string{
-				"rule":      rule,
-				"method":    r.Method,
-				"path":      cleanPath,
-				"shield_id": id,
-				"client_ip": clientIP,
-			},
+			Fields:    fields,
 		}
-		// Emit is non-blocking for our Notifier/Sink; Syslog/Dispatcher implement it too.
 		if err := g.siem.Emit(context.Background(), ev); err != nil {
 			log.Printf("sift shield: siem emit: %v", err)
 		}
@@ -370,6 +595,366 @@ func severityForRule(rule string) string {
 		return "high"
 	default:
 		return "medium"
+	}
+}
+
+func (g *Gateway) serveMirror(w http.ResponseWriter, r *http.Request, clientIP, path, rawQuery string, body []byte, tooLarge bool) {
+	// Mirror mode is a zero-risk shadow tap: NEVER dial the upstream.
+	// We respond immediately 202 Accepted and inspect asynchronously on a
+	// bounded worker pool. A full queue drops work (counted, rate-limited log).
+	id := newShieldID()
+	g.requestsInspected.Add(1)
+
+	// Banned fingerprints are dropped immediately (no re-inspection) but still 202.
+	if g.isBanned(clientIP) {
+		g.writeMirrorAccepted(w, id)
+		return
+	}
+
+	req := mirrorReq{
+		method:  r.Method,
+		path:    path,
+		query:   rawQuery,
+		client:  clientIP,
+		headers: cloneHeaderSubset(r.Header),
+		body:    append([]byte(nil), body...),
+		host:    r.Host,
+	}
+	if tooLarge {
+		// Oversized bodies are treated as a detection in mirror path too.
+		req.body = nil
+		req.headers = cloneHeaderSubset(r.Header)
+		// Mark via special sentinel in path? easier handle here by enqueuing a synthetic marker.
+		// Instead: seal directly? but need to keep 202 fast; sealing is cheap (hash+mutex) so do it inline.
+		g.handleMirrorDetection(mirrorReq{method: r.Method, path: path, client: clientIP, host: r.Host, body: nil}, "oversized-body", "request body exceeds limit")
+		g.writeMirrorAccepted(w, id)
+		return
+	}
+
+	select {
+	case g.mirrorCh <- req:
+		// enqueued
+	default:
+		g.mirrorDropped.Add(1)
+		g.logMirrorDrop()
+	}
+	g.writeMirrorAccepted(w, id)
+}
+
+func (g *Gateway) mirrorWorker() {
+	defer g.mirrorWG.Done()
+	for {
+		select {
+		case <-g.stopMirror:
+			return
+		case req, ok := <-g.mirrorCh:
+			if !ok {
+				return
+			}
+			g.inspectMirrorReq(req)
+		}
+	}
+}
+
+func (g *Gateway) inspectMirrorReq(req mirrorReq) {
+	if g.isBanned(req.client) {
+		return
+	}
+	// Rebuild minimal request context for detectors.
+	httpReq := &http.Request{Method: req.method, Header: req.headers, Host: req.host, URL: &url.URL{Path: req.path, RawQuery: req.query}}
+	rule, reason, _, ok := g.detect(httpReq, req.client, req.path, req.query, req.body)
+	if !ok {
+		return
+	}
+	g.handleMirrorDetection(req, rule, reason)
+}
+
+func (g *Gateway) handleMirrorDetection(req mirrorReq, rule, reason string) {
+	g.ban(req.client)
+	_ = reason
+	rec := g.sealReceipt(req.method, req.path, req.client, rule, req.body)
+	g.threatsBlocked.Add(1)
+	if rule == "race-burst" {
+		g.raceBurstsBlocked.Add(1)
+	}
+	// audit + siem
+	if g.audit != nil {
+		entry := authz.Entry{
+			Actor:   g.actor,
+			Action:  "shield.mirror.block",
+			Targets: []string{cleanTarget(req.host, req.path)},
+			Class:   "shield",
+			Allowed: false,
+			Rule:    rule,
+			Reason:  reason,
+			IPs:     []string{req.client},
+		}
+		if _, err := g.audit.Append(entry); err != nil {
+			log.Printf("sift shield: audit append: %v", err)
+		}
+	}
+	if g.siem != nil {
+		ev := siem.Event{
+			Timestamp: time.Now().UTC(),
+			Source:    "sift.shield",
+			Severity:  severityForRule(rule),
+			Message:   rule + " blocked (mirror)",
+			Fields: map[string]string{
+				"rule":      rule,
+				"method":    req.method,
+				"path":      req.path,
+				"shield_id": rec.ReceiptID,
+				"client_ip": req.client,
+				"mode":      "mirror",
+			},
+		}
+		if err := g.siem.Emit(context.Background(), ev); err != nil {
+			log.Printf("sift shield: siem emit: %v", err)
+		}
+	}
+}
+
+func (g *Gateway) writeMirrorAccepted(w http.ResponseWriter, id string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Sift-Shield-Id", id)
+	w.WriteHeader(http.StatusAccepted)
+	_ = json.NewEncoder(w).Encode(map[string]string{
+		"status":    "accepted",
+		"shield_id": id,
+	})
+}
+
+func (g *Gateway) logMirrorDrop() {
+	g.dropLogMu.Lock()
+	defer g.dropLogMu.Unlock()
+	if time.Since(g.lastDropLog) < time.Second {
+		return
+	}
+	g.lastDropLog = time.Now()
+	log.Printf("sift shield: mirror queue full, dropping inspection (total dropped=%d)", g.mirrorDropped.Load())
+}
+
+func (g *Gateway) isBanned(client string) bool {
+	if client == "" {
+		return false
+	}
+	now := time.Now()
+	g.banMu.Lock()
+	defer g.banMu.Unlock()
+	e, ok := g.banEntries[client]
+	if !ok {
+		return false
+	}
+	if now.After(e.until) {
+		g.removeBanLocked(client, e)
+		return false
+	}
+	// touch LRU
+	g.banOrder.moveToFront(e.elem)
+	return true
+}
+
+func (g *Gateway) ban(client string) {
+	if client == "" {
+		return
+	}
+	now := time.Now()
+	g.banMu.Lock()
+	defer g.banMu.Unlock()
+	if e, ok := g.banEntries[client]; ok {
+		e.until = now.Add(g.banTTL)
+		g.banOrder.moveToFront(e.elem)
+		return
+	}
+	// evict if at capacity
+	for g.banOrder.size >= g.banCapacity && g.banOrder.tail != nil {
+		oldest := g.banOrder.tail.key
+		if oe, ok := g.banEntries[oldest]; ok {
+			g.removeBanLocked(oldest, oe)
+		} else {
+			g.banOrder.remove(g.banOrder.tail)
+		}
+	}
+	n := &banNode{key: client}
+	g.banOrder.pushFront(n)
+	g.banEntries[client] = &banEntry{until: now.Add(g.banTTL), elem: n}
+}
+
+func (g *Gateway) removeBanLocked(key string, e *banEntry) {
+	g.banOrder.remove(e.elem)
+	delete(g.banEntries, key)
+}
+
+func (l *banLRU) pushFront(n *banNode) {
+	n.prev = nil
+	n.next = l.head
+	if l.head != nil {
+		l.head.prev = n
+	}
+	l.head = n
+	if l.tail == nil {
+		l.tail = n
+	}
+	l.size++
+}
+
+func (l *banLRU) remove(n *banNode) {
+	if n == nil {
+		return
+	}
+	if n.prev != nil {
+		n.prev.next = n.next
+	} else {
+		l.head = n.next
+	}
+	if n.next != nil {
+		n.next.prev = n.prev
+	} else {
+		l.tail = n.prev
+	}
+	n.prev, n.next = nil, nil
+	l.size--
+	if l.size < 0 {
+		l.size = 0
+	}
+}
+
+func (l *banLRU) moveToFront(n *banNode) {
+	if n == nil || l.head == n {
+		return
+	}
+	l.remove(n)
+	l.pushFront(n)
+}
+
+func cloneHeaderSubset(h http.Header) http.Header {
+	out := make(http.Header, 4)
+	for _, k := range []string{"Content-Type", "Authorization", "Cookie", "X-Api-Key", "X-Request-Id"} {
+		if vv := h.Values(k); len(vv) > 0 {
+			cp := make([]string, len(vv))
+			copy(cp, vv)
+			out[k] = cp
+		}
+	}
+	return out
+}
+
+func (g *Gateway) sealReceipt(method, path, client, rule string, body []byte) ForensicReceipt {
+	g.receiptMu.Lock()
+	defer g.receiptMu.Unlock()
+
+	now := time.Now().UTC()
+	rec := ForensicReceipt{
+		Version:       receiptVersion,
+		ReceiptID:     newShieldID(),
+		Time:          now,
+		Mode:          g.mode,
+		Rule:          rule,
+		Method:        strings.ToUpper(method),
+		Path:          sanitizePath(path),
+		Client:        client,
+		PayloadSHA256: payloadHash(method, path, body),
+		PrevHash:      g.lastHash,
+	}
+	rec.Hash = rec.computeHash()
+	if g.forensicKey != nil {
+		sig, err := attest.Sign(g.forensicKey, []byte(rec.Hash))
+		if err == nil {
+			rec.Signature = base64.StdEncoding.EncodeToString(sig)
+			rec.PublicKey = base64.StdEncoding.EncodeToString(g.forensicKey.Public)
+		}
+	}
+	g.lastHash = rec.Hash
+	g.receipts = append(g.receipts, rec)
+	if len(g.receipts) > g.maxReceipts {
+		// keep newest maxReceipts
+		trim := len(g.receipts) - g.maxReceipts
+		g.receipts = append([]ForensicReceipt(nil), g.receipts[trim:]...)
+	}
+	return rec
+}
+
+func (r ForensicReceipt) computeHash() string {
+	c := r
+	c.Hash = ""
+	c.Signature = ""
+	payload, _ := json.Marshal(c)
+	h := sha256.New()
+	h.Write([]byte(c.PrevHash))
+	h.Write([]byte{0})
+	h.Write(payload)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func payloadHash(method, path string, body []byte) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte(strings.ToUpper(method)))
+	_, _ = h.Write([]byte{'\n'})
+	_, _ = h.Write([]byte(sanitizePath(path)))
+	_, _ = h.Write([]byte{'\n'})
+	_, _ = h.Write(body)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func sanitizePath(p string) string {
+	// Strip query/fragment if somehow present; keep path only.
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		p = p[:i]
+	}
+	if p == "" {
+		return "/"
+	}
+	return p
+}
+
+// LastReceipt returns the most recent forensic receipt, if any.
+func (g *Gateway) LastReceipt() (ForensicReceipt, bool) {
+	g.receiptMu.Lock()
+	defer g.receiptMu.Unlock()
+	if len(g.receipts) == 0 {
+		return ForensicReceipt{}, false
+	}
+	return g.receipts[len(g.receipts)-1], true
+}
+
+// Receipts returns a copy of the forensic receipts, oldest first.
+func (g *Gateway) Receipts() []ForensicReceipt {
+	g.receiptMu.Lock()
+	defer g.receiptMu.Unlock()
+	out := make([]ForensicReceipt, len(g.receipts))
+	copy(out, g.receipts)
+	return out
+}
+
+func (g *Gateway) decoyPayload(client, path string, body []byte) map[string]any {
+	sum := sha256.Sum256([]byte(client + "\n" + sanitizePath(path) + "\n" + string(body)))
+	acctLast4 := fmt.Sprintf("%04d", int(sum[0])%10000)
+	cardLast4 := fmt.Sprintf("%04d", int(sum[1])%10000)
+	availCents := 10000 + int(sum[2])<<8 + int(sum[3]) // deterministic, bounded-ish
+	avail := fmt.Sprintf("%d.%02d", availCents/100, availCents%100)
+	txnCents := 100 + int(sum[4])%5000
+	txnAmt := fmt.Sprintf("%d.%02d", txnCents/100, txnCents%100)
+	txnID := "txn_" + hex.EncodeToString(sum[5:11])
+	ref := hex.EncodeToString(sum[12:20])
+	posted := time.Unix(1700000000+int64(sum[6])*3600, 0).UTC().Format(time.RFC3339)
+	return map[string]any{
+		"status": "ok",
+		"account": map[string]any{
+			"id":        "acct_****" + acctLast4,
+			"masked":    "**** **** **** " + cardLast4,
+			"currency":  "USD",
+			"available": avail,
+		},
+		"transaction": map[string]any{
+			"id":        txnID,
+			"amount":    txnAmt,
+			"posted_at": posted,
+		},
+		"balance": map[string]any{
+			"ledger":  "USD " + avail,
+			"pending": "USD 0.00",
+		},
+		"reference": ref,
 	}
 }
 

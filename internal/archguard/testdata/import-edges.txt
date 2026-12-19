@@ -269,6 +269,7 @@ github.com/asadbekabdulboqiyev/sift/internal/scanner/tls -> github.com/asadbekab
 github.com/asadbekabdulboqiyev/sift/internal/scanner/waf -> github.com/asadbekabdulboqiyev/sift/internal/scanner/core
 github.com/asadbekabdulboqiyev/sift/internal/shared -> github.com/asadbekabdulboqiyev/sift/internal/fsutil
 github.com/asadbekabdulboqiyev/sift/internal/shared -> github.com/asadbekabdulboqiyev/sift/internal/scanner/core
+github.com/asadbekabdulboqiyev/sift/internal/shield -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/shield -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/shield -> github.com/asadbekabdulboqiyev/sift/internal/siem
 github.com/asadbekabdulboqiyev/sift/internal/siem -> github.com/asadbekabdulboqiyev/sift/internal/shared
