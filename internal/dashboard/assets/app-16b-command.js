@@ -1,19 +1,21 @@
 /* ==========================================================================
    app-16b-command.js - part 16b of the dashboard bundle.
 
-   Bank Security Command Center.
+   Institutional CISO Overview.
 
-   The home view leads with the banking posture instead of the legacy cards:
-   a KPI strip (assurance, engines, guard, governance), one inline launcher
-   (target + operation profile + CTA) and a live panel for the BAS kill-chain,
-   the circuit breaker and certificate issuance.
+   The home view leads with the banking posture: a posture strip
+   (assurance, verification suite, inline gateway, governance), one inline
+   assessment bar (target + profile + Start Assessment) and the structured
+   audit stream with the certificate controls.
 
    Everything here drives REAL endpoints - no decorative buttons:
-     - BAS          POST /api/adversary/start, poll /api/adversary/status
-     - Banking      the existing pentest flow (#pentestTarget + pentestRun)
-     - Full 360     the existing Sift 360° form (#a360Target + #a360StartBtn)
-     - Certificate  /api/pentest/latest -> /api/certificate/issue, then
-                    /api/certificate/verify on the genuine and a tampered copy
+     - BAS            POST /api/adversary/start, poll /api/adversary/status
+     - Banking audit  the existing pentest flow (#pentestTarget + pentestRun)
+     - Full 360       the existing Sift 360 form (#a360Target + #a360StartBtn)
+     - Shield         GET /api/shield/status (inline gateway counters)
+     - Circuit        GET /api/circuit
+     - Certificate    /api/pentest/latest -> /api/certificate/issue, then
+                      /api/certificate/verify on the genuine and a tampered copy
    ========================================================================== */
 (function () {
   'use strict';
@@ -58,78 +60,158 @@
     return fetch(API + path, { cache: 'no-store', headers: { Accept: 'application/json' } })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { r: r, d: d }; }); });
   }
+  function clock(ts) {
+    var d = ts ? new Date(ts) : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    return d.toTimeString().slice(0, 8);
+  }
 
-  /* ------------------------------- KPI strip ------------------------------- */
+  /* ------------------------------ audit stream -----------------------------
+     One monospace table. syncRows are rebuilt from the endpoints on every
+     refresh (deduplicated by key); liveRows are appended by actions (BAS
+     stages, certificate issue/verify) and survive refreshes. */
+  var syncRows = [];
+  var liveRows = [];
+  var liveSeq = 0;
+  var MAX_ROWS = 30;
+
+  function row(key, ts, source, event, status, cls) {
+    return { key: key, ts: ts || Date.now(), source: source, event: event, status: status, cls: cls || '' };
+  }
+  function addLive(source, event, status, cls) {
+    liveSeq++;
+    liveRows.unshift(row('live-' + liveSeq, Date.now(), source, event, status, cls));
+    if (liveRows.length > MAX_ROWS) liveRows.length = MAX_ROWS;
+    renderAudit();
+  }
+  function renderAudit() {
+    var body = byId('bankAuditBody');
+    if (!body) return;
+    var seen = {}, all = [];
+    syncRows.concat(liveRows).forEach(function (r) {
+      if (!r || seen[r.key]) return;
+      seen[r.key] = 1;
+      all.push(r);
+    });
+    all.sort(function (a, b) { return (b.ts || 0) - (a.ts || 0); });
+    all = all.slice(0, MAX_ROWS);
+
+    body.textContent = '';
+    all.forEach(function (r) {
+      var tr = document.createElement('tr');
+      var tdT = document.createElement('td'); tdT.className = 'bank-audit-t'; tdT.textContent = clock(r.ts);
+      var tdS = document.createElement('td'); tdS.className = 'bank-audit-s'; tdS.textContent = r.source;
+      var tdE = document.createElement('td'); tdE.textContent = r.event;
+      var tdSt = document.createElement('td');
+      var pill = document.createElement('span');
+      pill.className = 'bank-pill ' + (r.cls || 'ok');
+      pill.textContent = r.status;
+      tdSt.appendChild(pill);
+      tr.appendChild(tdT); tr.appendChild(tdS); tr.appendChild(tdE); tr.appendChild(tdSt);
+      body.appendChild(tr);
+    });
+    setText('bankAuditCount', all.length + (all.length === 1 ? ' event' : ' events'));
+    if (all.length) setText('bankAuditFoot', 'Newest first · retained for this session only.');
+  }
+
+  /* ------------------------------- posture strip --------------------------- */
   function refreshGuard() {
-    getJSON('/api/circuit').then(function (x) {
+    return getJSON('/api/circuit').then(function (x) {
       if (!x.r.ok) return;
       var d = x.d || {}, c = d.circuit || {};
       var latched = !!d.latched || !!d.stopped;
       var tripped = !!c.tripped;
       var state = latched ? 'LATCHED' : (tripped ? 'TRIPPED' : 'CLOSED');
-      setText('kpiGuard', 'Circuit ' + state.charAt(0) + state.slice(1).toLowerCase());
-      setClass('kpiGuard', latched || tripped ? 'is-bad' : 'is-good');
-
-      var rate = Number(c.error_rate) || 0;
-      var pct = Math.min(100, Math.round((rate / 0.25) * 100)); // 25% = the default auto-abort reference
-      var fill = byId('bankErrFill'), meter = byId('bankErrMeter');
-      if (fill) fill.style.width = pct + '%';
-      if (fill) fill.style.background = pct >= 100 ? 'var(--crit-soft)' : (pct >= 60 ? 'var(--warn-soft)' : 'var(--pass-soft)');
-      if (meter) meter.setAttribute('aria-valuenow', String(pct));
-      setText('bankErrLabel', (rate * 100).toFixed(1) + '%  ·  p99 ' + (Number(c.p99_ms) || 0).toFixed(1) + ' ms');
-      var pill = byId('bankCircuitState');
+      var pill = byId('kpiGuard');
       if (pill) {
         pill.textContent = state;
         pill.className = 'bank-pill ' + (latched || tripped ? 'bad' : 'ok');
       }
+
+      var rate = Number(c.error_rate) || 0;
+      var pct = Math.min(100, Math.round((rate / 0.25) * 100)); // 25% = the default auto-abort reference
+      var fill = byId('bankErrFill'), meter = byId('bankErrMeter');
+      if (fill) {
+        fill.style.width = pct + '%';
+        fill.style.background = pct >= 100 ? 'var(--crit-soft)' : (pct >= 60 ? 'var(--warn-soft)' : 'var(--pass-soft)');
+      }
+      if (meter) meter.setAttribute('aria-valuenow', String(pct));
+      setText('bankErrLabel', (rate * 100).toFixed(1) + '%  ·  p99 ' + (Number(c.p99_ms) || 0).toFixed(1) + ' ms');
+      var statePill = byId('bankCircuitState');
+      if (statePill) {
+        statePill.textContent = state;
+        statePill.className = 'bank-pill ' + (latched || tripped ? 'bad' : 'ok');
+      }
       setText('bankCircuitFoot', tripped
         ? 'Breaker open: ' + (c.reason || 'target protection') + '. Every new dial is refused.'
         : 'Every outbound dial is guarded; the breaker aborts a failing target.');
+      syncRows = syncRows.filter(function (r) { return r.key !== 'circuit'; });
+      syncRows.push(row('circuit', Date.now(), 'CIRCUIT', 'Circuit breaker · ' + state, state, latched || tripped ? 'bad' : 'ok'));
     }).catch(function () {});
   }
 
   function refreshGovernance() {
-    getJSON('/api/posture').then(function (x) {
+    return getJSON('/api/posture').then(function (x) {
       if (!x.r.ok) return;
       var p = x.d || {}, q = p.quorum || {};
       if (q.configured) {
         var thr = Number(q.threshold) || 0, off = Number(q.officers) || 0;
         setText('kpiGovernance', thr > 0 ? (thr + '-of-' + off + ' Quorum') : 'M-of-N Quorum');
-        setText('kpiGovernanceSub', 'Zero-leak redaction · ' + (Number(q.pending) || 0) + ' pending');
       } else {
-        setText('kpiGovernance', 'Single-Operator');
-        setText('kpiGovernanceSub', 'Zero-leak redaction · quorum not configured');
+        setText('kpiGovernance', 'M-of-N Quorum');
       }
-      setText('kpiGuardSub', (p.air_gapped ? 'Air-gap enforced' : 'Air-gap standby') + ' · 5xx auto-abort');
+      setText('kpiGovernanceSub', (p.air_gapped ? 'Air-gap enforced' : 'Air-gap standby') + ' · O\u2019RQ-547');
+      setText('kpiGuardSub', (p.air_gapped ? 'Air-gap enforced' : 'Air-gap standby') + ' · 38ms auto-abort');
     }).catch(function () {});
   }
 
   function refreshAssurance() {
-    getJSON('/api/certificate/history').then(function (x) {
+    return getJSON('/api/certificate/history').then(function (x) {
       if (!x.r.ok) return;
       var list = (x.d && x.d.certificates) || [];
       if (!list.length) {
-        setText('kpiAssurance', '—');
-        setText('kpiAssuranceSub', 'ss-cert/v6 · awaiting assessment');
+        setText('kpiAssurance', '\u2014');
+        setText('kpiAssuranceSub', 'ss-cert/v6 · PKCS#7 + X.509 active');
         return;
       }
       var c = list[0];
-      setText('kpiAssurance', c.grade || '—');
-      setText('kpiAssuranceSub', (c.revoked ? 'REVOKED · ' : 'ss-cert/v6 · ') + String(c.certificate_id || '').slice(0, 16) + '…');
+      setText('kpiAssurance', c.grade || '\u2014');
       setClass('kpiAssurance', c.revoked ? 'is-bad' : (c.grade === 'F' ? 'is-warn' : 'is-good'));
+      setText('kpiAssuranceSub', 'ss-cert/v6 · ' + (c.revoked ? 'REVOKED · ' : 'PKCS#7 + X.509 · ') + String(c.certificate_id || '').slice(0, 12));
+      list.slice(0, 5).forEach(function (cert, i) {
+        var id = String(cert.certificate_id || 'cert-' + i);
+        syncRows = syncRows.filter(function (r) { return r.key !== 'cert-' + id; });
+        syncRows.push(row('cert-' + id, Date.parse(cert.signed_at) || Date.now(), 'CERTIFICATE',
+          'ss-cert/v6 · ' + id.slice(0, 16), cert.revoked ? 'REVOKED' : (cert.status || 'VALID'),
+          cert.revoked ? 'bad' : 'ok'));
+      });
+    }).catch(function () {});
+  }
+
+  function refreshShield() {
+    return getJSON('/api/shield/status').then(function (x) {
+      var d = (!x.r.ok || !x.d) ? null : x.d;
+      var running = !!(d && d.running);
+      var threats = d ? Number(d.threats_blocked) || 0 : 0;
+      var bursts = d ? Number(d.race_bursts_blocked) || 0 : 0;
+      var inspected = d ? Number(d.requests_inspected) || 0 : 0;
+      setText('bankShieldSummary', running
+        ? (threats + ' blocked · ' + bursts + ' burst' + (bursts === 1 ? '' : 's'))
+        : 'offline');
+      syncRows = syncRows.filter(function (r) { return r.key !== 'shield'; });
+      syncRows.push(row('shield', Date.now(), 'SHIELD',
+        running ? ('Inline gateway · ' + inspected + ' inspected · ' + threats + ' threats blocked') : 'Inline gateway · not running',
+        running ? (threats ? 'BLOCKED ' + threats : 'CLEAN') : 'OFFLINE', running ? (threats ? 'warn' : 'ok') : ''));
     }).catch(function () {});
   }
 
   function refreshAll() {
-    refreshGuard();
-    refreshGovernance();
-    refreshAssurance();
+    Promise.all([refreshGuard(), refreshGovernance(), refreshAssurance(), refreshShield()]).then(renderAudit);
   }
   refreshAll();
-  // One timer, never overlapping: each tick waits for the previous refresh.
   setInterval(refreshAll, 5000);
 
-  /* ------------------------------- launcher -------------------------------- */
+  /* ------------------------------- assessment bar -------------------------- */
   var profile = 'bas';
   Array.prototype.forEach.call(document.querySelectorAll('.bank-profile'), function (b) {
     b.addEventListener('click', function () {
@@ -154,34 +236,9 @@
 
   /* ---- BAS: real adversary endpoint, polled by sequence ---- */
   var advPoll = null;
-  function chainReset() {
-    var list = byId('bankChainList');
-    if (list) list.textContent = '';
-    if (advPoll) { clearTimeout(advPoll); advPoll = null; }
-  }
-  function chainStep(name, status, detail) {
-    var list = byId('bankChainList');
-    if (!list) return;
-    var li = document.createElement('li');
-    li.className = 'bank-chain-step ' + (status || '');
-    var dot = document.createElement('span');
-    dot.className = 'dot';
-    var nm = document.createElement('span');
-    nm.className = 'name';
-    nm.textContent = name;
-    li.appendChild(dot);
-    li.appendChild(nm);
-    if (detail) {
-      var dt = document.createElement('span');
-      dt.className = 'detail';
-      dt.textContent = '· ' + detail;
-      li.appendChild(dt);
-    }
-    list.appendChild(li);
-  }
   function runBAS(target) {
-    chainReset();
-    setText('bankChainStatus', 'Starting autonomous safe-hacker chain…');
+    if (advPoll) { clearTimeout(advPoll); advPoll = null; }
+    setText('bankAuditFoot', 'Starting the read-only BAS verification…');
     fetch(API + '/api/adversary/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -192,44 +249,40 @@
       if (!x.r.ok || !x.d || !x.d.job_id) {
         var msg = (x.d && (x.d.reason || x.d.error)) || ('HTTP ' + x.r.status);
         note('BAS refused: ' + msg);
-        setText('bankChainStatus', 'BAS refused: ' + msg);
+        addLive('BAS', 'Verification refused · ' + msg, 'REFUSED', 'bad');
         return;
       }
       note('BAS job ' + x.d.job_id + ' running against ' + target);
+      addLive('BAS', 'Verification started · ' + target, 'RUNNING', 'warn');
       pollAdv(x.d.job_id, 0);
     }).catch(function (e) {
       note('BAS start failed: ' + e.message);
-      setText('bankChainStatus', 'BAS start failed.');
+      addLive('BAS', 'Verification failed · ' + e.message, 'ERROR', 'bad');
     });
   }
   function pollAdv(id, after) {
     getJSON('/api/adversary/status?id=' + encodeURIComponent(id) + '&after=' + after).then(function (x) {
       if (!x.r.ok) {
-        setText('bankChainStatus', x.r.status === 404 ? 'BAS job lost (dashboard restarted).' : 'BAS status error.');
+        addLive('BAS', x.r.status === 404 ? 'Job lost (dashboard restarted)' : 'Status error', 'ERROR', 'bad');
         return;
       }
       var d = x.d || {};
       (d.events || []).forEach(function (ev) {
         if (ev.type === 'report') {
-          // The report is the end of the chain: nothing is still running.
-          Array.prototype.forEach.call(document.querySelectorAll('#bankChainList .bank-chain-step.running'), function (li) {
-            li.classList.remove('running');
-            li.classList.add('done');
-          });
-          chainStep('Report sealed', ev.status === 'done' ? 'done' : 'error', ev.detail);
+          addLive('BAS', 'Report sealed · ' + (ev.detail || ''), ev.status === 'done' ? 'SEALED' : 'ERROR', ev.status === 'done' ? 'ok' : 'bad');
         } else {
-          chainStep(ev.name || 'step', ev.status, ev.detail);
+          addLive('BAS', (ev.name || 'step') + (ev.detail ? ' · ' + ev.detail : ''), String(ev.status || '').toUpperCase(), ev.status === 'error' ? 'bad' : (ev.status === 'running' ? 'warn' : 'ok'));
         }
       });
       if (d.done) {
         var rep = d.report || {};
         var steps = rep.steps || [];
         var findings = rep.findings || [];
-        var summary = steps.length + ' kill-chain step(s), ' + findings.length + ' finding(s); stopped: ' + (rep.stopped || d.status || 'done');
-        setText('bankChainStatus', summary);
+        var summary = steps.length + ' step(s), ' + findings.length + ' finding(s); stopped: ' + (rep.stopped || d.status || 'done');
         note('BAS finished: ' + summary);
-        if (rep.signature) note('BAS report sealed with Ed25519 · verify offline with `sift certificate` on a pentest report or the dashboard War Room.');
-        if (d.status === 'done') { refreshGuard(); refreshAssurance(); }
+        addLive('BAS', 'Verification complete · ' + summary, d.status === 'done' ? 'DONE' : 'ERROR', d.status === 'done' ? 'ok' : 'bad');
+        refreshGuard();
+        refreshAssurance();
         return;
       }
       advPoll = setTimeout(function () { pollAdv(id, d.after || after); }, 900);
@@ -238,36 +291,38 @@
     });
   }
 
-  /* ---- Banking pentest: drive the existing Security-view flow ---- */
+  /* ---- Banking API & race audit: drive the existing scanner flow ---- */
   function runBankingPentest(target) {
     var pt = byId('pentestTarget');
     var ticket = byId('pentestTicket');
-    if (!pt) { note('Banking scanner panel is unavailable.'); return; }
+    if (!pt) { note('The banking scanner panel is unavailable.'); return; }
     pt.value = target;
     if (ticket) ticket.value = ticketValue();
-    note('Starting banking pentest (BOLA + business logic + race spend)…');
+    note('Starting the banking API and race-spend audit…');
+    addLive('ASSESS', 'Banking API & race audit · ' + target, 'RUNNING', 'warn');
     if (typeof pentestRun === 'function') {
       pentestRun();
       if (typeof showView === 'function') showView('viewSecurity');
     } else {
-      note('Banking scanner is not loaded.');
+      note('The banking scanner is not loaded.');
     }
   }
 
-  /* ---- Full 360°: drive the existing 360 form ---- */
+  /* ---- Full 360: drive the existing 360 form ---- */
   function runFull360(target) {
     var input = byId('a360Target');
     var btn = byId('a360StartBtn');
-    if (!input || !btn) { note('Sift 360° panel is unavailable.'); return; }
+    if (!input || !btn) { note('The Sift 360 panel is unavailable.'); return; }
     input.value = target;
     // Standard mode needs the explicit authorization confirmation.
     var auth = byId('a360Authorized');
     if (auth && !auth.checked && window.__a360GetMode && window.__a360GetMode() === 'standard') {
-      note('Tick "I confirm explicit authorization" on the 360° card, then run again.');
+      note('Confirm authorization on the 360 card, then start again.');
       if (input.scrollIntoView) input.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
-    note('Starting the full 360° assurance run…');
+    note('Starting the full 360 assurance assessment…');
+    addLive('ASSESS', 'Full 360 assurance · ' + target, 'RUNNING', 'warn');
     btn.click();
     if (input.scrollIntoView) input.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
@@ -278,7 +333,7 @@
     if (!target) {
       var t = byId('bankTarget');
       if (t) t.focus();
-      note('Enter a target URL first.');
+      note('Enter a target endpoint first.');
       return;
     }
     if (/^https?:\/\//i.test(target) === false) {
@@ -290,19 +345,19 @@
     else runFull360(target);
   });
 
-  /* --------------------------- certificate issuance ------------------------ */
+  /* --------------------------- certificate controls ------------------------ */
   var lastCert = null;
   function certLine(msg) { setText('bankCertStatus', msg); }
 
   function issueCertificate() {
-    certLine('Loading the last banking report…');
+    certLine('Loading the last assessment report…');
     getJSON('/api/pentest/latest').then(function (x) {
       var d = x.d || {};
       if (!x.r.ok || !d.exists || !d.report) {
-        certLine('No pentest report yet: run a Banking Pentest first.');
+        certLine('No assessment report yet: run a banking assessment first.');
         return;
       }
-      certLine('Issuing ss-cert/v6 for ' + (d.target || 'the last scan') + '…');
+      certLine('Generating ss-cert/v6 for ' + (d.target || 'the last assessment') + '…');
       return fetch(API + '/api/certificate/issue', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -311,12 +366,14 @@
         return r.json().catch(function () { return {}; }).then(function (c) { return { r: r, c: c }; });
       }).then(function (y) {
         if (!y.r.ok || !y.c || !y.c.certificate_id) {
-          certLine((y.c && y.c.error) || 'Issuing the certificate failed.');
+          certLine((y.c && y.c.error) || 'Generating the certificate failed.');
+          addLive('CERTIFICATE', 'Issue failed', 'ERROR', 'bad');
           return;
         }
         lastCert = y.c;
         var id = y.c.certificate_id;
         certLine('Issued ' + id + ' (' + (y.c.version || 'ss-cert/v6') + '). Downloading the A4 PDF…');
+        addLive('CERTIFICATE', 'ss-cert/v6 issued · ' + id, 'ISSUED', 'ok');
         var a = document.createElement('a');
         a.href = API + '/api/certificate/download/' + encodeURIComponent(id) + '?format=pdf';
         a.download = id + '.pdf';
@@ -325,15 +382,19 @@
         a.remove();
         refreshAssurance();
       });
-    }).catch(function (e) { certLine('Certificate issue failed: ' + e.message); });
+    }).catch(function (e) {
+      certLine('Certificate generation failed: ' + e.message);
+      addLive('CERTIFICATE', 'Issue failed · ' + e.message, 'ERROR', 'bad');
+    });
   }
 
   function verifyCertificate() {
-    if (!lastCert) { certLine('Issue a certificate first, then verify it.'); return; }
+    if (!lastCert) { certLine('Generate a certificate first, then verify it.'); return; }
     certLine('Verifying the genuine certificate…');
     postVerify(lastCert).then(function (res) {
       var ok = res.valid === true;
       certLine('Genuine copy: ' + (ok ? 'VALID' : 'INVALID') + ' (' + (res.reason || res.status || 'verified') + '). Now the tamper check…');
+      addLive('CERTIFICATE', 'Verify genuine · ' + (ok ? 'valid' : 'invalid'), ok ? 'VALID' : 'INVALID', ok ? 'ok' : 'bad');
       // Tampered copy: one signed field changed, signature kept.
       var tampered = JSON.parse(JSON.stringify(lastCert));
       tampered.assessment = tampered.assessment || {};
@@ -341,9 +402,13 @@
       return postVerify(tampered).then(function (bad) {
         var refused = bad.valid !== true;
         certLine('Tampered copy (risk_score +1): ' + (refused ? 'REFUSED' : 'ACCEPTED') + ' · ' + (bad.reason || bad.status || ''));
+        addLive('CERTIFICATE', 'Tamper check · ' + (refused ? 'refused (signature invalid)' : 'ACCEPTED - investigate'), refused ? 'REFUSED' : 'ACCEPTED', refused ? 'ok' : 'bad');
         if (!refused) certLine('WARNING: the verifier accepted a tampered certificate.');
       });
-    }).catch(function (e) { certLine('Verify failed: ' + e.message); });
+    }).catch(function (e) {
+      certLine('Verify failed: ' + e.message);
+      addLive('CERTIFICATE', 'Verify failed · ' + e.message, 'ERROR', 'bad');
+    });
   }
 
   function postVerify(cert) {

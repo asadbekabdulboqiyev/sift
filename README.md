@@ -1,9 +1,9 @@
-# Sift v1.0.0-industrial
+# Sift v1.1.0-institutional
 
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-1.0.0-industrial-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.0-industrial)
+[![Version](https://img.shields.io/badge/Version-1.1.0-institutional-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.1.0-institutional)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -82,7 +82,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 
 ## Overview
 
-**Sift** is the **v1.0.0-industrial Banking & Sovereign Security Assurance Platform**: a self-hostable Go toolkit that measures a system under load, attacks it like an adversary, and seals every result into evidence a third party can verify offline.
+**Sift** is the **v1.1.0-institutional Banking & Sovereign Security Assurance Platform**: a self-hostable Go toolkit that measures a system under load, attacks it like an adversary, and seals every result into evidence a third party can verify offline.
 
 It is built for bank security teams, SOC analysts, QA engineers and auditors who must prove *what was measured, on which target, with which authority, and that nobody edited it afterwards* - on air-gapped networks, with no SaaS dependency.
 
@@ -90,6 +90,7 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 
 - **Load & performance** - multi-protocol high-throughput engine (HTTP/HTTPS, WebSocket, gRPC, TCP, UDP) with profiles, YAML scenarios, SLA/regression gates and a measured 118,487 req/s loopback median on an M2 laptop.
 - **Banking & adversary security** - non-destructive MITRE ATT&CK emulation, BOLA/IDOR, business-logic and ISO 8583 fuzzing, SOAP/WSDL checks, attack-surface drift scheduling, 360 degree audits and a one-command pentest.
+- **Inline API protection** - `sift shield`, a reverse-proxy gateway that blocks synchronized race-spend bursts, injection and parameter tampering (SQLi, SSTI, path traversal, JWT `alg:none`, mass assignment) in real time, records every block in the hash-chained audit trail and dispatches it to SIEM.
 - **Institutional evidence** - VPMP v1 bundles, `ss-cert/v6` certificates (PDF PKCS#7, W3C VC 2.0, X.509), a transparency log with revocation and issuer statements, verified independently by Go, Python and the browser Trust Portal.
 - **Sovereign & HA operations** - M-of-N quorum, Shamir break-glass, air-gap dial guard, mlock, Vault/KMS/HSM signers, PostgreSQL + S3 HA storage, a distributed kill switch, LDAP/SAML SSO, SIEM, SMTP/HMAC alerting and `sift doctor`.
 
@@ -97,7 +98,7 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 
 ## Key Capabilities
 
-### Sift v1.0.0-industrial
+### Sift v1.1.0-institutional
 
 #### 1. Unified high-throughput engine
 - **Zero-allocation hot path:** tiered `sync.Pool` response buffers, recycled request header maps, pooled metric samples and pooled buffer wrappers keep steady-state GC pressure flat at 100k+ RPS.
@@ -122,7 +123,14 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 - **PostgreSQL + S3/MinIO HA storage**, **distributed multi-node kill-switch sync** (an EMERGENCY STOP on one dashboard/master replica stops every replica through shared database state), LDAP/SAML 2.0 SSO.
 - Async SIEM (CEF/syslog), **HMAC-SHA256 signed webhooks / RFC 5321 SMTP alerting**, and **`sift doctor`** pre-flight diagnostics (fd limits, mlock, key permissions, trust store, clock/NTP skew, Vault/PostgreSQL/S3/SIEM reachability).
 
-#### 5. Modern left-rail CISO console
+#### 5. Inline API protection gateway (`sift shield`)
+- Place it in front of a bank API and it inspects every request: `sift shield --listen 127.0.0.1:8443 --upstream http://127.0.0.1:8080`.
+- **Race-spend / double-spend guard:** a sliding-window burst guard keyed by client, method and path blocks synchronized parallel spends on transfer/payment paths (`429`), and the key map is bounded so a spoofed flood cannot grow it.
+- **Injection & tampering filter:** SQLi, SSTI, path traversal, forged `alg:none` JWTs and unauthorized mass-assignment fields (`isAdmin`, `role`, `balance`) are refused before they reach the upstream.
+- **Immutable audit & SIEM:** every block carries an `X-Sift-Shield-Id`, is appended to the hash-chained audit trail (`sift audit`) and is emitted to the configured SIEM sink. Credentials and bodies are never recorded.
+- **Telemetry:** the gateway publishes its counters and the CISO console serves them at `/api/shield/status` (`requests_inspected`, `threats_blocked`, `race_bursts_blocked`, `active_policies`).
+
+#### 6. Modern left-rail CISO console
 - **Tactical Obsidian Dark** and **Swiss-Banking Light** themes with strict token parity: 240 px collapsible navigation rail, sticky command bar with live AIR-GAP/SIGNER/QUORUM/CIRCUIT posture, executive overview, scanner and War Room panels, certificates, governance and admin views.
 
 #### Also on board
@@ -929,9 +937,9 @@ sift pentest --target https://example.com --dry-run
 
 ## Web Dashboard
 
-### Institutional CISO console (v1.0.0-industrial)
+### Institutional CISO console (v1.1.0-institutional)
 
-The dashboard is the operator console of the platform: a left navigation rail (240 px, collapsible to 64 px), a sticky command bar with the live posture (AIR-GAP, SIGNER, QUORUM, CIRCUIT), the workspace pill, a Dark/Light segmented switch and the EMERGENCY STOP, and a 1440 px workspace grid of KPI cards, split forms and live telemetry. The shell keeps every existing panel and binding; the look is Tactical Obsidian Dark or Swiss-Banking Light.
+The dashboard is the operator console of the platform: a left navigation rail (240 px, collapsible to 64 px), a sticky command bar with the operating mode selector (Institutional / Standalone), the live posture (AIR-GAP, SIGNER, QUORUM, CIRCUIT), the workspace pill, a Dark/Light segmented switch and the EMERGENCY STOP, and a 1440 px workspace grid of KPI cards, split forms and live telemetry. The Institutional CISO Overview leads with four posture cards (assurance grade, verification suite, inline gateway & circuit, governance & compliance), one inline assessment bar and a monospace audit stream fed by the certificate history, the shield counters and the live BAS stages. The shell keeps every existing panel and binding; the look is Tactical Obsidian Dark or Swiss-Banking Light.
 
 Sift 360° — 1-Click Security & Capacity Audit
 The dashboard features **Sift 360° — 1-Click Full Audit** with a large target URL input (any `http(s)` target) and mode selection:

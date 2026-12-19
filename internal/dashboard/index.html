@@ -66,7 +66,10 @@
   <div class="shell">
   <div class="header cmdbar">
     <div class="cmdbar-left">
-      <span class="cmd-title" id="cmdTitle">Executive Overview</span>
+      <div class="mode-switch" role="group" aria-label="Operating mode">
+        <button type="button" class="mode-opt active" id="modeBanking" aria-pressed="true" title="Institutional banking mode">Institutional</button>
+        <button type="button" class="mode-opt" id="modeStandalone" aria-pressed="false" title="Standalone mode">Standalone</button>
+      </div>
       <span class="ws-badge" title="Workspace"><span class="ws-badge-k">WS</span><span class="ws-badge-v" id="postureWorkspace">—</span></span>
       <span class="badge badge-idle" id="statusBadge" role="status" aria-live="polite">idle</span>
     </div>
@@ -96,87 +99,96 @@
   <main class="main" id="main">
   <section class="view" id="viewOverview" aria-label="Overview">
 
-  <!-- Bank Security Command Center: the banking posture first, one inline
-       launcher, and the live chain/circuit/certificate panel. The mode switch
-       stays visible in both postures; only .bank-only blocks hide in
-       Standalone Light Mode. -->
+  <!-- Institutional CISO Overview: the banking posture leads the home view.
+       The mode selector lives in the top command bar; .bank-only blocks hide
+       in Standalone. Every panel is fed by a real endpoint. -->
   <section class="bank-cmd" id="bankCommandCenter" aria-labelledby="bankCmdTitle">
     <div class="bank-cmd-head">
       <div class="bank-cmd-title">
-        <p class="page-kicker">Banking &amp; sovereign posture</p>
-        <h1 class="page-title" id="bankCmdTitle">Bank Security Command Center</h1>
+        <p class="page-kicker">Institutional banking posture</p>
+        <h1 class="page-title" id="bankCmdTitle">Institutional CISO Overview</h1>
       </div>
-      <div class="mode-switch" role="group" aria-label="Operating mode">
-        <button type="button" class="mode-opt active" id="modeBanking" aria-pressed="true">Banking &amp; Sovereign Mode</button>
-        <button type="button" class="mode-opt" id="modeStandalone" aria-pressed="false">Standalone Light Mode</button>
-      </div>
+      <span class="bank-posture-tag" id="bankPostureTag">ss-cert/v6 &middot; PKCS#7</span>
     </div>
 
     <div class="bank-kpis bank-only">
       <div class="bank-kpi">
-        <div class="bank-kpi-k">Assurance posture</div>
+        <div class="bank-kpi-k">Assurance grade</div>
         <div class="bank-kpi-v" id="kpiAssurance">&mdash;</div>
-        <div class="bank-kpi-s" id="kpiAssuranceSub">ss-cert/v6 &middot; awaiting assessment</div>
+        <div class="bank-kpi-s" id="kpiAssuranceSub">ss-cert/v6 &middot; PKCS#7 + X.509 active</div>
       </div>
       <div class="bank-kpi">
-        <div class="bank-kpi-k">Banking engines</div>
-        <div class="bank-kpi-v bank-kpi-engines">BAS &middot; BOLA &middot; RACE-SPEND &middot; ISO-8583</div>
+        <div class="bank-kpi-k">Verification suite</div>
+        <div class="bank-kpi-v bank-kpi-engines">BAS &middot; BOLA &middot; Race-Spend &middot; ISO-8583</div>
         <div class="bank-kpi-s">Adversary, authorization, race and payment engines</div>
       </div>
       <div class="bank-kpi">
-        <div class="bank-kpi-k">Protection guard</div>
-        <div class="bank-kpi-v" id="kpiGuard">Circuit Closed</div>
-        <div class="bank-kpi-s" id="kpiGuardSub">Air-gap &middot; 5xx auto-abort</div>
+        <div class="bank-kpi-k">Inline gateway &amp; circuit</div>
+        <div class="bank-kpi-v bank-kpi-inline"><span>Sift Shield</span><span class="bank-pill ok" id="kpiGuard">CLOSED</span></div>
+        <div class="bank-kpi-s" id="kpiGuardSub">38ms auto-abort &middot; air-gap guarded dials</div>
       </div>
       <div class="bank-kpi">
-        <div class="bank-kpi-k">Governance</div>
+        <div class="bank-kpi-k">Governance &amp; compliance</div>
         <div class="bank-kpi-v" id="kpiGovernance">M-of-N Quorum</div>
-        <div class="bank-kpi-s" id="kpiGovernanceSub">Zero-leak redaction</div>
+        <div class="bank-kpi-s" id="kpiGovernanceSub">Air-gap &middot; O&rsquo;RQ-547</div>
       </div>
     </div>
 
     <div class="bank-launch bank-only">
       <div class="bank-launch-row">
-        <label class="sr-only" for="bankTarget">Target URL</label>
+        <label class="sr-only" for="bankTarget">Target endpoint URL</label>
         <input id="bankTarget" class="form-input bank-target" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://bank.example">
-        <div class="bank-profiles" role="group" aria-label="Operation profile">
-          <button type="button" class="bank-profile active" data-profile="bas" aria-pressed="true">Autonomous Safe-Hacker (BAS)</button>
-          <button type="button" class="bank-profile" data-profile="pentest" aria-pressed="false">Banking Pentest (BOLA + BizLogic + Race)</button>
+        <div class="bank-profiles" role="group" aria-label="Assessment profile">
           <button type="button" class="bank-profile" data-profile="full360" aria-pressed="false">Full 360&deg; Assurance</button>
+          <button type="button" class="bank-profile active" data-profile="bas" aria-pressed="true">Read-Only BAS Verification</button>
+          <button type="button" class="bank-profile" data-profile="pentest" aria-pressed="false">Banking API &amp; Race Audit</button>
         </div>
-        <button type="button" class="btn btn-start bank-launch-btn" id="bankLaunchBtn">Execute Banking Assessment</button>
+        <button type="button" class="btn btn-start bank-launch-btn" id="bankLaunchBtn">Start Assessment</button>
       </div>
       <div class="bank-launch-meta">
         <label class="bank-ticket" for="bankTicket">Authorization ticket
           <input id="bankTicket" class="form-input" type="text" placeholder="TICKET-1" autocomplete="off">
         </label>
-        <span id="bankLaunchNote" class="bank-launch-note">Every request passes the dashboard authorization gate and the dial guard.</span>
+        <span id="bankLaunchNote" class="bank-launch-note">Every request passes the authorization gate and the dial guard.</span>
       </div>
     </div>
 
     <div class="bank-ops bank-only">
-      <section class="card bank-op bank-chain" aria-labelledby="bankChainTitle">
-        <div class="card-title" id="bankChainTitle">Live kill-chain</div>
-        <ol class="bank-chain-list" id="bankChainList"></ol>
-        <div class="bank-op-foot" id="bankChainStatus">Idle &mdash; run BAS to see the chain.</div>
-      </section>
-      <section class="card bank-op bank-circuit" aria-labelledby="bankCircuitTitle">
-        <div class="card-title" id="bankCircuitTitle">Circuit breaker</div>
-        <div class="bank-meter" id="bankErrMeter" role="progressbar" aria-label="Observed error rate against the auto-abort reference" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <div class="bank-meter-fill" id="bankErrFill"></div>
+      <section class="card bank-op bank-audit" aria-labelledby="bankAuditTitle">
+        <div class="bank-audit-head">
+          <div class="card-title" id="bankAuditTitle">Audit stream</div>
+          <span class="bank-audit-live" id="bankAuditCount">live</span>
         </div>
-        <div class="bank-op-row"><span class="bank-op-k">Error rate</span><span id="bankErrLabel">&mdash;</span></div>
-        <div class="bank-op-row"><span class="bank-op-k">State</span><span class="bank-pill ok" id="bankCircuitState">CLOSED</span></div>
-        <div class="bank-op-foot" id="bankCircuitFoot">Every outbound dial is guarded; the breaker aborts a failing target.</div>
-      </section>
-      <section class="card bank-op bank-cert" aria-labelledby="bankCertTitle">
-        <div class="card-title" id="bankCertTitle">Certificate issuance</div>
-        <div class="bank-cert-actions">
-          <button type="button" class="btn btn-primary btn-sm" id="bankIssueCert">Issue ss-cert/v6 A4 PDF</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="bankVerifyCert">Verify / Tamper Check</button>
+        <div class="bank-audit-scroll">
+          <table class="bank-audit">
+            <thead>
+              <tr><th scope="col">Time</th><th scope="col">Source</th><th scope="col">Event</th><th scope="col">Status</th></tr>
+            </thead>
+            <tbody id="bankAuditBody"></tbody>
+          </table>
         </div>
-        <div class="bank-op-foot" id="bankCertStatus">Run a banking assessment to have something to certify.</div>
+        <div class="bank-op-foot" id="bankAuditFoot">Waiting for the first event.</div>
       </section>
+      <aside class="bank-side">
+        <section class="card bank-op" aria-labelledby="bankCertTitle">
+          <div class="card-title" id="bankCertTitle">Certificate controls</div>
+          <div class="bank-cert-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="bankIssueCert">Generate ss-cert/v6 PDF</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="bankVerifyCert">Verify Certificate</button>
+          </div>
+          <div class="bank-op-foot" id="bankCertStatus">Run an assessment to have something to certify.</div>
+        </section>
+        <section class="card bank-op" aria-labelledby="bankCircuitTitle">
+          <div class="card-title" id="bankCircuitTitle">Circuit breaker</div>
+          <div class="bank-meter" id="bankErrMeter" role="progressbar" aria-label="Observed error rate against the auto-abort reference" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="bank-meter-fill" id="bankErrFill"></div>
+          </div>
+          <div class="bank-op-row"><span class="bank-op-k">Error rate</span><span id="bankErrLabel">&mdash;</span></div>
+          <div class="bank-op-row"><span class="bank-op-k">State</span><span class="bank-pill ok" id="bankCircuitState">CLOSED</span></div>
+          <div class="bank-op-row"><span class="bank-op-k">Shield</span><span id="bankShieldSummary">offline</span></div>
+          <div class="bank-op-foot" id="bankCircuitFoot">Every outbound dial is guarded; the breaker aborts a failing target.</div>
+        </section>
+      </aside>
     </div>
   </section>
   <section class="card ciso-overview" aria-labelledby="cisoOverviewTitle">

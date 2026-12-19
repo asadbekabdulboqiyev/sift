@@ -23,8 +23,8 @@ var knownCommands = []string{
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan",
 	"authorize", "audit", "healthcheck", "doctor", "keygen", "trust", "verify", "certificate", "audit360", "admin",
-	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack",
-	"test", "secure", "evidence", // alias groups; see commandGroups
+	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack", "shield",
+	"test", "secure", "evidence", "protect", // alias groups; see commandGroups
 	"help", "version",
 }
 
@@ -63,6 +63,10 @@ var commandGroups = map[string]commandGroup{
 	"evidence": {
 		summary:  "cryptographic evidence, baselines and authorization handling",
 		commands: []string{"keygen", "trust", "verify", "certificate", "audit", "authorize", "baseline", "audit360", "translog", "issuer"},
+	},
+	"protect": {
+		summary:  "inline API protection gateway",
+		commands: []string{"shield"},
 	},
 }
 
@@ -185,6 +189,9 @@ func main() {
 			return
 		case "simulate-attack":
 			cmdSimulateAttack()
+			return
+		case "shield":
+			cmdShield()
 			return
 		case "admin":
 			cmdAdmin()

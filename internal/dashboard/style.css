@@ -4429,6 +4429,15 @@ code, kbd, samp, pre, time, .mono, .metrics, .metric, .posture-v, .posture-k,
 .cmdbar-right .emergency-stop { flex: none; }
 .cmdbar-right .conn-label { flex: 0 1 auto; min-width: 0; }
 
+/* Narrow command bar: the posture strip keeps the two safety-critical pills
+   (air-gap, circuit). Signer and quorum stay live in the Governance card and
+   the posture API; dropping them here is what keeps the strip from spilling
+   over the workspace badge and the theme switch at 1280 px. */
+@media (max-width: 1366px) {
+  #posturePillSigner, #posturePillSigner + .cmd-div,
+  #posturePillQuorum, #posturePillQuorum + .cmd-div { display: none; }
+}
+
 /* Segmented theme switch */
 .theme-seg {
   display: inline-flex;
@@ -4586,13 +4595,21 @@ html[data-theme="light"] .theme-seg-light { background: var(--bg-raised); color:
 }
 
 /* ==========================================================================
-   BANK SECURITY COMMAND CENTER - the banking posture leads the home view
+   INSTITUTIONAL CISO OVERVIEW - the banking posture leads the home view
    ========================================================================== */
 .bank-cmd { display: flex; flex-direction: column; gap: 16px; margin-bottom: 20px; }
 .bank-cmd-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .bank-cmd-title .page-title { margin: 2px 0 0; }
+.bank-posture-tag {
+  font-family: var(--font-mono); font-size: 10px; font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--text-secondary); white-space: nowrap;
+  padding: 5px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+}
+
+/* Segmented controls: mode (top command bar) and assessment profile. */
 .mode-switch {
-  display: inline-flex; gap: 2px; padding: 3px;
+  display: inline-flex; gap: 2px; padding: 3px; flex: none;
   border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
   background: var(--bg-elevated);
 }
@@ -4604,6 +4621,7 @@ html[data-theme="light"] .theme-seg-light { background: var(--bg-raised); color:
 .mode-opt.active { background: var(--tint-accent); color: var(--text-primary); }
 .mode-opt:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
 
+/* Posture strip: four institutional cards. */
 .bank-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .bank-kpi {
   padding: 14px 16px; min-width: 0;
@@ -4622,8 +4640,10 @@ html[data-theme="light"] .theme-seg-light { background: var(--bg-raised); color:
 .bank-kpi-v.is-warn { color: var(--warn-soft); }
 .bank-kpi-v.is-bad { color: var(--crit-soft); }
 .bank-kpi-engines { font-size: 13px; letter-spacing: .02em; line-height: 1.5; }
+.bank-kpi-inline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 18px; }
 .bank-kpi-s { margin-top: 6px; font-size: 11px; color: var(--text-secondary); }
 
+/* Inline assessment bar. */
 .bank-launch {
   display: flex; flex-direction: column; gap: 10px; padding: 14px;
   border: 1px solid var(--border-subtle); border-radius: var(--radius);
@@ -4632,7 +4652,7 @@ html[data-theme="light"] .theme-seg-light { background: var(--bg-raised); color:
 .bank-launch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
 .bank-target { flex: 1 1 220px; min-width: 0; height: 42px; }
 .bank-profiles {
-  display: inline-flex; gap: 2px; flex: none; padding: 3px;
+  display: inline-flex; gap: 2px; flex: 0 1 auto; padding: 3px; min-width: 0;
   border: 1px solid var(--border-subtle); border-radius: 6px; background: var(--bg-elevated);
 }
 .bank-profile {
@@ -4648,37 +4668,51 @@ html[data-theme="light"] .theme-seg-light { background: var(--bg-raised); color:
 .bank-ticket .form-input { width: 180px; height: 30px; }
 .bank-launch-note { font-size: 11px; color: var(--text-secondary); }
 
-.bank-ops { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 16px; }
+/* Audit stream + certificate controls. */
+.bank-ops { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; }
+.bank-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .bank-op { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .bank-op-foot { margin-top: auto; font-size: 11px; color: var(--text-secondary); }
 .bank-op-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-secondary); }
 .bank-op-k { font-family: var(--font-mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+
+.bank-audit-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bank-audit-live {
+  font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--text-secondary);
+}
+.bank-audit-scroll { max-height: 260px; overflow: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
+.bank-audit { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 11.5px; }
+.bank-audit thead th {
+  position: sticky; top: 0; z-index: 1; text-align: left;
+  font-size: 9.5px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--text-secondary); background: var(--bg-elevated);
+  padding: 6px 10px; border-bottom: 1px solid var(--border-subtle);
+}
+.bank-audit td { padding: 5px 10px; border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); vertical-align: middle; }
+.bank-audit tbody tr:last-child td { border-bottom: 0; }
+.bank-audit-t { color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bank-audit-s { color: var(--text-secondary); white-space: nowrap; font-size: 10px; letter-spacing: .06em; }
+
 .bank-pill {
   font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: .06em;
-  padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-subtle);
+  padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-subtle); white-space: nowrap;
 }
 .bank-pill.ok { background: var(--tint-pass); color: var(--pass-soft); border-color: color-mix(in srgb, var(--pass-soft) 30%, transparent); }
 .bank-pill.warn { background: var(--tint-warn); color: var(--warn-soft); border-color: color-mix(in srgb, var(--warn-soft) 30%, transparent); }
 .bank-pill.bad { background: var(--tint-crit); color: var(--crit-soft); border-color: color-mix(in srgb, var(--crit-soft) 30%, transparent); }
+
 .bank-meter { height: 8px; border-radius: 999px; overflow: hidden; background: var(--bg-elevated); border: 1px solid var(--border-subtle); }
 .bank-meter-fill { height: 100%; width: 0; background: var(--pass-soft); transition: width .3s ease; }
-.bank-chain-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 190px; overflow: auto; }
-.bank-chain-step { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
-.bank-chain-step .dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--border-strong); flex: none; }
-.bank-chain-step.done .dot { background: var(--pass-soft); border-color: var(--pass-soft); }
-.bank-chain-step.running .dot { background: var(--warn-soft); border-color: var(--warn-soft); }
-.bank-chain-step.error .dot { background: var(--crit-soft); border-color: var(--crit-soft); }
-.bank-chain-step .name { font-family: var(--font-mono); font-size: 11px; }
 .bank-cert-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .bank-cert-actions .btn { text-transform: none; border-radius: 6px; }
 
-/* Standalone Light Mode: the banking blocks step aside, the classic panels stay. */
+/* Standalone: the banking blocks step aside, the classic panels stay. */
 .app[data-mode="standalone"] .bank-only { display: none !important; }
 
 @media (max-width: 1180px) {
   .bank-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bank-ops { grid-template-columns: 1fr; }
-  .bank-launch-row { flex-wrap: wrap; }
   .bank-target { flex-basis: 100%; }
 }
 @media (max-width: 640px) {

@@ -5,6 +5,54 @@ All notable changes to Sift are documented here. This file follows
 versioning. Entries are taken from git tags and commit history; nothing here is
 a promise of future work.
 
+## [1.1.0-institutional] - 2026-12-19
+
+The institutional release: Sift now protects a running API as well as verifying
+it before deployment, and the console is rebuilt as a quiet CISO overview.
+
+### Added
+
+- **Inline API Protection Gateway (`sift shield`, `internal/shield`).** A
+  reverse-proxy gateway placed in front of sensitive APIs:
+  `sift shield --listen 127.0.0.1:8443 --upstream http://127.0.0.1:8080`.
+  - **Race-spend / double-spend guard:** a sliding-window burst guard keyed by
+    client, method and path refuses synchronized parallel spends on
+    transfer/payment paths with `429`; the key map is pruned and capped so a
+    spoofed flood cannot grow it without bound.
+  - **Injection & parameter tampering filter:** SQLi, SSTI, path traversal
+    (including encoded forms), forged `alg:none` JWTs and top-level
+    mass-assignment fields (`isAdmin`, `role`, `balance`) are refused with
+    `403` before reaching the upstream. Benign lookalikes (an amount, an
+    apostrophe in a name) are not blocked.
+  - **Immutable audit & SIEM:** every block carries an `X-Sift-Shield-Id`,
+    is appended to the hash-chained audit trail (`sift audit`) and is emitted
+    to the configured SIEM sink. Query strings, headers and bodies are never
+    recorded.
+  - **Telemetry:** the gateway publishes its counters to
+    `$SIFT_HOME/shield-status.json`; the dashboard serves them at
+    `GET /api/shield/status` (`requests_inspected`, `threats_blocked`,
+    `race_bursts_blocked`, `active_policies`).
+- **Operating mode selector:** `sift-dashboard -mode banking|standalone`
+  (banking default) and `sift run --dashboard --dashboard-mode`; a persisted
+  segmented switch in the command bar only changes what the page shows - every
+  security gate stays armed in both postures.
+- **Institutional CISO Overview:** four posture cards (assurance grade,
+  verification suite, inline gateway & circuit, governance & compliance), one
+  inline assessment bar (`Full 360° Assurance` / `Read-Only BAS Verification` /
+  `Banking API & Race Audit`) and a structured audit stream fed by the
+  certificate history, the shield counters, the circuit state and live BAS
+  stages, with one-click `Generate ss-cert/v6 PDF` and `Verify Certificate`.
+
+### Changed
+
+- Dashboard adversary jobs: `POST /api/adversary/start` and
+  `GET /api/adversary/status` expose the read-only BAS engine to the console
+  (state-changing probes always disabled, pentest authorization gate, guarded
+  transport, shared circuit latch).
+- Header and sidebar polish: the Connected indicator lives in the sidebar
+  footer, the rail header no longer clips the version, and the active stage
+  chip meets WCAG AA in the light theme.
+
 ## [1.0.0-industrial] - 2026-12-19
 
 The first industrial release: one platform for measuring a bank's systems,
