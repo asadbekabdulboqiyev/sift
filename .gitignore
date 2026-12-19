@@ -43,3 +43,6 @@ coverage.out
 
 # Installed JavaScript dependencies are never committed.
 node_modules/
+
+# 1-click offline demo output (regenerate with make demo-industrial).
+demo-artifacts/

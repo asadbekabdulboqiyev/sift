@@ -5,6 +5,88 @@ All notable changes to Sift are documented here. This file follows
 versioning. Entries are taken from git tags and commit history; nothing here is
 a promise of future work.
 
+## [1.0.0-industrial] - 2026-12-19
+
+The first industrial release: one platform for measuring a bank's systems,
+attacking them like an adversary and sealing every result as evidence a third
+party can verify offline. Everything below is in the repository; every older
+format keeps verifying.
+
+### Added
+
+- **Institutional certificates (`ss-cert/v6`, the default).** The signed
+  payload adds an X.500 issuer DN, an RFC 4122 serial, the subject URI with
+  resolved IP and TLS fingerprint, a validity window, the assessment mode, an
+  assurance grade, the regulatory compliance matrix (ISO/IEC 27001:2022,
+  PCI-DSS v4.0, OWASP ASVS 4.0, Data Localization O'RQ-547), quorum officer
+  sign-offs and an RFC 6962-style Merkle root. PDFs carry a native PKCS#7 /
+  CMS detached signature over their `/ByteRange` (`openssl cms -verify`);
+  `sift certificate export` emits a W3C Verifiable Credential 2.0
+  (`eddsa-jcs-2022`) or an RFC 5280 X.509 attestation. The browser Trust
+  Portal and the Python standalone verifier verify v6 too.
+- **Banking security packages.** A BOLA/IDOR differential scanner (second
+  user + unauthenticated replay, fail-closed on 401/403), a financial
+  business-logic fuzzer (hostile amount/currency mutations, multi-step payment
+  flows, OTP evasion), attack-surface drift with a scheduler core, and a
+  banking HTTP transport (mTLS, single-flight OAuth2 refresh, redacted
+  secrets).
+- **Adversary emulation:** `sift simulate-attack` runs a bounded,
+  non-destructive MITRE ATT&CK kill chain with strict same-host containment
+  and a sealed report; `sift run --config` gained the YAML `race_burst`
+  double-spend step; `sift iso8583 decode|fuzz`, SOAP/WSDL checks and the
+  synchronized race-spend detector landed with it.
+- **Quorum and break-glass:** M-of-N Ed25519 approvals over a request digest,
+  enforced for production-tagged load/pentest runs and issuer revocation, plus
+  GF(256) Shamir `split-recovery`/`recover`.
+- **Sovereign controls:** air-gapped dial guard (every block audited),
+  sliding-window circuit breaker with emergency latch, `mlock` hardening,
+  Vault / AWS KMS / PKCS#11 HSM signers, PostgreSQL + S3/MinIO HA storage,
+  LDAP/SAML 2.0 SSO, async SIEM (CEF/syslog), RFC 5321 SMTP and HMAC-SHA256
+  webhook alerting, and `sift doctor` pre-flight diagnostics (fd limits,
+  mlock, key permissions, trust store, clock/NTP skew, `--enterprise` service
+  reachability, `--json`).
+- **Distributed kill switch:** the emergency latch is mirrored through
+  PostgreSQL (`-enterprise-dsn` / `$SIFT_DATABASE_URL`) and polled by every
+  `sift-dashboard` / `sift-master` replica; an EMERGENCY STOP on one replica
+  stops all of them while dials keep reading a single atomic.
+- **Zero-allocation hot path:** tiered `sync.Pool` response buffers plus
+  pooled request header maps, metric samples and buffer wrappers;
+  `BenchmarkEngineHotPathAlloc` and a bounded-allocation test pin the budget.
+- **Institutional CISO console:** the dashboard was rebuilt as a left-rail
+  enterprise console (240 px rail, sticky command bar with live posture, KPI
+  row, split forms/telemetry) in Tactical Obsidian Dark and Swiss-Banking
+  Light with strict token parity, keeping every existing panel, ID and API.
+- **Reproducible builds:** `make repro` / `scripts/repro-build.sh` prove two
+  builds are bit-for-bit identical; in-toto provenance tooling shipped.
+- **Trust Portal:** a zero-backend browser verifier with a faithful QR encoder,
+  byte-exact HTML renderer, multi-part QR reassembly, offline service worker,
+  WCAG AA accessibility, English/Uzbek UI and a threat model;
+  `docs/VERIFIER.html` remains the single-file variant.
+
+### Changed
+
+- The Node-based JavaScript battery of the dashboard is wired into `go test`,
+  so UI regressions fail the Go gate.
+- gosec baseline regenerated with zero frozen findings: any new error-level
+  finding fails CI immediately.
+- The release line moved from `v0.20.2` to `v1.0.0-industrial`; `ss-cert/v1`
+  through `v5`, `vpmp/v1` bundles and every older artifact still verify.
+
+### Fixed
+
+- See `## [Unreleased]` below for the fixes that landed after the tagged
+  history and remain part of this line: the PDF decompression-bomb budget, the
+  O(n^2) JavaScript Merkle verification, the crawl panel ReferenceError, the
+  certificate panel crash on valid responses without `document_sha`, and the
+  tracing middleware's missing `Flush`/`Hijack` forwarding.
+
+### Verification
+
+- `go build ./...`, `go vet ./...`, `go test -race ./...` (95 packages),
+  `golangci-lint run ./...` (0 issues), `make verify`, `make verifier`,
+  `make secrets` and `bash scripts/repro-build.sh` (bit-for-bit identical) all
+  exit 0 on the release commit.
+
 ## [Unreleased]
 
 ### Changed

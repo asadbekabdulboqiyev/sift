@@ -3,7 +3,7 @@
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-1.0.0-industrial-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.20.2)
+[![Version](https://img.shields.io/badge/Version-1.0.0-industrial-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.0-industrial)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -17,7 +17,7 @@
 
 Sift runs load and security checks against systems you own, then seals the results into an offline-verifiable evidence bundle.
 Install all six binaries from a checkout: `./scripts/install-local.sh` (or `make install`). A single `go install .../cmd/sift@latest` installs only `run`; `replay`, `scan`, `dashboard`, `master` and `worker` are separate executables (other options in [Installation](#installation)).
-Try the local demos: `make demo-verified` (seal, verify, tamper, restore) and `make demo-sla` (SLA gate on/off).
+Try the local demos: `make demo-industrial` (one offline command: `sift doctor` -> sealed adversary report -> `ss-cert/v6` PDF/JSON/W3C VC/X.509 bundle + a tampered copy the verifier refuses -> verified load evidence; artefacts land in `demo-artifacts/`), `make demo-verified` (seal, verify, tamper, restore) and `make demo-sla` (SLA gate on/off).
 One SLA-gated flow: `./scripts/one-flow.sh --url http://127.0.0.1:8090/health --p99-ms 2000 --error-pct 5` (the sealed bundle is the evidence; it ends with `SLA: HA/YO'Q`, the measured p99 and the error rate).
 New here? The [Documentation map](#documentation-map) gives one line per document.
 
@@ -82,86 +82,51 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 
 ## Overview
 
-**Sift** is a professional, self-hostable toolkit written in Go for **multi-protocol load testing**, **traffic replay**, **security scanning/pentest workflows**, **verifiable (cryptographically attestable) evidence**, and **planning/triage insights**.
+**Sift** is the **v1.0.0-industrial Banking & Sovereign Security Assurance Platform**: a self-hostable Go toolkit that measures a system under load, attacks it like an adversary, and seals every result into evidence a third party can verify offline.
 
-It is designed for engineers, QA teams, and security practitioners who need a unified CLI/dashboard workflow for performance validation, authorized security assessment, CI quality gates, reproducible evidence, capacity what-if analysis.
+It is built for bank security teams, SOC analysts, QA engineers and auditors who must prove *what was measured, on which target, with which authority, and that nobody edited it afterwards* - on air-gapped networks, with no SaaS dependency.
 
-Sift unifies multiple testing, assessment, and evidence workflows in one toolchain:
+The platform in one line: **measure -> attack -> judge -> seal -> verify**, across four pillars:
 
-- **Performance/load testing:** HTTP/HTTPS, WebSocket, gRPC, TCP, and UDP workloads with configurable profiles and scenarios
-- **Traffic replay:** Re-run captured PCAP/HAR traffic with rate control, filtering, and validation
-- **Security assessment:** TLS/WAF/HTTP scanning, individual scanners, and a multi-phase `pentest` workflow
-- **Capacity planning:** Evidence-based digital-twin fitting (multi-point staircase fit when stages exist) and what-if simulation from completed reports, with explicit extrapolation tiers (a prediction past twice the fitted load is labeled out of distribution, not presented as an ordinary estimate)
-- **Host observability correlation:** Opt-in, aggregate host/runtime snapshots correlated with workload signals (no eBPF loading, no privilege escalation)
-- **Operational visibility:** Real-time web dashboard, metrics endpoints, structured reports, and dashboard **Insights**/**Report** views
-- **Distributed execution:** Master/worker architecture for scaling test generation
-- **Trust and evidence:** Authorization/audit controls and cryptographically verifiable evidence bundles (VPMP v1)
+- **Load & performance** - multi-protocol high-throughput engine (HTTP/HTTPS, WebSocket, gRPC, TCP, UDP) with profiles, YAML scenarios, SLA/regression gates and a measured 118,487 req/s loopback median on an M2 laptop.
+- **Banking & adversary security** - non-destructive MITRE ATT&CK emulation, BOLA/IDOR, business-logic and ISO 8583 fuzzing, SOAP/WSDL checks, attack-surface drift scheduling, 360 degree audits and a one-command pentest.
+- **Institutional evidence** - VPMP v1 bundles, `ss-cert/v6` certificates (PDF PKCS#7, W3C VC 2.0, X.509), a transparency log with revocation and issuer statements, verified independently by Go, Python and the browser Trust Portal.
+- **Sovereign & HA operations** - M-of-N quorum, Shamir break-glass, air-gap dial guard, mlock, Vault/KMS/HSM signers, PostgreSQL + S3 HA storage, a distributed kill switch, LDAP/SAML SSO, SIEM, SMTP/HMAC alerting and `sift doctor`.
 
----
+**Architecture at a glance.** One scenario flows through the engine (pooled transports, per-user sessions and pre-warmed connections, every dial under the guard's authorization and emergency latch); measurements become telemetry and, optionally, Merkle-locked VPMP samples; the assessment layer turns them into scores and findings; the certificate layer signs the result with Ed25519 (`ss-cert/v6`) and can anchor it in an RFC 6962 transparency log; independent verifiers (Go CLI, Python standalone, browser Trust Portal) recompute every claim from the artifact alone. The CLI and the dashboard are two front ends over the same APIs, and enterprise state (quorum, trust, the shared emergency latch, HA storage) lives in the Sift home directory or PostgreSQL.
 
 ## Key Capabilities
 
-### Sift v0.20.2
+### Sift v1.0.0-industrial
 
-Sift 360° — 1-Click Security & Capacity Audit
-Unified 1-click full diagnostic for **any `http(s)` target** with mode selection:
-- **Passive** — non-intrusive checks only (no active load/breaking-point test); capacity is reported as skipped/not measured.
-- **Standard** — requires explicit authorization confirmation and may run an active load/breaking-point test (linear ramp starting at 1 VU, stops at error rate >5% or p99 >2000ms).
+#### 1. Unified high-throughput engine
+- **Zero-allocation hot path:** tiered `sync.Pool` response buffers, recycled request header maps, pooled metric samples and pooled buffer wrappers keep steady-state GC pressure flat at 100k+ RPS.
+- **118,487 req/s** median loopback (100 users, 5 s, demo `/health`, Apple M2; wrk2 194,155, k6 100,014, Locust 3,917 in the same smoke - see [Benchmarks](#benchmarks-same-host-loopback)).
+- mTLS client certificates (PEM/PKCS#12) and a single-flight OAuth2 token lifecycle that refreshes on 401 and persists rotated refresh tokens.
+- Profiles `steady`, `soak`, `linear-ramp`, `spike`, `wave`, `constant-rps`, `step`; YAML `race_burst` double-spend testing; `--find-limit` capacity scans.
+- **Sub-100 ms target auto-abort:** the sliding-window circuit breaker trips on error rate or p99 and refuses every new dial (`--auto-abort-5xx-pct`, `--auto-abort-p99-ms`).
 
-Pipeline stages: **1. Scanning Security** (headers/TLS/OWASP) → **2. Testing Load Limit** (skipped in Passive) → **3. Calculating Resilience** (0–100, risk level/remediation) → **4. Sealing VPMP Certificate** (Ed25519 attestation over canonical report digest).
+#### 2. Banking & adversary security engines
+- `sift simulate-attack`: bounded, non-destructive **MITRE ATT&CK Safe-Hacker BAS** emulation with a sealed Ed25519 report (personas, BOLA pivot with two sessions, optional SIEM dispatch).
+- **Dual-session BOLA/IDOR** differential scanner, **financial business-logic** fuzzer, **ISO 8583** binary fuzzer, **SOAP/WSDL** checks and the continuous attack-surface **Drift** scheduler.
+- `sift pentest` one-command assessment, the 360 degree audit War Room, and individual scope-gated scanners (`fuzz`, `dirbust`, `jwt`, `graphql`, `websocket`, `crawl`, `subdomain`, `portscan`, `sslscan`).
 
-**Live Cyber-Audit War Room:** while a 360° audit runs, the dashboard streams the run over SSE (`/api/audit-360/stream`) and shows one live screen: a threat feed and growing attack graph (each path arrives with its severity, MITRE ATT&CK tag and priority score), a load pulse with the p99/error-rate breaking-point meter against the 2000 ms / 5% thresholds, and a three-step seal stamp (Signed → Merkle Logged → Witness Cosigned) that ends in a one-click **Inspect / Verify Certificate** button. Anchoring and witness cosigning are the real transparency-log steps, not an animation; the stream says when they are disabled.
+#### 3. Institutional certificates (`ss-cert/v6`) & 3-way verification
+- Native **PDF PKCS#7 `/ByteRange` detached signatures** (`openssl cms -verify`), **W3C Verifiable Credentials 2.0** (`eddsa-jcs-2022`), **X.509 PEM** export (Sift OID `1.3.6.1.4.1.99999.1`) and JSON/HTML.
+- **Three independent verifiers:** Go CLI, browser Trust Portal and the Python standalone verifier; CI fails when their verdicts disagree.
+- RFC 6962 transparency log with witness cosigning, signed revocation and issuer key rotation; `ss-cert/v1`-`v5` keep verifying.
 
-**Evidence-based scoring (v3):** `scoring_version: sift.audit360-scoring/v3` with split scores (0–100) for overall, `security`, `resilience`, `capacity`, `evidence_quality`, and **assessment `coverage`** (evidence basis). Scoring is transparent and driven by measured/observed evidence: weaknesses, partial/untested areas, and unmeasured capacity/load reduce confidence/scores accordingly; unavailable or refused-load capacity is never fabricated. Every detected weakness is reported as an individual, detailed finding (severity, source, impact, remediation, observed evidence) in the scorecard and sealed report. In a local, authorized Standard run against the bundled demo target (`examples/perfect_demo_site/`), the measured score can reach **100/100** under v3.
+#### 4. Sovereign & HA enterprise controls
+- **M-of-N cryptographic quorum** and **GF(256) Shamir break-glass** recovery.
+- `mlock` memory hardening, strict `--air-gapped` dial guard, HashiCorp Vault / AWS KMS / PKCS#11 HSM signers.
+- **PostgreSQL + S3/MinIO HA storage**, **distributed multi-node kill-switch sync** (an EMERGENCY STOP on one dashboard/master replica stops every replica through shared database state), LDAP/SAML 2.0 SSO.
+- Async SIEM (CEF/syslog), **HMAC-SHA256 signed webhooks / RFC 5321 SMTP alerting**, and **`sift doctor`** pre-flight diagnostics (fd limits, mlock, key permissions, trust store, clock/NTP skew, Vault/PostgreSQL/S3/SIEM reachability).
 
-Output includes `resilience_score`, `risk_level`, `breaking_point_users`, `max_safe_rps`, detailed findings, **deterministic prioritized recommended action notes** (included in sealed reports), `certificate_id`, `vpmp_signature`, and ISO8601 `timestamp`.
+#### 5. Modern left-rail CISO console
+- **Tactical Obsidian Dark** and **Swiss-Banking Light** themes with strict token parity: 240 px collapsible navigation rail, sticky command bar with live AIR-GAP/SIGNER/QUORUM/CIRCUIT posture, executive overview, scanner and War Room panels, certificates, governance and admin views.
 
-Safety/behavior: same-origin checks for state-changing requests; Standard mode requires authorization confirmation; Passive performs non-intrusive checks only; unavailable metrics are explicitly labeled (no-fabrication). Backend may permit an operator **Admin** mode when allowed (not shown in the standard UI). Real-time progress via SSE or polling. Modular `internal/audit360/` package.
-
-The dashboard includes quick actions for local demos: **Use VoltStore demo** (`http://127.0.0.1:8090`) and **Test 100-point demo site** (`http://127.0.0.1:8095`, runs a standard authorized audit when the example target is running). See `examples/perfect_demo_site/`, the text guide `examples/perfect_demo_site/GUIDE.md`, and the **visual guide with real screenshots** at `http://127.0.0.1:8095/guide` (when the demo site is running).
-
-### Load & Performance
-- Protocols: HTTP/HTTPS, WebSocket (`ws`/`wss`), gRPC (`grpc`/`grpcs`), TCP, UDP
-- Profiles: `steady`, `soak`, `linear-ramp`, `spike`, `wave`, `constant-rps`, `step` (staircase)
-- Capacity scan: `--find-limit` doubles the users from `--users` until the target breaks and stops at the first crashing stage, with a plain-language verdict (also one checkbox in the dashboard)
-- Scenario engine: YAML/JSON multi-step flows, variables (`{{var}}`), extraction, assertions
-- Controls: users, duration, ramp-up, timeout, keep-alive, global RPS, pre-warm
-- TLS fingerprint presets (where applicable): `chrome`, `firefox`, `safari`, `edge`, `ios`, `android_okhttp`, `randomized`, `golang`
-- Analysis: coordinated omission correction (supported paced runs), baseline comparison, regression thresholds, SLA gates, timeline CSV
-- Debug/utility: payload pools, response capture options, quiet mode
-
-### Security Testing
-- `pentest`: one-command assessment workflow (recon/fingerprint, ports/subdomains, auth options, crawl, headers/TLS/WAF, deep checks, CVE/NVD enrichment, OWASP/compliance mapping, reports)
-  - **Full weakness breakdown:** every discovered weakness is reported individually and in detail (not limited to OWASP category summaries), across all sources — headers/TLS/CORS, passive/intrusive/deep/sensitive-file checks, CVE/NVD matches, and OWASP findings — with severity, evidence, impact, remediation, location/parameter/CWE/source/confidence as available. Broken down consistently in CLI output, dashboard, certificates, and all report formats (JSON/HTML/Markdown/professional).
-- **Attack surface graph & Safe PoC inspector:** every `pentest`, OWASP and 360° result carries `attack_surface` — the findings grouped into `Entry Point → Weakness → Exploit Vector → Business Impact` paths. Each path has a sanitized Safe PoC (HTTP request, observed response snippet, reproducible `curl`); credential, cookie and token values are redacted, binary bodies are omitted, and a request reconstructed from the finding's location says so. The graph is capped at 200 paths and reports the omitted count, and its summary counts paths per severity and per business impact. The JSON (`attack_surface`, schema `sift.attack-surface/v1`) gives every path a 0-10 `score`, a `confidence` (high/medium/low), its `cwe`, `owasp` category and MITRE ATT&CK `attack_tactic`/`attack_technique`, and a PoC flagged `replayable` (the cURL runs as printed) and `state_changing` (mutates data); `metrics` counts entries, weaknesses, vectors and impacts plus the max/avg path score.
-- Individual scanners (scope-gated): `fuzz`, `dirbust`, `jwt` (offline), `graphql`, `websocket`, `crawl`, `subdomain`, `portscan`, `sslscan`
-- `scan`: TLS/WAF/HTTP fingerprinting and security-header analysis
-- Safety controls: authorization tickets/policy, allowlists, dry-run, rate/budget controls, audit logging; untested categories are reported as `NOT TESTED` (not `PASS`)
-
-### Planning & Observability
-- **Digital Twin (`simulate`)**: fit capacity models from completed Sift reports and run best/likely/worst or custom what-if scenarios with quantified confidence and uncertainty bounds (**estimates, not guarantees**)
-- **Host X-Ray (`xray`)**: opt-in, cgo-free, aggregate-only collection (Linux `/proc` counters where available, otherwise Go runtime metrics of the Sift process), capability detection, and correlation with workload signals (**correlated indicators, not causal findings**)
-
-### Dashboard & Distribution
-- Real-time dashboard with run control, scanner panels, **Report** view (latest completed run rendered inline), and **Insights** view
-- **Attack surface explorer:** an interactive SVG graph for the 360°, OWASP and pentest results with severity filters, search, pan/zoom, chain focus, SVG export and an accessible PoC drawer (click a weakness to open it, Escape closes it) with a one-click **Copy cURL PoC**
-- **Insights**: X-Ray capability/correlation helpers, Twin fit/simulate helpers
-- Operational endpoints: `/healthz`, `/readyz`, `/metrics`
-- Distributed `master`/`worker` over gRPC (static fleet or auto-discovery, depending on setup)
-- Deployment assets for Docker, Docker Compose, Kubernetes/Helm, and systemd
-
-### Evidence & Trust
-- VPMP v1 evidence bundles with Ed25519 signatures, Merkle-locked samples and an offline verifier that replays every check
-- `keygen`, `verify`, and `certificate` workflows, with a trust-anchor model (a valid signature alone proves self-consistency, not identity)
-- Signed certificates (JSON/HTML/PDF) with revocation and issuer checks, plus a transparency log with witness cosigning and portable inclusion bundles
-- Dashboard-generated attestations/bundles for run verification
-- Independent verifier assets (`docs/VERIFIER.html`, `web/verifier/*`) and a standalone Python bundle verifier (`verify/standalone/`)
-
-### Developer & CI Integration
-- Go API: `github.com/asadbekabdulboqiyev/sift/api`
-- CLI-first automation for CI pipelines
-- Structured outputs (JSON/TXT/CSV and report artifacts)
-- Exit-code-based gates for SLA/regression, authorization/policy outcomes, and selected command results
+#### Also on board
+- Replay (PCAP/HAR), capacity digital twin (`simulate`), host X-Ray (`xray`), distributed `master`/`worker`, Docker/Compose/Kubernetes/Helm/systemd assets, a Go API and CI-first automation.
 
 ---
 
@@ -240,6 +205,19 @@ In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahea
 - **Quorum approvals**: the adversary engine refuses state-changing canaries
   on a production target without a quorum approval, and
   `sift quorum split-recovery|recover` provides Shamir break-glass recovery.
+- **Zero-allocation hot path** (`internal/engine`): tiered `sync.Pool` buffers
+  plus pooled request headers, metric samples and buffer wrappers;
+  `BenchmarkEngineHotPathAlloc` and a bounded-allocation test pin it.
+- **Distributed kill switch** (`internal/guard`, `internal/latchsync`,
+  `internal/storage`): the emergency latch is shared through PostgreSQL
+  (`-enterprise-dsn` / `$SIFT_DATABASE_URL`) so one replica's EMERGENCY STOP
+  stops all of them, while dials keep reading one atomic.
+- **Signed alerting** (`internal/alerting`, `internal/alertwire`): RFC 5321
+  SMTP (STARTTLS/implicit TLS) and HMAC-SHA256 webhooks for latch, quorum and
+  drift events, configured from the environment.
+- **`sift doctor`**: pre-flight diagnostics for bank deployments (fd limits,
+  mlock, key permissions, trust store, clock/NTP skew, and Vault/PostgreSQL/
+  S3/SIEM reachability with `--enterprise`).
 
 **Also in this line (v0.22.0-sovereign)**
 
@@ -259,7 +237,9 @@ In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahea
 
 Hybrid post-quantum signatures (ML-DSA-65) are **not** implemented: this
 environment has no FIPS 204 implementation, and nothing claims them at runtime.
-The dashboard's drift scheduler loop and CISO widgets are not wired yet.
+The drift scheduler's periodic loop is not wired into a long-running binary
+yet: the scheduler core (`Engine.Tick`) and the alert emitter adapter exist,
+and a deployment supplies the loop.
 
 ## What's Included in 0.20.2
 
@@ -733,6 +713,7 @@ sift <command> --help
 | `worker` | Distributed worker node |
 | `simulate` | Capacity digital-twin / what-if simulation from Sift reports (**estimates**) |
 | `xray` | Opt-in host observability snapshots and correlation (aggregate, no eBPF loading) |
+| `doctor` | Pre-flight deployment diagnostics: fd limits, mlock, key permissions, trust store, clock/NTP skew and `--enterprise` service reachability (Vault, PostgreSQL, S3/MinIO, SIEM); `--json` for automation |
 
 ### Individual Security Scanners
 
@@ -759,13 +740,20 @@ sift <command> --help
 | `keygen` | Generate coordinator/operator key material (Ed25519 PEM) |
 | `verify` | Verify VPMP evidence bundles |
 | `baseline` | Signed golden-run baselines + CI drift gate (`save`/`check`/`list`/`verify`) |
-| `certificate` | Issue/verify signed assessment certificates |
+| `certificate` | Issue/verify signed assessment certificates (`ss-cert/v6`; export `w3c-vc`/`x509-pem`) |
+| `quorum` | M-of-N cryptographic approval: `request`/`approve`/`status`/`list`, `split-recovery`/`recover` break-glass |
+| `issuer` | Issuer key statements: `init`/`rotate`/`verify`/`show` |
+| `translog` | RFC 6962 transparency log: `append`/`sth`/`prove`/`verify`/`anchor`/`witness`/... |
 
 ### Other Commands
 
 | Command | Description |
 |---|---|
 | `admin` | Local admin controls (code/status/unlock/lock, depending on configuration) |
+| `healthcheck` | Probe a URL for health (container HEALTHCHECK) |
+| `simulate-attack` | Bounded, non-destructive adversary emulation (sealed report) |
+| `iso8583` | ISO 8583 card-switch message engine: `decode`/`fuzz` |
+| `intel` | Import signed offline intelligence bundles |
 | `help` | Show help |
 | `version` | Show version |
 
@@ -941,7 +929,9 @@ sift pentest --target https://example.com --dry-run
 
 ## Web Dashboard
 
-### Sift v0.20.2
+### Institutional CISO console (v1.0.0-industrial)
+
+The dashboard is the operator console of the platform: a left navigation rail (240 px, collapsible to 64 px), a sticky command bar with the live posture (AIR-GAP, SIGNER, QUORUM, CIRCUIT), the workspace pill, a Dark/Light segmented switch and the EMERGENCY STOP, and a 1440 px workspace grid of KPI cards, split forms and live telemetry. The shell keeps every existing panel and binding; the look is Tactical Obsidian Dark or Swiss-Banking Light.
 
 Sift 360° — 1-Click Security & Capacity Audit
 The dashboard features **Sift 360° — 1-Click Full Audit** with a large target URL input (any `http(s)` target) and mode selection:
@@ -1434,6 +1424,7 @@ See `docs/DEPLOYMENT-HARDENING.md` for detailed checklists and examples.
 ├── web/                  # Web/verifier assets
 ├── website/              # Website/static materials
 ├── deploy/               # Docker Compose, Helm chart, reverse proxy, systemd, operator/CRD assets
+├── migrations/           # PostgreSQL schema migrations (enterprise storage)
 ├── packaging/            # Homebrew/Scoop/WinGet manifests
 ├── scripts/              # Build/install/deploy/helper scripts
 ├── Dockerfile*           # Container build definitions
@@ -1460,6 +1451,7 @@ See `docs/DEPLOYMENT-HARDENING.md` for detailed checklists and examples.
 - [Valuation](docs/VALUATION.md) - dated internal valuation model and market anchors (estimates).
 - [White-label](docs/WHITE-LABEL.md) - branding and artifact-rename steps.
 - [Demo script](docs/DEMO.md) - two-minute live demo runbook and talking points.
+- [Release notes v1.0.0](docs/RELEASE_NOTES_v1.0.0.md) - what shipped in v1.0.0-industrial, the gate proofs and a deployment quickstart.
 
 ### Core Docs
 - `docs/AUTHORIZATION.md` — Authorization and audit model
