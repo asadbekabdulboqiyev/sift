@@ -15,68 +15,77 @@
 
 <div class="app" id="app">
   <aside class="sidebar" id="sidebar" aria-label="Dashboard sections">
-    <div class="sb-brand">
-      <span class="sb-mark" aria-hidden="true">S</span>
-      <span class="sb-brand-text">Sift</span>
+    <div class="rail-head">
+      <div class="rail-brand" id="brandLogo" title="Click five times to reveal the admin area">
+        <svg class="rail-shield" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 20 5.8v6.1c0 4.8-3.4 8.4-8 10.1-4.6-1.7-8-5.3-8-10.1V5.8z"/><path d="M8.7 11.9l2.4 2.4 4.4-4.6"/></svg>
+        <span class="rail-wordmark">SIFT</span>
+        <span class="rail-version">v<span id="sbVersion">—</span></span>
+      </div>
+      <button class="rail-toggle" id="railToggle" type="button" aria-label="Collapse navigation" aria-pressed="false" title="Collapse navigation">
+        <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>
+      </button>
     </div>
     <nav class="sb-nav">
-      <button class="sb-link active" type="button" data-view="viewOverview">
-        <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></svg><span>Executive Overview</span><span class="sb-key">1</span>
-      </button>
-      <button class="sb-link" type="button" data-view="viewSecurity">
-        <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5 13.5 3.6v4.1c0 3.2-2.3 5.6-5.5 6.8-3.2-1.2-5.5-3.6-5.5-6.8V3.6z"/><path d="M5.6 8 7.3 9.7 10.6 6.4"/></svg><span>Banking Scanners</span><span class="sb-key">2</span>
-      </button>
-      <button class="sb-link" type="button" data-view="viewCertificate">
-        <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="6" r="3.8"/><path d="M5.6 9.2 4.2 14.3l3.8-2 3.8 2-1.4-5.1"/></svg><span>Certificates &amp; Trust</span><span class="sb-key">3</span>
-      </button>
-      <button class="sb-link" type="button" data-view="viewHistory">
-        <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5h6.5L13 6v7.5H3z"/><path d="M9.5 2.5V6H13"/><path d="M5.5 9h5M5.5 11.3h5"/></svg><span>Runs &amp; Reports</span><span class="sb-key">4</span>
-      </button>
-      <button class="sb-link" type="button" data-view="viewInsights">
-        <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v12M4 4.5h8"/><path d="M5 4.5 2.4 9h5.2zM11 4.5 8.4 9h5.2z"/></svg><span>Governance &amp; Insights</span><span class="sb-key">5</span>
-      </button>
-      <button class="sb-link sb-link--admin tip tp-58" type="button" data-view="viewAdmin" id="navAdmin" data-tip="Open admin area">
-        <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.1"/><path d="M8 1.9v1.9M8 12.2v1.9M1.9 8h1.9M12.2 8h1.9M3.7 3.7l1.3 1.3M11 11l1.3 1.3M12.3 3.7 11 5M5 11l-1.3 1.3"/></svg><span>Admin</span><span class="sb-key">A</span>
-      </button>
+      <div class="nav-group">
+        <span class="nav-group-label">Command</span>
+        <button class="sb-link active" type="button" data-view="viewOverview">
+          <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></svg><span class="sb-label">Executive Overview</span>
+        </button>
+      </div>
+      <div class="nav-group">
+        <span class="nav-group-label">Operations</span>
+        <button class="sb-link" type="button" data-view="viewSecurity">
+          <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5 13.5 3.6v4.1c0 3.2-2.3 5.6-5.5 6.8-3.2-1.2-5.5-3.6-5.5-6.8V3.6z"/><path d="M5.6 8 7.3 9.7 10.6 6.4"/></svg><span class="sb-label">Banking Scanners</span>
+        </button>
+      </div>
+      <div class="nav-group">
+        <span class="nav-group-label">Trust &amp; Compliance</span>
+        <button class="sb-link" type="button" data-view="viewCertificate">
+          <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="6" r="3.8"/><path d="M5.6 9.2 4.2 14.3l3.8-2 3.8 2-1.4-5.1"/></svg><span class="sb-label">Certificates &amp; Trust</span>
+        </button>
+        <button class="sb-link" type="button" data-view="viewInsights">
+          <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v12M4 4.5h8"/><path d="M5 4.5 2.4 9h5.2zM11 4.5 8.4 9h5.2z"/></svg><span class="sb-label">Governance &amp; Insights</span>
+        </button>
+      </div>
+      <div class="nav-group">
+        <span class="nav-group-label">System</span>
+        <button class="sb-link" type="button" data-view="viewHistory">
+          <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5h6.5L13 6v7.5H3z"/><path d="M9.5 2.5V6H13"/><path d="M5.5 9h5M5.5 11.3h5"/></svg><span class="sb-label">Runs &amp; Reports</span>
+        </button>
+        <button class="sb-link sb-link--admin tip tp-58" type="button" data-view="viewAdmin" id="navAdmin" data-tip="Open admin area">
+          <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.1"/><path d="M8 1.9v1.9M8 12.2v1.9M1.9 8h1.9M12.2 8h1.9M3.7 3.7l1.3 1.3M11 11l1.3 1.3M12.3 3.7 11 5M5 11l-1.3 1.3"/></svg><span class="sb-label">Admin &amp; Diagnostics</span>
+        </button>
+      </div>
     </nav>
     <div class="sb-foot">
-      <span class="sb-foot-note">v<span id="sbVersion">—</span></span>
       <a class="sb-foot-link" href="https://github.com/asadbekabdulboqiyev/sift" target="_blank" rel="noopener noreferrer">GitHub</a>
     </div>
   </aside>
 
   <div class="shell">
-  <!-- Header -->
-  <div class="header">
-    <div class="header-left">
-      <div class="logo" id="brandLogo" title="Click five times to reveal the admin area">Sift <span>dashboard</span></div>
+  <div class="header cmdbar">
+    <div class="cmdbar-left">
+      <span class="cmd-title" id="cmdTitle">Executive Overview</span>
+      <span class="ws-badge" title="Workspace"><span class="ws-badge-k">WS</span><span class="ws-badge-v" id="postureWorkspace">—</span></span>
       <span class="badge badge-idle" id="statusBadge" role="status" aria-live="polite">idle</span>
     </div>
-    <div class="header-right">
-      
-      
-      
-      <span class="conn-label" id="connLabel"><span class="conn-dot connected" id="connDot"></span>Connecting...</span>
-    </div>
-  </div>
-
-  <div class="posture-bar" id="postureBar" role="status" aria-live="polite" aria-label="Executive security posture">
-    <div class="posture-brand">
-      <span class="posture-mark" aria-hidden="true">S</span>
-      <span class="posture-brand-text">SIFT <span class="posture-brand-sep">//</span> INSTITUTIONAL ASSURANCE</span>
-      <span class="ws-badge" title="Workspace"><span class="ws-badge-k">WS</span><span class="ws-badge-v" id="postureWorkspace">—</span></span>
-    </div>
-    <div class="posture-pills">
+    <div class="cmdbar-center" role="status" aria-live="polite" aria-label="Executive security posture">
       <span class="posture-pill" id="posturePillPosture"><span class="posture-k">AIR-GAP</span><span class="posture-v" id="posturePosture">—</span></span>
+      <span class="cmd-div" aria-hidden="true"></span>
       <span class="posture-pill" id="posturePillCrypto"><span class="posture-k">CRYPTO</span><span class="posture-v" id="postureCrypto">—</span></span>
+      <span class="cmd-div" aria-hidden="true"></span>
       <span class="posture-pill" id="posturePillSigner"><span class="posture-k">SIGNER</span><span class="posture-v" id="postureSigner">—</span></span>
+      <span class="cmd-div" aria-hidden="true"></span>
       <span class="posture-pill" id="posturePillQuorum"><span class="posture-k">QUORUM</span><span class="posture-v" id="postureQuorum">—</span></span>
+      <span class="cmd-div" aria-hidden="true"></span>
       <span class="posture-pill" id="posturePillCircuit"><span class="posture-k">CIRCUIT</span><span class="posture-v" id="postureCircuit">—</span></span>
     </div>
-    <div class="posture-controls">
-      <button class="btn btn-ghost btn-sm theme-toggle" id="btnThemeToggle" type="button" aria-pressed="false" aria-label="Switch to light theme" title="Switch theme">
-        <svg class="theme-toggle-icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="5.4"/><path class="theme-toggle-half" d="M8 2.6a5.4 5.4 0 0 1 0 10.8z" fill="currentColor" stroke="none"/></svg>
-        <span class="theme-toggle-label" id="themeToggleLabel">Light</span>
+    <div class="cmdbar-right">
+      <span class="conn-label" id="connLabel"><span class="conn-dot connected" id="connDot"></span>Connecting...</span>
+      <button class="theme-seg" id="btnThemeToggle" type="button" aria-pressed="false" aria-label="Switch to light theme" title="Switch theme">
+        <span class="theme-seg-opt theme-seg-dark">Dark</span>
+        <span class="theme-seg-opt theme-seg-light">Light</span>
+        <span class="sr-only theme-toggle-label" id="themeToggleLabel">Light</span>
       </button>
       <button class="btn btn-sm emergency-stop" id="btnEmergencyStop" type="button"
         title="Latch the circuit breaker: every new outbound dial is refused until an operator resets it"

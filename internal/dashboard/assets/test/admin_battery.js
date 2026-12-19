@@ -69,6 +69,8 @@ var sandbox = {
   // Bundle-global functions the boot sequence calls.
   wireNav: function () {},
   wireAdminReveal: function () {},
+  initRail: function () {},
+  syncCommandTitle: function () {},
   wireCertificate: function () {},
   savedView: function () { return ''; },
   revealAdmin: function () {},

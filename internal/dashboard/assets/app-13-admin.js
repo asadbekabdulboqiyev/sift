@@ -154,6 +154,8 @@ function wireAdmin() {
 /* ---- Boot the shell ---- */
 wireNav();
 wireAdminReveal();
+initRail();
+syncCommandTitle();
 wireCertificate();
 wireAdmin();
 

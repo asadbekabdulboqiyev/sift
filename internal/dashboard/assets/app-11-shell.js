@@ -50,6 +50,7 @@ function showView(id, opts) {
   }
 
   if (!opts.silent) rememberView(id);
+  syncCommandTitle();
 
   if (id === 'viewHistory') {
     renderHistory();
@@ -152,4 +153,37 @@ function wireAdminReveal() {
   // Refresh buttons for history tables on viewHistory.
   var btnGh = document.getElementById('btnRefreshGateHistory');
   if (btnGh) btnGh.addEventListener('click', function () { renderGateHistory(); });
+}
+
+/* ==========================================================================
+   SHELL - left rail collapse and command-bar section title
+   ========================================================================== */
+var RAIL_KEY = 'ss_rail_collapsed';
+
+function initRail() {
+  var app = document.getElementById('app');
+  var btn = document.getElementById('railToggle');
+  if (!app || !btn) return;
+  try { if (localStorage.getItem(RAIL_KEY) === '1') app.classList.add('rail-collapsed'); } catch (e) {}
+  function sync() {
+    var collapsed = app.classList.contains('rail-collapsed');
+    btn.setAttribute('aria-pressed', collapsed ? 'true' : 'false');
+    btn.setAttribute('aria-label', collapsed ? 'Expand navigation' : 'Collapse navigation');
+    btn.title = collapsed ? 'Expand navigation' : 'Collapse navigation';
+  }
+  sync();
+  btn.addEventListener('click', function () {
+    app.classList.toggle('rail-collapsed');
+    try { localStorage.setItem(RAIL_KEY, app.classList.contains('rail-collapsed') ? '1' : '0'); } catch (e) {}
+    sync();
+  });
+}
+
+function syncCommandTitle() {
+  var title = document.getElementById('cmdTitle');
+  if (!title) return;
+  var active = document.querySelector('.sb-link.active[data-view]');
+  if (!active) return;
+  var label = active.querySelector('.sb-label') || active;
+  title.textContent = label.textContent.trim();
 }
