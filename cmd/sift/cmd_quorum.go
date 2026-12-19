@@ -17,6 +17,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"flag"
@@ -24,12 +25,15 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
+	"github.com/asadbekabdulboqiyev/sift/internal/memguard"
 	"github.com/asadbekabdulboqiyev/sift/internal/quorum"
+	"github.com/asadbekabdulboqiyev/sift/internal/quorum/shamir"
 )
 
 func cmdQuorum() {
@@ -50,8 +54,12 @@ func cmdQuorum() {
 		quorumStatus(rest)
 	case "list":
 		quorumList(rest)
+	case "split-recovery":
+		quorumSplitRecovery(rest)
+	case "recover":
+		quorumRecover(rest)
 	default:
-		fmt.Fprintf(os.Stderr, "error: unknown quorum subcommand %q (use: request|approve|status|list)\n", sub)
+		fmt.Fprintf(os.Stderr, "error: unknown quorum subcommand %q (use: request|approve|status|list|split-recovery|recover)\n", sub)
 		exitProcess(2)
 	}
 }
@@ -63,6 +71,9 @@ func printQuorumGuide() {
   sift quorum approve --id <request> --officer alice --key alice.pem
   sift quorum status  --id <request>
   sift quorum list
+
+  sift quorum split-recovery --secret master.key --shares 2 --officers 3 --out shares/
+  sift quorum recover --share shares/share-01-of-03.json --share shares/share-03-of-03.json --out master.key
 
   --tenant <id>          workspace (default: $SIFT_TENANT or "default")
   --store <dir>          request store (default: $SIFT_QUORUM_DIR or <SIFT_HOME>/quorum)
@@ -393,4 +404,160 @@ func printQuorumRequest(req quorum.Request, asJSON bool) {
 	for _, ap := range req.Approvals {
 		fmt.Printf("  %-16s %s  %s…\n", ap.Officer, ap.SignedAt.Format(time.RFC3339), firstN(ap.Signature, 16))
 	}
+}
+
+// --- break-glass recovery (Shamir M-of-N over GF(256)) ---
+
+// recoveryShareVersion guards the on-disk share envelope.
+const recoveryShareVersion = 1
+
+// recoveryShare is one share file. The threshold/shares fields are metadata
+// for operators: recovery uses them only to fail early with a clear message,
+// never as a security decision - the information-theoretic guarantee comes
+// from the Shamir math over the share bytes.
+type recoveryShare struct {
+	Version   int    `json:"version"`
+	Threshold int    `json:"threshold"`
+	Shares    int    `json:"shares"`
+	Index     int    `json:"index"`
+	X         string `json:"x"`     // hex, the GF(256) evaluation point
+	Share     string `json:"share"` // hex, x followed by the y bytes
+}
+
+func quorumSplitRecovery(args []string) {
+	fs := flag.NewFlagSet("quorum split-recovery", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var (
+		secretPath string
+		m, n       int
+		outDir     string
+		force      bool
+	)
+	fs.StringVar(&secretPath, "secret", "", "file with the master recovery key (raw bytes, required)")
+	fs.IntVar(&m, "shares", 0, "approvals needed to reconstruct (M, required)")
+	fs.IntVar(&n, "officers", 0, "total shares to create (N, required)")
+	fs.StringVar(&outDir, "out", ".", "directory for the share files")
+	fs.BoolVar(&force, "force", false, "overwrite existing share files")
+	parseFlags(fs, args)
+
+	if secretPath == "" || m < 2 || n < m {
+		fatal(fmt.Errorf("quorum split-recovery: --secret, --shares M>=2 and --officers N>=M are required"))
+	}
+	secret, err := os.ReadFile(filepath.Clean(secretPath)) // #nosec G304 -- operator-selected secret file.
+	if err != nil {
+		fatal(fmt.Errorf("quorum split-recovery: %w", err))
+	}
+	defer memguard.Zero(secret)
+	if len(secret) == 0 {
+		fatal(fmt.Errorf("quorum split-recovery: %s is empty", secretPath))
+	}
+	shares, err := shamir.Split(secret, m, n, rand.Reader)
+	if err != nil {
+		fatal(err)
+	}
+	if err := os.MkdirAll(outDir, 0o700); err != nil {
+		fatal(err)
+	}
+	for i, sh := range shares {
+		env := recoveryShare{
+			Version:   recoveryShareVersion,
+			Threshold: m,
+			Shares:    n,
+			Index:     i + 1,
+			X:         hex.EncodeToString(sh[:1]),
+			Share:     hex.EncodeToString(sh),
+		}
+		raw, err := json.MarshalIndent(env, "", "  ")
+		memguard.Zero(sh)
+		if err != nil {
+			fatal(err)
+		}
+		path := filepath.Join(outDir, fmt.Sprintf("share-%02d-of-%02d.json", i+1, n))
+		if !force {
+			if _, err := os.Stat(path); err == nil {
+				fatal(fmt.Errorf("quorum split-recovery: %s exists (use --force)", path))
+			}
+		}
+		if err := os.WriteFile(path, raw, 0o600); err != nil {
+			fatal(err)
+		}
+		fmt.Printf("Share %d/%d written to %s\n", i+1, n, path)
+	}
+	fmt.Printf("Threshold: any %d of %d shares reconstruct the secret. Keep them apart.\n", m, n)
+}
+
+func quorumRecover(args []string) {
+	fs := flag.NewFlagSet("quorum recover", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var (
+		sharePaths stringListFlags
+		out        string
+		printHex   bool
+		force      bool
+	)
+	fs.Var(&sharePaths, "share", "share file (repeatable; at least M)")
+	fs.StringVar(&out, "out", "", "write the recovered secret here (mode 0600)")
+	fs.BoolVar(&printHex, "print-hex", false, "print the recovered secret as hex to stdout")
+	fs.BoolVar(&force, "force", false, "overwrite --out if it exists")
+	parseFlags(fs, args)
+
+	if len(sharePaths) < 2 {
+		fatal(fmt.Errorf("quorum recover: at least 2 --share files are required"))
+	}
+	if out == "" && !printHex {
+		fatal(fmt.Errorf("quorum recover: --out or --print-hex is required"))
+	}
+	var (
+		shares    [][]byte
+		threshold int
+		total     int
+	)
+	for _, path := range sharePaths {
+		raw, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- operator-selected share file.
+		if err != nil {
+			fatal(fmt.Errorf("quorum recover: %w", err))
+		}
+		var env recoveryShare
+		if err := json.Unmarshal(raw, &env); err != nil {
+			fatal(fmt.Errorf("quorum recover: %s: not a share file: %w", path, err))
+		}
+		if env.Version != recoveryShareVersion || env.Threshold < 2 || env.Shares < env.Threshold || env.Index < 1 || env.Index > env.Shares {
+			fatal(fmt.Errorf("quorum recover: %s: unsupported or inconsistent share metadata", path))
+		}
+		if threshold == 0 {
+			threshold, total = env.Threshold, env.Shares
+		} else if env.Threshold != threshold || env.Shares != total {
+			fatal(fmt.Errorf("quorum recover: %s belongs to a different split (%d-of-%d, expected %d-of-%d)", path, env.Threshold, env.Shares, threshold, total))
+		}
+		sh, err := hex.DecodeString(env.Share)
+		if err != nil || len(sh) < 2 || hex.EncodeToString(sh[:1]) != env.X {
+			fatal(fmt.Errorf("quorum recover: %s: malformed share", path))
+		}
+		shares = append(shares, sh)
+	}
+	if len(shares) < threshold {
+		fatal(fmt.Errorf("quorum recover: %d shares supplied, the split needs %d", len(shares), threshold))
+	}
+	secret, err := shamir.Combine(shares)
+	for _, sh := range shares {
+		memguard.Zero(sh)
+	}
+	if err != nil {
+		fatal(err)
+	}
+	if out != "" {
+		if !force {
+			if _, err := os.Stat(out); err == nil {
+				fatal(fmt.Errorf("quorum recover: %s exists (use --force)", out))
+			}
+		}
+		if err := os.WriteFile(out, secret, 0o600); err != nil {
+			fatal(err)
+		}
+		fmt.Printf("Recovered secret written to %s (%d bytes)\n", out, len(secret))
+	}
+	if printHex {
+		fmt.Println(hex.EncodeToString(secret))
+	}
+	memguard.Zero(secret)
 }

@@ -27,6 +27,10 @@ DIST_DIR := dist
 build: ## Build all binaries into ./bin
 	./scripts/build-all.sh $(VERSION)
 
+.PHONY: repro
+repro: ## Prove the release build is bit-for-bit reproducible (two builds, same SHA-256)
+	bash scripts/repro-build.sh
+
 .PHONY: proto
 proto: ## Regenerate protobuf Go code with the pinned protoc/plugin versions
 	bash scripts/gen-proto.sh

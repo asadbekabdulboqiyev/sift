@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -159,5 +160,78 @@ func TestProductionRunRequiresQuorum(t *testing.T) {
 	}, "Sift")
 	if res.code != 0 {
 		t.Fatalf("approved production run refused: code %d stderr=%s", res.code, res.stderr)
+	}
+}
+
+// TestQuorumRecoveryCLI exercises the 2-of-3 break-glass split and recovery.
+func TestQuorumRecoveryCLI(t *testing.T) {
+	setupQuorumCLI(t)
+	dir := t.TempDir()
+	secret := []byte("master recovery key, 32 bytes!!")
+	secretPath := filepath.Join(dir, "master.key")
+	if err := os.WriteFile(secretPath, secret, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sharesDir := filepath.Join(dir, "shares")
+	res := runCLIInProcess(t, "quorum", "split-recovery", "--secret", secretPath, "--shares", "2", "--officers", "3", "--out", sharesDir)
+	if res.code != 0 {
+		t.Fatalf("split: code %d stderr=%s", res.code, res.stderr)
+	}
+
+	// Any two shares reconstruct the secret.
+	out := filepath.Join(dir, "recovered.key")
+	res = runCLIInProcess(t, "quorum", "recover",
+		"--share", filepath.Join(sharesDir, "share-01-of-03.json"),
+		"--share", filepath.Join(sharesDir, "share-03-of-03.json"),
+		"--out", out)
+	if res.code != 0 {
+		t.Fatalf("recover: code %d stderr=%s", res.code, res.stderr)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil || !bytes.Equal(got, secret) {
+		t.Fatalf("recovered %q, want %q (%v)", got, secret, err)
+	}
+
+	// One share is not enough.
+	res = runCLIInProcess(t, "quorum", "recover", "--share", filepath.Join(sharesDir, "share-01-of-03.json"), "--print-hex")
+	if res.code == 0 {
+		t.Fatal("recovery with one share succeeded")
+	}
+	// Shares from a different split cannot be mixed.
+	otherDir := filepath.Join(dir, "other")
+	res = runCLIInProcess(t, "quorum", "split-recovery", "--secret", secretPath, "--shares", "3", "--officers", "5", "--out", otherDir)
+	if res.code != 0 {
+		t.Fatalf("second split: code %d stderr=%s", res.code, res.stderr)
+	}
+	res = runCLIInProcess(t, "quorum", "recover",
+		"--share", filepath.Join(sharesDir, "share-01-of-03.json"),
+		"--share", filepath.Join(otherDir, "share-02-of-05.json"),
+		"--print-hex")
+	if res.code == 0 {
+		t.Fatal("recovery mixed shares from different splits")
+	}
+}
+
+// TestISO8583CLI decodes a minimal 0200 message and fuzzes it.
+func TestISO8583CLI(t *testing.T) {
+	// ASCII MTI 0200, primary bitmap with DE2, raw length prefix 0x10, PAN.
+	wire := "3032303040000000000000001034313131313131313131313131313131"
+	res := runCLIInProcess(t, "iso8583", "decode", "--hex", wire, "--json")
+	if res.code != 0 {
+		t.Fatalf("decode: code %d stderr=%s", res.code, res.stderr)
+	}
+	var out struct {
+		MTI    string            `json:"mti"`
+		Fields map[string]string `json:"fields"`
+	}
+	if err := json.Unmarshal([]byte(res.stdout), &out); err != nil {
+		t.Fatalf("decode output: %v (%s)", err, res.stdout)
+	}
+	if out.MTI != "0200" || out.Fields["2"] == "" {
+		t.Fatalf("decoded = %+v", out)
+	}
+	res = runCLIInProcess(t, "iso8583", "fuzz", "--hex", wire, "--iterations", "500")
+	if res.code != 0 {
+		t.Fatalf("fuzz: code %d stderr=%s", res.code, res.stderr)
 	}
 }

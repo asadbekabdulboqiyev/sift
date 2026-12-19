@@ -322,3 +322,41 @@ Attestation documents (`internal/audit360`):
   parity fuzz (`scripts/fuzz-cert-render.mjs`) therefore still passes with
   zero divergence; a new CA-grade signed certificate would be a new
   `ss-cert` version.
+
+## 16. Sovereign tier additions (v0.22.0)
+
+Core-banking testing (`internal/protocols/iso8583`, `internal/scanner/soap`,
+`internal/scanner/racespend`):
+
+- ISO 8583: pure-Go MTI/bitmap (primary, secondary, tertiary) message engine
+  with a configurable field spec, ASCII/binary/BCD codecs, fixed/LLVAR/LLLVAR
+  lengths, strict rejection of truncated or inconsistent messages and a native
+  fuzz target. Exposed as `sift iso8583 decode|fuzz`; the engine has no ISO
+  8583 transport, so it is not a `run` step.
+- SOAP/WSDL: bounded WSDL 1.1 parser (DOCTYPE rejected, depth and token
+  limits), SOAP 1.1/1.2 envelope builder, and XXE, XML-injection and
+  auth-bypass checks with an injectable HTTP seam. Wired into `sift pentest`
+  with `--soap-wsdl` (plus `--soap-operation`, `--soap-auth-*`).
+- Race-spend: barrier-synchronized concurrent transfer burst over pre-warmed
+  connections, with double-spend, overdraft and missing-idempotency detection,
+  timing-skew statistics and sanitized PoC excerpts. Wired into `sift pentest`
+  with `--test-race-spend` (plus `--race-*` request flags).
+
+Sovereign hardening:
+
+- `internal/memguard`: mlock (Linux/macOS) and VirtualLock (Windows) for
+  secret buffers, deterministic zeroization, best-effort by default with a
+  `Require` policy for deployments that must not run unlocked.
+- `internal/quorum/shamir` + `sift quorum split-recovery|recover`: Shamir
+  M-of-N over GF(256) with the AES polynomial; shares are self-describing
+  JSON envelopes and recovery refuses mixed splits and insufficient shares.
+- Reproducible builds: `scripts/repro-build.sh` proves two builds are
+  bit-for-bit identical (`-trimpath -buildvcs=false -ldflags "-s -w -buildid="`),
+  `make repro` runs it, and `scripts/build-all.sh` emits an unsigned in-toto
+  SLSA provenance v0.2 statement (`provenance.intoto.json`). This is a local
+  statement, not SLSA Build L4: L4 requires an isolated build service that
+  signs the attestation.
+
+Post-quantum status is unchanged (see section 14): this environment has no
+FIPS 204 ML-DSA implementation, so hybrid Ed25519+ML-DSA-65 is not implemented
+and is never claimed by `/api/posture` or the attestation documents.

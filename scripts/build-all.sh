@@ -39,7 +39,9 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 DEFAULT_VERSION="$(cat "${REPO_ROOT}/VERSION" 2>/dev/null || echo 0.19.0)"
 VERSION="${1:-${VERSION:-$DEFAULT_VERSION}}"
-LDFLAGS="-s -w -X github.com/asadbekabdulboqiyev/sift/internal/version.Version=${VERSION}"
+# -buildid= removes the linker build id so two independent builds of the same
+# source produce bit-for-bit identical binaries (see scripts/repro-build.sh).
+LDFLAGS="-s -w -buildid= -X github.com/asadbekabdulboqiyev/sift/internal/version.Version=${VERSION}"
 
 if ! command -v go >/dev/null 2>&1; then
   echo "error: 'go' not found in PATH" >&2
@@ -110,6 +112,15 @@ if [ "${RELEASE:-0}" = "1" ]; then
     rm -rf pkg
   )
 
+  # SLSA/in-toto provenance for the release artifacts. It is an unsigned
+  # local statement (SLSA Build L4 needs a signing build service).
+  (
+    cd "${REPO_ROOT}"
+    go run ./scripts/provenance-tool.go -dir "${DIST_DIR}" \
+      -out "${DIST_DIR}/provenance.intoto.json" -version "${VERSION}" \
+      -revision "$(git rev-parse HEAD 2>/dev/null || true)"
+  )
+
   echo
   echo "==> done. artifacts:"
   ls -l "${DIST_DIR}"
@@ -156,6 +167,14 @@ for entry in "${BINARIES[@]}"; do
   fi
   built=$((built + 1))
 done
+
+# Provenance for the local binaries (same caveat as the release statement).
+(
+  cd "${REPO_ROOT}"
+  go run ./scripts/provenance-tool.go -dir "${BIN_DIR}" \
+    -out "${BIN_DIR}/provenance.intoto.json" -version "${VERSION}" \
+    -revision "$(git rev-parse HEAD 2>/dev/null || true)"
+)
 
 echo
 echo "==> Build complete: ${built} built, ${skipped} skipped"
