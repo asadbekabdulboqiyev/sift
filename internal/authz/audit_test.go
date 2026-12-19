@@ -182,3 +182,28 @@ func TestAuditFilePermissions(t *testing.T) {
 		t.Fatalf("audit file mode = %o, want 600", perm)
 	}
 }
+
+// TestRedactArgvMasksSecrets keeps the audit trail free of transport secrets
+// while staying readable for everything else.
+func TestRedactArgvMasksSecrets(t *testing.T) {
+	in := []string{"Sift", "run", "--url", "https://bank.example",
+		"--oauth2-refresh-token", "refresh-secret",
+		"--mtls-p12-pass=p12-secret",
+		"--mtls-cert", "client.pem"}
+	got := RedactArgv(in)
+	joined := strings.Join(got, " ")
+	for _, secret := range []string{"refresh-secret", "p12-secret"} {
+		if strings.Contains(joined, secret) {
+			t.Fatalf("argv leaks %q: %s", secret, joined)
+		}
+	}
+	for _, keep := range []string{"--url", "https://bank.example", "--mtls-cert", "client.pem", "--oauth2-refresh-token", "--mtls-p12-pass=[REDACTED]"} {
+		if !strings.Contains(joined, keep) {
+			t.Fatalf("argv lost %q: %s", keep, joined)
+		}
+	}
+	// The input slice is not mutated.
+	if in[5] != "refresh-secret" {
+		t.Fatal("RedactArgv mutated its input")
+	}
+}

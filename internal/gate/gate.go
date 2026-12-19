@@ -376,7 +376,7 @@ func Decision(op authz.Operation, targets, argv []string, c Config, h Hooks) Out
 		Rule:    out.Rule,
 		Reason:  out.Reason,
 		Version: h.Version,
-		Argv:    argv,
+		Argv:    authz.RedactArgv(argv),
 	}, c, h); err != nil {
 		h.fatal(err)
 	}

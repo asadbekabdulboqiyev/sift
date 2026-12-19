@@ -70,6 +70,9 @@ func printRunWarnings(o *runOptions) {
 	if o.scenario.Profile.TLSFingerprint != "" {
 		fmt.Fprintf(os.Stderr, "TLS fingerprint: masking ClientHello as %q (JA3-mitigation bypass)\n", o.scenario.Profile.TLSFingerprint)
 	}
+	if summary := transportSummary(runTransportConfig(o)); summary != "transport: none" {
+		fmt.Fprintln(os.Stderr, summary)
+	}
 }
 
 // applyRunTransportOptions maps --no-http2 onto the profile (nil = enabled,

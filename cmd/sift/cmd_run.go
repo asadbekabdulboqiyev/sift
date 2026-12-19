@@ -17,6 +17,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/engine"
 	"github.com/asadbekabdulboqiyev/sift/internal/evidence"
 	"github.com/asadbekabdulboqiyev/sift/internal/guard"
+	"github.com/asadbekabdulboqiyev/sift/internal/httpclient"
 	"github.com/asadbekabdulboqiyev/sift/internal/quorum"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
 )
@@ -68,7 +69,7 @@ func cmdRun() {
 	applyRunPreWarm(opts)
 	printRunWarnings(opts)
 	applyRunTransportOptions(opts)
-	eng := buildRunGate(opts.scenario, decision)
+	eng := buildRunGate(opts.scenario, decision, runTransportConfig(opts))
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -182,12 +183,44 @@ func requireProductionQuorum(o *runOptions) {
 // gate is only an admission check: a name approved as public could rebind to
 // link-local/metadata before the engine connects. The approved class from the
 // authorization decision is installed as the dial control.
-func buildRunGate(scenario *config.Scenario, authDecision authzOutcome) *engine.Engine {
-	eng, err := engine.NewWithControl(scenario, authz.DialControl(authDecision.ClassValue))
+func buildRunGate(scenario *config.Scenario, authDecision authzOutcome, hc httpclient.Config) *engine.Engine {
+	eng, err := engine.NewWithTransport(scenario, authz.DialControl(authDecision.ClassValue), hc)
 	if err != nil {
 		fatal(err)
 	}
 	return eng
+}
+
+// runTransportConfig assembles the mTLS/OAuth2 settings from the CLI flags.
+// The engine keeps the guarded Control hook on its dialer, so the OAuth2
+// refresh shares the air-gap and circuit-breaker enforcement of every other
+// request.
+func runTransportConfig(o *runOptions) httpclient.Config {
+	cfg := httpclient.Config{
+		TLS: httpclient.TLSConfig{
+			CertFile:           o.mtlsCert,
+			KeyFile:            o.mtlsKey,
+			P12File:            o.mtlsP12,
+			P12Password:        o.mtlsP12Pass,
+			CAFile:             o.mtlsCA,
+			InsecureSkipVerify: o.insecureSkipVerify,
+			AllowInsecure:      o.insecureSkipVerify,
+		},
+	}
+	if o.oauth2RefreshURL != "" || o.oauth2RefreshToken != "" || o.oauth2ClientID != "" {
+		cfg.OAuth2 = &httpclient.OAuth2Config{
+			TokenURL:     o.oauth2RefreshURL,
+			RefreshToken: o.oauth2RefreshToken,
+			ClientID:     o.oauth2ClientID,
+		}
+	}
+	return cfg
+}
+
+// transportSummary renders the redacted transport line printed by run and
+// pentest. It never contains a token, a password or a key path.
+func transportSummary(cfg httpclient.Config) string {
+	return "transport: " + cfg.Summary()
 }
 
 func quickScenario(name, url, method, data string, headers headerFlags, profile string, users, duration, rampUp, spikeUsers, spikeWarmup, spikeHold, wavePeriod, rps, targetRPS, timeout int, keepAlive bool) (*config.Scenario, error) {

@@ -18,6 +18,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"github.com/asadbekabdulboqiyev/sift/internal/fingerprint"
 	sifthttp3 "github.com/asadbekabdulboqiyev/sift/internal/http3"
+	"github.com/asadbekabdulboqiyev/sift/internal/httpclient"
 	"github.com/asadbekabdulboqiyev/sift/internal/metrics"
 	"github.com/asadbekabdulboqiyev/sift/internal/otel"
 )
@@ -201,6 +202,13 @@ type Engine struct {
 
 	capture ResponseCapture
 
+	// httpCfg carries the banking transport settings (mTLS certificate,
+	// OAuth2 token lifecycle) shared by the main transport, the pre-warm ring
+	// and every per-user client. clientRT is the round tripper the clients use
+	// (the raw transport, wrapped with OAuth2 when configured).
+	httpCfg  httpclient.Config
+	clientRT http.RoundTripper
+
 	// samples, when set, receives every attested measurement in real time so a
 	// verifiable evidence bundle can be assembled without trusting the
 	// reporting layer (see sink.go). Nil disables sampling; the per-request
@@ -225,6 +233,15 @@ func New(scenario *config.Scenario) (*Engine, error) {
 // refuse a DNS-rebound address that differed from the one checked up front.
 // A nil control leaves all dial paths at their previous behavior.
 func NewWithControl(scenario *config.Scenario, control func(network, address string, c syscall.RawConn) error) (*Engine, error) {
+	return NewWithTransport(scenario, control, httpclient.Config{})
+}
+
+// NewWithTransport is NewWithControl plus the banking transport settings:
+// the mTLS material and OAuth2 token lifecycle are applied to the shared
+// transport, the pre-warm ring and every per-user client, so no request path
+// silently drops them. Dial guarding (air-gap + circuit breaker) stays on the
+// transport's Control hook, which the OAuth2 refresh shares.
+func NewWithTransport(scenario *config.Scenario, control func(network, address string, c syscall.RawConn) error, hc httpclient.Config) (*Engine, error) {
 	if err := scenario.Normalize(); err != nil {
 		return nil, err
 	}
@@ -238,6 +255,13 @@ func NewWithControl(scenario *config.Scenario, control func(network, address str
 	}
 	maxConns := profile.MaxConcurrency() * 2
 	transport := newTransportWithControl(keepAlive, maxConns, fingerprint.Profile(scenario.Profile.TLSFingerprint), control, scenario.Profile.InsecureSkipVerify)
+	if err := httpclient.ApplyTransport(transport, hc); err != nil {
+		return nil, err
+	}
+	clientRT, err := httpclient.Wrap(transport, hc)
+	if err != nil {
+		return nil, err
+	}
 	h3Transport := sifthttp3.LoadTransport(control, scenario.Profile.InsecureSkipVerify)
 	// Explicit http2: false (or --no-http2) pins the transport to HTTP/1.1.
 	applyHTTP2Preference(transport, scenario.Profile.HTTP2Enabled())
@@ -256,8 +280,10 @@ func NewWithControl(scenario *config.Scenario, control func(network, address str
 	e := &Engine{
 		scenario: scenario,
 		profile:  profile,
+		httpCfg:  hc,
+		clientRT: clientRT,
 		client: &http.Client{
-			Transport:     transport,
+			Transport:     clientRT,
 			Timeout:       time.Duration(scenario.Profile.Timeout) * time.Second,
 			CheckRedirect: checkRedirect,
 		},

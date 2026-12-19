@@ -45,7 +45,7 @@ func (e *Engine) precreateJars(n int) {
 		e.cookieJars[i] = jar
 		if jar != nil {
 			e.jarClients[i] = &http.Client{
-				Transport:     e.transport,
+				Transport:     e.clientRT,
 				Jar:           jar,
 				Timeout:       e.timeout,
 				CheckRedirect: checkRedirect,
@@ -80,7 +80,7 @@ func (e *Engine) ensureUserSession(userIndex int) {
 	}
 	e.cookieJars[userIndex] = jar
 	e.jarClients[userIndex] = &http.Client{
-		Transport:     e.transport,
+		Transport:     e.clientRT,
 		Jar:           jar,
 		Timeout:       e.timeout,
 		CheckRedirect: checkRedirect,

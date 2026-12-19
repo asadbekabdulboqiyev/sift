@@ -22,51 +22,62 @@ import (
 type runOptions struct {
 	fs *flag.FlagSet
 
-	configPath           string
-	url                  string
-	method               string
-	data                 string
-	headers              headerFlags
-	name                 string
-	profile              string
-	users                int
-	duration             int
-	rampUp               int
-	spikeUsers           int
-	spikeWarmup          int
-	spikeHold            int
-	wavePeriod           int
-	stepsRaw             string
-	steps                []int
-	stepDuration         int
-	stages               int
-	findLimit            bool
-	stopOnCrash          bool
-	rps                  int
-	timeout              int
-	keepAlive            bool
-	quiet                bool
-	reportDir            string
-	showVersion          bool
-	expectP99            float64
-	expectAvg            float64
-	expectErrRate        float64
-	expectMinRPS         float64
-	comparePath          string
-	regressPct           float64
-	timelineCSV          bool
-	preWarm              bool
-	preWarmConns         int
-	targetRPS            int
-	mode                 string
-	environment          string
-	autoAbort5xxPct      float64
-	autoAbortP99MS       int
-	dashListen           string
-	tlsFP                string
-	noHTTP2              bool
-	http3                bool
-	insecureSkipVerify   bool
+	configPath         string
+	url                string
+	method             string
+	data               string
+	headers            headerFlags
+	name               string
+	profile            string
+	users              int
+	duration           int
+	rampUp             int
+	spikeUsers         int
+	spikeWarmup        int
+	spikeHold          int
+	wavePeriod         int
+	stepsRaw           string
+	steps              []int
+	stepDuration       int
+	stages             int
+	findLimit          bool
+	stopOnCrash        bool
+	rps                int
+	timeout            int
+	keepAlive          bool
+	quiet              bool
+	reportDir          string
+	showVersion        bool
+	expectP99          float64
+	expectAvg          float64
+	expectErrRate      float64
+	expectMinRPS       float64
+	comparePath        string
+	regressPct         float64
+	timelineCSV        bool
+	preWarm            bool
+	preWarmConns       int
+	targetRPS          int
+	mode               string
+	environment        string
+	autoAbort5xxPct    float64
+	autoAbortP99MS     int
+	dashListen         string
+	tlsFP              string
+	noHTTP2            bool
+	http3              bool
+	insecureSkipVerify bool
+
+	// Banking transport (mTLS + OAuth2). Secrets here are never printed:
+	// transportSummary() is the only renderer and it redacts them.
+	mtlsCert             string
+	mtlsKey              string
+	mtlsP12              string
+	mtlsP12Pass          string
+	mtlsCA               string
+	oauth2RefreshURL     string
+	oauth2RefreshToken   string
+	oauth2ClientID       string
 	coordOmission        bool
 	emitBundle           string
 	bundleKey            string
@@ -127,6 +138,14 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.BoolVar(&o.noHTTP2, "no-http2", false, "disable HTTP/2 negotiation (force HTTP/1.1)")
 	fs.BoolVar(&o.http3, "http3", false, "load-test over HTTP/3 (QUIC/UDP) instead of TCP HTTP; requires an https target")
 	fs.BoolVar(&o.insecureSkipVerify, "insecure-skip-verify", false, "skip TLS certificate verification (self-signed lab targets only)")
+	fs.StringVar(&o.mtlsCert, "mtls-cert", "", "client certificate PEM for mutual TLS")
+	fs.StringVar(&o.mtlsKey, "mtls-key", "", "client private key PEM for mutual TLS")
+	fs.StringVar(&o.mtlsP12, "mtls-p12", "", "client certificate+key as a PKCS#12 bundle (instead of --mtls-cert/--mtls-key)")
+	fs.StringVar(&o.mtlsP12Pass, "mtls-p12-pass", "", "PKCS#12 bundle password (never printed)")
+	fs.StringVar(&o.mtlsCA, "mtls-ca", "", "CA bundle PEM used to verify the target")
+	fs.StringVar(&o.oauth2RefreshURL, "oauth2-refresh-url", "", "OAuth2 token endpoint for 401 refresh")
+	fs.StringVar(&o.oauth2RefreshToken, "oauth2-refresh-token", "", "OAuth2 refresh token (never printed)")
+	fs.StringVar(&o.oauth2ClientID, "oauth2-client-id", "", "OAuth2 client id")
 	fs.BoolVar(&o.coordOmission, "coordinated-omission", false, "apply coordinated-omission correction to paced runs (constant-rps / --rps)")
 	fs.StringVar(&o.emitBundle, "emit-bundle", "", "write a verifiable vpmp/v1 evidence bundle (plus its .samples.jsonl sidecar) to this path")
 	fs.StringVar(&o.bundleKey, "bundle-key", "", "Ed25519 keypair PEM that seals the bundle (generated ephemerally when omitted)")

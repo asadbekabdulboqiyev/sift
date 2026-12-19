@@ -219,7 +219,12 @@ In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahea
 - **Banking HTTP transport** (`internal/httpclient`): mutual TLS client
   certificates (PEM or PKCS#12) and OAuth2/OIDC access tokens that refresh on
   401 with rotated refresh-token persistence and single-flight refresh under
-  concurrency.
+  concurrency. Wired into `sift run` and `sift pentest` (`--mtls-*`,
+  `--oauth2-*`) through one transport factory, so the load engine, its
+  pre-warm ring, per-user sessions, the pentest probe/crawler/banking probes
+  and the scanner clients all carry the same TLS material; the token refresh
+  shares the guarded dialer (air-gap + circuit breaker) of every other
+  request, and secrets are redacted from the audit trail and CLI summaries.
 - **Egress guard rails** (`internal/guard`): air-gapped mode denies external
   egress at dial time (private ranges only, every block audited to
   `airgap-audit.jsonl`), and a sliding-window circuit breaker trips on the
@@ -246,9 +251,7 @@ In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahea
 
 Hybrid post-quantum signatures (ML-DSA-65) are **not** implemented: this
 environment has no FIPS 204 implementation, and nothing claims them at runtime.
-The dashboard's drift scheduler loop and CISO widgets are not wired yet, and
-`internal/httpclient` is implemented and tested but not yet consumed by the
-runner or pentest engine.
+The dashboard's drift scheduler loop and CISO widgets are not wired yet.
 
 ## What's Included in 0.20.2
 

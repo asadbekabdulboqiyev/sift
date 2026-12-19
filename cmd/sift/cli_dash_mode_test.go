@@ -85,8 +85,12 @@ func TestRunUsesAuthzClassAsDialControl(t *testing.T) {
 	if strings.Contains(src, "engine.New(") {
 		t.Error("cmd_run.go still calls engine.New without a dial control")
 	}
-	if !strings.Contains(src, "engine.NewWithControl(scenario, authz.DialControl(authDecision.ClassValue))") {
+	if !strings.Contains(src, "engine.NewWithTransport(scenario, authz.DialControl(authDecision.ClassValue), hc)") {
 		t.Error("engine is not built with the gate's approved class as its dial control")
+	}
+	// The banking transport settings must reach the engine from the CLI.
+	if !strings.Contains(src, "buildRunGate(opts.scenario, decision, runTransportConfig(opts))") {
+		t.Error("run does not pass the mTLS/OAuth2 transport config into the engine")
 	}
 }
 

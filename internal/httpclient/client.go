@@ -8,9 +8,11 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/pkcs12"
@@ -53,6 +55,12 @@ type Config struct {
 	OAuth2    *OAuth2Config
 	Timeout   time.Duration
 	UserAgent string
+	// DialContext, when set, replaces the transport's dialer. Callers install a
+	// dialer whose Control hook runs internal/guard's DialGuard (air-gap rule +
+	// circuit breaker) so every connection this client opens is guarded,
+	// including OAuth2 token-refresh connections: the refresh client shares
+	// this transport.
+	DialContext func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // Validate checks the configuration for obvious errors before a client is built.
@@ -101,17 +109,7 @@ func validTLSVersion(v uint16) bool {
 // (PEM or PKCS#12), applies a minimum TLS version (default TLS 1.2), and when
 // OAuth2 is configured wraps transport with a refresh-on-401 RoundTripper.
 func New(cfg Config) (*http.Client, error) {
-	if err := cfg.Validate(); err != nil {
-		return nil, err
-	}
-
-	tlsCfg, err := buildTLSConfig(cfg.TLS)
-	if err != nil {
-		return nil, err
-	}
-
 	transport := &http.Transport{
-		TLSClientConfig: tlsCfg,
 		// Sensible defaults; keep connections reusable.
 		Proxy:                 http.ProxyFromEnvironment,
 		ForceAttemptHTTP2:     true,
@@ -120,8 +118,72 @@ func New(cfg Config) (*http.Client, error) {
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
 	}
+	if err := ApplyTransport(transport, cfg); err != nil {
+		return nil, err
+	}
+	rt, err := Wrap(transport, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &http.Client{
+		Transport: rt,
+		Timeout:   cfg.Timeout,
+	}, nil
+}
 
-	var rt http.RoundTripper = transport
+// ApplyTransport applies the mTLS material and the optional DialContext hook to
+// an existing transport. It is the single entry point shared by the load
+// engine, its pre-warm ring and the pentest clients, so mTLS and dial guarding
+// behave identically wherever a transport is built. Existing transport
+// settings (HTTP/2 preference, pooling, the engine's dial Control) are kept;
+// only the explicitly configured TLS fields are overwritten.
+func ApplyTransport(tr *http.Transport, cfg Config) error {
+	if tr == nil {
+		return errors.New("httpclient: nil transport")
+	}
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	tlsCfg, err := buildTLSConfig(cfg.TLS)
+	if err != nil {
+		return err
+	}
+	tr.TLSClientConfig = mergeTLSConfig(tr.TLSClientConfig, tlsCfg, cfg.TLS)
+	if cfg.DialContext != nil {
+		tr.DialContext = cfg.DialContext
+	}
+	return nil
+}
+
+// mergeTLSConfig keeps the transport's own TLS settings (min version, session
+// cache, HTTP/2 ALPN) and overlays only what the operator configured.
+func mergeTLSConfig(base, overlay *tls.Config, want TLSConfig) *tls.Config {
+	if base == nil {
+		return overlay
+	}
+	if len(overlay.Certificates) > 0 {
+		base.Certificates = overlay.Certificates
+	}
+	if overlay.RootCAs != nil {
+		base.RootCAs = overlay.RootCAs
+	}
+	if want.InsecureSkipVerify && want.AllowInsecure {
+		base.InsecureSkipVerify = true //nolint:gosec // explicitly gated by AllowInsecure + Validate
+	}
+	if want.MinVersion != 0 && want.MinVersion > base.MinVersion {
+		base.MinVersion = want.MinVersion
+	}
+	if base.MinVersion == 0 {
+		base.MinVersion = tls.VersionTLS12
+	}
+	return base
+}
+
+// Wrap applies the user-agent and OAuth2 refresh-on-401 round trippers to rt.
+// With a zero-value Config it returns rt unchanged. The OAuth2 transport's
+// refresh requests reuse the same underlying transport (and therefore the same
+// DialContext guard and mTLS certificate) as the target requests.
+func Wrap(rt http.RoundTripper, cfg Config) (http.RoundTripper, error) {
 	if cfg.UserAgent != "" {
 		rt = &userAgentTransport{base: rt, userAgent: cfg.UserAgent}
 	}
@@ -132,11 +194,33 @@ func New(cfg Config) (*http.Client, error) {
 		}
 		rt = oauthRT
 	}
+	return rt, nil
+}
 
-	return &http.Client{
-		Transport: rt,
-		Timeout:   cfg.Timeout,
-	}, nil
+// Summary is a redacted one-line description of the transport configuration,
+// safe to print in CLI summaries and reports: it never contains the OAuth2
+// refresh token, the PKCS#12 password or any key material.
+func (c Config) Summary() string {
+	var parts []string
+	switch {
+	case c.TLS.CertFile != "":
+		parts = append(parts, "mTLS(PEM)")
+	case c.TLS.P12File != "":
+		parts = append(parts, "mTLS(PKCS#12)")
+	}
+	if c.TLS.CAFile != "" {
+		parts = append(parts, "custom CA")
+	}
+	if c.OAuth2 != nil {
+		parts = append(parts, "OAuth2(refresh token [REDACTED])")
+	}
+	if c.DialContext != nil {
+		parts = append(parts, "guarded dial")
+	}
+	if len(parts) == 0 {
+		return "none"
+	}
+	return strings.Join(parts, ", ")
 }
 
 func buildTLSConfig(cfg TLSConfig) (*tls.Config, error) {

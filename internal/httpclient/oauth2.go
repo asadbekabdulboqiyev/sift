@@ -37,7 +37,11 @@ func newOAuth2Transport(base http.RoundTripper, cfg OAuth2Config, timeout time.D
 	}
 	refreshHTTP := cfg.HTTPClient
 	if refreshHTTP == nil {
-		refreshHTTP = &http.Client{Timeout: timeout}
+		// Refresh through the same transport as every other request, so the
+		// mTLS client certificate and the DialContext guard (air-gap rule +
+		// circuit breaker) apply to the token endpoint exactly as they do to
+		// the target.
+		refreshHTTP = &http.Client{Timeout: timeout, Transport: base}
 	}
 	// Defensive copy of mutable fields.
 	extra := make(map[string]string, len(cfg.Extra))

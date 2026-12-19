@@ -28,7 +28,7 @@ type Entry struct {
 	Rule     string    `json:"rule,omitempty"`
 	Reason   string    `json:"reason,omitempty"`
 	Version  string    `json:"version,omitempty"`
-	Argv     []string  `json:"argv,omitempty"`
+	Argv     []string  `json:"argv,omitempty"` // already redacted by RedactArgv
 	PrevHash string    `json:"prev_hash"`
 	Hash     string    `json:"hash"`
 }
@@ -323,4 +323,43 @@ func short(h string) string {
 		return h
 	}
 	return h[:12] + "…"
+}
+
+// secretArgvFlags are the flags whose value must never reach the audit trail,
+// a report or a SIEM event. The list is intentionally value-oriented: the flag
+// itself stays readable, only what follows it is masked.
+var secretArgvFlags = map[string]bool{
+	"--oauth2-refresh-token": true,
+	"--oauth2-client-secret": true,
+	"--mtls-p12-pass":        true,
+	"--mtls-key":             true,
+	"--mtls-p12":             true,
+}
+
+// RedactArgv masks the value of every secret-bearing flag in argv before the
+// audit record is written. Both "--flag value" and "--flag=value" forms are
+// handled; everything else is preserved so the trail stays useful.
+func RedactArgv(argv []string) []string {
+	if len(argv) == 0 {
+		return argv
+	}
+	out := make([]string, len(argv))
+	copy(out, argv)
+	for i := 0; i < len(out); i++ {
+		arg := out[i]
+		name, value, hasValue := strings.Cut(arg, "=")
+		if !secretArgvFlags[name] {
+			continue
+		}
+		if hasValue {
+			_ = value
+			out[i] = name + "=[REDACTED]"
+			continue
+		}
+		if i+1 < len(out) {
+			out[i+1] = "[REDACTED]"
+			i++
+		}
+	}
+	return out
 }

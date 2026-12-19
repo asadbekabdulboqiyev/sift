@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/fingerprint"
+	"github.com/asadbekabdulboqiyev/sift/internal/httpclient"
 )
 
 // engine_prewarm.go - pre-warmed connections: a ring of ready HTTP
@@ -113,11 +114,22 @@ func (e *Engine) preWarmConnections(count int) {
 			defer func() { <-sem; done <- struct{}{} }()
 
 			transport := baseTransportWithControl(true, fingerprint.Profile(e.scenario.Profile.TLSFingerprint), e.dialControl, 1, e.scenario.Profile.InsecureSkipVerify)
+			if err := httpclient.ApplyTransport(transport, e.httpCfg); err != nil {
+				transport.CloseIdleConnections()
+				ring.clients[idx] = nil
+				return
+			}
+			prewarmRT, err := httpclient.Wrap(transport, e.httpCfg)
+			if err != nil {
+				transport.CloseIdleConnections()
+				ring.clients[idx] = nil
+				return
+			}
 			transport.MaxIdleConns = 1
 			transport.MaxIdleConnsPerHost = 1
 			transport.MaxConnsPerHost = 1
 			client := &http.Client{
-				Transport:     transport,
+				Transport:     prewarmRT,
 				Timeout:       e.timeout,
 				CheckRedirect: checkRedirect,
 			}

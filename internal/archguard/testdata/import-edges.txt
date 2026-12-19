@@ -24,6 +24,7 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/s
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/guardproxy
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/health
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/hostxray
+github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/httpclient
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/intel
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/issuer
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/memguard
@@ -195,6 +196,7 @@ github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulbo
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/fingerprint
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/guardproxy
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/http3
+github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/httpclient
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/metrics
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/otel
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/scanner/racespend

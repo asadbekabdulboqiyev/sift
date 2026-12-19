@@ -33,6 +33,14 @@ func NewHTTPClient(profile fingerprint.Profile, timeout time.Duration, insecure 
 // already resolved, so a caller can refuse an address the authorization check
 // did not approve. Nil behaves exactly like NewHTTPClient.
 func NewHTTPClientWithControl(profile fingerprint.Profile, timeout time.Duration, insecure bool, control func(network, address string, c syscall.RawConn) error) *http.Client {
+	return NewHTTPClientWithTransportHook(profile, timeout, insecure, control, nil)
+}
+
+// NewHTTPClientWithTransportHook is NewHTTPClientWithControl plus a hook that
+// customizes the transport before the client is returned. It is how the pentest
+// path installs mTLS material (and any dial-time wrapper) on every scanner
+// client without changing each scanner's signature.
+func NewHTTPClientWithTransportHook(profile fingerprint.Profile, timeout time.Duration, insecure bool, control func(network, address string, c syscall.RawConn) error, hook func(*http.Transport) error) *http.Client {
 	if profile == fingerprint.Default {
 		profile = DefaultFingerprint
 	}
@@ -61,6 +69,14 @@ func NewHTTPClientWithControl(profile fingerprint.Profile, timeout time.Duration
 		})
 	}
 
+	if hook != nil {
+		if err := hook(tr); err != nil {
+			// Fail closed: a client that cannot carry the requested TLS
+			// material must not silently fall back to plaintext-auth.
+			return &http.Client{Timeout: timeout, Transport: errorTransport{err: err}}
+		}
+	}
+
 	client := &http.Client{
 		Timeout:   timeout,
 		Transport: tr,
@@ -73,6 +89,12 @@ func NewHTTPClientWithControl(profile fingerprint.Profile, timeout time.Duration
 	// via ApplyHeaders, or wrap client.Transport with DefaultHeaderHook.
 	return client
 }
+
+// errorTransport fails every request with err: the fail-closed transport for
+// clients whose TLS material could not be installed.
+type errorTransport struct{ err error }
+
+func (t errorTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, t.err }
 
 // DefaultHeaderHook is a RoundTripper wrapper that stamps the profile's
 // User-Agent and Client Hints onto every request. Wrap a client's Transport
