@@ -72,6 +72,12 @@ func cmdRun() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if autoAbortRequested(opts.fs) {
+		// Target protection: live telemetry feeds this breaker (see the
+		// circuitSink in cmd_run_execute.go) and a trip cancels the run.
+		installRunCircuit(opts.autoAbort5xxPct, opts.autoAbortP99MS, stop)
+		defer clearRunCircuit()
+	}
 	// SIGUSR1 is the emergency kill switch: it latches the circuit breaker,
 	// refuses every new dial and cancels the run.
 	go func() {
@@ -104,6 +110,48 @@ func cmdRun() {
 func authorizeRun(scenario *config.Scenario, o *runOptions) authzOutcome {
 	authDecision := enforceAuthz(authz.OpLoadTest, scenarioTargets(scenario), os.Args, o.authzOpts)
 	return authDecision
+}
+
+// installRunCircuit sets the process breaker and the dial guard for one run.
+// MinSamples keeps a handful of early errors from aborting a run before there
+// is a rate to judge.
+func installRunCircuit(errPct float64, p99MS int, stop context.CancelFunc) {
+	threshold := errPct / 100
+	if errPct <= 0 {
+		threshold = 1 // rate check disabled; p99 still applies
+	}
+	c := guard.NewCircuit(guard.CircuitConfig{
+		Threshold:  threshold,
+		Window:     5 * time.Second,
+		MinSamples: 200,
+		MaxP99:     time.Duration(p99MS) * time.Millisecond,
+	})
+	c.OnTrip(stop)
+	guard.SetCircuit(c)
+	authz.SetDialGuard(guard.DialGuard)
+}
+
+// clearRunCircuit removes the run's breaker and dial guard.
+func clearRunCircuit() {
+	guard.SetCircuit(nil)
+	guard.ResetEmergencyStop()
+	authz.SetDialGuard(nil)
+}
+
+// autoAbortRequested reports whether either auto-abort flag was given. The
+// defaults shown in --help apply once it is requested; a run that does not ask
+// for the breaker keeps the historical behaviour byte for byte.
+func autoAbortRequested(fs *flag.FlagSet) bool {
+	if fs == nil {
+		return false
+	}
+	found := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "auto-abort-5xx-pct" || f.Name == "auto-abort-p99-ms" {
+			found = true
+		}
+	})
+	return found
 }
 
 // requireProductionQuorum gates intrusive runs on M-of-N approval: a run

@@ -11,6 +11,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/dashboard"
 	"github.com/asadbekabdulboqiyev/sift/internal/engine"
 	"github.com/asadbekabdulboqiyev/sift/internal/evidence"
+	"github.com/asadbekabdulboqiyev/sift/internal/guard"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
 )
 
@@ -124,6 +125,11 @@ func executeRun(ctx context.Context, o *runOptions, eng *engine.Engine) (*report
 		}
 		runOpts.Samples = collector
 	}
+	if c := guard.CurrentCircuit(); c != nil {
+		// Every executed request attempt feeds the breaker before the
+		// optional evidence collector sees it.
+		runOpts.Samples = circuitSink{next: runOpts.Samples, c: c}
+	}
 
 	telemetry, err := eng.Run(ctx, runOpts)
 	if err != nil {
@@ -145,4 +151,18 @@ func executeRun(ctx context.Context, o *runOptions, eng *engine.Engine) (*report
 		r.ResourceEvidence = json.RawMessage(b)
 	}
 	return &r, collector
+}
+
+// circuitSink feeds every engine sample into the target circuit breaker and
+// forwards it to the wrapped sink (the evidence collector, when emitting).
+type circuitSink struct {
+	next engine.SampleSink
+	c    *guard.Circuit
+}
+
+func (s circuitSink) Emit(sample engine.Sample) {
+	s.c.Record(time.Now(), sample.Status, time.Duration(sample.LatencyNS))
+	if s.next != nil {
+		s.next.Emit(sample)
+	}
 }

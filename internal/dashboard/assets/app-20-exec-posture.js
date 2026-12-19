@@ -290,8 +290,35 @@
     });
   }
 
+  /* ----- Emergency stop ----- */
+  function initEmergencyStop() {
+    var btn = byId('btnEmergencyStop');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      fetch('/api/emergency-stop', {
+        method: 'POST',
+        headers: { 'Accept': 'application/json' },
+        credentials: 'same-origin'
+      }).then(function (r) {
+        if (!r.ok) throw new Error('http ' + r.status);
+        return r.json();
+      }).then(function (st) {
+        btn.textContent = '■ STOPPED';
+        btn.classList.add('is-latched');
+        if (st && st.circuit && st.circuit.reason) btn.title = 'Circuit open: ' + st.circuit.reason;
+      }).catch(function () {
+        btn.disabled = false;
+        btn.textContent = '■ EMERGENCY STOP';
+        btn.title = 'Emergency stop failed: the dashboard did not confirm it';
+      });
+    });
+  }
+
   function start() {
     initTheme();
+    initEmergencyStop();
     loadCisoOverview();
     if (postureTimer) clearInterval(postureTimer);
     postureTimer = setInterval(function () {

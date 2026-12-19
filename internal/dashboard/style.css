@@ -4294,3 +4294,18 @@ html[data-theme="light"] .ciso-live-dot { box-shadow: 0 0 0 4px var(--primary-di
 @media (max-width: 520px) {
   .ciso-grid { grid-template-columns: 1fr; }
 }
+
+/* Emergency stop: the one control that must be findable in a panic. */
+.emergency-stop {
+  margin-left: auto;
+  background: #B91C1C;
+  border: 1px solid #EF4444;
+  color: #FFFFFF;
+  font-weight: 700;
+  letter-spacing: .04em;
+  font-variant-numeric: tabular-nums;
+}
+.emergency-stop:hover { background: #DC2626; }
+.emergency-stop:focus-visible { outline: 2px solid #FCA5A5; outline-offset: 2px; }
+.emergency-stop.is-latched { background: #450A0A; border-color: #DC2626; color: #FCA5A5; }
+html[data-theme="light"] .emergency-stop { background: #B91C1C; color: #FFFFFF; }

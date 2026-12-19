@@ -60,6 +60,8 @@ type runOptions struct {
 	targetRPS            int
 	mode                 string
 	environment          string
+	autoAbort5xxPct      float64
+	autoAbortP99MS       int
 	dashListen           string
 	tlsFP                string
 	noHTTP2              bool
@@ -150,6 +152,8 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.BoolVar(&o.showVersion, "version", false, "print version")
 	fs.StringVar(&o.mode, "mode", "cli", "output mode: cli (terminal report) | dashboard (real-time web dashboard)")
 	fs.StringVar(&o.environment, "environment", "", "deployment environment tag; \"production\" requires an approved quorum request (or set SIFT_ENVIRONMENT)")
+	fs.Float64Var(&o.autoAbort5xxPct, "auto-abort-5xx-pct", 25, "with auto-abort enabled: trip the target circuit breaker when the 5xx rate exceeds this percentage over 5s (0 disables the rate check)")
+	fs.IntVar(&o.autoAbortP99MS, "auto-abort-p99-ms", 0, "with auto-abort enabled: trip the breaker when p99 latency exceeds this many milliseconds (0 disables)")
 	fs.StringVar(&o.dashListen, "listen", "127.0.0.1:8888", "dashboard listen address (with --mode dashboard)")
 	fs.BoolVar(&o.otelEnabled, "otel", false, "enable OpenTelemetry tracing (or set SIFT_OTEL_ENABLED=true)")
 	fs.StringVar(&o.otelEndpoint, "otel-endpoint", "", "OTLP/HTTP collector host:port (default $OTEL_EXPORTER_OTLP_ENDPOINT)")
