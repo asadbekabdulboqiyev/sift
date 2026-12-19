@@ -40,7 +40,10 @@
     var metaCS = byId('metaColorScheme');
     if (metaCS) metaCS.setAttribute('content', t === 'light' ? 'light dark' : 'dark light');
     var metaTC = byId('metaThemeColor');
-    if (metaTC) metaTC.setAttribute('content', t === 'light' ? '#F8FAFC' : '#090D16');
+    if (metaTC) {
+      var canvas = getComputedStyle(document.documentElement).getPropertyValue('--bg-canvas').trim();
+      if (canvas) metaTC.setAttribute('content', canvas);
+    }
 
     var btn = byId('btnThemeToggle');
     if (btn) {
@@ -52,7 +55,7 @@
     var label = byId('themeToggleLabel');
     if (label) label.textContent = t === 'light' ? 'Dark' : 'Light';
     var icon = byId('btnThemeToggle') ? byId('btnThemeToggle').querySelector('.theme-toggle-icon') : null;
-    if (icon) icon.textContent = t === 'light' ? '◑' : '◐';
+    if (icon) icon.classList.toggle('is-light', t === 'light');
 
     if (persist) safeSet(THEME_KEY, t);
     return t;
@@ -103,17 +106,18 @@
       if (p.quorum.configured) {
         var th = Number(p.quorum.threshold);
         var of = Number(p.quorum.officers);
+        // Compact pill: the CISO tile carries the long form.
         if (isFinite(th) && isFinite(of) && th > 0 && of > 0) {
-          quorumText = th + '-OF-' + of + ' ENFORCED';
+          quorumText = th + '/' + of;
         } else {
-          quorumText = 'ENFORCED';
+          quorumText = 'ON';
         }
         var pending = Number(p.quorum.pending);
         if (isFinite(pending) && pending > 0) {
-          quorumText += ' · ' + pending + ' PENDING';
+          quorumText += ' +' + pending;
         }
       } else {
-        quorumText = 'NOT CONFIGURED';
+        quorumText = 'UNSET';
       }
     }
 
@@ -137,6 +141,32 @@
     var qPending = qConfigured ? Number(p.quorum.pending) : 0;
     setClass(pillQ, 'is-ok', !!qConfigured && !(qPending > 0));
     setClass(pillQ, 'is-warn', !!qConfigured && qPending > 0);
+  }
+
+  /* ----- Circuit pill ----- */
+  function renderCircuit(c) {
+    var el = byId('postureCircuit');
+    if (!el) return;
+    var pill = byId('posturePillCircuit');
+    var latched = !!(c && c.latched);
+    var tripped = !!(c && c.circuit && c.circuit.tripped);
+    var label = '—';
+    if (c) label = latched ? 'LATCHED' : (tripped ? 'OPEN' : 'CLOSED');
+    text(el, label);
+    if (pill) {
+      pill.classList.toggle('is-danger', latched || tripped);
+      pill.classList.toggle('is-ok', !!c && !latched && !tripped);
+    }
+  }
+
+  function loadCircuit() {
+    return fetchJSON('/api/circuit').then(function (c) {
+      renderCircuit(c);
+      return c;
+    }).catch(function () {
+      renderCircuit(null);
+      return null;
+    });
   }
 
   function loadPosture() {
@@ -270,13 +300,14 @@
 
   function loadCisoOverview() {
     var p = loadPosture();
+    var circuit = loadCircuit();
     var snap = fetchJSON('/api/snapshot').then(function (s) { return s; }).catch(function () { return null; });
     var certs = fetchJSON('/api/certificate/history').then(function (h) { return h; }).catch(function () { return null; });
 
-    return Promise.all([p, snap, certs]).then(function (vals) {
+    return Promise.all([p, circuit, snap, certs]).then(function (vals) {
       var posture = vals[0];
-      var snapshot = vals[1];
-      var history = vals[2];
+      var snapshot = vals[2];
+      var history = vals[3];
       renderCisoFromPosture(posture);
       renderCisoScore(snapshot);
       renderCisoCerts(history);
@@ -310,18 +341,18 @@
       }).then(function (st) {
         btn.disabled = false;
         if (latched) {
-          btn.textContent = '■ EMERGENCY STOP';
+          btn.textContent = 'EMERGENCY STOP';
           btn.classList.remove('is-latched');
           btn.title = 'Emergency stop cleared by the operator';
           return;
         }
-        btn.textContent = '■ STOPPED';
+        btn.textContent = 'RESET STOP';
         btn.classList.add('is-latched');
         btn.title = 'Latched. Click again to reset.';
         if (st && st.circuit && st.circuit.reason) btn.title = 'Circuit open: ' + st.circuit.reason + ' (click to reset)';
       }).catch(function () {
         btn.disabled = false;
-        btn.textContent = latched ? '■ STOPPED' : '■ EMERGENCY STOP';
+        btn.textContent = latched ? 'RESET STOP' : 'EMERGENCY STOP';
         btn.title = 'Emergency stop failed: the dashboard did not confirm it';
       });
     });

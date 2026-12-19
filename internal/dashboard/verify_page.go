@@ -8,7 +8,7 @@ const verifyPageHTML = `<!doctype html>
 <title>Sift — Verify Report</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090D16'/%3E%3Ctext x='16' y='22' font-size='17' font-family='monospace' font-weight='700' text-anchor='middle' fill='%23E2E8F0'%3ES%3C/text%3E%3C/svg%3E">
 <style>
-:root{--bg:#0b1220;--card:#121b2f;--line:#24314f;--ink:#eef3ff;--muted:#9fb0d0;--ok:#22c55e;--bad:#ef4444;--warn:#f59e0b;--brand:#4f8cff}
+:root{--bg:#0b1220;--card:#121b2f;--line:#24314f;--ink:#eef3ff;--muted:#9fb0d0;--ok:#22c55e;--bad:#ef4444;--warn:#f59e0b;--brand:#4f8cff;--brand-strong:#1D4ED8}
 *{box-sizing:border-box}body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:radial-gradient(1200px 500px at 20% -10%,#1a2b52 0%,transparent 60%),var(--bg);color:var(--ink)}
 .wrap{max-width:980px;margin:0 auto;padding:24px}
 .top{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
@@ -24,7 +24,7 @@ const verifyPageHTML = `<!doctype html>
 .v.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#d6e3ff}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 button,.btn{appearance:none;border:1px solid var(--line);background:#17223a;color:var(--ink);padding:10px 14px;border-radius:10px;font-weight:700;cursor:pointer;text-decoration:none;font-size:14px}
-button.primary{background:var(--brand);border-color:var(--brand);color:white}
+button.primary{background:var(--brand-strong);border-color:var(--brand-strong);color:white}
 button.danger{border-color:#7f1d1d;background:#2a1215;color:#fecaca}
 .note{margin-top:14px;color:var(--muted);font-size:13px;line-height:1.6}
 .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:16px}

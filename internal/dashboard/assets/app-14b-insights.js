@@ -58,12 +58,12 @@
       }
 
       var html = '<div class="ins-subtitle">Predicted vs Measured (360° audit)</div>';
-      html += '<div style="padding:12px;border:1px solid rgba(99,102,241,.25);border-radius:12px;background:rgba(79,70,229,.08);margin-bottom:10px">' +
-        '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Plain answer</div>' +
-        '<div style="font-size:16px;font-weight:800;margin-top:6px;color:#e5e7eb;line-height:1.6">' + esc(measuredText) + '</div>' +
-        '<div style="font-size:13px;color:#cbd5e1;margin-top:8px">Predicted safe load (model): <strong>' + (predictedSafe != null ? ('~' + num(predictedSafe) + ' RPS') : 'INSUFFICIENT DATA') + '</strong>' +
+      html += '<div style="padding:12px;border:1px solid var(--tint-accent);border-radius:12px;background:var(--tint-accent);margin-bottom:10px">' +
+        '<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">Plain answer</div>' +
+        '<div style="font-size:16px;font-weight:800;margin-top:6px;color:var(--text-primary);line-height:1.6">' + esc(measuredText) + '</div>' +
+        '<div style="font-size:13px;color:var(--text-primary);margin-top:8px">Predicted safe load (model): <strong>' + (predictedSafe != null ? ('~' + num(predictedSafe) + ' RPS') : 'INSUFFICIENT DATA') + '</strong>' +
         ((lowB != null && highB != null) ? (' (range ' + num(lowB) + ' – ' + num(highB) + ' RPS)') : '') + '.</div>' +
-        '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Gap: ' + esc(gapText) + '</div>' +
+        '<div style="font-size:12px;color:var(--text-secondary);margin-top:6px">Gap: ' + esc(gapText) + '</div>' +
       '</div>';
       html += '<table class="ins-table"><thead><tr><th>Source</th><th>Metric</th><th>Value</th></tr></thead><tbody>' +
         '<tr><td>Prediction (model)</td><td>Estimated safe RPS</td><td>' + esc(predictedSafe != null ? num(predictedSafe) : 'INSUFFICIENT_DATA') + '</td></tr>' +
@@ -113,10 +113,10 @@
       var lowB = interval && (interval.low != null ? interval.low : interval.Low);
       var highB = interval && (interval.high != null ? interval.high : interval.High);
       var fitHtml = '<div class="ins-subtitle">Prediction from latest load test (model-based estimate)</div>' +
-        '<div style="padding:12px;border:1px solid rgba(34,197,94,.25);border-radius:12px;background:rgba(34,197,94,.06);margin-bottom:10px">' +
-        '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Quick answer</div>' +
-        '<div style="font-size:20px;font-weight:900;margin-top:6px;color:#e5e7eb">' + (sustainable != null ? ('Estimated safe load: ~' + num(sustainable) + ' RPS') : 'Safe load: insufficient data') + '</div>' +
-        '<div style="font-size:13px;color:#cbd5e1;margin-top:6px;line-height:1.6">' +
+        '<div style="padding:12px;border:1px solid var(--tint-pass);border-radius:12px;background:var(--tint-pass);margin-bottom:10px">' +
+        '<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">Quick answer</div>' +
+        '<div style="font-size:20px;font-weight:900;margin-top:6px;color:var(--text-primary)">' + (sustainable != null ? ('Estimated safe load: ~' + num(sustainable) + ' RPS') : 'Safe load: insufficient data') + '</div>' +
+        '<div style="font-size:13px;color:var(--text-primary);margin-top:6px;line-height:1.6">' +
           'Measured load: <strong>' + num(observed) + ' RPS</strong>. ' +
           ((lowB != null && highB != null) ? ('Estimated sustainable range: <strong>' + num(lowB) + ' – ' + num(highB) + ' RPS</strong>. ') : '') +
           'This is an estimate from measured evidence, not a guarantee.' +
@@ -153,22 +153,22 @@
       var worstP99 = (worst.p99_ms && (worst.p99_ms.p95 != null ? worst.p99_ms.p95 : worst.p99_ms.P95)) || 0;
       var worstErr = (worst.error_rate_pct && (worst.error_rate_pct.p95 != null ? worst.error_rate_pct.p95 : worst.error_rate_pct.P95)) || 0;
       var html = '<div class="ins-subtitle">Failure prediction (best / likely / worst)</div>';
-      html += '<div style="padding:12px;border:1px solid rgba(245,158,11,.25);border-radius:12px;background:rgba(245,158,11,.06);margin-bottom:10px">' +
-        '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Simple answer</div>' +
-        '<div style="font-size:16px;font-weight:800;margin-top:6px;color:#e5e7eb">' +
+      html += '<div style="padding:12px;border:1px solid var(--tint-warn);border-radius:12px;background:var(--tint-warn);margin-bottom:10px">' +
+        '<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">Simple answer</div>' +
+        '<div style="font-size:16px;font-weight:800;margin-top:6px;color:var(--text-primary)">' +
           (sustainable != null ? ('Estimated safe limit: ~' + num(sustainable) + ' RPS. ') : '') +
           'If traffic grows, worst-case estimate shows p99 ~' + num(worstP99) + ' ms, error ~' + pct(worstErr) + ', saturation probability ~' + pct(worstSat) + '.' +
         '</div>' +
-        '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Above this range the system may slow down, freeze, or return errors (estimate). Validate with a real load test before production decisions.</div>' +
+        '<div style="font-size:12px;color:var(--text-secondary);margin-top:6px">Above this range the system may slow down, freeze, or return errors (estimate). Validate with a real load test before production decisions.</div>' +
       '</div>';
       html += '<table class="ins-table"><thead><tr><th>Scenario</th><th>Target load</th><th>p99 (bad-case draw)</th><th>Error % (bad-case)</th><th>Saturation probability</th><th>SLA breach probability</th><th>Risk</th></tr></thead><tbody>' + rows + '</tbody></table>';
       var recP99 = (likelyP99 && likelyP99>0) ? Math.round(likelyP99*1.5) : null;
       var recErr = (likelyErr!=null) ? Math.max(2, +(likelyErr*2).toFixed(2)) : 2;
       var recRps = (sustainable!=null && sustainable>0) ? Math.round(sustainable) : null;
-      html += '<div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(56,189,248,.22);border-radius:10px;background:rgba(56,189,248,.05)">' +
-        '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Recommended monitoring alerts (starting point)</div>' +
-        '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Simple meaning: if numbers go above these limits, your system may be getting overloaded.</div>' +
-        '<div style="font-size:13px;color:#e5e7eb;margin-top:6px;line-height:1.7">' +
+      html += '<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--tint-accent);border-radius:10px;background:var(--tint-accent)">' +
+        '<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">Recommended monitoring alerts (starting point)</div>' +
+        '<div style="font-size:12px;color:var(--text-secondary);margin-top:6px">Simple meaning: if numbers go above these limits, your system may be getting overloaded.</div>' +
+        '<div style="font-size:13px;color:var(--text-primary);margin-top:6px;line-height:1.7">' +
         (recRps!=null ? ('• Alert when sustained traffic exceeds <strong>~'+num(recRps)+' RPS</strong>.<br>') : '') +
         (recP99!=null ? ('• Alert when p99 latency exceeds <strong>~'+num(recP99)+' ms</strong>.<br>') : '') +
         '• Alert when error rate exceeds <strong>~'+pct(recErr)+'</strong>.<br>' +
@@ -187,14 +187,14 @@
       try {
         var rp = document.getElementById('runTwinPrediction');
         if (rp) { rp.style.display='block'; rp.innerHTML = '<div class="ins-subtitle">Auto prediction (Digital Twin)</div>' + fitHtml + html; }
-        var compact = '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Auto capacity prediction (Digital Twin)</div>' +
-          '<div style="font-size:16px;font-weight:800;margin-top:6px;color:#e5e7eb">' + (sustainable != null ? ('Estimated safe limit: ~' + num(sustainable) + ' RPS') : 'Safe limit: insufficient data') + '</div>' +
-          '<div style="font-size:13px;color:#cbd5e1;margin-top:6px">Worst-case estimate: p99 ~' + num(worstP99) + ' ms, error ~' + pct(worstErr) + ', saturation probability ~' + pct(worstSat) + '.</div>' +
-          '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Estimate from latest load-test evidence. Above this range the system may slow down, freeze, or return errors.</div>';
+        var compact = '<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">Auto capacity prediction (Digital Twin)</div>' +
+          '<div style="font-size:16px;font-weight:800;margin-top:6px;color:var(--text-primary)">' + (sustainable != null ? ('Estimated safe limit: ~' + num(sustainable) + ' RPS') : 'Safe limit: insufficient data') + '</div>' +
+          '<div style="font-size:13px;color:var(--text-primary);margin-top:6px">Worst-case estimate: p99 ~' + num(worstP99) + ' ms, error ~' + pct(worstErr) + ', saturation probability ~' + pct(worstSat) + '.</div>' +
+          '<div style="font-size:12px;color:var(--text-secondary);margin-top:6px">Estimate from latest load-test evidence. Above this range the system may slow down, freeze, or return errors.</div>';
         var a360p = document.getElementById('a360TwinPrediction');
         if (a360p) { a360p.style.display='block'; a360p.innerHTML = compact; }
         var pnote = document.getElementById('pentestCapacityNote');
-        if (pnote) { pnote.innerHTML = '<strong>Capacity prediction (from latest load test / Digital Twin):</strong> estimated safe load ~' + (sustainable!=null?Math.round(sustainable):'—') + ' RPS' + (observed!=null?' (measured '+Math.round(observed)+' RPS)':'') + '. Worst-case: p99 ~' + num(worstP99) + ' ms, error ~' + pct(worstErr) + ', saturation ~' + pct(worstSat) + '. <span style="color:#94a3b8">Estimate only — validate with 360° Audit/load test.</span>'; }
+        if (pnote) { pnote.innerHTML = '<strong>Capacity prediction (from latest load test / Digital Twin):</strong> estimated safe load ~' + (sustainable!=null?Math.round(sustainable):'—') + ' RPS' + (observed!=null?' (measured '+Math.round(observed)+' RPS)':'') + '. Worst-case: p99 ~' + num(worstP99) + ' ms, error ~' + pct(worstErr) + ', saturation ~' + pct(worstSat) + '. <span style="color:var(--text-secondary)">Estimate only — validate with 360° Audit/load test.</span>'; }
       } catch(_){}
       bind('btnTwinGo360', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('audit360Hero'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }, 120); });
       bind('btnTwinGoRun', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('btnRunAgain')||document.getElementById('controlsForm')||document.getElementById('inpUrl'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); if(el && el.focus) try{el.focus();}catch(_){} }, 120); });
@@ -266,10 +266,10 @@
       var recP99 = (likelyP99 && likelyP99>0) ? Math.round(likelyP99*1.5) : null;
       var recErr = (likelyErr!=null) ? Math.max(2, +(likelyErr*2).toFixed(2)) : 2;
       var recRps = (sustainable!=null && sustainable>0) ? Math.round(sustainable) : null;
-      html += '<div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(56,189,248,.22);border-radius:10px;background:rgba(56,189,248,.05)">' +
-        '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Recommended monitoring alerts (starting point)</div>' +
-        '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Simple meaning: if numbers go above these limits, your system may be getting overloaded.</div>' +
-        '<div style="font-size:13px;color:#e5e7eb;margin-top:6px;line-height:1.7">' +
+      html += '<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--tint-accent);border-radius:10px;background:var(--tint-accent)">' +
+        '<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">Recommended monitoring alerts (starting point)</div>' +
+        '<div style="font-size:12px;color:var(--text-secondary);margin-top:6px">Simple meaning: if numbers go above these limits, your system may be getting overloaded.</div>' +
+        '<div style="font-size:13px;color:var(--text-primary);margin-top:6px;line-height:1.7">' +
         (recRps!=null ? ('• Alert when sustained traffic exceeds <strong>~'+num(recRps)+' RPS</strong>.<br>') : '') +
         (recP99!=null ? ('• Alert when p99 latency exceeds <strong>~'+num(recP99)+' ms</strong>.<br>') : '') +
         '• Alert when error rate exceeds <strong>~'+pct(recErr)+'</strong>.<br>' +
@@ -314,45 +314,45 @@
       var lines = [];
       lines.push('<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">');
       // 360
-      lines.push('<div style="padding:12px;border:1px solid rgba(148,163,184,.18);border-radius:12px;background:rgba(255,255,255,.03)">');
-      lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase">360° Audit</div>');
+      lines.push('<div style="padding:12px;border:1px solid var(--tint-neutral);border-radius:12px;background:var(--tint-raised)">');
+      lines.push('<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase">360° Audit</div>');
       if (a360) {
         lines.push('<div style="font-size:20px;font-weight:800;margin-top:6px">'+esc(String(a360.risk_level||'—'))+' · '+num(a360.resilience_score)+'/100</div>');
-        lines.push('<div style="font-size:12px;color:#cbd5e1;margin-top:6px">'+esc(a360.capacity_summary||'Capacity summary unavailable.')+'</div>');
-        if (a360.certificate_id) lines.push('<div style="font-size:12px;color:#94a3b8;margin-top:6px">Certificate: <code>'+esc(a360.certificate_id)+'</code></div>');
+        lines.push('<div style="font-size:12px;color:var(--text-primary);margin-top:6px">'+esc(a360.capacity_summary||'Capacity summary unavailable.')+'</div>');
+        if (a360.certificate_id) lines.push('<div style="font-size:12px;color:var(--text-secondary);margin-top:6px">Certificate: <code>'+esc(a360.certificate_id)+'</code></div>');
       } else {
-        lines.push('<div style="font-size:13px;color:#94a3b8;margin-top:8px">No 360° audit report loaded yet.</div>');
+        lines.push('<div style="font-size:13px;color:var(--text-secondary);margin-top:8px">No 360° audit report loaded yet.</div>');
       }
       lines.push('</div>');
       // Pentest
-      lines.push('<div style="padding:12px;border:1px solid rgba(148,163,184,.18);border-radius:12px;background:rgba(255,255,255,.03)">');
-      lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase">Pentest</div>');
+      lines.push('<div style="padding:12px;border:1px solid var(--tint-neutral);border-radius:12px;background:var(--tint-raised)">');
+      lines.push('<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase">Pentest</div>');
       if (pent && (pent.target || pent.report || pent.score !== undefined)) {
         var p = pent.report || pent;
         var pscore = (p.score!=null?p.score:(p.summary&&p.summary.score));
         var pgrade = (p.grade|| (p.summary&&p.summary.grade) || '—');
         lines.push('<div style="font-size:20px;font-weight:800;margin-top:6px">Score '+esc(String(pscore!=null?pscore:'—'))+'/100 ('+esc(String(pgrade))+')</div>');
-        lines.push('<div style="font-size:12px;color:#cbd5e1;margin-top:6px">Target: '+esc(String(p.target||pent.target||'—'))+'</div>');
-        lines.push('<div style="font-size:12px;color:#94a3b8;margin-top:6px">Includes security checks; freeze/overload limit comes from Load Test/360°.</div>');
+        lines.push('<div style="font-size:12px;color:var(--text-primary);margin-top:6px">Target: '+esc(String(p.target||pent.target||'—'))+'</div>');
+        lines.push('<div style="font-size:12px;color:var(--text-secondary);margin-top:6px">Includes security checks; freeze/overload limit comes from Load Test/360°.</div>');
       } else {
-        lines.push('<div style="font-size:13px;color:#94a3b8;margin-top:8px">No pentest report found yet.</div>');
+        lines.push('<div style="font-size:13px;color:var(--text-secondary);margin-top:8px">No pentest report found yet.</div>');
       }
       lines.push('</div>');
       // URL safety
-      lines.push('<div style="padding:12px;border:1px solid rgba(148,163,184,.18);border-radius:12px;background:rgba(255,255,255,.03)">');
-      lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase">URL Safety</div>');
+      lines.push('<div style="padding:12px;border:1px solid var(--tint-neutral);border-radius:12px;background:var(--tint-raised)">');
+      lines.push('<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase">URL Safety</div>');
       if (url) {
         var uv = url.verdict || url.Verdict || '—';
         var us = (url.risk_score!=null?url.risk_score:url.score);
         lines.push('<div style="font-size:20px;font-weight:800;margin-top:6px">'+esc(String(uv))+' ('+esc(String(us!=null?us:'—'))+'/100)</div>');
-        lines.push('<div style="font-size:12px;color:#cbd5e1;margin-top:6px">'+esc(String(url.normalized_url||url.url||'—'))+'</div>');
+        lines.push('<div style="font-size:12px;color:var(--text-primary);margin-top:6px">'+esc(String(url.normalized_url||url.url||'—'))+'</div>');
       } else {
-        lines.push('<div style="font-size:13px;color:#94a3b8;margin-top:8px">No URL safety check yet.</div>');
+        lines.push('<div style="font-size:13px;color:var(--text-secondary);margin-top:8px">No URL safety check yet.</div>');
       }
       lines.push('</div>');
       // Twin
-      lines.push('<div style="padding:12px;border:1px solid rgba(148,163,184,.18);border-radius:12px;background:rgba(255,255,255,.03)">');
-      lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase">Capacity Prediction (Digital Twin)</div>');
+      lines.push('<div style="padding:12px;border:1px solid var(--tint-neutral);border-radius:12px;background:var(--tint-raised)">');
+      lines.push('<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase">Capacity Prediction (Digital Twin)</div>');
       if (twin) {
         var cap = twin.capacity || twin.Capacity || {};
         var safe = (cap.sustainable_rps != null ? cap.sustainable_rps : cap.SustainableRPS);
@@ -363,10 +363,10 @@
         var worstP95 = (p95[k] && (p95[k].p95!=null?p95[k].p95:p95[k].P95));
         var worstErr = (worst.p95!=null?worst.p95:worst.P95);
         lines.push('<div style="font-size:20px;font-weight:800;margin-top:6px">'+(safe!=null?('~'+num(safe)+' RPS safe'):'Model ready')+'</div>');
-        lines.push('<div style="font-size:12px;color:#cbd5e1;margin-top:6px">Worst-case estimate: p95 '+num(worstP95)+' ms, error '+pct(worstErr)+'%.</div>');
-        lines.push('<div style="font-size:12px;color:#94a3b8;margin-top:6px">Estimate only; validate with 360°/load test.</div>');
+        lines.push('<div style="font-size:12px;color:var(--text-primary);margin-top:6px">Worst-case estimate: p95 '+num(worstP95)+' ms, error '+pct(worstErr)+'%.</div>');
+        lines.push('<div style="font-size:12px;color:var(--text-secondary);margin-top:6px">Estimate only; validate with 360°/load test.</div>');
       } else {
-        lines.push('<div style="font-size:13px;color:#94a3b8;margin-top:8px">No prediction yet. Run a load test then predict.</div>');
+        lines.push('<div style="font-size:13px;color:var(--text-secondary);margin-top:8px">No prediction yet. Run a load test then predict.</div>');
       }
       lines.push('</div>');
       lines.push('</div>');
@@ -386,19 +386,19 @@
         snap.gate = gate;
       } catch(_){}
       if (gate) {
-        lines.push('<div style="margin-top:12px;padding:12px;border:1px solid '+(gate.pass?'rgba(34,197,94,.28)':'rgba(239,68,68,.28)')+';border-radius:12px;background:'+(gate.pass?'rgba(34,197,94,.06)':'rgba(239,68,68,.06)')+'">');
-        lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Release/Evidence Gate (CI-ready)</div>');
-        lines.push('<div style="margin-top:6px;font-size:18px;font-weight:800;color:'+(gate.pass?'#86efac':'#fca5a5')+'">'+(gate.pass?'PASS':'FAIL')+'</div>');
-        lines.push('<div style="margin-top:6px;font-size:12px;color:#94a3b8">Preset: <strong>'+esc(gatePreset)+'</strong> &nbsp;|&nbsp; Policy: min score '+gate.policy.min_audit_score+' / max risk '+gate.policy.max_audit_risk+' &nbsp;|&nbsp; disallow risky URL: '+gate.policy.disallow_risky_url+'</div>');
-        if (gate.reasons && gate.reasons.length) lines.push('<div style="margin-top:6px;font-size:12px;color:#cbd5e1">Reasons: '+esc(gate.reasons.join(' | '))+'</div>');
-        if (gate.checks && gate.checks.length) lines.push('<div style="margin-top:6px;font-size:12px;color:#94a3b8">Checks: '+esc(gate.checks.join(' | '))+'</div>');
-        lines.push('<div style="margin-top:8px;font-size:11px;color:#64748b">CI: curl -s -X POST http://127.0.0.1:8787/api/evidence/gate -H "Content-Type: application/json" -d \'{"preset":"'+gatePreset+'","audit360":{...},"pentest":{...},"url":{...}}\'</div>');
-        lines.push('<div style="margin-top:6px;font-size:12px;color:#94a3b8">History: GET /api/evidence/gate/history</div>');
+        lines.push('<div style="margin-top:12px;padding:12px;border:1px solid '+(gate.pass?'var(--tint-pass)':'var(--tint-crit)')+';border-radius:12px;background:'+(gate.pass?'var(--tint-pass)':'var(--tint-crit)')+'">');
+        lines.push('<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">Release/Evidence Gate (CI-ready)</div>');
+        lines.push('<div style="margin-top:6px;font-size:18px;font-weight:800;color:'+(gate.pass?'var(--pass-soft)':'var(--crit-soft)')+'">'+(gate.pass?'PASS':'FAIL')+'</div>');
+        lines.push('<div style="margin-top:6px;font-size:12px;color:var(--text-secondary)">Preset: <strong>'+esc(gatePreset)+'</strong> &nbsp;|&nbsp; Policy: min score '+gate.policy.min_audit_score+' / max risk '+gate.policy.max_audit_risk+' &nbsp;|&nbsp; disallow risky URL: '+gate.policy.disallow_risky_url+'</div>');
+        if (gate.reasons && gate.reasons.length) lines.push('<div style="margin-top:6px;font-size:12px;color:var(--text-primary)">Reasons: '+esc(gate.reasons.join(' | '))+'</div>');
+        if (gate.checks && gate.checks.length) lines.push('<div style="margin-top:6px;font-size:12px;color:var(--text-secondary)">Checks: '+esc(gate.checks.join(' | '))+'</div>');
+        lines.push('<div style="margin-top:8px;font-size:11px;color:var(--text-muted)">CI: curl -s -X POST http://127.0.0.1:8787/api/evidence/gate -H "Content-Type: application/json" -d \'{"preset":"'+gatePreset+'","audit360":{...},"pentest":{...},"url":{...}}\'</div>');
+        lines.push('<div style="margin-top:6px;font-size:12px;color:var(--text-secondary)">History: GET /api/evidence/gate/history</div>');
         lines.push('</div>');
       }
-      lines.push('<div style="margin-top:12px;padding:12px;border:1px solid rgba(56,189,248,.2);border-radius:12px;background:rgba(2,132,199,.06)">');
-      lines.push('<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Executive summary</div>');
-      lines.push('<div style="margin-top:6px;font-size:14px;color:#e5e7eb;line-height:1.7">'+esc(summary.join(' ') || 'No evidence available yet. Run URL Safety, Pentest, Load Test, and 360° Audit.')+'</div>');
+      lines.push('<div style="margin-top:12px;padding:12px;border:1px solid var(--tint-accent);border-radius:12px;background:var(--tint-accent)">');
+      lines.push('<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">Executive summary</div>');
+      lines.push('<div style="margin-top:6px;font-size:14px;color:var(--text-primary);line-height:1.7">'+esc(summary.join(' ') || 'No evidence available yet. Run URL Safety, Pentest, Load Test, and 360° Audit.')+'</div>');
       var checks = [
         ['URL safety checked', !!url],
         ['URL verdict SAFE/CAUTION/RISKY known', !!(url && (url.verdict||url.Verdict))],
@@ -424,11 +424,11 @@
       var level = 0; checks.forEach(function(c){ if(c[1]) level++; });
       var pctLevel = Math.round((level/20)*100);
       var ready = [];
-      ready.push('<span style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,.2);font-size:12px">'+(a360?'✅':'⬜')+' 360° Audit</span>');
-      ready.push('<span style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,.2);font-size:12px">'+(pent?'✅':'⬜')+' Pentest</span>');
-      ready.push('<span style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,.2);font-size:12px">'+(url?'✅':'⬜')+' URL Safety</span>');
-      ready.push('<span style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,.2);font-size:12px">'+(twin?'✅':'⬜')+' Capacity Prediction</span>');
-      ready.push('<span style="padding:4px 8px;border-radius:999px;border:1px solid rgba(148,163,184,.2);font-size:12px">'+((a360 && a360.vpmp_signature)?'✅':'⬜')+' Signed 360°</span>');
+      ready.push('<span class="ev-chip">'+(a360?'✓':'·')+' 360° Audit</span>');
+      ready.push('<span class="ev-chip">'+(pent?'✓':'·')+' Pentest</span>');
+      ready.push('<span class="ev-chip">'+(url?'✓':'·')+' URL Safety</span>');
+      ready.push('<span class="ev-chip">'+(twin?'✓':'·')+' Capacity Prediction</span>');
+      ready.push('<span class="ev-chip">'+((a360 && a360.vpmp_signature)?'✓':'·')+' Signed 360°</span>');
       var missing = checks.filter(function(c){ return !c[1]; }).map(function(c){ return c[0]; });
       var next3 = missing.slice(0,3);
       var actionHints = [];
@@ -438,11 +438,11 @@
       if (!twin) actionHints.push('Predict from latest load test');
       if (!a360) actionHints.push('Run 360° Audit');
       if (a360 && !a360.vpmp_signature) actionHints.push('Re-run 360° to seal signed report');
-      lines.push('<div style="margin-top:12px;padding:12px;border:1px solid rgba(250,204,21,.25);border-radius:12px;background:rgba(250,204,21,.06)">' +
-        '<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Trust Evidence Level</div><div style="font-size:18px;font-weight:900;color:#fde68a">Level '+level+' / 20</div></div>' +
-        '<div style="margin-top:8px;height:10px;border-radius:999px;background:rgba(148,163,184,.18);overflow:hidden"><div style="height:100%;width:'+pctLevel+'%;background:linear-gradient(90deg,#22c55e,#38bdf8);border-radius:999px"></div></div>' +
-        '<div style="margin-top:8px;font-size:12px;color:#cbd5e1">Progress: '+pctLevel+'%. '+(level>=20?'Max level reached — evidence pack is complete.':'Next: '+esc(next3.join(' | ')))+'</div>' +
-        (actionHints.length?('<div style="margin-top:8px;font-size:12px;color:#94a3b8">Quick actions: '+esc(actionHints.slice(0,4).join(' → '))+'</div>'):'') +
+      lines.push('<div style="margin-top:12px;padding:12px;border:1px solid var(--tint-warn);border-radius:12px;background:var(--tint-warn)">' +
+        '<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">Trust Evidence Level</div><div style="font-size:18px;font-weight:900;color:var(--warn-soft)">Level '+level+' / 20</div></div>' +
+        '<div style="margin-top:8px;height:10px;border-radius:999px;background:var(--tint-neutral);overflow:hidden"><div style="height:100%;width:'+pctLevel+'%;background:linear-gradient(90deg,var(--status-pass),var(--accent-soft));border-radius:999px"></div></div>' +
+        '<div style="margin-top:8px;font-size:12px;color:var(--text-primary)">Progress: '+pctLevel+'%. '+(level>=20?'Max level reached — evidence pack is complete.':'Next: '+esc(next3.join(' | ')))+'</div>' +
+        (actionHints.length?('<div style="margin-top:8px;font-size:12px;color:var(--text-secondary)">Quick actions: '+esc(actionHints.slice(0,4).join(' → '))+'</div>'):'') +
         '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
           '<button class="btn btn-ghost btn-sm" id="lvlGoUrl" type="button">URL Safety</button>' +
           '<button class="btn btn-ghost btn-sm" id="lvlGoPentest" type="button">Pentest</button>' +
@@ -470,13 +470,13 @@
       }
       if (twin) { simple.push('Load prediction: this is an estimate of when the system may slow down or freeze under more traffic.'); }
       if (!simple.length) simple.push('No results yet. Start with URL Safety check, then run Pentest/360 Audit.');
-      lines.push('<div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(34,197,94,.18);border-radius:10px;background:rgba(34,197,94,.05)">' +
-        '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Simple explanation (for everyone)</div>' +
-        '<div style="margin-top:6px;font-size:13px;color:#e5e7eb;line-height:1.7">' + esc(simple.join(' ')) + '</div></div>');
-      lines.push('<div style="margin-top:10px;padding:10px 12px;border:1px solid rgba(148,163,184,.18);border-radius:10px;background:rgba(255,255,255,.02)">' +
-        '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Operator / CI quick commands</div>' +
-        '<pre style="margin:8px 0 0;white-space:pre-wrap;font-size:12px;color:#cbd5e1;line-height:1.7">'+cmdLines.join('\n')+'</pre>' +
-        '<div style="margin-top:10px;font-size:12px;color:#94a3b8">CI gate suggestion: fail release when 360° risk is Critical, pentest has High/Critical, or URL verdict is RISKY for production domains.</div>' +
+      lines.push('<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--tint-pass);border-radius:10px;background:var(--tint-pass)">' +
+        '<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">Simple explanation (for everyone)</div>' +
+        '<div style="margin-top:6px;font-size:13px;color:var(--text-primary);line-height:1.7">' + esc(simple.join(' ')) + '</div></div>');
+      lines.push('<div style="margin-top:10px;padding:10px 12px;border:1px solid var(--tint-neutral);border-radius:10px;background:var(--tint-raised)">' +
+        '<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">Operator / CI quick commands</div>' +
+        '<pre style="margin:8px 0 0;white-space:pre-wrap;font-size:12px;color:var(--text-primary);line-height:1.7">'+cmdLines.join('\n')+'</pre>' +
+        '<div style="margin-top:10px;font-size:12px;color:var(--text-secondary)">CI gate suggestion: fail release when 360° risk is Critical, pentest has High/Critical, or URL verdict is RISKY for production domains.</div>' +
       '</div>');
       lines.push('<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshot" type="button">Copy summary</button><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshotSimple" type="button">Copy simple explanation</button><button class="btn btn-ghost btn-sm" id="btnCopyTrustSnapshotCmds" type="button">Copy commands</button></div>');
       lines.push('</div>');
@@ -493,7 +493,7 @@
       bind('lvlGoTwin', function(){ if(typeof showView==='function') showView('viewInsights'); setTimeout(function(){ var el=document.getElementById('twinScenario'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); if(window.__siftAutoTwinPredict) window.__siftAutoTwinPredict().catch(function(){}); });
       bind('lvlGo360', function(){ if(typeof showView==='function') showView('viewOverview'); setTimeout(function(){ var el=document.getElementById('audit360Hero'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); },120); });
     } catch(e) {
-      if (out) out.innerHTML = '<p class="ins-empty" style="color:#fca5a5">Snapshot error: '+esc(e && e.message ? e.message : String(e))+'</p>';
+      if (out) out.innerHTML = '<p class="ins-empty" style="color:var(--crit-soft)">Snapshot error: '+esc(e && e.message ? e.message : String(e))+'</p>';
     }
   }
 
@@ -519,7 +519,7 @@
       var snap = window.__trustSnapshot;
       if (!snap) { return buildTrustSnapshot().then(function(){ downloadTrustSnapshotHTML(); }); }
       try {
-        var html = '<!doctype html><html><head><meta charset="utf-8"><title>Sift Trust Snapshot</title><style>body{font-family:Arial,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;color:#111} .card{border:1px solid #ddd;border-radius:10px;padding:14px;margin:12px 0} .muted{color:#555} code,pre{background:#f6f8fa;padding:2px 4px;border-radius:4px}</style></head><body>' +
+        var html = '<!doctype html><html><head><meta charset="utf-8"><title>Sift Trust Snapshot</title><style>body{font-family:Arial,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;color:var(--text-primary)} .card{border:1px solid var(--border-strong);border-radius:10px;padding:14px;margin:12px 0} .muted{color:var(--text-secondary)} code,pre{background:var(--bg-elevated);padding:2px 4px;border-radius:4px}</style></head><body>' +
           '<h1>Sift Executive Trust Snapshot</h1>' +
           '<p class="muted">Generated: '+esc(String(snap.generated_at||''))+' | Evidence Level: '+esc(String(snap.evidence_level||''))+'/'+esc(String(snap.evidence_level_max||20))+'</p>' +
           '<div class="card"><h2>Executive summary</h2><p>'+esc(String(snap.summary||''))+'</p></div>' +

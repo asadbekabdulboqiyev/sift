@@ -286,19 +286,19 @@
     if (fg) {
       fg.style.strokeDasharray = String(circumference);
       fg.style.strokeDashoffset = String(circumference * (1 - s / 100));
-      var color = '#ef4444';
-      if (s >= 80) color = '#22c55e';
-      else if (s >= 55) color = '#f59e0b';
+      var color = 'var(--status-crit)';
+      if (s >= 80) color = 'var(--status-pass)';
+      else if (s >= 55) color = 'var(--status-warn)';
       fg.style.stroke = color;
     }
     if (scoreEl) scoreEl.textContent = String(s);
     if (riskEl) {
       riskEl.textContent = risk || '—';
       var r = String(risk || '').toLowerCase();
-      if (r.indexOf('unassessable') >= 0) riskEl.style.color = '#94a3b8';
-      else if (r.indexOf('low') >= 0) riskEl.style.color = '#86efac';
-      else if (r.indexOf('moderate') >= 0) riskEl.style.color = '#fcd34d';
-      else riskEl.style.color = '#fca5a5';
+      if (r.indexOf('unassessable') >= 0) riskEl.style.color = 'var(--text-secondary)';
+      else if (r.indexOf('low') >= 0) riskEl.style.color = 'var(--pass-soft)';
+      else if (r.indexOf('moderate') >= 0) riskEl.style.color = 'var(--warn-soft)';
+      else riskEl.style.color = 'var(--crit-soft)';
     }
   }
 
@@ -402,7 +402,7 @@
           {k:'Findings / actions', v: String(findingsCount) + ' / ' + String(recCount)}
         ];
         simpleFacts.innerHTML = facts.map(function(f){
-          return '<div style="padding:10px;border:1px solid rgba(148,163,184,.18);border-radius:10px;background:rgba(2,6,23,.25)"><div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">'+esc(f.k)+'</div><div style="font-size:16px;font-weight:800;color:#e5e7eb;margin-top:4px">'+esc(f.v)+'</div></div>';
+          return '<div style="padding:10px;border:1px solid var(--tint-neutral);border-radius:10px;background:var(--tint-neutral)"><div style="font-size:11px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">'+esc(f.k)+'</div><div style="font-size:16px;font-weight:800;color:var(--text-primary);margin-top:4px">'+esc(f.v)+'</div></div>';
         }).join('');
       }
     }
@@ -482,9 +482,9 @@
     if (trustBadge) {
       var signed = !!(report && report.vpmp_signature);
       trustBadge.textContent = signed ? 'SIGNED • VERIFIABLE' : 'UNSIGNED';
-      trustBadge.style.background = signed ? 'rgba(34,197,94,.12)' : 'rgba(239,68,68,.12)';
-      trustBadge.style.color = signed ? '#86efac' : '#fca5a5';
-      trustBadge.style.borderColor = signed ? 'rgba(34,197,94,.35)' : 'rgba(239,68,68,.35)';
+      trustBadge.style.background = signed ? 'var(--tint-pass)' : 'var(--tint-crit)';
+      trustBadge.style.color = signed ? 'var(--pass-soft)' : 'var(--crit-soft)';
+      trustBadge.style.borderColor = signed ? 'var(--tint-pass)' : 'var(--tint-crit)';
     }
 
     renderA360Findings(report.findings || []);

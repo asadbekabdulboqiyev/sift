@@ -24,12 +24,12 @@
   // One severity palette everywhere (matches .wr-sev-* / .asm-lg-* in CSS):
   // dark tints on the charcoal canvas, never white boxes.
   var SEV_COLOR = {
-    critical: '#f87171', high: '#fb923c', medium: '#fbbf24',
-    low: '#8ab4f8', info: '#94a3b8'
+    critical: 'var(--status-crit)', high: 'var(--status-warn)', medium: 'var(--status-warn)',
+    low: 'var(--accent-soft)', info: 'var(--text-secondary)'
   };
   var SEV_FILL = {
-    critical: 'rgba(248,113,113,.14)', high: 'rgba(251,146,60,.14)', medium: 'rgba(251,191,36,.13)',
-    low: 'rgba(138,180,248,.14)', info: 'rgba(148,163,184,.12)'
+    critical: 'var(--tint-crit)', high: 'var(--tint-warn)', medium: 'var(--tint-warn)',
+    low: 'var(--tint-accent)', info: 'var(--tint-neutral)'
   };
 
   var states = {}; // host element id -> per-instance state
@@ -83,7 +83,7 @@
   function asmSummary(graph) {
     var box = asmEl('div', 'asm-summary');
     var s = graph.summary || {};
-    [['paths', s.paths || 0, '#0f172a'], ['critical', s.critical || 0, SEV_COLOR.critical],
+    [['paths', s.paths || 0, 'var(--bg-canvas)'], ['critical', s.critical || 0, SEV_COLOR.critical],
      ['high', s.high || 0, SEV_COLOR.high], ['medium', s.medium || 0, SEV_COLOR.medium],
      ['low', s.low || 0, SEV_COLOR.low], ['info', s.info || 0, SEV_COLOR.info]
     ].forEach(function (row) {
@@ -243,7 +243,7 @@
     ].forEach(function (pair) {
       var t = asmSvg('text', {
         x: COL[pair[1]], y: 14, 'font-size': 9.5, 'letter-spacing': '.08em',
-        fill: '#64748b', 'font-weight': 700
+        fill: 'var(--text-muted)', 'font-weight': 700
       });
       t.textContent = pair[0];
       vp.appendChild(t);
@@ -303,17 +303,17 @@
     }));
 
     var maxChars = Math.max(10, Math.floor((w - 40) / 6.3));
-    var t = asmSvg('text', { x: 10, y: 18, 'font-size': 11, 'font-weight': 700, fill: '#e2e8f0' });
+    var t = asmSvg('text', { x: 10, y: 18, 'font-size': 11, 'font-weight': 700, fill: 'var(--text-primary)' });
     t.textContent = asmShort(n.label, maxChars);
     g.appendChild(t);
 
-    var k = asmSvg('text', { x: 10, y: 34, 'font-size': 8.5, 'letter-spacing': '.06em', fill: '#94a3b8' });
+    var k = asmSvg('text', { x: 10, y: 34, 'font-size': 8.5, 'letter-spacing': '.06em', fill: 'var(--text-secondary)' });
     k.textContent = String(n.kind).toUpperCase() + (n.severity ? ' · ' + String(n.severity).toUpperCase() : '');
     g.appendChild(k);
 
     var count = state.counts[n.id] || 0;
     if (count > 1) {
-      var badge = asmSvg('text', { x: w - 10, y: 18, 'font-size': 9, 'text-anchor': 'end', fill: '#cbd5e1', 'font-weight': 700 });
+      var badge = asmSvg('text', { x: w - 10, y: 18, 'font-size': 9, 'text-anchor': 'end', fill: 'var(--text-primary)', 'font-weight': 700 });
       badge.textContent = '×' + count;
       g.appendChild(badge);
     }
@@ -336,7 +336,7 @@
     var dx = Math.max(30, (x2 - x1) / 2);
     var p = asmSvg('path', {
       d: 'M' + x1 + ',' + y1 + ' C' + (x1 + dx) + ',' + y1 + ' ' + (x2 - dx) + ',' + y2 + ' ' + x2 + ',' + y2,
-      fill: 'none', stroke: 'rgba(148,163,184,.5)', 'stroke-width': 1.4,
+      fill: 'none', stroke: 'var(--tint-neutral)', 'stroke-width': 1.4,
       'class': 'asm-edge', 'data-from': e.from, 'data-to': e.to
     });
     frag.appendChild(p);

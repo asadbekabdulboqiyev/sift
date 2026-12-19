@@ -152,16 +152,16 @@
     var lowB = interval && (interval.low != null ? interval.low : interval.Low);
     var highB = interval && (interval.high != null ? interval.high : interval.High);
     var html = '';
-    html += '<div style="padding:12px;border:1px solid rgba(99,102,241,.25);border-radius:12px;background:rgba(79,70,229,.08);margin-bottom:10px">' +
-      '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Plain answer (model-based estimate)</div>' +
-      '<div style="font-size:18px;font-weight:800;margin-top:6px;color:#e5e7eb">' +
+    html += '<div style="padding:12px;border:1px solid var(--tint-accent);border-radius:12px;background:var(--tint-accent);margin-bottom:10px">' +
+      '<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">Plain answer (model-based estimate)</div>' +
+      '<div style="font-size:18px;font-weight:800;margin-top:6px;color:var(--text-primary)">' +
       (safeRps != null ? ('Estimated safe load: ~' + num(safeRps) + ' RPS') : 'Safe load: INSUFFICIENT DATA') +
       '</div>' +
-      '<div style="font-size:13px;color:#cbd5e1;margin-top:6px;line-height:1.6">' +
+      '<div style="font-size:13px;color:var(--text-primary);margin-top:6px;line-height:1.6">' +
       'Measured in this run: <strong>' + num(observed) + ' RPS</strong> (measured, not the maximum).' +
       (lowB != null && highB != null ? ' Estimated sustainable range: <strong>' + num(lowB) + ' – ' + num(highB) + ' RPS</strong>.' : '') +
       '</div>' +
-      '<div style="font-size:12px;color:#94a3b8;margin-top:6px">To see when failures/latency become likely, run "Compare best/likely/worst" or "Predict from latest load test".</div>' +
+      '<div style="font-size:12px;color:var(--text-secondary);margin-top:6px">To see when failures/latency become likely, run "Compare best/likely/worst" or "Predict from latest load test".</div>' +
       '</div>';
 
     html += '<div class="ins-kv">' +
@@ -318,9 +318,9 @@
       else plain += ' This scenario looks stable in the model estimate.';
 
       var html = '<div class="ins-subtitle">Scenario result (model-based simulation)</div>' +
-        '<div style="padding:12px;border:1px solid rgba(99,102,241,.25);border-radius:12px;background:rgba(79,70,229,.08);margin-bottom:10px">' +
-        '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Plain answer</div>' +
-        '<div style="font-size:15px;font-weight:700;margin-top:6px;color:#e5e7eb;line-height:1.6">' + esc(plain) + '</div>' +
+        '<div style="padding:12px;border:1px solid var(--tint-accent);border-radius:12px;background:var(--tint-accent);margin-bottom:10px">' +
+        '<div style="font-size:12px;color:var(--text-secondary);text-transform:uppercase;letter-spacing:.06em">Plain answer</div>' +
+        '<div style="font-size:15px;font-weight:700;margin-top:6px;color:var(--text-primary);line-height:1.6">' + esc(plain) + '</div>' +
         '</div>' +
         '<div class="ins-kv">' +
         kv('Scenario', (res.scenario && (res.scenario.name || res.scenario.scenario_type || res.scenario.ScenarioType)) || scenario) +

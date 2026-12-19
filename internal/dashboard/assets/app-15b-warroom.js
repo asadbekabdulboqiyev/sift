@@ -174,12 +174,12 @@ function wrAddLoad(p) {
   if (wrP99El) wrP99El.textContent = p99.toFixed(0) + ' ms';
   if (wrP99Bar) {
     wrP99Bar.style.width = Math.min(100, p99 / 2000 * 100) + '%';
-    wrP99Bar.style.background = p99 > 2000 ? '#f87171' : (p99 > 1000 ? '#fbbf24' : '#a3e635');
+    wrP99Bar.style.background = p99 > 2000 ? 'var(--status-crit)' : (p99 > 1000 ? 'var(--status-warn)' : 'var(--pass-soft)');
   }
   if (wrErrEl) wrErrEl.textContent = err.toFixed(1) + '%';
   if (wrErrBar) {
     wrErrBar.style.width = Math.min(100, err / 5 * 100) + '%';
-    wrErrBar.style.background = err > 5 ? '#f87171' : (err > 2.5 ? '#fbbf24' : '#a3e635');
+    wrErrBar.style.background = err > 5 ? 'var(--status-crit)' : (err > 2.5 ? 'var(--status-warn)' : 'var(--pass-soft)');
   }
   if (wrRpsEl) wrRpsEl.textContent = rps.toFixed(0);
   if (wrRpsBar) wrRpsBar.style.width = Math.min(100, rps / (wr.maxRps || 1) * 100) + '%';

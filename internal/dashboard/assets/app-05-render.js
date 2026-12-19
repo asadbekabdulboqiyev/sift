@@ -137,21 +137,21 @@ function render() {
   renderWorkers(s.workers || []);
 
   // Charts
-  drawSparkline('sparkRPS', S.rpsHist, 'rgba(0,232,123,0.6)');
-  drawSparkline('sparkLatency', S.latAvgHist, 'rgba(59,130,246,0.6)');
-  drawSparkline('sparkErrors', S.errHist, errRate > 5 ? 'rgba(239,68,68,0.6)' : 'rgba(0,232,123,0.6)');
-  drawSparkline('sparkUsers', S.userHist, 'rgba(245,158,11,0.6)');
+  drawSparkline('sparkRPS', S.rpsHist, 'var(--tint-pass)');
+  drawSparkline('sparkLatency', S.latAvgHist, 'var(--tint-accent)');
+  drawSparkline('sparkErrors', S.errHist, errRate > 5 ? 'var(--tint-crit)' : 'var(--tint-pass)');
+  drawSparkline('sparkUsers', S.userHist, 'var(--tint-warn)');
   drawTimelineChart('chartRPS', [
-    { data: S.rpsHist, color: '#00e87b', label: 'RPS' }
+    { data: S.rpsHist, color: 'var(--status-pass)', label: 'RPS' }
   ]);
   drawTimelineChart('chartLatency', [
-    { data: S.latP50Hist, color: '#00e87b', label: 'P50' },
-    { data: S.latP95Hist, color: '#f59e0b', label: 'P95' },
-    { data: S.latP99Hist, color: '#ef4444', label: 'P99' }
+    { data: S.latP50Hist, color: 'var(--status-pass)', label: 'P50' },
+    { data: S.latP95Hist, color: 'var(--status-warn)', label: 'P95' },
+    { data: S.latP99Hist, color: 'var(--status-crit)', label: 'P99' }
   ]);
-  drawMiniLine('chartP50', S.latP50Hist, '#00e87b');
-  drawMiniLine('chartP95', S.latP95Hist, '#f59e0b');
-  drawMiniLine('chartP99', S.latP99Hist, '#ef4444');
+  drawMiniLine('chartP50', S.latP50Hist, 'var(--status-pass)');
+  drawMiniLine('chartP95', S.latP95Hist, 'var(--status-warn)');
+  drawMiniLine('chartP99', S.latP99Hist, 'var(--status-crit)');
 
   syncOnboarding();
 }

@@ -42,21 +42,21 @@ function bpCurveSVG(bp) {
   var curX = x(Math.max(0, num(bp.current_users)));
   var pts = curve.map(function(p) { return x(p.users) + ',' + y(p.p99_ms); }).join(' ');
   var svg = '<svg class="bp-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Projected load-to-crash curve">';
-  svg += '<rect x="' + padL + '" y="' + padT + '" width="' + Math.max(0, safeX - padL) + '" height="' + ih + '" fill="#dcfce7"></rect>';
-  svg += '<rect x="' + safeX + '" y="' + padT + '" width="' + Math.max(0, crashX - safeX) + '" height="' + ih + '" fill="#fef3c7"></rect>';
-  svg += '<rect x="' + crashX + '" y="' + padT + '" width="' + Math.max(0, padL + iw - crashX) + '" height="' + ih + '" fill="#fee2e2"></rect>';
+  svg += '<rect x="' + padL + '" y="' + padT + '" width="' + Math.max(0, safeX - padL) + '" height="' + ih + '" fill="var(--tint-pass)"></rect>';
+  svg += '<rect x="' + safeX + '" y="' + padT + '" width="' + Math.max(0, crashX - safeX) + '" height="' + ih + '" fill="var(--tint-warn)"></rect>';
+  svg += '<rect x="' + crashX + '" y="' + padT + '" width="' + Math.max(0, padL + iw - crashX) + '" height="' + ih + '" fill="var(--tint-crit)"></rect>';
   // threshold guides
   [500, 2000].forEach(function(ms) {
     if (ms > maxP99) return;
-    svg += '<line x1="' + padL + '" x2="' + (padL + iw) + '" y1="' + y(ms) + '" y2="' + y(ms) + '" stroke="#94a3b8" stroke-dasharray="3 3" stroke-width="1"></line>';
-    svg += '<text x="' + (padL + 4) + '" y="' + (y(ms) - 3) + '" font-size="9" fill="#64748b">' + ms + ' ms</text>';
+    svg += '<line x1="' + padL + '" x2="' + (padL + iw) + '" y1="' + y(ms) + '" y2="' + y(ms) + '" stroke="var(--text-secondary)" stroke-dasharray="3 3" stroke-width="1"></line>';
+    svg += '<text x="' + (padL + 4) + '" y="' + (y(ms) - 3) + '" font-size="9" fill="var(--text-muted)">' + ms + ' ms</text>';
   });
-  svg += '<polyline points="' + pts + '" fill="none" stroke="#0f172a" stroke-width="2.4"></polyline>';
-  svg += '<line x1="' + curX + '" x2="' + curX + '" y1="' + padT + '" y2="' + (padT + ih) + '" stroke="#2563eb" stroke-width="2"></line>';
-  svg += '<text x="' + (curX + 4) + '" y="' + (padT + 12) + '" font-size="9" fill="#2563eb">tested ' + bpNum(bp.current_users) + '</text>';
-  svg += '<line x1="' + crashX + '" x2="' + crashX + '" y1="' + padT + '" y2="' + (padT + ih) + '" stroke="#dc2626" stroke-width="2" stroke-dasharray="4 3"></line>';
-  svg += '<text x="' + Math.max(padL, crashX - 60) + '" y="' + (padT + ih - 4) + '" font-size="9" fill="#dc2626">crash ~' + bpNum(bp.estimated_crash_users) + '</text>';
-  svg += '<text x="' + padL + '" y="' + (H - 6) + '" font-size="9" fill="#64748b">concurrent users</text>';
+  svg += '<polyline points="' + pts + '" fill="none" stroke="var(--bg-canvas)" stroke-width="2.4"></polyline>';
+  svg += '<line x1="' + curX + '" x2="' + curX + '" y1="' + padT + '" y2="' + (padT + ih) + '" stroke="var(--accent-primary)" stroke-width="2"></line>';
+  svg += '<text x="' + (curX + 4) + '" y="' + (padT + 12) + '" font-size="9" fill="var(--accent-primary)">tested ' + bpNum(bp.current_users) + '</text>';
+  svg += '<line x1="' + crashX + '" x2="' + crashX + '" y1="' + padT + '" y2="' + (padT + ih) + '" stroke="var(--status-crit)" stroke-width="2" stroke-dasharray="4 3"></line>';
+  svg += '<text x="' + Math.max(padL, crashX - 60) + '" y="' + (padT + ih - 4) + '" font-size="9" fill="var(--status-crit)">crash ~' + bpNum(bp.estimated_crash_users) + '</text>';
+  svg += '<text x="' + padL + '" y="' + (H - 6) + '" font-size="9" fill="var(--text-muted)">concurrent users</text>';
   svg += '</svg>';
   return svg;
 }

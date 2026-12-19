@@ -16,27 +16,27 @@
 <div class="app" id="app">
   <aside class="sidebar" id="sidebar" aria-label="Dashboard sections">
     <div class="sb-brand">
-      <span class="sb-mark" aria-hidden="true">SS</span>
+      <span class="sb-mark" aria-hidden="true">S</span>
       <span class="sb-brand-text">Sift</span>
     </div>
     <nav class="sb-nav">
       <button class="sb-link active" type="button" data-view="viewOverview">
-        <span class="sb-ico" aria-hidden="true">▦</span><span>Overview</span><span class="sb-key">1</span>
+        <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></svg><span>Executive Overview</span><span class="sb-key">1</span>
       </button>
       <button class="sb-link" type="button" data-view="viewSecurity">
-        <span class="sb-ico" aria-hidden="true">◈</span><span>Security</span><span class="sb-key">2</span>
+        <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5 13.5 3.6v4.1c0 3.2-2.3 5.6-5.5 6.8-3.2-1.2-5.5-3.6-5.5-6.8V3.6z"/><path d="M5.6 8 7.3 9.7 10.6 6.4"/></svg><span>Banking Scanners</span><span class="sb-key">2</span>
       </button>
       <button class="sb-link" type="button" data-view="viewCertificate">
-        <span class="sb-ico" aria-hidden="true">✥</span><span>Certificate</span><span class="sb-key">3</span>
+        <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="6" r="3.8"/><path d="M5.6 9.2 4.2 14.3l3.8-2 3.8 2-1.4-5.1"/></svg><span>Certificates &amp; Trust</span><span class="sb-key">3</span>
       </button>
       <button class="sb-link" type="button" data-view="viewHistory">
-        <span class="sb-ico" aria-hidden="true">↻</span><span>Report</span><span class="sb-key">4</span>
+        <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5h6.5L13 6v7.5H3z"/><path d="M9.5 2.5V6H13"/><path d="M5.5 9h5M5.5 11.3h5"/></svg><span>Runs &amp; Reports</span><span class="sb-key">4</span>
       </button>
       <button class="sb-link" type="button" data-view="viewInsights">
-        <span class="sb-ico" aria-hidden="true">✦</span><span>Insights</span><span class="sb-key">5</span>
+        <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v12M4 4.5h8"/><path d="M5 4.5 2.4 9h5.2zM11 4.5 8.4 9h5.2z"/></svg><span>Governance &amp; Insights</span><span class="sb-key">5</span>
       </button>
       <button class="sb-link sb-link--admin tip tp-58" type="button" data-view="viewAdmin" id="navAdmin" data-tip="Open admin area">
-        <span class="sb-ico" aria-hidden="true">⚙</span><span>Admin</span><span class="sb-key">A</span>
+        <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.1"/><path d="M8 1.9v1.9M8 12.2v1.9M1.9 8h1.9M12.2 8h1.9M3.7 3.7l1.3 1.3M11 11l1.3 1.3M12.3 3.7 11 5M5 11l-1.3 1.3"/></svg><span>Admin</span><span class="sb-key">A</span>
       </button>
     </nav>
     <div class="sb-foot">
@@ -53,32 +53,35 @@
       <span class="badge badge-idle" id="statusBadge" role="status" aria-live="polite">idle</span>
     </div>
     <div class="header-right">
-      <button class="btn btn-demo tip tp-58" id="btnDemoStore" type="button"
-        title="Launch the bundled VoltStore demo (VeriGate protection OFF by default; toggle in /admin) and open it in a new tab"
-        aria-label="Launch or open the VoltStore demo site" data-tip="Launch the bundled VoltStore demo (protection OFF by default; toggle in /admin) and open it in a new tab">
-        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.7 14.2 13H1.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.2v3.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="11.6" r=".95" fill="currentColor"/></svg>
-        <span id="btnDemoLabel">Launch Demo Store</span>
-      </button>
-      <span class="hint-chip" title="Keyboard shortcuts: press S to start a run, E to stop it (when no field is focused)" aria-label="Keyboard shortcuts: S starts a run, E stops a run">
-        <kbd>S</kbd> start <kbd>E</kbd> stop
-      </span>
-      <button class="btn btn-ghost btn-sm theme-toggle" id="btnThemeToggle" type="button" aria-pressed="false" aria-label="Switch to light theme" title="Switch theme">
-        <span class="theme-toggle-icon" aria-hidden="true">◐</span>
-        <span class="theme-toggle-label" id="themeToggleLabel">Light</span>
-      </button>
+      
+      
+      
       <span class="conn-label" id="connLabel"><span class="conn-dot connected" id="connDot"></span>Connecting...</span>
     </div>
   </div>
 
   <div class="posture-bar" id="postureBar" role="status" aria-live="polite" aria-label="Executive security posture">
-    <span class="posture-pill" id="posturePillPosture"><span class="posture-k">POSTURE</span><span class="posture-v" id="posturePosture">—</span></span>
-    <span class="posture-pill" id="posturePillCrypto"><span class="posture-k">CRYPTO</span><span class="posture-v" id="postureCrypto">—</span></span>
-    <span class="posture-pill" id="posturePillSigner"><span class="posture-k">SIGNER</span><span class="posture-v" id="postureSigner">—</span></span>
-    <span class="posture-pill" id="posturePillQuorum"><span class="posture-k">QUORUM</span><span class="posture-v" id="postureQuorum">—</span></span>
-    <span class="posture-pill" id="posturePillWorkspace"><span class="posture-k">WORKSPACE</span><span class="posture-v" id="postureWorkspace">—</span></span>
-    <button class="btn btn-sm emergency-stop" id="btnEmergencyStop" type="button"
-      title="Latch the circuit breaker: every new outbound dial is refused until an operator resets it"
-      aria-label="Emergency stop: halt all outbound traffic">■ EMERGENCY STOP</button>
+    <div class="posture-brand">
+      <span class="posture-mark" aria-hidden="true">S</span>
+      <span class="posture-brand-text">SIFT <span class="posture-brand-sep">//</span> INSTITUTIONAL ASSURANCE</span>
+      <span class="ws-badge" title="Workspace"><span class="ws-badge-k">WS</span><span class="ws-badge-v" id="postureWorkspace">—</span></span>
+    </div>
+    <div class="posture-pills">
+      <span class="posture-pill" id="posturePillPosture"><span class="posture-k">AIR-GAP</span><span class="posture-v" id="posturePosture">—</span></span>
+      <span class="posture-pill" id="posturePillCrypto"><span class="posture-k">CRYPTO</span><span class="posture-v" id="postureCrypto">—</span></span>
+      <span class="posture-pill" id="posturePillSigner"><span class="posture-k">SIGNER</span><span class="posture-v" id="postureSigner">—</span></span>
+      <span class="posture-pill" id="posturePillQuorum"><span class="posture-k">QUORUM</span><span class="posture-v" id="postureQuorum">—</span></span>
+      <span class="posture-pill" id="posturePillCircuit"><span class="posture-k">CIRCUIT</span><span class="posture-v" id="postureCircuit">—</span></span>
+    </div>
+    <div class="posture-controls">
+      <button class="btn btn-ghost btn-sm theme-toggle" id="btnThemeToggle" type="button" aria-pressed="false" aria-label="Switch to light theme" title="Switch theme">
+        <svg class="theme-toggle-icon" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="5.4"/><path class="theme-toggle-half" d="M8 2.6a5.4 5.4 0 0 1 0 10.8z" fill="currentColor" stroke="none"/></svg>
+        <span class="theme-toggle-label" id="themeToggleLabel">Light</span>
+      </button>
+      <button class="btn btn-sm emergency-stop" id="btnEmergencyStop" type="button"
+        title="Latch the circuit breaker: every new outbound dial is refused until an operator resets it"
+        aria-label="Emergency stop: halt all outbound traffic">EMERGENCY STOP</button>
+    </div>
   </div>
 
   <main class="main" id="main">
@@ -127,41 +130,19 @@
     </div>
   </section>
 
-  <details class="sandbox-drawer card" id="sandboxDrawer">
-    <summary class="sandbox-drawer-summary">
-      <span class="sandbox-drawer-title">Sandbox &amp; Validation Targets</span>
-      <span class="sandbox-drawer-sub">Demo shortcuts and readiness checks (isolated from production actions)</span>
-    </summary>
-    <div class="sandbox-drawer-body">
-      <div class="sandbox-actions">
-        <button type="button" class="btn btn-ghost btn-sm tip tp-58" id="a360FillDemo" title="Quick-fill local VoltStore demo server URL" data-tip="Use local VoltStore demo target">Use VoltStore demo</button>
-        <button type="button" class="btn btn-ghost btn-sm tip tp-58" id="a360RunPerfectDemo" title="Check and run a standard Sift 360° audit against the local 100-point demo site (127.0.0.1:8095). Start it first if needed: go run ./examples/perfect_demo_site -addr 127.0.0.1:8095" data-tip="Test the local 100-point demo site (must be running on 127.0.0.1:8095)">Test 100-point demo site</button>
-        <button class="btn btn-ghost tip tp-58" id="btnLoadDemo" type="button" title="Fill in the bundled demo server URL: http://127.0.0.1:8080/health" data-tip="Fill in the bundled demo server URL: http://127.0.0.1:8080/health">Load demo</button>
-        <button class="btn btn-primary btn-sm" id="btnGoUrlSafety" type="button">Check a suspicious link</button>
+  <section class="card diagnostics-card" aria-labelledby="diagnosticsTitle">
+    <div class="card-head">
+      <div>
+        <div class="card-title" id="diagnosticsTitle">System Diagnostics</div>
+        <div class="card-subtitle">Local readiness checks and the standalone verification page.</div>
+      </div>
+      <div class="diagnostics-actions">
         <a class="btn btn-ghost btn-sm" href="/verify" target="_blank" rel="noopener">Open Verify page</a>
+        <button class="btn btn-ghost btn-sm" id="btnSystemCheck" type="button">Run check</button>
       </div>
-      <div class="sandbox-readiness">
-        <div class="sandbox-readiness-head">
-          <div>
-            <div class="card-title">Demo readiness</div>
-            <div class="card-subtitle">Quick local checks before showing the project.</div>
-          </div>
-          <button class="btn btn-ghost btn-sm" id="btnSystemCheck" type="button">Run check</button>
-        </div>
-        <div id="systemCheckOut" class="ins-out">Not checked yet.</div>
-      </div>
-      <details class="sandbox-faq">
-        <summary style="cursor:pointer;font-weight:700;color:var(--text-0);padding:4px 0">Common questions</summary>
-        <div class="sandbox-faq-grid">
-          <div class="mini-card"><div class="mini-card-title">What can I use Sift for?</div><div class="mini-card-body">Check suspicious links, test website performance under load, and generate reports you can verify later.</div></div>
-          <div class="mini-card"><div class="mini-card-title">Do I need to be a developer?</div><div class="mini-card-body">No. For link checks, just paste a link or message and read the result.</div></div>
-          <div class="mini-card"><div class="mini-card-title">Can I trust the report?</div><div class="mini-card-body">Reports can be signed and verified by QR code, file, or verify page. If data is changed, verification fails.</div></div>
-          <div class="mini-card"><div class="mini-card-title">Does Sift attack websites automatically?</div><div class="mini-card-body">No. Use only authorized targets. Sift does not auto-exploit and does not auto-fix systems.</div></div>
-          <div class="mini-card"><div class="mini-card-title">Is the result always 100% correct?</div><div class="mini-card-body">No. It is a safety signal. Always double-check important links before entering passwords or payment details.</div></div>
-        </div>
-      </details>
     </div>
-  </details>
+    <div id="systemCheckOut" class="ins-out">Not checked yet.</div>
+  </section>
 
   <!-- Sift 360° Hero -->
   <section class="card a360-hero" id="audit360Hero" aria-labelledby="a360Title">
@@ -197,7 +178,7 @@
         </button>
       </div>
       <p class="field-error" id="a360Error" role="alert"></p>
-      <p id="a360UrlSafetyWarn" class="field-hint" style="display:none;margin-top:8px;padding:10px 12px;border-radius:10px;border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.08);color:#fbbf24"></p>
+      <p id="a360UrlSafetyWarn" class="field-hint warn-box" style="display:none"></p>
     </form>
 
     <div class="a360-progress hidden" id="audit360Progress" aria-live="polite">
@@ -261,7 +242,7 @@
         </section>
       </div>
       <div class="wr-focus-detail hidden" id="wrFocusDetail" role="region" aria-label="Focused panel details">
-        <div class="wr-focus-head"><span id="wrFocusTitle">Focus</span><button type="button" class="wr-focus-close" id="wrFocusClose">✕ Exit focus</button></div>
+        <div class="wr-focus-head"><span id="wrFocusTitle">Focus</span><button type="button" class="wr-focus-close" id="wrFocusClose">Exit focus</button></div>
         <div class="wr-focus-body" id="wrFocusBody"></div>
       </div>
     </div>
@@ -373,7 +354,7 @@
               <span class="asm-lg asm-lg-med">Medium</span>
               <span class="asm-lg asm-lg-low">Low / Info</span>
             </div>
-            <button type="button" class="wr-focus-btn" data-graph-expand="a360GraphWrap" aria-pressed="false" title="Expand the graph full-screen (Esc to exit)">⛶ Expand</button>
+            <button type="button" class="wr-focus-btn" data-graph-expand="a360GraphWrap" aria-pressed="false" title="Expand the graph full-screen (Esc to exit)">Expand</button>
           </div>
           <p class="asm-note">Entry point → weakness → exploit vector → business impact. Click a weakness to inspect its Safe PoC.</p>
           <div class="asm-canvas" id="a360Graph"></div>
@@ -883,7 +864,7 @@
       <div class="pt-stages" id="ptStages"></div>
       <ol class="pt-feed" id="ptFeed" aria-live="polite"></ol>
     </div>
-    <div id="pentestUrlSafetyWarn" class="field-hint" style="display:none;margin:8px 0 0;padding:10px 12px;border-radius:10px;border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.08);color:#fbbf24"></div>
+    <div id="pentestUrlSafetyWarn" class="field-hint warn-box" style="display:none"></div>
 
     <div class="pentest-results hidden" id="pentestResults">
       <div class="pentest-meta" id="pentestMeta"></div>
@@ -908,7 +889,7 @@
             <span class="asm-lg asm-lg-med">Medium</span>
             <span class="asm-lg asm-lg-low">Low / Info</span>
           </div>
-          <button type="button" class="wr-focus-btn" data-graph-expand="pentestGraphWrap" aria-pressed="false" title="Expand the graph full-screen (Esc to exit)">⛶ Expand</button>
+          <button type="button" class="wr-focus-btn" data-graph-expand="pentestGraphWrap" aria-pressed="false" title="Expand the graph full-screen (Esc to exit)">Expand</button>
         </div>
         <p class="asm-note">Entry point → weakness → exploit vector → business impact. Click a weakness to inspect its Safe PoC.</p>
         <div class="asm-canvas" id="pentestGraph"></div>
@@ -1403,7 +1384,7 @@ requests:
       <div class="cert-grid">
         <div class="panel cert-drop-panel">
           <div class="cert-drop" id="certDrop" tabindex="0" role="button" aria-label="Drop a pentest report or a certificate here, or click to choose a file">
-            <div class="cert-drop-icon" aria-hidden="true">⛨</div>
+            <div class="cert-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 20 5.8v6.1c0 4.8-3.4 8.4-8 10.1-4.6-1.7-8-5.3-8-10.1V5.8z"/><path d="M8.5 12.2 11 14.7l4.8-4.8"/></svg></div>
             <p class="cert-drop-title">Drop a pentest report</p>
             <p class="cert-drop-sub">A JSON pentest report becomes a signed certificate.</p>
             <button class="btn btn-primary tip tp-58" id="btnCertPick" type="button" data-tip="Choose file">Choose file</button>
@@ -1454,7 +1435,7 @@ requests:
         <div class="panel-title"><span class="dot dot-blue"></span> Verify certificate</div>
         <p class="cert-note">Upload a certificate JSON to check its Ed25519 signature and document hash. Any byte-level edit makes it INVALID.</p>
         <div class="cert-drop" id="certVerifyDrop" tabindex="0" role="button" aria-label="Drop a certificate JSON or PDF to verify">
-          <div class="cert-drop-icon" aria-hidden="true">🔍</div>
+          <div class="cert-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></div>
           <p class="cert-drop-title">Drop certificate JSON or PDF here</p>
           <p class="cert-drop-sub">cert.json → VALID / INVALID result</p>
           <button class="btn btn-primary tip tp-58" id="btnCertVerifyPick" type="button" data-tip="Choose file">Choose file</button>
@@ -1499,7 +1480,7 @@ requests:
       <p class="page-sub">Capacity prediction from real load-test evidence: estimate safe load, see failure risk, and compare best/likely/worst scenarios. Advanced tools (Host X-Ray, backtesting) remain available below.</p>
     </div>
 
-    <div class="card" style="margin-bottom:16px;border:1px solid rgba(56,189,248,.22);background:linear-gradient(180deg,rgba(14,165,233,.06),rgba(255,255,255,.02));">
+    <div class="card ins-hero-card" style="margin-bottom:16px">
       <div class="card-header"><div><div class="card-title">Executive Trust Snapshot (One-Click) · Evidence Levels</div><div class="card-subtitle">Combines latest 360° audit, pentest, URL safety, and capacity prediction into one shareable summary for managers/clients. Tracks progress to Level 20.</div></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn btn-primary btn-sm tip tp-58" id="btnBuildTrustSnapshot" type="button" data-tip="Build snapshot from latest available evidence">Build snapshot</button>
