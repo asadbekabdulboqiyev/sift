@@ -21,29 +21,110 @@
   'use strict';
 
   var MODE_KEY = 'ss_mode';
+  var VIBE_KEY = 'ss_vibe';
   var app = document.getElementById('app');
-  var bankingBtn = document.getElementById('modeBanking');
-  var standaloneBtn = document.getElementById('modeStandalone');
+  var roleTrigger = document.getElementById('roleTrigger');
+  var roleTriggerSeal = document.getElementById('roleTriggerSeal');
+  var roleTriggerLabel = document.getElementById('roleTriggerLabel');
+  var rolePicker = document.getElementById('rolePicker');
+  var roleCards = Array.prototype.slice.call(document.querySelectorAll('.role-card'));
+  var roleCloseBtn = document.getElementById('rolePickerClose');
+  var roleBackdrop = document.getElementById('rolePickerBackdrop');
+  var lastRoleFocus = null;
 
   /* ----------------------------- operating mode -----------------------------
+     Two postures: institutional banking (default) and standalone engineering.
      The server's -mode flag is the default; a local choice overrides it and
-     survives a reload. The mode only changes what is shown: every gate stays
-     armed in both postures. */
+     survives a reload. The role only changes what is shown and which vibe the
+     console wears: every gate stays armed in both postures. */
+  function modeFromRole(role) { return role === 'standalone' ? 'standalone' : 'banking'; }
+  function vibeFromMode(m) { return m === 'standalone' ? 'standalone' : 'institutional'; }
+
   function applyMode(mode, persist) {
     var m = mode === 'standalone' ? 'standalone' : 'banking';
-    if (app) app.setAttribute('data-mode', m);
-    if (bankingBtn) { bankingBtn.classList.toggle('active', m === 'banking'); bankingBtn.setAttribute('aria-pressed', m === 'banking' ? 'true' : 'false'); }
-    if (standaloneBtn) { standaloneBtn.classList.toggle('active', m === 'standalone'); standaloneBtn.setAttribute('aria-pressed', m === 'standalone' ? 'true' : 'false'); }
-    if (persist) { try { localStorage.setItem(MODE_KEY, m); } catch (e) {} }
+    var vibe = vibeFromMode(m);
+    if (app) {
+      app.setAttribute('data-mode', m);
+      app.setAttribute('data-vibe', vibe);
+    }
+    if (roleTriggerSeal) roleTriggerSeal.textContent = m === 'standalone' ? 'II' : 'I';
+    if (roleTriggerLabel) roleTriggerLabel.textContent = m === 'standalone' ? 'Operator' : 'Institution';
+    roleCards.forEach(function (c) {
+      var on = c.getAttribute('data-role') === m;
+      c.classList.toggle('selected', on);
+      c.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (persist) {
+      try {
+        localStorage.setItem(MODE_KEY, m);
+        localStorage.setItem(VIBE_KEY, vibe);
+      } catch (e) {}
+    }
   }
+
+  function rolePickerOpen() { return !!rolePicker && !rolePicker.hidden; }
+
+  function openRolePicker() {
+    if (!rolePicker || rolePickerOpen()) return;
+    lastRoleFocus = document.activeElement;
+    rolePicker.hidden = false;
+    document.body.classList.add('role-open');
+    var sel = rolePicker.querySelector('.role-card.selected') || roleCards[0];
+    if (sel) sel.focus();
+  }
+
+  function closeRolePicker() {
+    if (!rolePickerOpen()) return;
+    rolePicker.hidden = true;
+    document.body.classList.remove('role-open');
+    if (lastRoleFocus && lastRoleFocus.focus) lastRoleFocus.focus();
+  }
+
+  function chooseRole(card) {
+    if (!card) return;
+    applyMode(modeFromRole(card.getAttribute('data-role')), true);
+    closeRolePicker();
+  }
+
+  roleCards.forEach(function (card) {
+    card.addEventListener('click', function () { chooseRole(card); });
+    card.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar') {
+        ev.preventDefault();
+        chooseRole(card);
+      }
+    });
+  });
+  if (roleTrigger) roleTrigger.addEventListener('click', openRolePicker);
+  if (roleCloseBtn) roleCloseBtn.addEventListener('click', closeRolePicker);
+  if (roleBackdrop) roleBackdrop.addEventListener('click', closeRolePicker);
+  document.addEventListener('keydown', function (ev) {
+    // Alt+M toggles the role picker; Escape dismisses it.
+    if (ev.altKey && !ev.ctrlKey && !ev.metaKey && (ev.key === 'm' || ev.key === 'M')) {
+      ev.preventDefault();
+      if (rolePickerOpen()) closeRolePicker(); else openRolePicker();
+      return;
+    }
+    if (ev.key === 'Escape' && rolePickerOpen()) {
+      ev.preventDefault();
+      closeRolePicker();
+    }
+  });
+
   var savedMode = '';
-  try { savedMode = localStorage.getItem(MODE_KEY) || ''; } catch (e) {}
+  var savedVibe = '';
+  try {
+    savedMode = localStorage.getItem(MODE_KEY) || '';
+    savedVibe = localStorage.getItem(VIBE_KEY) || '';
+  } catch (e) {}
   if (savedMode) applyMode(savedMode, false);
-  if (bankingBtn) bankingBtn.addEventListener('click', function () { applyMode('banking', true); });
-  if (standaloneBtn) standaloneBtn.addEventListener('click', function () { applyMode('standalone', true); });
   fetch(API + '/api/version', { cache: 'no-store' })
     .then(function (r) { return r.json(); })
-    .then(function (d) { if (!savedMode && d && d.mode) applyMode(d.mode, false); })
+    .then(function (d) {
+      if (!savedMode && d && d.mode) applyMode(d.mode, false);
+      // First launch: no stored seat yet, so the cards introduce the two roles.
+      if (!savedMode && !savedVibe) openRolePicker();
+    })
     .catch(function () {});
 
   if (!document.getElementById('bankCommandCenter')) return;

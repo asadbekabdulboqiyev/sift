@@ -52,6 +52,15 @@ it before deployment, and the console is rebuilt as a quiet CISO overview.
   breaker, gated by the same authorization policy, emitting an `ss-cert/v6`
   bundle (JSON + A4 PKCS#7 PDF + W3C VC) into `--out-dir` (default
   `./audit-out`). `sift audit show|verify` still reads the decision trail.
+- **Workspace role cards (dual-vibe switcher).** The mode switch is now a
+  pair of collectible vertical cards (300x440, double-hairline border, corner
+  indices, inline monochrome engraved SVG portraits, no external images):
+  *The Institution* (Institutional Banking - Obsidian Navy with Sovereign
+  Gold/Platinum) and *The Operator* (Standalone Engineering - Carbon Graphite
+  with Cyan-Emerald). Open with the top-left trigger, `Alt+M`, or on first
+  launch; the choice persists `ss_mode`/`ss_vibe` and shifts the console accent
+  tokens with a 200 ms transition. The posture only changes what is shown -
+  every security gate stays armed in both.
 - **Operating mode selector:** `sift-dashboard -mode banking|standalone`
   (banking default) and `sift run --dashboard --dashboard-mode`; a persisted
   segmented switch in the command bar only changes what the page shows - every

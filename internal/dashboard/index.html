@@ -66,10 +66,11 @@
   <div class="shell">
   <div class="header cmdbar">
     <div class="cmdbar-left">
-      <div class="mode-switch" role="group" aria-label="Operating mode">
-        <button type="button" class="mode-opt active" id="modeBanking" aria-pressed="true" title="Institutional banking mode">Institutional</button>
-        <button type="button" class="mode-opt" id="modeStandalone" aria-pressed="false" title="Standalone mode">Standalone</button>
-      </div>
+      <button type="button" class="role-trigger" id="roleTrigger" aria-haspopup="dialog" aria-controls="rolePicker" title="Switch workspace role (Alt+M)">
+        <span class="role-trigger-seal" id="roleTriggerSeal" aria-hidden="true">I</span>
+        <span class="role-trigger-label" id="roleTriggerLabel">Institution</span>
+        <span class="role-trigger-hint" aria-hidden="true">Alt+M</span>
+      </button>
       <span class="ws-badge" title="Workspace"><span class="ws-badge-k">WS</span><span class="ws-badge-v" id="postureWorkspace">—</span></span>
       <span class="badge badge-idle" id="statusBadge" role="status" aria-live="polite">idle</span>
     </div>
@@ -1798,6 +1799,191 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
     </span>
   </div>
   </div><!-- /shell -->
+
+  <!-- Workspace role picker: two collectible vertical cards. Opened by the
+       top-left trigger, Alt+M, or on first launch. The choice is a UI posture
+       only - every security gate stays armed in both roles. -->
+  <div class="role-modal" id="rolePicker" role="dialog" aria-modal="true" aria-labelledby="rolePickerTitle" hidden>
+    <div class="role-modal-backdrop" id="rolePickerBackdrop" aria-hidden="true"></div>
+    <div class="role-modal-panel">
+      <header class="role-modal-head">
+        <p class="page-kicker">Workspace</p>
+        <h2 class="role-modal-title" id="rolePickerTitle">Choose your seat</h2>
+        <p class="role-modal-sub">Two postures, one console. <kbd>Alt</kbd>+<kbd>M</kbd> reopens this at any time.</p>
+      </header>
+      <div class="role-cards" role="group" aria-label="Workspace roles">
+        <article class="role-card selected" data-vibe="institutional" data-role="banking" id="roleCardInstitution" tabindex="0" role="button" aria-pressed="true" aria-label="Select The Institution, institutional banking mode">
+          <span class="role-rank" aria-hidden="true">I</span>
+          <span class="role-rank role-rank-foot" aria-hidden="true">I</span>
+          <div class="role-portrait">
+            <svg viewBox="0 0 160 190" role="img" aria-label="Engraved noir portrait of a bank security director in a tailored suit with a cryptographic shield crest" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <pattern id="rgHatchI" width="3.2" height="3.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                  <line x1="0" y1="0" x2="0" y2="3.2" stroke="#101010" stroke-width="0.5" opacity="0.55"/>
+                </pattern>
+                <pattern id="rgHatchI2" width="2.6" height="2.6" patternUnits="userSpaceOnUse" patternTransform="rotate(-40)">
+                  <line x1="0" y1="0" x2="0" y2="2.6" stroke="#101010" stroke-width="0.4" opacity="0.4"/>
+                </pattern>
+                <pattern id="rgRayI" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)">
+                  <line x1="0" y1="0" x2="0" y2="6" stroke="#101010" stroke-width="0.4" opacity="0.22"/>
+                </pattern>
+              </defs>
+              <rect width="160" height="190" fill="#E9E2D3"/>
+              <rect x="4.5" y="4.5" width="151" height="181" fill="none" stroke="#101010" stroke-width="0.8"/>
+              <rect x="8.5" y="8.5" width="143" height="173" fill="none" stroke="#101010" stroke-width="0.4" opacity="0.7"/>
+              <rect x="9" y="9" width="142" height="172" fill="url(#rgRayI)"/>
+              <!-- tailored suit with piped lapels -->
+              <path d="M6 181 C10 152 36 141 58 136 L102 136 C124 141 150 152 154 181 Z" fill="#101010"/>
+              <path d="M58 136 L72 160 M102 136 L88 160" fill="none" stroke="#E9E2D3" stroke-width="0.6" opacity="0.65"/>
+              <path d="M40 181 C43 165 50 153 60 146 M120 181 C117 165 110 153 100 146" fill="none" stroke="#E9E2D3" stroke-width="0.4" opacity="0.4"/>
+              <!-- pocket square -->
+              <path d="M118 172 L128 172 L126 164 L122 168 L120 164 Z" fill="#E9E2D3" opacity="0.9"/>
+              <!-- shirt -->
+              <path d="M63 138 L97 138 L92 170 L68 170 Z" fill="#E9E2D3"/>
+              <!-- collar -->
+              <path d="M63 138 L80 154 L70 170 L60 148 Z" fill="#101010"/>
+              <path d="M97 138 L80 154 L90 170 L100 148 Z" fill="#101010"/>
+              <!-- tie -->
+              <path d="M77 150 L83 150 L86 174 L80 182 L74 174 Z" fill="#101010"/>
+              <path d="M78 156 L82 156 M77 162 L83 162 M76 168 L82 168" stroke="#E9E2D3" stroke-width="0.6" opacity="0.7"/>
+              <!-- neck -->
+              <path d="M71 112 L89 112 L89 140 L71 140 Z" fill="#E9E2D3"/>
+              <path d="M71 112 L89 112 L89 140 L71 140 Z" fill="url(#rgHatchI2)"/>
+              <path d="M72 126 Q80 133 88 126" fill="none" stroke="#101010" stroke-width="0.6" opacity="0.5"/>
+              <!-- head -->
+              <path d="M54 84 C54 54 106 54 106 84 L104 100 C102 112 94 122 80 124 C66 122 58 112 56 100 Z" fill="#E9E2D3" stroke="#101010" stroke-width="0.9"/>
+              <path d="M56 86 C58 106 64 118 78 124 C66 116 60 102 58 86 Z" fill="url(#rgHatchI)"/>
+              <path d="M104 86 C102 108 95 119 82 124 C94 117 100 104 102 86 Z" fill="url(#rgHatchI)" opacity="0.55"/>
+              <!-- ear -->
+              <path d="M53 94 C49 92 49 102 52 105 C54 107 56 106 55 103" fill="none" stroke="#101010" stroke-width="0.8"/>
+              <!-- slicked hair, side part -->
+              <path d="M53 88 C50 54 110 50 107 88 C104 72 98 62 90 60 C80 57 68 60 62 68 C57 74 55 80 53 88 Z" fill="#101010"/>
+              <path d="M62 66 C72 56 88 54 98 62 M58 76 C66 64 80 58 96 60" fill="none" stroke="#E9E2D3" stroke-width="0.5" opacity="0.6"/>
+              <!-- brows, eyes, nose, mouth -->
+              <path d="M58 84 L72 88 M102 84 L88 88" stroke="#101010" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M59 93 Q66 88 73 93 Q66 97 59 93 Z" fill="#101010"/>
+              <path d="M60 95 Q66 99 72 95" fill="none" stroke="#101010" stroke-width="0.4" opacity="0.5"/>
+              <path d="M87 93 Q94 88 101 93 Q94 97 87 93 Z" fill="#101010"/>
+              <path d="M88 95 Q94 99 100 95" fill="none" stroke="#101010" stroke-width="0.4" opacity="0.5"/>
+              <circle cx="67" cy="91" r="0.8" fill="#E9E2D3"/><circle cx="93" cy="91" r="0.8" fill="#E9E2D3"/>
+              <path d="M80 88 L77 104 L83 105" fill="none" stroke="#101010" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M77 104 Q80 106 83 105" fill="none" stroke="#101010" stroke-width="0.6"/>
+              <path d="M71 115 Q80 113 89 115" fill="none" stroke="#101010" stroke-width="1.4" stroke-linecap="round"/>
+              <path d="M74 118 Q80 119 86 118" fill="none" stroke="#101010" stroke-width="0.5" opacity="0.5"/>
+              <path d="M80 121 L80 123" stroke="#101010" stroke-width="0.5" opacity="0.4"/>
+              <path d="M76 121 Q80 122.5 84 121" fill="none" stroke="#101010" stroke-width="0.5" opacity="0.4"/>
+              <!-- cryptographic shield crest -->
+              <path d="M62 150 L98 150 L98 168 Q80 181 62 168 Z" fill="#101010" stroke="#E9E2D3" stroke-width="1.4"/>
+              <path d="M66 154 L94 154 L94 167 Q80 177 66 167 Z" fill="none" stroke="#E9E2D3" stroke-width="0.4" opacity="0.6"/>
+              <circle cx="80" cy="159" r="3" fill="none" stroke="#E9E2D3" stroke-width="1"/>
+              <path d="M80 162 L80 172" stroke="#E9E2D3" stroke-width="1"/>
+              <path d="M68 158 L73 158 L76 157 M92 158 L87 158 L84 157" fill="none" stroke="#E9E2D3" stroke-width="0.8"/>
+              <circle cx="68" cy="158" r="1.1" fill="#E9E2D3"/>
+              <circle cx="92" cy="158" r="1.1" fill="#E9E2D3"/>
+            </svg>
+          </div>
+          <div class="role-body">
+            <p class="role-eyebrow">Institutional Banking Mode</p>
+            <h3 class="role-title">The Institution</h3>
+            <ul class="role-list">
+              <li>Gluttony Shield</li>
+              <li>Quorum Governance</li>
+              <li>Banking Engines</li>
+              <li>PKCS#7 <code>ss-cert/v6</code></li>
+            </ul>
+          </div>
+          <footer class="role-foot" data-vibe="institutional">
+            <span class="role-vibe">Obsidian Navy &middot; Sovereign Gold</span>
+            <span class="role-seal" aria-hidden="true">Selected</span>
+          </footer>
+        </article>
+        <article class="role-card" data-vibe="standalone" data-role="standalone" id="roleCardOperator" tabindex="0" role="button" aria-pressed="false" aria-label="Select The Operator, standalone engineer mode">
+          <span class="role-rank" aria-hidden="true">II</span>
+          <span class="role-rank role-rank-foot" aria-hidden="true">II</span>
+          <div class="role-portrait">
+            <svg viewBox="0 0 160 190" role="img" aria-label="Engraved noir portrait of a systems engineer behind a terminal with circuit and waveform lines" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <pattern id="rgHatchO" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <line x1="0" y1="0" x2="0" y2="4" stroke="#101010" stroke-width="0.55" opacity="0.5"/>
+              </pattern>
+              <pattern id="rgRayO" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+                <line x1="0" y1="0" x2="0" y2="6" stroke="#101010" stroke-width="0.4" opacity="0.22"/>
+              </pattern>
+            </defs>
+            <rect width="160" height="190" fill="#E9E2D3"/>
+            <rect x="4.5" y="4.5" width="151" height="181" fill="none" stroke="#101010" stroke-width="0.8"/>
+            <rect x="8.5" y="8.5" width="143" height="173" fill="none" stroke="#101010" stroke-width="0.4" opacity="0.7"/>
+            <rect x="9" y="9" width="142" height="172" fill="url(#rgRayO)"/>
+            <!-- circuit traces -->
+            <g fill="none" stroke="#101010" stroke-width="0.8">
+              <path d="M12 46 L28 46 L36 38 L36 26"/>
+              <path d="M148 46 L132 46 L124 38 L124 26"/>
+              <path d="M12 66 L22 66 L30 58 L30 52"/>
+              <path d="M148 66 L138 66 L130 58 L130 52"/>
+            </g>
+            <g fill="#101010">
+              <circle cx="36" cy="26" r="1.6"/><circle cx="124" cy="26" r="1.6"/>
+              <circle cx="30" cy="52" r="1.4"/><circle cx="130" cy="52" r="1.4"/>
+              <circle cx="12" cy="46" r="1.2"/><circle cx="148" cy="46" r="1.2"/>
+            </g>
+            <!-- waveform -->
+            <path d="M14 84 L26 84 L31 76 L37 92 L43 84 L54 84 M106 84 L117 84 L123 76 L129 92 L135 84 L146 84" fill="none" stroke="#101010" stroke-width="1"/>
+            <!-- shoulders -->
+            <path d="M26 133 C30 108 52 98 80 98 C108 98 130 108 134 133 Z" fill="#101010"/>
+            <path d="M62 100 L80 116 L98 100 L94 98 L80 108 L66 98 Z" fill="#E9E2D3"/>
+            <path d="M80 108 L80 133" stroke="#E9E2D3" stroke-width="0.5" opacity="0.6"/>
+            <!-- neck -->
+            <path d="M72 86 L88 86 L88 104 L72 104 Z" fill="#E9E2D3"/>
+            <path d="M72 86 L88 86 L88 104 L72 104 Z" fill="url(#rgHatchO)"/>
+            <!-- head -->
+            <ellipse cx="80" cy="64" rx="24" ry="29" fill="#E9E2D3" stroke="#101010" stroke-width="0.9"/>
+            <path d="M58 60 C59 74 64 84 74 90 L67 78 C62 71 60 66 58 60 Z" fill="url(#rgHatchO)"/>
+            <path d="M102 60 C101 74 96 84 86 90 L93 78 C98 71 100 66 102 60 Z" fill="url(#rgHatchO)"/>
+            <!-- short hair -->
+            <path d="M56 60 C56 34 104 34 104 60 C98 48 90 43 80 43 C70 43 62 48 56 60 Z" fill="#101010"/>
+            <path d="M62 50 C68 42 74 40 84 40" fill="none" stroke="#E9E2D3" stroke-width="0.5" opacity="0.6"/>
+            <!-- glasses -->
+            <circle cx="69" cy="66" r="7.5" fill="none" stroke="#101010" stroke-width="1.5"/>
+            <circle cx="91" cy="66" r="7.5" fill="none" stroke="#101010" stroke-width="1.5"/>
+            <path d="M76.5 66 L83.5 66 M61.5 64 L56 61 M98.5 64 L104 61" stroke="#101010" stroke-width="1.2"/>
+            <circle cx="69" cy="66" r="1.4" fill="#101010"/><circle cx="91" cy="66" r="1.4" fill="#101010"/>
+            <path d="M80 66 L78 76 L82 77" fill="none" stroke="#101010" stroke-width="0.9"/>
+            <path d="M73 84 Q80 87 87 84" fill="none" stroke="#101010" stroke-width="1.1"/>
+            <!-- terminal -->
+            <rect x="14" y="132" width="132" height="46" fill="#101010"/>
+            <rect x="20" y="138" width="120" height="30" fill="#E9E2D3"/>
+            <g stroke="#101010" stroke-width="1">
+              <path d="M24 144 L32 144 M36 144 L52 144 M56 144 L64 144"/>
+              <path d="M24 149 L28 149 M32 149 L56 149"/>
+              <path d="M24 154 L30 154 M34 154 L44 154 M48 154 L66 154"/>
+              <path d="M24 159 L40 159 M44 159 L58 159"/>
+            </g>
+            <path d="M72 144 L78 152 L84 140 L90 156 L96 146 L102 152 L108 144 L114 150 L120 142 L126 148 L132 144" fill="none" stroke="#101010" stroke-width="1"/>
+            <path d="M22 168 L138 168" stroke="#E9E2D3" stroke-width="1.6"/>
+            <path d="M44 172 L116 172" stroke="#E9E2D3" stroke-width="1" opacity="0.7"/>
+          </svg>
+          </div>
+          <div class="role-body">
+            <p class="role-eyebrow">Standalone Engineer Mode</p>
+            <h3 class="role-title">The Operator</h3>
+            <ul class="role-list">
+              <li>Direct Load &amp; Security Runner</li>
+              <li>CLI Generator</li>
+              <li>Real-time RPS / p99 telemetry</li>
+            </ul>
+          </div>
+          <footer class="role-foot" data-vibe="standalone">
+            <span class="role-vibe">Carbon Graphite &middot; Cyan-Emerald</span>
+            <span class="role-seal" aria-hidden="true">Selected</span>
+          </footer>
+        </article>
+      </div>
+      <footer class="role-modal-foot">
+        <span class="role-modal-note">Selection is saved on this machine. Every security gate stays armed in both postures.</span>
+        <button type="button" class="btn btn-ghost btn-sm" id="rolePickerClose">Close</button>
+      </footer>
+    </div>
+  </div>
 </div>
 
 <!-- Access-locked overlay. Shown when the control API rejects the WebSocket
