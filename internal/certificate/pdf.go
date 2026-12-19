@@ -2,6 +2,7 @@ package certificate
 
 import (
 	"bytes"
+	"encoding/hex"
 	"fmt"
 	"strings"
 )
@@ -69,6 +70,10 @@ type PDF struct {
 	// styled mode bypasses the simple line layout and uses raw drawing commands.
 	styled      bool
 	styledPages [][]string // commands per page
+
+	// signCert, when set, embeds a PKCS#7 detached signature over the final
+	// file's /ByteRange (see pdf_signature.go).
+	signCert *Certificate
 }
 
 // NewPDF starts a PDF document with one blank page.
@@ -91,6 +96,14 @@ func (p *PDF) Page() *PDF {
 func (p *PDF) Text(s string) *PDF {
 	top := &p.pages[len(p.pages)-1]
 	*top = append(*top, s)
+	return p
+}
+
+// EnableSignature embeds a PKCS#7 detached signature when the document is
+// serialized. It is used for ss-cert/v6 PDFs; older certificates keep their
+// exact bytes.
+func (p *PDF) EnableSignature(c *Certificate) *PDF {
+	p.signCert = c
 	return p
 }
 
@@ -179,6 +192,16 @@ func (p *PDF) Bytes() ([]byte, error) {
 			evObj++
 		}
 	}
+	sigObj := 0
+	if p.signCert != nil {
+		sigObj = 3 + 3*nPages
+		if p.styled {
+			sigObj++
+		}
+		if evObj != 0 {
+			sigObj++
+		}
+	}
 
 	var b bytes.Buffer
 	b.WriteString("%PDF-1.4\n")
@@ -207,6 +230,9 @@ func (p *PDF) Bytes() ([]byte, error) {
 	if evObj != 0 {
 		catalog += fmt.Sprintf(" /SiftEvidence %d 0 R", evObj)
 	}
+	if sigObj != 0 {
+		catalog += fmt.Sprintf(" /AcroForm << /Fields [%d 0 R] /SigFlags 3 >>", sigObj)
+	}
 	writeObj(1, catalog+" >>\n")
 
 	var kids strings.Builder
@@ -218,14 +244,18 @@ func (p *PDF) Bytes() ([]byte, error) {
 
 	for i := 0; i < nPages; i++ {
 		pageObj, fontObj, contentObj := 3+3*i, 4+3*i, 5+3*i
+		annots := ""
+		if i == 0 && sigObj != 0 {
+			annots = fmt.Sprintf(" /Annots [<< /Type /Annot /Subtype /Widget /FT /Sig /Rect [0 0 0 0] /T (Signature1) /V %d 0 R /F 132 >>]", sigObj)
+		}
 		if p.styled {
 			writeObj(pageObj, fmt.Sprintf(
-				"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> /Contents %d 0 R >>\n",
-				fontObj, boldObj, contentObj))
+				"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> /Contents %d 0 R%s >>\n",
+				fontObj, boldObj, contentObj, annots))
 		} else {
 			writeObj(pageObj, fmt.Sprintf(
-				"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 %d 0 R >> >> /Contents %d 0 R >>\n",
-				fontObj, contentObj))
+				"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 %d 0 R >> >> /Contents %d 0 R%s >>\n",
+				fontObj, contentObj, annots))
 		}
 		writeObj(fontObj, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\n")
 		if p.styled {
@@ -247,6 +277,19 @@ func (p *PDF) Bytes() ([]byte, error) {
 		writeStream(evObj, ev)
 	}
 
+	sigContentsStart, sigContentsEnd := 0, 0
+	if sigObj != 0 {
+		for len(offsets) <= sigObj {
+			offsets = append(offsets, 0)
+		}
+		offsets[sigObj] = b.Len()
+		fmt.Fprintf(&b, "%d 0 obj\n<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 0000000000 0000000000 0000000000] /Contents <", sigObj)
+		sigContentsStart = b.Len()
+		b.WriteString(strings.Repeat("0", pdfSigHexLen))
+		sigContentsEnd = b.Len()
+		b.WriteString("> >>\nendobj\n")
+	}
+
 	xrefOff := b.Len()
 	numObjs := len(offsets) - 1
 	b.WriteString("xref\n")
@@ -264,7 +307,29 @@ func (p *PDF) Bytes() ([]byte, error) {
 	fmt.Fprintf(&b, "%d\n", xrefOff)
 	b.WriteString("%%EOF\n")
 
-	return b.Bytes(), nil
+	out := b.Bytes()
+	if sigObj != 0 {
+		// Patch /ByteRange first: the digits are inside the signed ranges.
+		ranges := [4]int{0, sigContentsStart, sigContentsEnd, len(out) - sigContentsEnd}
+		br := fmt.Sprintf("[0 %010d %010d %010d]", ranges[1], ranges[2], ranges[3])
+		pos := bytes.Index(out, []byte("/ByteRange ["))
+		if pos < 0 {
+			return nil, fmt.Errorf("pdf: signature dictionary lost its /ByteRange")
+		}
+		copy(out[pos+len("/ByteRange "):], br)
+
+		msg := append(append([]byte{}, out[:sigContentsStart]...), out[sigContentsEnd:]...)
+		cms, err := buildPKCS7Detached(p.signCert, msg)
+		if err != nil {
+			return nil, err
+		}
+		hexCMS := strings.ToUpper(hex.EncodeToString(cms))
+		if len(hexCMS) > pdfSigHexLen {
+			return nil, fmt.Errorf("pdf: CMS signature (%d hex chars) exceeds the reserved /Contents capacity", len(hexCMS))
+		}
+		copy(out[sigContentsStart:], hexCMS)
+	}
+	return out, nil
 }
 
 func extractTjText(cmd string) (string, bool) {

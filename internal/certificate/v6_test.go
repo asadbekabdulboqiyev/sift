@@ -1,6 +1,7 @@
 package certificate
 
 import (
+	"bytes"
 	"regexp"
 	"strings"
 	"testing"
@@ -250,5 +251,69 @@ func TestExportX509CarriesAttestation(t *testing.T) {
 	payload, _ := SignedPayload(c)
 	if att.PayloadSHA256 == "" || len(att.PayloadSHA256) != 64 {
 		t.Fatalf("payload digest = %q (payload %d bytes)", att.PayloadSHA256, len(payload))
+	}
+}
+
+// TestV6PDFCarriesPKCS7Signature: the printed copy verifies both as a Sift
+// certificate and as a PKCS#7 /ByteRange signature, and any edit breaks it.
+func TestV6PDFCarriesPKCS7Signature(t *testing.T) {
+	c := issueValidV6(t)
+	data, err := RenderPDF(c)
+	if err != nil {
+		t.Fatalf("RenderPDF: %v", err)
+	}
+	if err := VerifyPDFSignature(data); err != nil {
+		t.Fatalf("VerifyPDFSignature: %v", err)
+	}
+	if _, err := VerifyPDF(data, nil, false); err != nil {
+		t.Fatalf("VerifyPDF: %v", err)
+	}
+
+	// A byte flip anywhere outside the signature placeholder breaks the
+	// PKCS#7 digest.
+	tampered := append([]byte{}, data...)
+	idx := bytes.Index(tampered, []byte("Security Assessment"))
+	if idx < 0 {
+		t.Fatal("marker not found in the PDF")
+	}
+	tampered[idx] ^= 0x01
+	if err := VerifyPDFSignature(tampered); err == nil {
+		t.Fatal("a tampered PDF still passed the PKCS#7 check")
+	}
+
+	// Editing the signature payload itself is caught too.
+	_, contentsStart, _, err := pdfSignatureByteRange(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := append([]byte{}, data...)
+	bad[contentsStart+10] = 'F'
+	if bad[contentsStart+10] == data[contentsStart+10] {
+		bad[contentsStart+10] = 'E'
+	}
+	if err := VerifyPDFSignature(bad); err == nil {
+		t.Fatal("an edited CMS payload still passed")
+	}
+}
+
+// TestLegacyPDFsStayUnsigned: v5 PDFs keep their exact bytes (no signature
+// object, no AcroForm).
+func TestLegacyPDFsStayUnsigned(t *testing.T) {
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := IssueV5(kp, validAssessment(), "", "exp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := RenderPDF(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, marker := range [][]byte{[]byte("/Type /Sig"), []byte("/AcroForm"), []byte("/ByteRange")} {
+		if bytes.Contains(data, marker) {
+			t.Fatalf("v5 PDF contains %q", marker)
+		}
 	}
 }

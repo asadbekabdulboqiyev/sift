@@ -191,7 +191,7 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 	// Sign under the store lock: the chain link is part of the signed
 	// envelope, so it must be the predecessor the store will actually record.
 	storedCert, _, err := certStoreIssueSigned(func(prevHash string) (*certificate.Certificate, error) {
-		c, err := certificate.IssueV5Display(kp, a, prevHash, experimentRef, "", strings.TrimSpace(req.Organization))
+		c, err := certificate.IssueV6Envelope(kp, a, prevHash, experimentRef, certificate.DefaultInstitutional(a, a.Issuer), certificate.Envelope{Organization: strings.TrimSpace(req.Organization)})
 		if err != nil {
 			return nil, err
 		}
@@ -229,7 +229,7 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 			// that did not exist at signing time would invalidate it. The
 			// proof lives in the JSON the verifiers read; older versions keep
 			// the historical re-render.
-			if out.Version != certificate.VersionV5 {
+			if out.Version != certificate.VersionV5 && out.Version != certificate.VersionV6 {
 				out.HTML = certificate.HTML(&out)
 			}
 			cert = &out
@@ -325,7 +325,7 @@ func (s *Server) certificateWithTransparency(cert certificate.Certificate) certi
 // into the page would invalidate the certificate. The proof still travels in
 // the JSON, which is what the verifiers read.
 func rerenderAfterProof(cert *certificate.Certificate) {
-	if cert.Version != certificate.VersionV5 {
+	if cert.Version != certificate.VersionV5 && cert.Version != certificate.VersionV6 {
 		cert.HTML = certificate.HTML(cert)
 	}
 }

@@ -59,8 +59,8 @@ func TestCertificateCLIIssuesFromTemplatesReport(t *testing.T) {
 	if err := json.Unmarshal(data, &c); err != nil {
 		t.Fatalf("decode certificate: %v", err)
 	}
-	if c.Version != certificate.VersionV3 {
-		t.Errorf("version = %q, want %q", c.Version, certificate.VersionV3)
+	if c.Version != certificate.VersionV6 {
+		t.Errorf("version = %q, want %q", c.Version, certificate.VersionV6)
 	}
 	if c.Assessment.Profile != "templates" {
 		t.Errorf("profile = %q, want templates", c.Assessment.Profile)

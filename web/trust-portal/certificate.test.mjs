@@ -658,3 +658,34 @@ test('translog pins are resolved fail-closed', () => {
   // No witness in the bundle: no witness pin is applied.
   assert.equal(resolveTranslogPins({ ...bundle, witness: null }, { witnessPins: [wit] }).witnessKey, null);
 });
+
+test('ss-cert/v6 institutional certificate verifies, and edits are caught', async () => {
+  const c = load('v6-institutional.json');
+  const r = await verifyCertificate(c);
+  const failed = r.checks.filter((x) => !x.ok).map((x) => `${x.name}: ${x.detail}`);
+  assert.equal(r.valid, true, failed.join('; '));
+  assert.equal(r.version, 'ss-cert/v6');
+  for (const name of ['signature', 'document', 'envelope', 'institutional', 'merkle-root']) {
+    assert.ok(r.checks.some((x) => x.name === name && x.ok), `missing passing check ${name}`);
+  }
+
+  const tamper = (edit) => {
+    const copy = JSON.parse(JSON.stringify(c));
+    edit(copy);
+    return copy;
+  };
+  const cases = {
+    'serial number': (x) => { x.institutional.serial_number = '00000000-0000-5000-8000-000000000000'; },
+    'assurance grade': (x) => { x.institutional.assurance_grade = 'F'; },
+    'compliance row': (x) => { x.institutional.compliance_matrix[0].title += ' (edited)'; },
+    'merkle root': (x) => { x.institutional.merkle_root = '00'.repeat(32); },
+  };
+  for (const [name, edit] of Object.entries(cases)) {
+    const r2 = await verifyCertificate(tamper(edit));
+    assert.equal(r2.valid, false, `an edited ${name} still verified`);
+  }
+
+  // Attaching an extra officer is outside the signature too.
+  const r3 = await verifyCertificate(tamper((x) => { x.institutional.quorum_signoffs = [...(x.institutional.quorum_signoffs || []), { officer: 'mallory', key_id: 'ab'.repeat(16), signed_at: '2026-12-19T00:00:00Z' }]; }));
+  assert.equal(r3.valid, false, 'an added officer still verified');
+});

@@ -28,7 +28,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
@@ -379,14 +378,14 @@ func issueCertificate(from, out, format, keyPath, signerRef, issuer string, quie
 		}
 	} else {
 		switch {
-		case v6Layout:
-			cert, err = certificate.IssueV6(kp, a, "", "", v6InstitutionalFor(a, issuer))
 		case v5Layout:
 			cert, err = certificate.IssueV5(kp, a, "", "")
 		case v4Layout:
 			cert, err = certificate.IssueV4(kp, a, "", "")
 		default:
-			cert, err = certificate.Issue(kp, a, "", "")
+			// ss-cert/v6 is the default: institutional metadata is
+			// populated automatically when the operator asks for nothing.
+			cert, err = certificate.IssueV6(kp, a, "", "", certificate.DefaultInstitutional(a, issuer))
 		}
 		if err != nil {
 			fatal(fmt.Errorf("sign certificate: %w", err))
@@ -427,7 +426,7 @@ func issueCertificate(from, out, format, keyPath, signerRef, issuer string, quie
 				fatal(fmt.Errorf("build transparency bundle: %w", berr))
 			}
 			cert.Transparency = &b
-			if cert.Version != certificate.VersionV5 {
+			if cert.Version != certificate.VersionV5 && cert.Version != certificate.VersionV6 {
 				cert.HTML = certificate.HTML(cert)
 			}
 		}
@@ -705,72 +704,6 @@ func loadTransparencyPins(logKeyFile, witnessKeyFile string) (ed25519.PublicKey,
 // cmdCertificateRevoke implements `sift certificate revoke <cert.json>`: it
 // signs a revocation statement with the issuer key, anchors it when
 // transparency is on, and writes the certificate with the proof embedded.
-
-// v6BaselineFrameworks are the four regulatory frameworks the institutional
-// matrix always names. A control that was not assessed is recorded as
-// NOT_TESTED - never as a pass.
-var v6BaselineFrameworks = []struct{ framework, id, title string }{
-	{"ISO/IEC 27001:2022", "A.8.25", "Secure development life cycle"},
-	{"PCI-DSS v4.0", "6.2.4", "Secure coding practices"},
-	{"OWASP ASVS 4.0", "V1.2.3", "Input validation"},
-	{"Data Localization O'RQ-547", "3.1", "Local data storage"},
-}
-
-// v6InstitutionalFor builds the v6 signed block from an assessment: the issuer
-// DN from the operator, the subject and window from the assessment, and the
-// compliance matrix from the measured controls plus a NOT_TESTED baseline.
-func v6InstitutionalFor(a certificate.Assessment, issuer string) certificate.Institutional {
-	cn := strings.TrimSpace(issuer)
-	if cn == "" {
-		cn = "Sift Issuing Authority"
-	}
-	base, err := time.Parse(time.RFC3339, strings.TrimSpace(a.SignedAt))
-	if err != nil {
-		base = time.Now().UTC()
-	}
-	if started, serr := time.Parse(time.RFC3339, strings.TrimSpace(a.Started)); serr == nil {
-		base = started
-	}
-	matrix := make([]certificate.ControlStatus, 0, len(a.Compliance)+len(v6BaselineFrameworks))
-	seen := map[string]bool{}
-	for _, c := range a.Compliance {
-		matrix = append(matrix, certificate.ControlStatus{
-			Framework: c.Framework, ID: c.ID, Title: c.Title, Status: v6Status(c.Status),
-		})
-		seen[c.Framework] = true
-	}
-	for _, f := range v6BaselineFrameworks {
-		if seen[f.framework] {
-			continue
-		}
-		matrix = append(matrix, certificate.ControlStatus{
-			Framework: f.framework, ID: f.id, Title: f.title, Status: "NOT_TESTED",
-		})
-	}
-	return certificate.Institutional{
-		IssuerDN:         certificate.IssuerDN{CN: cn, O: "Sift Evidence Protocol", OU: "Assurance", C: "UZ"},
-		SubjectURI:       a.Target,
-		NotBefore:        base.UTC().Format(time.RFC3339),
-		NotAfter:         base.Add(90 * 24 * time.Hour).UTC().Format(time.RFC3339),
-		Mode:             certificate.ModeActive,
-		ComplianceMatrix: matrix,
-	}
-}
-
-// v6Status folds the scanner's status vocabulary onto the institutional
-// matrix's three states. Anything that is not a measured PASS or FAIL is
-// NOT_TESTED: the matrix never upgrades an "ATTENTION" or an informational
-// note into a pass.
-func v6Status(s string) string {
-	switch strings.ToUpper(strings.TrimSpace(s)) {
-	case "PASS":
-		return "PASS"
-	case "FAIL":
-		return "FAIL"
-	default:
-		return "NOT_TESTED"
-	}
-}
 
 // cmdCertificateExport implements `Sift certificate export <file>`: the
 // interoperability exports of a sealed certificate.

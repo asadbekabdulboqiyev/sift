@@ -372,3 +372,71 @@ func verifyV6(c *Certificate, pub ed25519.PublicKey, sig []byte) error {
 	}
 	return nil
 }
+
+// v6BaselineFrameworks are the four regulatory frameworks the institutional
+// matrix always names. A control that was not assessed is recorded as
+// NOT_TESTED - never as a pass.
+var v6BaselineFrameworks = []struct{ framework, id, title string }{
+	{"ISO/IEC 27001:2022", "A.8.25", "Secure development life cycle"},
+	{"PCI-DSS v4.0", "6.2.4", "Secure coding practices"},
+	{"OWASP ASVS 4.0", "V1.2.3", "Input validation"},
+	{"Data Localization O'RQ-547", "3.1", "Local data storage"},
+}
+
+// V6Status folds the scanner's status vocabulary onto the institutional
+// matrix's three states. Anything that is not a measured PASS or FAIL is
+// NOT_TESTED: the matrix never upgrades an "ATTENTION" or an informational
+// note into a pass.
+func V6Status(s string) string {
+	switch strings.ToUpper(strings.TrimSpace(s)) {
+	case "PASS":
+		return "PASS"
+	case "FAIL":
+		return "FAIL"
+	default:
+		return "NOT_TESTED"
+	}
+}
+
+// DefaultInstitutional builds the standard v6 signed block from an
+// assessment: the issuer DN from the operator, the subject and window from the
+// assessment, and the compliance matrix from the measured controls plus a
+// NOT_TESTED baseline. Both the CLI and the dashboard use it, so the two
+// cannot emit institutionally different certificates for the same evidence.
+func DefaultInstitutional(a Assessment, issuer string) Institutional {
+	cn := strings.TrimSpace(issuer)
+	if cn == "" {
+		cn = "Sift Issuing Authority"
+	}
+	base, err := time.Parse(time.RFC3339, strings.TrimSpace(a.SignedAt))
+	if err != nil {
+		base = time.Now().UTC()
+	}
+	if started, serr := time.Parse(time.RFC3339, strings.TrimSpace(a.Started)); serr == nil {
+		base = started
+	}
+	matrix := make([]ControlStatus, 0, len(a.Compliance)+len(v6BaselineFrameworks))
+	seen := map[string]bool{}
+	for _, c := range a.Compliance {
+		matrix = append(matrix, ControlStatus{
+			Framework: c.Framework, ID: c.ID, Title: c.Title, Status: V6Status(c.Status),
+		})
+		seen[c.Framework] = true
+	}
+	for _, f := range v6BaselineFrameworks {
+		if seen[f.framework] {
+			continue
+		}
+		matrix = append(matrix, ControlStatus{
+			Framework: f.framework, ID: f.id, Title: f.title, Status: "NOT_TESTED",
+		})
+	}
+	return Institutional{
+		IssuerDN:         IssuerDN{CN: cn, O: "Sift Evidence Protocol", OU: "Assurance", C: "UZ"},
+		SubjectURI:       a.Target,
+		NotBefore:        base.UTC().Format(time.RFC3339),
+		NotAfter:         base.Add(90 * 24 * time.Hour).UTC().Format(time.RFC3339),
+		Mode:             ModeActive,
+		ComplianceMatrix: matrix,
+	}
+}

@@ -212,6 +212,18 @@ In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahea
   downgrades, emits deterministic alerts through pluggable emitters (SIEM or
   ticketing bridges), and provides a persistent interval scheduler core
   (`Engine.Tick`) for a dashboard or master loop.
+- **Institutional certificates** (`ss-cert/v6`, the default): the signed
+  payload adds an X.500 issuer DN, an RFC 4122 serial, the subject URI with
+  resolved IP and TLS fingerprint, a validity window, the assessment mode, an
+  assurance grade, the regulatory compliance matrix (ISO/IEC 27001:2022,
+  PCI-DSS v4.0, OWASP ASVS 4.0, Data Localization O'RQ-547), quorum officer
+  sign-offs and an RFC 6962-style Merkle root. `sift certificate export`
+  emits a W3C Verifiable Credential 2.0 (`--format w3c-vc`) or an RFC 5280
+  X.509 attestation under OID 1.3.6.1.4.1.99999.1 (`--format x509-pem`), and
+  v6 PDFs carry a real PKCS#7 / CMS detached signature over their
+  `/ByteRange` (verifiable with `openssl cms -verify -binary`). The browser
+  Trust Portal and `verify/standalone/sift_verify.py --certificate` verify v6
+  too; `--v5`/`--v4` still issue the legacy formats.
 - **Banking HTTP transport** (`internal/httpclient`): mutual TLS client
   certificates (PEM or PKCS#12) and OAuth2/OIDC access tokens that refresh on
   401 with rotated refresh-token persistence and single-flight refresh under

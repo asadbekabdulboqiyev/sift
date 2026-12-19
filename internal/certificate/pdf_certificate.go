@@ -742,6 +742,12 @@ func buildStyledCertPDFWithOptions(c *Certificate, seal []byte, fixSealPageBreak
 	p.SetFillRGB(muted[0], muted[1], muted[2])
 	p.TextAt("F1", 7, M, 25, "Sift Security Assessment Certificate · "+certID)
 
+	// ss-cert/v6 PDFs carry a real PKCS#7 detached signature over /ByteRange.
+	// v1-v5 keep their exact bytes.
+	if c.Version == VersionV6 {
+		p.EnableSignature(c)
+	}
+
 	return p, nil
 }
 

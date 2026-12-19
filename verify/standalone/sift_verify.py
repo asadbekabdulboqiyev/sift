@@ -57,8 +57,10 @@ Usage
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
+import re
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -869,12 +871,439 @@ def verify(
 # ---------------------------------------------------------------------------
 
 
+# ---------------------------------------------------------------------------
+# Sift certificates (ss-cert/v6)
+#
+# The signed bytes are a Go struct encoding: declaration order, omitempty and
+# Go's HTML-escaping string form. This section reproduces that encoding for the
+# v6 envelope, the institutional block and the assessment, then verifies the
+# Ed25519 seal, the document hash, the certificate id and the Merkle root.
+# Legacy v1-v5 certificates are NOT handled here (their payloads differ); use
+# `sift certificate` or the Trust Portal for those.
+# ---------------------------------------------------------------------------
+
+CERT_V6 = "ss-cert/v6"
+
+CERT_COUNTS_FIELDS = [
+    ("critical", "int"), ("high", "int"), ("medium", "int"), ("low", "int"), ("info", "int"),
+]
+CERT_FINDING_FIELDS = [
+    ("id", "str"), ("severity", "str"), ("title", "str"), ("evidence", "str", True),
+    ("url", "str", True), ("category", "str", True), ("parameter", "str", True), ("cwe", "str", True),
+    ("confidence", "str", True), ("impact", "str", True), ("remediation", "str", True),
+    ("poc", "str", True), ("references", "strings", True),
+]
+CERT_COMPLIANCE_FIELDS = [
+    ("framework", "str"), ("id", "str"), ("title", "str"), ("status", "str"),
+]
+CERT_CAPACITY_FIELDS = [
+    ("source", "str"), ("measured", "bool"), ("max_safe_rps", "float", True),
+    ("crash_rps", "float", True), ("estimated_crash_users", "int", True), ("verdict", "str", True),
+]
+CERT_ASSESSMENT_FIELDS = [
+    ("tool", "str"), ("tool_version", "str"), ("target", "str"), ("scope", "str"),
+    ("started", "str"), ("ended", "str"), ("duration", "str"),
+    ("risk_score", "int"), ("grade", "str"), ("verdict", "str"), ("counts", "counts"), ("owasp_pass", "int"),
+    ("profile", "str", True), ("findings", "findings", True), ("compliance", "compliance", True),
+    ("covered", "strings", True), ("capacity", "capacity", True),
+    ("document_sha", "str"), ("issuer", "str"), ("signed_at", "str"),
+]
+CERT_ENVELOPE_FIELDS_V6 = [
+    ("version", "str"), ("signed_at", "str"), ("validity_period", "str"),
+    ("previous_certificate_hash", "str"), ("experiment_reference", "str"), ("public_key", "str"),
+    ("verify_url", "str"), ("organization", "str"), ("seal_template_sha256", "str"),
+]
+
+
+def go_quote(value: str) -> str:
+    """Go encoding/json string encoding with SetEscapeHTML(true)."""
+    out = ['"']
+    for ch in str(value):
+        code = ord(ch)
+        if ch == '"':
+            out.append('\\"')
+        elif ch == "\\":
+            out.append("\\\\")
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif ch == "\b":
+            out.append("\\b")
+        elif ch == "\f":
+            out.append("\\f")
+        elif ch == "<":
+            out.append("\\u003c")
+        elif ch == ">":
+            out.append("\\u003e")
+        elif ch == "&":
+            out.append("\\u0026")
+        elif code == 0x2028:
+            out.append("\\u2028")
+        elif code == 0x2029:
+            out.append("\\u2029")
+        elif code < 0x20:
+            out.append("\\u%04x" % code)
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
+def go_float(value: float) -> str:
+    """Go encoding/json float64 form for the values a certificate carries."""
+    f = float(value)
+    if f != f or f in (float("inf"), float("-inf")):
+        raise CanonicalError("certificate: non-finite number")
+    if f == 0:
+        return "-0" if str(f)[0] == "-" else "0"
+    if f == int(f) and abs(f) < 1e21:
+        return str(int(f))
+    return repr(f)
+
+
+def _cert_empty(value: Any) -> bool:
+    return value is None or value == "" or value == 0 or value is False or (isinstance(value, list) and not value)
+
+
+def _cert_cmp(a: str, b: str) -> int:
+    return (a > b) - (a < b)
+
+
+def _cert_severity_rank(s: Any) -> int:
+    v = str(s or "").lower()
+    return {"critical": 0, "high": 1, "medium": 2, "low": 3}.get(v, 4)
+
+
+def _cert_sort_findings_total(items: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    import functools
+
+    def compare(x: Dict[str, Any], y: Dict[str, Any]) -> int:
+        rx, ry = _cert_severity_rank(x.get("severity")), _cert_severity_rank(y.get("severity"))
+        if rx != ry:
+            return rx - ry
+        for a, b in [
+            (x.get("id", ""), y.get("id", "")), (x.get("title", ""), y.get("title", "")),
+            (x.get("url", ""), y.get("url", "")), (x.get("evidence", ""), y.get("evidence", "")),
+            (x.get("parameter", ""), y.get("parameter", "")),
+        ]:
+            c = _cert_cmp(a or "", b or "")
+            if c:
+                return c
+        return 0
+
+    return sorted(items, key=functools.cmp_to_key(compare))
+
+
+def _cert_sort_compliance(items: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return sorted(items, key=lambda x: (str(x.get("framework") or ""), str(x.get("id") or "")))
+
+
+def _cert_value(kind: str, value: Any) -> str:
+    """Encode one typed value exactly like the Go encoder."""
+    if kind == "str":
+        return go_quote("" if value is None else value)
+    if kind == "int":
+        return str(int(value or 0))
+    if kind == "float":
+        return go_float(value)
+    if kind == "bool":
+        return "true" if value else "false"
+    if kind == "counts":
+        return _cert_struct(value or {}, CERT_COUNTS_FIELDS)
+    if kind == "finding":
+        return _cert_struct(value or {}, CERT_FINDING_FIELDS)
+    if kind == "findings":
+        return "[" + ",".join(_cert_struct(x, CERT_FINDING_FIELDS) for x in (value or [])) + "]"
+    if kind == "compliance":
+        return "[" + ",".join(_cert_struct(x, CERT_COMPLIANCE_FIELDS) for x in (value or [])) + "]"
+    if kind == "strings":
+        return "[" + ",".join(go_quote(x) for x in (value or [])) + "]"
+    if kind == "capacity":
+        return _cert_struct(value or {}, CERT_CAPACITY_FIELDS)
+    raise CanonicalError(f"certificate: unknown field type {kind}")
+
+
+def _cert_struct(obj: Dict[str, Any], fields: Sequence[Tuple]) -> str:
+    parts: List[str] = []
+    for field in fields:
+        name, kind = field[0], field[1]
+        omit = len(field) > 2 and field[2]
+        value = obj.get(name)
+        if omit and _cert_empty(value):
+            continue
+        parts.append(f"{go_quote(name)}:{_cert_value(kind, value)}")
+    return "{" + ",".join(parts) + "}"
+
+
+def _cert_assessment(a: Dict[str, Any]) -> str:
+    copy = dict(a)
+    copy["findings"] = _cert_sort_findings_total(a.get("findings") or [])
+    copy["compliance"] = _cert_sort_compliance(a.get("compliance") or [])
+    copy["covered"] = sorted(a.get("covered") or [])
+    return _cert_struct(copy, CERT_ASSESSMENT_FIELDS)
+
+
+def _cert_institutional(inst: Optional[Dict[str, Any]]) -> str:
+    v = inst or {}
+    parts = [
+        f'"serial_number":{go_quote(v.get("serial_number") or "")}',
+        '"issuer_dn":' + _cert_issuer_dn(v.get("issuer_dn")),
+        f'"subject_uri":{go_quote(v.get("subject_uri") or "")}',
+    ]
+    if v.get("resolved_ip"):
+        parts.append(f'"resolved_ip":{go_quote(v["resolved_ip"])}')
+    if v.get("tls_fingerprint"):
+        parts.append(f'"tls_fingerprint":{go_quote(v["tls_fingerprint"])}')
+    parts.append(f'"not_before":{go_quote(v.get("not_before") or "")}')
+    parts.append(f'"not_after":{go_quote(v.get("not_after") or "")}')
+    parts.append(f'"mode":{go_quote(v.get("mode") or "")}')
+    parts.append(f'"assurance_grade":{go_quote(v.get("assurance_grade") or "")}')
+    controls = _cert_sort_compliance(v.get("compliance_matrix") or [])
+    if controls:
+        rows = []
+        for c in controls:
+            row = [
+                f'"framework":{go_quote(c.get("framework") or "")}',
+                f'"id":{go_quote(c.get("id") or "")}',
+                f'"title":{go_quote(c.get("title") or "")}',
+                f'"status":{go_quote(c.get("status") or "")}',
+            ]
+            if c.get("evidence"):
+                row.append(f'"evidence":{go_quote(c["evidence"])}')
+            rows.append("{" + ",".join(row) + "}")
+        parts.append('"compliance_matrix":[' + ",".join(rows) + "]")
+    signoffs = sorted(
+        v.get("quorum_signoffs") or [],
+        key=lambda x: (str(x.get("officer") or ""), str(x.get("key_id") or "")),
+    )
+    if signoffs:
+        rows = [
+            "{" + ",".join([
+                f'"officer":{go_quote(x.get("officer") or "")}',
+                f'"key_id":{go_quote(x.get("key_id") or "")}',
+                f'"signed_at":{go_quote(x.get("signed_at") or "")}',
+            ]) + "}"
+            for x in signoffs
+        ]
+        parts.append('"quorum_signoffs":[' + ",".join(rows) + "]")
+    if v.get("merkle_root"):
+        parts.append(f'"merkle_root":{go_quote(v["merkle_root"])}')
+    return "{" + ",".join(parts) + "}"
+
+
+def _cert_issuer_dn(dn: Optional[Dict[str, Any]]) -> str:
+    d = dn or {}
+    parts = [f'"cn":{go_quote(d.get("cn") or "")}']
+    for name in ("o", "ou", "c"):
+        if d.get(name):
+            parts.append(f'"{name}":{go_quote(d[name])}')
+    return "{" + ",".join(parts) + "}"
+
+
+def certificate_signed_payload(cert: Dict[str, Any]) -> bytes:
+    """The exact UTF-8 bytes the ss-cert/v6 signature covers."""
+    if str(cert.get("version") or "") != CERT_V6:
+        raise CanonicalError(f"certificate: unsupported version {cert.get('version')!r} (this verifier handles {CERT_V6})")
+    parts: List[str] = []
+    for name, kind in CERT_ENVELOPE_FIELDS_V6:
+        parts.append(f"{go_quote(name)}:{_cert_value(kind, cert.get(name))}")
+    parts.append('"institutional":' + _cert_institutional(cert.get("institutional")))
+    parts.append('"assessment":' + _cert_assessment(cert.get("assessment") or {}))
+    return ("{" + ",".join(parts) + "}").encode("utf-8")
+
+
+def _cert_strip_block(page: str, opening: str) -> str:
+    start = page.find(opening)
+    if start < 0:
+        return page
+    depth = 0
+    i = start
+    while i < len(page):
+        if page.startswith("<div", i):
+            depth += 1
+            i += 4
+        elif page.startswith("</div>", i):
+            depth -= 1
+            if depth == 0:
+                return page[:start] + page[i + len("</div>"):]
+            i += 6
+        else:
+            i += 1
+    return page[:start]
+
+
+def certificate_document_sha(page: str) -> str:
+    """SHA-256 of the stored page body, seal and revocation block excluded."""
+    body = _cert_strip_block(page, '<div class="revocation">')
+    body = _cert_strip_block(body, '<div class="seal">')
+    return sha256(body.encode("utf-8")).hex()
+
+
+def _cert_rfc3339(value: Any) -> Optional[datetime.datetime]:
+    text = str(value or "").strip()
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$", text)
+    if not m:
+        return None
+    try:
+        base = datetime.datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)),
+                                 int(m.group(4)), int(m.group(5)), int(m.group(6)),
+                                 tzinfo=datetime.timezone.utc)
+    except ValueError:
+        return None
+    zone = m.group(7)
+    if zone != "Z":
+        sign = 1 if zone[0] == "+" else -1
+        base -= sign * datetime.timedelta(hours=int(zone[1:3]), minutes=int(zone[4:6]))
+    return base
+
+
+def validate_institutional(inst: Optional[Dict[str, Any]]) -> None:
+    """Mirror of internal/certificate.ValidateInstitutional (fail closed)."""
+    if not isinstance(inst, dict):
+        raise CanonicalError("certificate: the institutional block is missing")
+    serial = str(inst.get("serial_number") or "").strip()
+    if not serial:
+        raise CanonicalError("certificate: institutional serial number is required")
+    uuid_re = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+    if not uuid_re.match(serial) and not (len(serial) >= 32 and re.match(r"^[0-9a-fA-F]+$", serial)):
+        raise CanonicalError(f"certificate: institutional serial {serial!r} is not an RFC 4122 UUID or hex serial")
+    dn = inst.get("issuer_dn") or {}
+    if not str(dn.get("cn") or "").strip():
+        raise CanonicalError("certificate: institutional issuer DN requires CN")
+    subject = str(inst.get("subject_uri") or "").strip()
+    if not re.match(r"^https?://[^\s/]+", subject):
+        raise CanonicalError("certificate: institutional subject_uri must be an absolute URL")
+    nb = _cert_rfc3339(inst.get("not_before"))
+    na = _cert_rfc3339(inst.get("not_after"))
+    if nb is None or na is None:
+        raise CanonicalError("certificate: institutional not_before/not_after must be RFC 3339")
+    if not na > nb:
+        raise CanonicalError("certificate: institutional not_after must be after not_before")
+    if inst.get("mode") not in ("active", "read-only-bas", "load+pentest"):
+        raise CanonicalError(f"certificate: institutional mode {inst.get('mode')!r} is not valid")
+    if inst.get("assurance_grade") not in ("A+", "A", "B", "C", "D", "F"):
+        raise CanonicalError(f"certificate: institutional assurance grade {inst.get('assurance_grade')!r} is not A+/A/B/C/D/F")
+    for ctl in inst.get("compliance_matrix") or []:
+        if not str(ctl.get("framework") or "").strip() or not str(ctl.get("id") or "").strip():
+            raise CanonicalError("certificate: compliance matrix row needs framework and id")
+        status = str(ctl.get("status") or "").strip().upper()
+        if status not in ("PASS", "FAIL", "NOT_TESTED", "NOT TESTED"):
+            raise CanonicalError(f"certificate: compliance status {ctl.get('status')!r} is not PASS/FAIL/NOT_TESTED")
+    seen = set()
+    for so in inst.get("quorum_signoffs") or []:
+        officer = str(so.get("officer") or "").strip()
+        if not officer:
+            raise CanonicalError("certificate: quorum sign-off without an officer")
+        if not re.match(r"^[0-9a-fA-F]{16,}$", str(so.get("key_id") or "")):
+            raise CanonicalError(f"certificate: quorum sign-off for {officer!r} has no valid key fingerprint")
+        if _cert_rfc3339(so.get("signed_at")) is None:
+            raise CanonicalError(f"certificate: quorum sign-off for {officer!r} has no RFC 3339 time")
+        if officer in seen:
+            raise CanonicalError(f"certificate: duplicate quorum sign-off for {officer!r}")
+        seen.add(officer)
+    root = str(inst.get("merkle_root") or "").strip()
+    if root and not re.match(r"^[0-9a-fA-F]{64}$", root):
+        raise CanonicalError("certificate: institutional merkle_root must be 64 hex characters")
+
+
+def cert_merkle_root(leaves: Sequence[bytes]) -> bytes:
+    """RFC 6962-style root of internal/certificate.MerkleRoot (odd node promoted)."""
+    if not leaves:
+        return sha256(b"")
+    level = [sha256(b"\x00" + leaf) for leaf in leaves]
+    while len(level) > 1:
+        nxt: List[bytes] = []
+        for i in range(0, len(level), 2):
+            if i + 1 == len(level):
+                nxt.append(level[i])
+                continue
+            nxt.append(sha256(b"\x01" + level[i] + level[i + 1]))
+        level = nxt
+    return level[0]
+
+
+def certificate_evidence_merkle_root(a: Dict[str, Any]) -> str:
+    leaves = [_cert_assessment(a).encode("utf-8")]
+    for f in _cert_sort_findings_total(a.get("findings") or []):
+        leaves.append(_cert_struct(f, CERT_FINDING_FIELDS).encode("utf-8"))
+    return cert_merkle_root(leaves).hex()
+
+
+def verify_certificate_document(cert: Dict[str, Any]) -> "Report":
+    """Verify one ss-cert/v6 certificate (signature, document, id, institutional block, Merkle root)."""
+    report = Report()
+    try:
+        version = str(cert.get("version") or "")
+        if version != CERT_V6:
+            raise CanonicalError(f"version {version!r} is not {CERT_V6}")
+        report.ok("version", f"{version} is supported")
+
+        public = bytes.fromhex(str(cert.get("public_key") or ""))
+        signature = bytes.fromhex(str(cert.get("signature") or ""))
+        if len(public) != 32:
+            raise CanonicalError("malformed public key")
+        if len(signature) != 64:
+            raise CanonicalError("malformed signature")
+        payload = certificate_signed_payload(cert)
+        if ed25519_verify(public, payload, signature):
+            report.ok("signature", "Ed25519 verifies over the canonical v6 payload")
+        else:
+            report.fail("signature", "signature invalid - assessment, envelope, institutional block or signature was altered")
+
+        page = str(cert.get("html") or "")
+        got = certificate_document_sha(page)
+        want = str((cert.get("assessment") or {}).get("document_sha") or "")
+        if got == want:
+            report.ok("document", "the stored page body hashes to the signed document_sha")
+        else:
+            report.fail("document", "document hash mismatch - rendered body was altered")
+
+        a = cert.get("assessment") or {}
+        if all(str(a.get(k) or "").strip() for k in ("target", "signed_at", "document_sha")):
+            report.ok("assessment", "target, document hash and signing time are present")
+        else:
+            report.fail("assessment", "target, signed_at or document_sha is missing")
+
+        input_hash = "\x00".join([
+            str(cert.get("signature") or ""), str(cert.get("public_key") or ""),
+            str(a.get("signed_at") or ""), str(a.get("target") or ""),
+            str(cert.get("previous_certificate_hash") or ""),
+            str(cert.get("experiment_reference") or ""), str(cert.get("validity_period") or ""),
+        ])
+        want_id = "ss-cert-" + sha256(input_hash.encode("utf-8")).hex()[:16]
+        if str(cert.get("certificate_id") or "") == want_id:
+            report.ok("envelope", "certificate_id matches the sealed contents")
+        else:
+            report.fail("envelope", f"certificate_id {cert.get('certificate_id')!r} != {want_id!r}")
+
+        try:
+            validate_institutional(cert.get("institutional"))
+            report.ok("institutional", "serial, issuer DN, window, mode, grade, matrix and quorum are consistent")
+        except CanonicalError as exc:
+            report.fail("institutional", str(exc))
+
+        inst = cert.get("institutional") or {}
+        want_root = str(inst.get("merkle_root") or "").lower()
+        got_root = certificate_evidence_merkle_root(a)
+        if want_root and want_root == got_root:
+            report.ok("merkle-root", "the institutional Merkle root reproduces the attested evidence")
+        else:
+            report.fail("merkle-root", "the Merkle root does not reproduce the attested evidence")
+    except (CanonicalError, ValueError) as exc:
+        report.fail("parse", str(exc))
+    return report
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description="Verify a Sift (vpmp/v1) evidence pack without Sift.",
         epilog="Exit: 0 valid, 1 invalid, 2 unreadable input.",
     )
     parser.add_argument("--bundle", help="path to bundle.json")
+    parser.add_argument("--certificate", help="path to a Sift certificate JSON (ss-cert/v6)")
     parser.add_argument("--samples", help="path to the sidecar samples.jsonl")
     parser.add_argument(
         "--trust-key",
@@ -910,8 +1339,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("self-test FAILED — do not trust any verdict from this build")
         return 1
 
+    if args.certificate:
+        try:
+            with open(args.certificate, "rb") as fh:
+                cert = parse_json(fh.read())
+        except (OSError, CanonicalError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        if not isinstance(cert, dict):
+            print("error: certificate file is not a JSON object", file=sys.stderr)
+            return 2
+        cert_report = verify_certificate_document(cert)
+        if args.json:
+            print(json.dumps({"valid": cert_report.valid, "checks": cert_report.rows}, indent=2))
+        else:
+            print(f"Sift certificate: {args.certificate}")
+            for c in cert_report.rows:
+                print(f"  [{c['status'].upper()}] {c['check']}: {c['detail']}")
+            print("VERDICT:", "VALID" if cert_report.valid else "INVALID")
+        return 0 if cert_report.valid else 1
+
     if not args.bundle:
-        parser.error("--bundle is required (or use --self-test)")
+        parser.error("--bundle is required (or use --self-test or --certificate)")
 
     pinned: List[str] = []
     try:

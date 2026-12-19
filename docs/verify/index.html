@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-XvptJsru85uVce9zujSa6Ae0BzfKJl/UtBQrJgWdqAE='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-LXAOHY+H1WfGFMMdl9/fZhYc6tKil3CMqdRf7tVvEBA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
 <meta http-equiv="Referrer-Policy" content="no-referrer">
 <title>Sift Trust Portal — Cryptographic Verifier</title>
 <meta name="description" content="A zero-backend, offline verifier for Sift VPMP v1 certificates: canonical SHA-256 digest, Ed25519 signature, RFC 6962 Merkle proofs and trust pinning, entirely in your browser.">
@@ -826,7 +826,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     </div>
     <div class="colophon-hashes">
       <span><span data-i18n="footer.module">Verifier module SHA-256</span>: <code>a98008be0aa72fa05e16cda1bf6b25d2272658df00a778cb1f4054c4c6dfca9f</code></span>
-      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>a0cb17d83526c974e442b2db15a76855ad910e65ba51ea9b51b125d6ec48f855</code></span>
+      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>869a212ab142248309475d60415ba698c51989888075e143203c581a25904bea</code></span>
     </div>
   </footer>
 
@@ -13853,6 +13853,7 @@ const V2 = 'ss-cert/v2';
 const V3 = 'ss-cert/v3';
 const V4 = 'ss-cert/v4';
 const V5 = 'ss-cert/v5';
+const V6 = 'ss-cert/v6';
 
 /* ------------------------- Go-compatible encoding ------------------------ */
 
@@ -13981,6 +13982,64 @@ const ENVELOPE_FIELDS_V5 = [
   ['verify_url', 'str'], ['organization', 'str'], ['seal_template_sha256', 'str'],
 ];
 
+// v6 keeps v5's fields and adds one normalized institutional block. The
+// encoding mirrors internal/certificate.v6: struct field order, omitempty on
+// exactly the fields Go marks, and the matrix/quorum sorted by their Go keys.
+function encIssuerDN(d) {
+  d = d || {};
+  const parts = [`"cn":${goQuote(d.cn ?? '')}`];
+  if (d.o) parts.push(`"o":${goQuote(d.o)}`);
+  if (d.ou) parts.push(`"ou":${goQuote(d.ou)}`);
+  if (d.c) parts.push(`"c":${goQuote(d.c)}`);
+  return `{${parts.join(',')}}`;
+}
+
+function encControl(x) {
+  const parts = [
+    `"framework":${goQuote(x.framework ?? '')}`,
+    `"id":${goQuote(x.id ?? '')}`,
+    `"title":${goQuote(x.title ?? '')}`,
+    `"status":${goQuote(x.status ?? '')}`,
+  ];
+  if (x.evidence) parts.push(`"evidence":${goQuote(x.evidence)}`);
+  return `{${parts.join(',')}}`;
+}
+
+function encSignoff(x) {
+  return `{"officer":${goQuote(x.officer ?? '')},"key_id":${goQuote(x.key_id ?? '')},"signed_at":${goQuote(x.signed_at ?? '')}}`;
+}
+
+function encInstitutional(inBlock) {
+  const v = inBlock || {};
+  const parts = [
+    `"serial_number":${goQuote(v.serial_number ?? '')}`,
+    `"issuer_dn":${encIssuerDN(v.issuer_dn)}`,
+    `"subject_uri":${goQuote(v.subject_uri ?? '')}`,
+  ];
+  if (v.resolved_ip) parts.push(`"resolved_ip":${goQuote(v.resolved_ip)}`);
+  if (v.tls_fingerprint) parts.push(`"tls_fingerprint":${goQuote(v.tls_fingerprint)}`);
+  parts.push(`"not_before":${goQuote(v.not_before ?? '')}`);
+  parts.push(`"not_after":${goQuote(v.not_after ?? '')}`);
+  parts.push(`"mode":${goQuote(v.mode ?? '')}`);
+  parts.push(`"assurance_grade":${goQuote(v.assurance_grade ?? '')}`);
+  const controls = (v.compliance_matrix || []).slice().sort((x, y) => {
+    const c = cmpStr(x.framework || '', y.framework || '');
+    return c !== 0 ? c : cmpStr(x.id || '', y.id || '');
+  });
+  if (controls.length) parts.push(`"compliance_matrix":[${controls.map(encControl).join(',')}]`);
+  const signoffs = (v.quorum_signoffs || []).slice().sort((x, y) => {
+    const c = cmpStr(x.officer || '', y.officer || '');
+    return c !== 0 ? c : cmpStr(x.key_id || '', y.key_id || '');
+  });
+  if (signoffs.length) parts.push(`"quorum_signoffs":[${signoffs.map(encSignoff).join(',')}]`);
+  if (v.merkle_root) parts.push(`"merkle_root":${goQuote(v.merkle_root)}`);
+  return `{${parts.join(',')}}`;
+}
+
+const ENVELOPE_FIELDS_V6 = [
+  ...ENVELOPE_FIELDS_V5,
+];
+
 /* --------------------------- canonical payload -------------------------- */
 
 function severityRank(s) {
@@ -14050,6 +14109,13 @@ export function signedPayload(c) {
   if (c.version === V2) return canonicalEnvelope(c, canonicalAssessment(c.assessment, true));
   if (c.version === V3 || c.version === V4) return canonicalEnvelope(c, canonicalAssessment(c.assessment, false));
   if (c.version === V5) return canonicalEnvelopeFields(c, canonicalAssessment(c.assessment, false), ENVELOPE_FIELDS_V5);
+  if (c.version === V6) {
+    const parts = [];
+    for (const [name, type] of ENVELOPE_FIELDS_V6) parts.push(`${goQuote(name)}:${T[type](c[name])}`);
+    parts.push(`"institutional":${encInstitutional(c.institutional)}`);
+    parts.push(`"assessment":${canonicalAssessment(c.assessment, false)}`);
+    return `{${parts.join(',')}}`;
+  }
   throw new Error(`certificate: unsupported version ${JSON.stringify(c.version)}`);
 }
 
@@ -14302,6 +14368,74 @@ function validateAssessment(a) {
   if (end - start !== dur) throw new Error(`duration ${a.duration} does not match timestamps (${end - start}ns)`);
 }
 
+function validateInstitutional(inst) {
+  if (!inst || typeof inst !== 'object') throw new Error('the institutional block is missing');
+  const serial = String(inst.serial_number || '').trim();
+  if (!serial) throw new Error('serial_number is required');
+  const uuid = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+  if (!uuid.test(serial) && !(serial.length >= 32 && /^[0-9a-fA-F]+$/.test(serial))) {
+    throw new Error(`serial_number ${JSON.stringify(serial)} is not an RFC 4122 UUID or hex serial`);
+  }
+  if (!String(inst.issuer_dn?.cn || '').trim()) throw new Error('issuer_dn.cn is required');
+  let parsed = null;
+  try { parsed = new URL(String(inst.subject_uri || '')); } catch { parsed = null; }
+  if (!parsed || !parsed.protocol || !parsed.host) throw new Error('subject_uri must be an absolute URL');
+  const nb = parseRFC3339Nano(inst.not_before);
+  const na = parseRFC3339Nano(inst.not_after);
+  if (nb === null || na === null) throw new Error('not_before/not_after must be RFC 3339');
+  if (na <= nb) throw new Error('not_after must be after not_before');
+  if (!['active', 'read-only-bas', 'load+pentest'].includes(inst.mode)) {
+    throw new Error(`mode ${JSON.stringify(inst.mode)} is not active, read-only-bas or load+pentest`);
+  }
+  if (!['A+', 'A', 'B', 'C', 'D', 'F'].includes(inst.assurance_grade)) {
+    throw new Error(`assurance_grade ${JSON.stringify(inst.assurance_grade)} is not A+/A/B/C/D/F`);
+  }
+  for (const ctl of inst.compliance_matrix || []) {
+    if (!String(ctl.framework || '').trim() || !String(ctl.id || '').trim()) throw new Error('a compliance row needs framework and id');
+    const st = String(ctl.status || '').trim().toUpperCase();
+    if (!['PASS', 'FAIL', 'NOT_TESTED', 'NOT TESTED'].includes(st)) throw new Error(`compliance status ${JSON.stringify(ctl.status)} is not PASS/FAIL/NOT_TESTED`);
+  }
+  const seen = new Set();
+  for (const so of inst.quorum_signoffs || []) {
+    if (!String(so.officer || '').trim()) throw new Error('a quorum sign-off has no officer');
+    if (!/^[0-9a-fA-F]{16,}$/.test(String(so.key_id || ''))) throw new Error(`quorum sign-off for ${so.officer} has no valid key fingerprint`);
+    if (parseRFC3339Nano(so.signed_at) === null) throw new Error(`quorum sign-off for ${so.officer} has no RFC 3339 time`);
+    if (seen.has(so.officer)) throw new Error(`duplicate quorum sign-off for ${so.officer}`);
+    seen.add(so.officer);
+  }
+  const mr = String(inst.merkle_root || '').trim();
+  if (mr && !/^[0-9a-fA-F]{64}$/.test(mr)) throw new Error('merkle_root must be 64 hex characters');
+}
+
+function concatBytes(...arrays) {
+  const len = arrays.reduce((n, a) => n + a.length, 0);
+  const out = new Uint8Array(len);
+  let off = 0;
+  for (const a of arrays) { out.set(a, off); off += a.length; }
+  return out;
+}
+
+// certMerkleRootHex is the RFC 6962-style root of internal/certificate.MerkleRoot.
+function certMerkleRootHex(leaves) {
+  if (!leaves.length) return bytesToHex(sha256(new Uint8Array(0)));
+  let level = leaves.map((l) => sha256(concatBytes(new Uint8Array([0]), l)));
+  while (level.length > 1) {
+    const next = [];
+    for (let i = 0; i < level.length; i += 2) {
+      if (i + 1 === level.length) { next.push(level[i]); continue; }
+      next.push(sha256(concatBytes(new Uint8Array([1]), level[i], level[i + 1])));
+    }
+    level = next;
+  }
+  return bytesToHex(level[0]);
+}
+
+function evidenceMerkleRoot(a) {
+  const leaves = [utf8(canonicalAssessment(a, false))];
+  for (const f of sortedFindingsTotal(a.findings || [])) leaves.push(utf8(encStruct(f, FINDING_FIELDS)));
+  return certMerkleRootHex(leaves);
+}
+
 function validateEnvelope(c) {
   if (!String(c.certificate_id || '').trim()) throw new Error('certificate_id is missing');
   const want = certificateID(c);
@@ -14309,7 +14443,7 @@ function validateEnvelope(c) {
   if (String(c.previous_certificate_hash || '') !== '') {
     if (!/^[0-9a-f]{64}$/i.test(c.previous_certificate_hash)) throw new Error('previous_certificate_hash is malformed');
   }
-  if (c.version === V2 || c.version === V3 || c.version === V4 || c.version === V5) {
+  if (c.version === V2 || c.version === V3 || c.version === V4 || c.version === V5 || c.version === V6) {
     if (c.signed_at !== c.assessment?.signed_at) throw new Error('signed_at does not match the assessment');
   }
 }
@@ -15884,6 +16018,7 @@ export async function verifyCertificate(cert) {
     riskScore: null,
     signedAt: '',
     documentSha: '',
+    institutional: null,
     checks,
     errors: [],
   };
@@ -15897,6 +16032,7 @@ export async function verifyCertificate(cert) {
     result.riskScore = cert.assessment?.risk_score ?? null;
     result.signedAt = String(cert.signed_at || '');
     result.documentSha = String(cert.assessment?.document_sha || '');
+    result.institutional = cert.institutional || null;
 
     let payload = null;
     try {
@@ -15938,6 +16074,23 @@ export async function verifyCertificate(cert) {
       fail('envelope', e.message);
     }
 
+    if (cert.version === V6) {
+      try {
+        validateInstitutional(cert.institutional);
+        pass('institutional', 'serial, issuer DN, validity window, mode, grade, matrix and quorum are consistent');
+      } catch (e) {
+        fail('institutional', e.message);
+      }
+      try {
+        const want = String(cert.institutional?.merkle_root || '').toLowerCase();
+        const got = evidenceMerkleRoot(cert.assessment || {});
+        if (want && want === got) pass('merkle-root', 'the institutional Merkle root reproduces the attested evidence');
+        else fail('merkle-root', 'the Merkle root does not reproduce the attested evidence');
+      } catch (e) {
+        fail('merkle-root', e.message);
+      }
+    }
+
     // Go parity: the stored page must be consistent with a fresh rendering.
     // The seal sits outside the document hash by construction (it holds the
     // signature, which cannot cover itself), so when the stored page differs
@@ -15945,7 +16098,10 @@ export async function verifyCertificate(cert) {
     // signed document_sha and the seal must still display the signed values.
     // The renderer is a byte-exact port of the Go one for the signed body.
     const storedHtml = String(cert.html || '');
-    if (storedHtml && storedHtml !== renderCertificateHTML(cert)) {
+    // ss-cert/v6: the Swiss-Banking layout is not ported to JS yet, so there is
+    // no byte-exact re-render to compare against. The stored body stays bound:
+    // its SHA-256 must equal the signed document_sha (checked above).
+    if (cert.version !== V6 && storedHtml && storedHtml !== renderCertificateHTML(cert)) {
       if (documentSHA(renderCertificateHTML(cert)) !== cert.assessment?.document_sha) {
         fail('document-render', 'rendered document does not match the sealed certificate — the page was altered after signing');
       } else {
@@ -15993,6 +16149,45 @@ export async function verifyCertificate(cert) {
   result.valid = checks.length > 0 && checks.every((c) => c.ok);
   result.errors = checks.filter((c) => !c.ok);
   return result;
+}
+
+/* ---------------------- Institutional Assurance Card --------------------- */
+
+// renderInstitutionalCardHTML renders the v6 institutional block for the
+// Trust Portal. Every value is escaped; nothing here is trusted input.
+export function renderInstitutionalCardHTML(cert) {
+  const inst = cert?.institutional;
+  if (!inst) return '';
+  const esc = (v) => escapeHtml(String(v ?? ''));
+  const dn = inst.issuer_dn || {};
+  const dnText = [dn.cn && `CN=${dn.cn}`, dn.o && `O=${dn.o}`, dn.ou && `OU=${dn.ou}`, dn.c && `C=${dn.c}`].filter(Boolean).join(', ');
+  const badge = (status) => {
+    const st = String(status || '').toUpperCase();
+    const color = st === 'PASS' ? '#166534' : st === 'FAIL' ? '#991b1b' : '#92400e';
+    const bg = st === 'PASS' ? '#dcfce7' : st === 'FAIL' ? '#fee2e2' : '#fef3c7';
+    return `<span style="display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:${color};background:${bg}">${esc(st || 'UNKNOWN')}</span>`;
+  };
+  const matrix = (inst.compliance_matrix || []).map((c) =>
+    `<tr><td style="padding:3px 8px;border-bottom:1px solid #e5e7eb">${esc(c.framework)}</td><td style="padding:3px 8px;border-bottom:1px solid #e5e7eb">${esc(c.id)}</td><td style="padding:3px 8px;border-bottom:1px solid #e5e7eb">${esc(c.title)}</td><td style="padding:3px 8px;border-bottom:1px solid #e5e7eb;text-align:right">${badge(c.status)}</td></tr>`).join('');
+  const quorum = (inst.quorum_signoffs || []).map((q) =>
+    `<li><b>${esc(q.officer)}</b> · key ${esc(String(q.key_id || '').slice(0, 16))}… · ${esc(q.signed_at)}</li>`).join('');
+  const grade = esc(inst.assurance_grade || '—');
+  return `<section style="margin-top:16px;border:1px solid #cbd5e1;border-radius:12px;overflow:hidden;background:#fff">
+  <header style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#0f172a;color:#e2e8f0">
+    <strong style="letter-spacing:.08em;font-size:12px">INSTITUTIONAL ASSURANCE CARD</strong>
+    <span style="font-size:22px;font-weight:800">${grade}</span>
+  </header>
+  <div style="padding:12px 14px;display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;font-size:12px;color:#0f172a">
+    <div><b>Serial</b><br>${esc(inst.serial_number || '—')}</div>
+    <div><b>Issuer DN</b><br>${esc(dnText || '—')}</div>
+    <div><b>Subject</b><br>${esc(inst.subject_uri || '—')}</div>
+    <div><b>Validity</b><br>${esc(inst.not_before || '—')} → ${esc(inst.not_after || '—')}</div>
+    <div><b>Mode</b><br>${esc(inst.mode || '—')}</div>
+    <div><b>Merkle root</b><br><code style="font-size:10px;word-break:break-all">${esc(inst.merkle_root || '—')}</code></div>
+  </div>
+  ${matrix ? `<div style="padding:0 14px 8px"><b style="font-size:12px">Regulatory compliance matrix</b><table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:6px"><thead><tr><th style="text-align:left;padding:3px 8px">Framework</th><th style="text-align:left;padding:3px 8px">Control</th><th style="text-align:left;padding:3px 8px">Title</th><th style="text-align:right;padding:3px 8px">Status</th></tr></thead><tbody>${matrix}</tbody></table></div>` : ''}
+  ${quorum ? `<div style="padding:0 14px 12px"><b style="font-size:12px">Quorum officer sign-offs</b><ul style="margin:6px 0 0 18px;font-size:12px">${quorum}</ul></div>` : ''}
+</section>`;
 }
 
 // revocation.mjs — independent JavaScript verifier for Sift revocation
@@ -18338,6 +18533,11 @@ function renderCertChecks(result) {
     const label = hasKey(state.lang, `cert.check.${c.name}`) ? t(state.lang, `cert.check.${c.name}`) : c.name;
     row.append(el('span', 'mark', c.ok ? '✓' : '✗'), el('span', 'name', label), el('span', 'detail', c.detail));
     checks.append(row);
+  }
+  if (result.version === 'ss-cert/v6' && result.institutional) {
+    const card = document.createElement('div');
+    card.innerHTML = renderInstitutionalCardHTML({ institutional: result.institutional });
+    checks.append(card);
   }
   $('ledgerSummary').textContent = `${ok} ${t(state.lang, 'inspector.pass')} · ${result.checks.length - ok} ${t(state.lang, 'inspector.fail')}`;
 

@@ -146,18 +146,17 @@ func issueV5With(signV5 func(Assessment, string, Envelope) (*Certificate, error)
 // Merkle root are filled deterministically when the caller left them empty, and
 // the seal template is signed in the same two-pass way as v5.
 func IssueV6(kp *attest.Keypair, a Assessment, prevHash, experimentReference string, inst Institutional) (*Certificate, error) {
+	return IssueV6Envelope(kp, a, prevHash, experimentReference, inst, Envelope{})
+}
+
+// IssueV6Envelope is IssueV6 with the v5 display fields (verify URL,
+// organization) signed as well.
+func IssueV6Envelope(kp *attest.Keypair, a Assessment, prevHash, experimentReference string, inst Institutional, extra Envelope) (*Certificate, error) {
 	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
 		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
 	}
 	if err := ValidateAssessmentInput(a); err != nil {
 		return nil, err
-	}
-	if strings.TrimSpace(inst.MerkleRoot) == "" {
-		root, err := EvidenceMerkleRoot(a)
-		if err != nil {
-			return nil, err
-		}
-		inst.MerkleRoot = root
 	}
 	inst.EnsureSerial(a.Target + "\x00" + a.SignedAt)
 	if strings.TrimSpace(inst.AssuranceGrade) == "" {
@@ -180,12 +179,21 @@ func IssueV6(kp *attest.Keypair, a Assessment, prevHash, experimentReference str
 		Version:       VersionV6,
 		Institutional: &inst,
 	}) + certHTMLRevocationBlock(false, "", "")
-	env := Envelope{
-		SignedAt:                a.SignedAt,
-		ValidityPeriod:          validityPeriod,
-		PreviousCertificateHash: prevHash,
-		ExperimentReference:     experimentReference,
+	// The Merkle root covers the attested evidence, so the document hash must
+	// be part of it. It is the same value signEnvelopeWith computes below.
+	a.DocumentSHA = documentSHA(bound)
+	if strings.TrimSpace(inst.MerkleRoot) == "" {
+		root, err := EvidenceMerkleRoot(a)
+		if err != nil {
+			return nil, err
+		}
+		inst.MerkleRoot = root
 	}
+	env := extra
+	env.SignedAt = a.SignedAt
+	env.ValidityPeriod = validityPeriod
+	env.PreviousCertificateHash = prevHash
+	env.ExperimentReference = experimentReference
 	probe, err := SignV6(kp, a, bound, env, inst)
 	if err != nil {
 		return nil, err

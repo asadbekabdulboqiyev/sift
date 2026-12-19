@@ -168,8 +168,8 @@ func TestCertificateIssueProducesSignedCertificate(t *testing.T) {
 	if cert.Signature == "" || cert.PublicKey == "" {
 		t.Errorf("seal missing: %+v", cert)
 	}
-	if cert.Version != certificate.VersionV5 {
-		t.Errorf("version = %q, want %q", cert.Version, certificate.VersionV5)
+	if cert.Version != certificate.VersionV6 {
+		t.Errorf("version = %q, want %q", cert.Version, certificate.VersionV6)
 	}
 
 	if got := w.Header().Get("X-Certificate-ID"); got != cert.CertificateID {
@@ -1066,8 +1066,8 @@ func TestCertificateIssueFromTemplatesReport(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &cert); err != nil {
 		t.Fatalf("decode cert: %v", err)
 	}
-	if cert.Version != certificate.VersionV5 {
-		t.Errorf("version = %q, want %q", cert.Version, certificate.VersionV5)
+	if cert.Version != certificate.VersionV6 {
+		t.Errorf("version = %q, want %q", cert.Version, certificate.VersionV6)
 	}
 	if cert.Assessment.Profile != "templates" {
 		t.Errorf("profile = %q, want templates", cert.Assessment.Profile)

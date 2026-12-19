@@ -22,7 +22,7 @@ import {
   parseQrPart,
   joinQrParts,
 } from './core.mjs';
-import { verifyCertificate, signedPayload, parseRFC3339Nano } from './certificate.mjs';
+import { verifyCertificate, signedPayload, parseRFC3339Nano, renderInstitutionalCardHTML } from './certificate.mjs';
 import { checkAttachedRevocation } from './revocation.mjs';
 import {
   parseIssuerStatement, validateIssuerStatement, verifyIssuerChain, pinDecision,
@@ -965,6 +965,11 @@ function renderCertChecks(result) {
     const label = hasKey(state.lang, `cert.check.${c.name}`) ? t(state.lang, `cert.check.${c.name}`) : c.name;
     row.append(el('span', 'mark', c.ok ? '✓' : '✗'), el('span', 'name', label), el('span', 'detail', c.detail));
     checks.append(row);
+  }
+  if (result.version === 'ss-cert/v6' && result.institutional) {
+    const card = document.createElement('div');
+    card.innerHTML = renderInstitutionalCardHTML({ institutional: result.institutional });
+    checks.append(card);
   }
   $('ledgerSummary').textContent = `${ok} ${t(state.lang, 'inspector.pass')} · ${result.checks.length - ok} ${t(state.lang, 'inspector.fail')}`;
 

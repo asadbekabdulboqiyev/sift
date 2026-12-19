@@ -197,7 +197,9 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
       <div>SUBJECT TARGET<b>` + html.EscapeString(displayOrDash(inst.SubjectURI)) + `</b></div>
       <div>RESOLVED IP<b>` + html.EscapeString(displayOrDash(inst.ResolvedIP)) + `</b></div>
       <div>TLS FINGERPRINT<b>` + html.EscapeString(displayOrDash(inst.TLSFingerprint)) + `</b></div>
-      <div>ASSESSMENT MODE<b>` + html.EscapeString(displayOrDash(inst.Mode)) + `</b></div>
+      <div>ASSESSMENT MODE<b>` + html.EscapeString(strings.ToUpper(displayOrDash(inst.Mode))) + `</b></div>
+      <div>GRADE<b>` + html.EscapeString(displayOrDash(a.Grade)) + `</b></div>
+      <div>VERDICT<b>` + html.EscapeString(displayOrDash(a.Verdict)) + `</b></div>
       <div>VALID FROM<b>` + html.EscapeString(displayOrDash(inst.NotBefore)) + `</b></div>
       <div>VALID UNTIL<b>` + html.EscapeString(displayOrDash(inst.NotAfter)) + `</b></div>
     </div>
