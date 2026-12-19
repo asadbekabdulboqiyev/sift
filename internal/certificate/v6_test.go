@@ -67,12 +67,19 @@ func TestIssueV6Verifies(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Regulatory compliance matrix", "PCI-DSS v4.0", "ISO/IEC 27001:2022",
-		"OWASP ASVS 4.0", "O&#39;RQ-547", "Cryptographic provenance passport",
+		"OWASP ASVS 4.0", "O&#39;RQ-547", "Cryptographic provenance &amp; verification",
 		"Merkle root (evidence)", "ASSURANCE GRADE", "CRYPTOGRAPHICALLY SEALED",
 		"alice", "bob",
 	} {
 		if !strings.Contains(c.HTML, want) {
 			t.Errorf("rendered document is missing %q", want)
+		}
+	}
+	// One authoritative provenance block: the facts that used to be printed
+	// two or three times appear exactly once.
+	for _, once := range []string{"Document SHA-256", "Certificate id", "Signer key id"} {
+		if got := strings.Count(c.HTML, once); got != 1 {
+			t.Errorf("%q appears %d times, want exactly 1", once, got)
 		}
 	}
 }

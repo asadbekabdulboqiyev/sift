@@ -16,7 +16,11 @@ import (
 )
 
 const v6Style = `
-.sheet.v6 { position: relative; overflow: hidden; }
+/* A4 landscape is the minimum, not a cap: a 24-row compliance matrix plus the
+   seal does not fit 210mm, and clipping the signed matrix (or pushing the seal
+   off the page) is worse than flowing onto a second printed page. */
+.sheet.v6 { position: relative; overflow: hidden; height: auto; min-height: 210mm;
+  display: flex; flex-direction: column; }
 .v6-guilloche { position:absolute; inset:3mm; pointer-events:none; border:0.35mm solid rgba(15,23,42,.55);
   border-radius:2mm;
   background:
@@ -33,17 +37,30 @@ const v6Style = `
 .v6-watermark { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
   transform: rotate(-32deg); font-size:7mm; letter-spacing:.6mm; font-weight:700; color:rgba(15,23,42,.055);
   white-space:nowrap; pointer-events:none; }
-.sheet.v6 .main { position:relative; z-index:1; }
+/* v6 has no navy side rail: it owns the full landscape sheet, inset from the
+   guilloche frame. The v4 geometry (left:100mm for the rail) would otherwise
+   shift the content 100mm right and clip it at the sheet edge. */
+.sheet.v6 .main { position:relative; flex:1; margin:11mm 14mm 10mm;
+  left:auto; right:auto; top:auto; bottom:auto;
+  display:flex; flex-direction:column; z-index:1; }
 .v6-masthead { display:flex; justify-content:space-between; align-items:flex-end; gap:6mm; margin:3mm 0 2mm; }
 .v6-masthead h1 { margin:0; }
 .v6-org { font-size:2.6mm; letter-spacing:.45mm; text-transform:uppercase; color:rgba(15,23,42,.62); margin-top:1mm; }
 .v6-grade { text-align:center; border:0.45mm double rgba(15,23,42,.75); padding:1.6mm 3mm; min-width:20mm; }
 .v6-grade-letter { font-size:9mm; font-weight:800; line-height:1; }
-.v6-grade div:last-child { font-size:2.2mm; letter-spacing:.35mm; margin-top:0.8mm; }
-.v6-idgrid { display:grid; grid-template-columns:1fr 1fr; gap:0.8mm 6mm; margin:2mm 0;
+.v6-grade-cap { font-size:2.2mm; letter-spacing:.35mm; margin-top:0.8mm; }
+.v6-grade-label { font-size:2.4mm; font-weight:700; letter-spacing:.22mm; margin-top:0.4mm; }
+/* Identity grid: two columns of label/value cells. The label column is fixed so
+   long values (ISSUER DN, SUBJECT TARGET) wrap under themselves instead of
+   running into the next label. */
+.v6-idgrid { display:grid; grid-template-columns:1fr 1fr; gap:0 6mm; margin:2mm 0;
   font-size:2.55mm; }
-.v6-idgrid > div { border-bottom:0.15mm dotted rgba(15,23,42,.3); padding:0.7mm 0; }
-.v6-idgrid b { display:block; font-size:2.85mm; font-weight:600; word-break:break-all; }
+.v6-idgrid > div { display:grid; grid-template-columns:24mm minmax(0,1fr); gap:1.6mm;
+  align-items:baseline; border-bottom:0.15mm dotted rgba(15,23,42,.3); padding:0.8mm 0; }
+.v6-idgrid .k { font-size:2.05mm; letter-spacing:.22mm; text-transform:uppercase;
+  color:rgba(15,23,42,.6); }
+.v6-idgrid .v { font-size:2.55mm; font-weight:600; word-break:break-all;
+  font-variant-numeric: tabular-nums; }
 .v6-gauges { display:grid; grid-template-columns:repeat(4,1fr); gap:3mm; margin:3mm 0 1mm; }
 .v6-gauge .l { font-size:2.2mm; letter-spacing:.3mm; text-transform:uppercase; display:flex; justify-content:space-between; }
 .v6-gauge .bar { height:1.7mm; background:rgba(15,23,42,.12); margin-top:0.8mm; }
@@ -57,8 +74,13 @@ const v6Style = `
 .v6-matrix .other .st { color:#92400e; }
 .v6-passport { border:0.3mm solid rgba(15,23,42,.5); padding:2mm 2.5mm; margin-top:2mm; font-size:2.45mm; }
 .v6-passport .h { font-size:2.2mm; letter-spacing:.35mm; text-transform:uppercase; font-weight:700; margin-bottom:1mm; }
-.v6-passport .g { display:grid; grid-template-columns:1fr 1fr; gap:0.6mm 4mm; }
-.v6-passport b { font-weight:600; word-break:break-all; }
+.v6-passport .g { display:grid; grid-template-columns:1fr 1fr; gap:0.4mm 4mm; }
+.v6-passport .g > div { padding:0.5mm 0; border-bottom:0.12mm dotted rgba(15,23,42,.22); }
+.v6-passport .k { font-size:2.05mm; letter-spacing:.18mm; text-transform:uppercase;
+  color:rgba(15,23,42,.6); }
+.v6-passport b { font-weight:600; word-break:break-all; font-variant-numeric: tabular-nums; }
+.v6-passport .sig { grid-column:1 / -1; margin-top:1mm; }
+.v6-passport .sig b { font-weight:400; font-size:2.2mm; }
 `
 
 // v6PostureScores derives the four posture gauge values (0-100) from signed
@@ -107,6 +129,10 @@ func v6Gauge(label string, v int) string {
 }
 
 func v6Matrix(rows []ControlStatus) string {
+	// Normalize and deduplicate at render time too: the signed matrix is
+	// already canonical, but a matrix supplied by an external caller must not
+	// print one control twice with conflicting verdicts.
+	rows = CanonicalControls(rows)
 	if len(rows) == 0 {
 		return ""
 	}
@@ -132,6 +158,100 @@ func v6Matrix(rows []ControlStatus) string {
 	return b.String()
 }
 
+// identityGrid renders the X.500 identity cells as two-column label/value
+// rows. A row whose value is empty is omitted entirely: an em dash row is
+// noise, and a field that was never populated must look absent, not unknown.
+func identityGrid(a Assessment, inst Institutional, serial string) string {
+	row := func(label, value string) string {
+		value = strings.Join(strings.Fields(strings.TrimSpace(value)), " ")
+		if value == "" {
+			return ""
+		}
+		return `<div><span class="k">` + label + `</span><span class="v">` + html.EscapeString(value) + `</span></div>`
+	}
+	grid := row("SERIAL NUMBER", serial) +
+		row("ISSUER DN", inst.IssuerDN.String()) +
+		row("SUBJECT TARGET", inst.SubjectURI) +
+		row("RESOLVED IP", inst.ResolvedIP)
+	if strings.TrimSpace(inst.TLSFingerprint) != "" {
+		grid += row("TLS FINGERPRINT", groupHex(inst.TLSFingerprint, 8))
+	}
+	return grid +
+		row("ASSESSMENT MODE", strings.ToUpper(inst.Mode)) +
+		row("GRADE", a.Grade) +
+		row("VERDICT", a.Verdict) +
+		row("VALID FROM", inst.NotBefore) +
+		row("VALID UNTIL", inst.NotAfter)
+}
+
+// v6Provenance renders the one authoritative provenance block of the v6 page.
+// Every fact appears exactly once: the old page printed Document SHA-256 and
+// the certificate id three times (passport, trust chain and footnote) and the
+// signer key twice.
+func v6Provenance(a Assessment, m DocumentMeta, inst Institutional, certID, quorum string) string {
+	var b strings.Builder
+	b.WriteString(`<div class="v6-passport">
+  <div class="h">Cryptographic provenance &amp; verification</div>
+  <div class="g">`)
+	row := func(k, v string) {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			return
+		}
+		b.WriteString(`<div><span class="k">` + html.EscapeString(k) + `:</span> <b>` + html.EscapeString(v) + `</b></div>`)
+	}
+	row("Signer key id", shortHex(m.PublicKey, 16))
+	row("Signature algorithm", "Ed25519")
+	row("Document SHA-256", groupHex(a.DocumentSHA, 8))
+	row("Certificate id", certID)
+	row("Merkle root (evidence)", inst.MerkleRoot)
+	row("Validity period", m.ValidityPeriod)
+	row("Previous certificate", shortHex(m.PreviousCertificateHash, 16))
+	if m.IssuerSequence > 0 || m.IssuerKeyStatus != "" {
+		window := "unbounded"
+		switch {
+		case m.IssuerKeyNotBefore != "" && m.IssuerKeyNotAfter != "":
+			window = m.IssuerKeyNotBefore + " -> " + m.IssuerKeyNotAfter
+		case m.IssuerKeyNotAfter != "":
+			window = "until " + m.IssuerKeyNotAfter
+		case m.IssuerKeyNotBefore != "":
+			window = "from " + m.IssuerKeyNotBefore
+		}
+		row("Issuer statement", fmt.Sprintf("sequence %d · %s · %s", m.IssuerSequence, displayOrDash(m.IssuerKeyStatus), window))
+	} else {
+		row("Issuer statement", "Local Trust Anchor")
+	}
+	if m.TransparencyRoot != "" {
+		row("Transparency log", fmt.Sprintf("leaf #%d · tree size %d · Merkle root %s", m.TransparencyLeaf, m.TransparencySize, shortHex(m.TransparencyRoot, 24)))
+		witness := "not cosigned"
+		if m.WitnessCosigned {
+			witness = "witness cosignature verified"
+		}
+		row("Witness", witness)
+	} else {
+		row("Transparency log", "not anchored")
+	}
+	// quorum is trusted markup: the caller escaped every officer string.
+	b.WriteString(`<div><span class="k">Quorum officer sign-offs:</span> <b>` + quorum + `</b></div>`)
+	row("Offline verification", "sift certificate cert.json · sift certificate cert.pdf")
+	b.WriteString(`  </div>
+  <div class="sig"><span class="k">Ed25519 signature:</span> <b>` + html.EscapeString(m.Signature) + `</b></div>
+</div>`)
+	return b.String()
+}
+
+// v6RedundantEvidence reports whether a finding's evidence line only repeats
+// its severity/title row, which the annex already prints.
+func v6RedundantEvidence(f Finding) bool {
+	ev := strings.ToUpper(strings.Join(strings.Fields(f.Evidence), " "))
+	if ev == "" {
+		return true
+	}
+	title := strings.ToUpper(strings.Join(strings.Fields(f.Title), " "))
+	sev := strings.ToUpper(strings.TrimSpace(f.Severity))
+	return ev == title || ev == "["+sev+"] "+title
+}
+
 // RenderHTMLMetaV6 renders the institutional certificate page plus the
 // findings annex.
 func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
@@ -141,8 +261,9 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
 	}
 	grade := strings.TrimSpace(inst.AssuranceGrade)
 	if grade == "" {
-		grade = AssuranceGrade(a.RiskScore)
+		grade = AssuranceGradeFor(a)
 	}
+	gradeLabel := AssuranceLabel(grade)
 	serial := strings.TrimSpace(inst.SerialNumber)
 	if serial == "" {
 		serial = "unassigned"
@@ -156,7 +277,7 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
 
 	var quorum strings.Builder
 	if len(inst.QuorumSignoffs) == 0 {
-		quorum.WriteString("none recorded")
+		quorum.WriteString("Single-Operator Key (Standalone)")
 	}
 	for i, so := range sortedSignoffs(inst.QuorumSignoffs) {
 		if i > 0 {
@@ -187,22 +308,12 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
       </div>
       <div class="v6-grade">
         <div class="v6-grade-letter">` + html.EscapeString(grade) + `</div>
-        <div>ASSURANCE GRADE</div>
+        <div class="v6-grade-cap">ASSURANCE GRADE</div>
+        <div class="v6-grade-label">` + html.EscapeString(gradeLabel) + `</div>
       </div>
     </div>
 
-    <div class="v6-idgrid">
-      <div>SERIAL NUMBER<b>` + html.EscapeString(serial) + `</b></div>
-      <div>ISSUER DN<b>` + html.EscapeString(displayOrDash(inst.IssuerDN.String())) + `</b></div>
-      <div>SUBJECT TARGET<b>` + html.EscapeString(displayOrDash(inst.SubjectURI)) + `</b></div>
-      <div>RESOLVED IP<b>` + html.EscapeString(displayOrDash(inst.ResolvedIP)) + `</b></div>
-      <div>TLS FINGERPRINT<b>` + html.EscapeString(displayOrDash(inst.TLSFingerprint)) + `</b></div>
-      <div>ASSESSMENT MODE<b>` + html.EscapeString(strings.ToUpper(displayOrDash(inst.Mode))) + `</b></div>
-      <div>GRADE<b>` + html.EscapeString(displayOrDash(a.Grade)) + `</b></div>
-      <div>VERDICT<b>` + html.EscapeString(displayOrDash(a.Verdict)) + `</b></div>
-      <div>VALID FROM<b>` + html.EscapeString(displayOrDash(inst.NotBefore)) + `</b></div>
-      <div>VALID UNTIL<b>` + html.EscapeString(displayOrDash(inst.NotAfter)) + `</b></div>
-    </div>
+    <div class="v6-idgrid">` + identityGrid(a, *inst, serial) + `</div>
 
     <div class="v6-gauges">
       ` + v6Gauge("Security", security) + `
@@ -255,29 +366,9 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
         </div>
       </div>
 
-      <div class="v6-passport">
-        <div class="h">Cryptographic provenance passport</div>
-        <div class="g">
-          <div>Issuer key id: <b>` + html.EscapeString(shortHex(m.PublicKey, 16)) + `</b></div>
-          <div>Signature algorithm: <b>Ed25519</b></div>
-          <div>Quorum officer sign-offs: <b>` + quorum.String() + `</b></div>
-          <div>Merkle root (evidence): <b>` + html.EscapeString(displayOrDash(inst.MerkleRoot)) + `</b></div>
-          <div>Document SHA-256: <b>` + html.EscapeString(groupHex(a.DocumentSHA, 8)) + `</b></div>
-          <div>Certificate id: <b>` + html.EscapeString(certID) + `</b></div>
-        </div>
-      </div>
+      ` + v6Provenance(a, m, *inst, certID, quorum.String()) + `
 
       ` + certHTMLDataBlock(m) + `
-      ` + certHTMLProvenance(m, true) + `
-      <div class="footnote">
-        <span class="l">Ed25519 signature</span>
-        ` + html.EscapeString(m.Signature) + `<br>
-        <span class="l">Document SHA-256 (this page, seal excluded)</span>
-        ` + html.EscapeString(groupHex(a.DocumentSHA, 8)) + `<br>
-        <span class="l">Certificate id</span> ` + html.EscapeString(certID) + `
-        &nbsp;&middot;&nbsp; <span class="l">Validity</span> ` + html.EscapeString(displayOrDash(m.ValidityPeriod)) + `
-        &nbsp;&middot;&nbsp; <span class="l">Previous</span> ` + html.EscapeString(shortHex(m.PreviousCertificateHash, 16)) + `
-      </div>
       <div class="pagefoot">
         <div>Sift &middot; ` + html.EscapeString(m.Version) + `</div>
         <div>` + html.EscapeString(displayOrDash(a.Target)) + `</div>
@@ -306,7 +397,11 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
     <h2>Findings</h2>
 `)
 	for _, f := range a.Findings {
-		annex.WriteString(v4FindingCard(f, true))
+		shown := f
+		if v6RedundantEvidence(f) {
+			shown.Evidence = ""
+		}
+		annex.WriteString(v4FindingCard(shown, true))
 	}
 	annex.WriteString(`    <div class="spacer"></div>
     <div class="foot">

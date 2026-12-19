@@ -20,6 +20,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 	"sort"
@@ -126,6 +127,61 @@ func AssuranceGrade(risk int) string {
 	default:
 		return "F"
 	}
+}
+
+// gradeRank orders institutional grades from best (0) to worst (6). An
+// unknown grade ranks best so it never wins a worst-of comparison.
+func gradeRank(g string) int {
+	switch strings.ToUpper(strings.TrimSpace(g)) {
+	case "A+":
+		return 0
+	case "A":
+		return 1
+	case "B":
+		return 2
+	case "C":
+		return 3
+	case "D":
+		return 4
+	case "F":
+		return 5
+	}
+	return -1
+}
+
+// AssuranceGradeFor derives the institutional grade from the whole
+// assessment, never from the risk score alone: any critical finding forces F,
+// and the assessment's own grade can only make the assurance worse, never
+// better. The v6 page used to show an A/B assurance next to an F assessment -
+// two signed facts contradicting each other on the same sheet.
+func AssuranceGradeFor(a Assessment) string {
+	if a.Counts.Critical > 0 {
+		return "F"
+	}
+	g := AssuranceGrade(a.RiskScore)
+	if ag := strings.ToUpper(strings.TrimSpace(a.Grade)); gradeRank(ag) > gradeRank(g) {
+		return ag
+	}
+	return g
+}
+
+// AssuranceLabel is the institutional wording under a grade letter.
+func AssuranceLabel(grade string) string {
+	switch strings.ToUpper(strings.TrimSpace(grade)) {
+	case "A+":
+		return "EXEMPLARY"
+	case "A":
+		return "LOW RISK"
+	case "B":
+		return "MODERATE RISK"
+	case "C":
+		return "ELEVATED RISK"
+	case "D":
+		return "HIGH RISK"
+	case "F":
+		return "CRITICAL RISK"
+	}
+	return "UNRATED"
 }
 
 // MerkleRoot computes an RFC 6962-style binary Merkle root over the leaves
@@ -380,6 +436,7 @@ var v6BaselineFrameworks = []struct{ framework, id, title string }{
 	{"ISO/IEC 27001:2022", "A.8.25", "Secure development life cycle"},
 	{"PCI-DSS v4.0", "6.2.4", "Secure coding practices"},
 	{"OWASP ASVS 4.0", "V1.2.3", "Input validation"},
+	{"SOC 2 Type II", "CC7.1", "Detection of security events"},
 	{"Data Localization O'RQ-547", "3.1", "Local data storage"},
 }
 
@@ -398,12 +455,154 @@ func V6Status(s string) string {
 	}
 }
 
+// SubjectMeta is network identity a scan already observed about the target:
+// the resolved address and the SHA-256 of the TLS leaf certificate. It is
+// optional and never guessed - an empty field is omitted from the
+// certificate, not rendered as a dash.
+type SubjectMeta struct {
+	ResolvedIP     string
+	TLSFingerprint string
+}
+
+// frameworkKey folds a framework name to a comparison key: case, spaces,
+// dashes, underscores and slashes are irrelevant ("PCI DSS v4.0" and
+// "PCI-DSS v4.0" are the same framework).
+func frameworkKey(s string) string {
+	k := strings.ToUpper(strings.TrimSpace(s))
+	return strings.NewReplacer(" ", "", "-", "", "_", "", "/", "").Replace(k)
+}
+
+// frameworkCanonical maps a comparison-key prefix to the institutional name.
+// Order matters: the first matching prefix wins.
+var frameworkCanonical = []struct{ key, name string }{
+	{"PCIDSS", "PCI-DSS v4.0"},
+	{"ISOIEC27001", "ISO/IEC 27001:2022"},
+	{"ISO27001", "ISO/IEC 27001:2022"},
+	{"OWASPASVS", "OWASP ASVS 4.0"},
+	{"SOC2", "SOC 2 Type II"},
+	{"O'RQ547", "Data Localization O'RQ-547"},
+	{"ORQ547", "Data Localization O'RQ-547"},
+}
+
+// normalizeFrameworkName returns the institutional spelling of a framework.
+// Unknown frameworks keep the caller's own wording (whitespace collapsed).
+func normalizeFrameworkName(s string) string {
+	k := frameworkKey(s)
+	for _, c := range frameworkCanonical {
+		if strings.HasPrefix(k, c.key) {
+			return c.name
+		}
+	}
+	return strings.Join(strings.Fields(strings.TrimSpace(s)), " ")
+}
+
+// controlIDKey is the dedupe identity of a control inside its framework. A
+// scanner's framework prefix ("PCI-6.2.4" under PCI-DSS) is stripped so the
+// measured row and the baseline row for the same control collide instead of
+// appearing twice with contradictory statuses.
+func controlIDKey(framework, id string) string {
+	key := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(id), " ", ""))
+	switch normalizeFrameworkName(framework) {
+	case "PCI-DSS v4.0":
+		key = strings.TrimPrefix(key, "PCI-")
+	case "ISO/IEC 27001:2022":
+		key = strings.TrimPrefix(key, "ISO-")
+	}
+	return key
+}
+
+// controlStatusRank orders statuses for deduplication: the worst measured
+// state wins, so a FAIL is never hidden by a PASS or a NOT_TESTED duplicate.
+func controlStatusRank(s string) int {
+	switch V6Status(s) {
+	case "FAIL":
+		return 3
+	case "PASS":
+		return 2
+	case "NOT_TESTED":
+		return 1
+	}
+	return 0
+}
+
+// CanonicalControls normalizes framework names and collapses duplicate
+// (framework, control) rows into one: the most severe status is kept, the
+// first non-empty title/evidence fills the gaps and the most specific control
+// id is displayed. A signed matrix therefore never carries the same control
+// twice with conflicting verdicts.
+func CanonicalControls(rows []ControlStatus) []ControlStatus {
+	out := make([]ControlStatus, 0, len(rows))
+	index := map[string]int{}
+	for _, r := range rows {
+		r.Framework = normalizeFrameworkName(r.Framework)
+		r.ID = strings.TrimSpace(r.ID)
+		r.Title = strings.Join(strings.Fields(r.Title), " ")
+		r.Status = V6Status(r.Status)
+		if r.ID == "" || r.Framework == "" {
+			continue
+		}
+		key := r.Framework + "\x00" + controlIDKey(r.Framework, r.ID)
+		if i, ok := index[key]; ok {
+			prev := out[i]
+			if controlStatusRank(r.Status) > controlStatusRank(prev.Status) {
+				prev.Status = r.Status
+			}
+			if strings.TrimSpace(prev.Title) == "" {
+				prev.Title = r.Title
+			}
+			if strings.TrimSpace(prev.Evidence) == "" {
+				prev.Evidence = r.Evidence
+			}
+			if len(r.ID) > len(prev.ID) {
+				prev.ID = r.ID
+			}
+			out[i] = prev
+			continue
+		}
+		index[key] = len(out)
+		out = append(out, r)
+	}
+	return out
+}
+
+// normalizeTLSFingerprint accepts a SHA-256 hex fingerprint with or without
+// colons/spaces and returns lowercase hex, or "" when it is not one.
+func normalizeTLSFingerprint(s string) string {
+	f := strings.NewReplacer(":", "", " ", "", "-", "").Replace(strings.ToLower(strings.TrimSpace(s)))
+	if len(f) != 64 || !hexRe.MatchString(f) {
+		return ""
+	}
+	return f
+}
+
+// resolvedIP returns the scan-observed address, or the target host itself when
+// it is an IP literal. It never performs DNS: signing is offline.
+func resolvedIP(target string, meta SubjectMeta) string {
+	if ip := strings.TrimSpace(meta.ResolvedIP); ip != "" {
+		return ip
+	}
+	u, err := url.Parse(strings.TrimSpace(target))
+	if err != nil {
+		return ""
+	}
+	if h := u.Hostname(); h != "" && net.ParseIP(h) != nil {
+		return h
+	}
+	return ""
+}
+
 // DefaultInstitutional builds the standard v6 signed block from an
 // assessment: the issuer DN from the operator, the subject and window from the
 // assessment, and the compliance matrix from the measured controls plus a
 // NOT_TESTED baseline. Both the CLI and the dashboard use it, so the two
 // cannot emit institutionally different certificates for the same evidence.
 func DefaultInstitutional(a Assessment, issuer string) Institutional {
+	return DefaultInstitutionalWithMeta(a, issuer, SubjectMeta{})
+}
+
+// DefaultInstitutionalWithMeta is DefaultInstitutional plus scan-observed
+// subject metadata (resolved IP, TLS fingerprint); empty values are omitted.
+func DefaultInstitutionalWithMeta(a Assessment, issuer string, meta SubjectMeta) Institutional {
 	cn := strings.TrimSpace(issuer)
 	if cn == "" {
 		cn = "Sift Issuing Authority"
@@ -416,15 +615,17 @@ func DefaultInstitutional(a Assessment, issuer string) Institutional {
 		base = started
 	}
 	matrix := make([]ControlStatus, 0, len(a.Compliance)+len(v6BaselineFrameworks))
-	seen := map[string]bool{}
 	for _, c := range a.Compliance {
 		matrix = append(matrix, ControlStatus{
 			Framework: c.Framework, ID: c.ID, Title: c.Title, Status: V6Status(c.Status),
 		})
-		seen[c.Framework] = true
+	}
+	measured := map[string]bool{}
+	for _, r := range matrix {
+		measured[normalizeFrameworkName(r.Framework)] = true
 	}
 	for _, f := range v6BaselineFrameworks {
-		if seen[f.framework] {
+		if measured[normalizeFrameworkName(f.framework)] {
 			continue
 		}
 		matrix = append(matrix, ControlStatus{
@@ -432,11 +633,15 @@ func DefaultInstitutional(a Assessment, issuer string) Institutional {
 		})
 	}
 	return Institutional{
+		SerialNumber:     "",
 		IssuerDN:         IssuerDN{CN: cn, O: "Sift Evidence Protocol", OU: "Assurance", C: "UZ"},
 		SubjectURI:       a.Target,
+		ResolvedIP:       resolvedIP(a.Target, meta),
+		TLSFingerprint:   normalizeTLSFingerprint(meta.TLSFingerprint),
 		NotBefore:        base.UTC().Format(time.RFC3339),
 		NotAfter:         base.Add(90 * 24 * time.Hour).UTC().Format(time.RFC3339),
 		Mode:             ModeActive,
-		ComplianceMatrix: matrix,
+		AssuranceGrade:   AssuranceGradeFor(a),
+		ComplianceMatrix: CanonicalControls(matrix),
 	}
 }

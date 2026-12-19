@@ -160,7 +160,7 @@ func IssueV6Envelope(kp *attest.Keypair, a Assessment, prevHash, experimentRefer
 	}
 	inst.EnsureSerial(a.Target + "\x00" + a.SignedAt)
 	if strings.TrimSpace(inst.AssuranceGrade) == "" {
-		inst.AssuranceGrade = AssuranceGrade(a.RiskScore)
+		inst.AssuranceGrade = AssuranceGradeFor(a)
 	}
 	if inst.SubjectURI == "" {
 		inst.SubjectURI = a.Target

@@ -605,7 +605,16 @@ func buildStyledCertPDFWithOptions(c *Certificate, seal []byte, fixSealPageBreak
 			p.SetFillRGB(ink[0], ink[1], ink[2])
 			p.TextAt("F1", 9, M+55, y, truncatePDF(pdfTextOrDash(f.Title), 75))
 			p.SetFillRGB(muted[0], muted[1], muted[2])
-			p.TextAt("F1", 7.5, M+55, y-11, truncatePDF(pdfTextOrDash(f.Evidence), 90))
+			// v6: the annex prints each finding once; an evidence line that only
+			// repeats the [SEVERITY] title row is dropped (v1-v5 keep their
+			// exact bytes).
+			evLine := pdfTextOrDash(f.Evidence)
+			if c.Version == VersionV6 && v6RedundantEvidence(f) {
+				evLine = ""
+			}
+			if evLine != "" {
+				p.TextAt("F1", 7.5, M+55, y-11, truncatePDF(evLine, 90))
+			}
 			rowH := 28.0
 			if c.Version == VersionV3 {
 				var extra []string
@@ -640,15 +649,30 @@ func buildStyledCertPDFWithOptions(c *Certificate, seal []byte, fixSealPageBreak
 		p.TextAt("F2", 10, M, y, "COMPLIANCE MAPPING")
 		p.SetStrokeRGB(line[0], line[1], line[2]).Line(M, y-4, W-M, y-4, 0.5)
 		y -= 20
-		for _, comp := range a.Compliance {
+		complianceLine := func(status, framework, id, title string) {
 			if y < 80 {
 				p.Page()
 				drawPageChrome()
 				y = H - 60
 			}
 			p.SetFillRGB(ink[0], ink[1], ink[2])
-			p.TextAt("F1", 8.5, M, y, truncatePDF("["+strings.ToUpper(pdfTextOrDash(comp.Status))+"] "+pdfTextOrDash(comp.Framework)+" "+pdfTextOrDash(comp.ID)+" - "+pdfTextOrDash(comp.Title), 95))
+			p.TextAt("F1", 8.5, M, y, truncatePDF("["+strings.ToUpper(pdfTextOrDash(status))+"] "+pdfTextOrDash(framework)+" "+pdfTextOrDash(id)+" - "+pdfTextOrDash(title), 95))
 			y -= 14
+		}
+		if c.Version == VersionV6 {
+			// Same normalization as the signed matrix: a control never prints
+			// twice with conflicting verdicts.
+			rows := make([]ControlStatus, len(a.Compliance))
+			for i, comp := range a.Compliance {
+				rows[i] = ControlStatus{Framework: comp.Framework, ID: comp.ID, Title: comp.Title, Status: comp.Status}
+			}
+			for _, ctl := range CanonicalControls(rows) {
+				complianceLine(ctl.Status, ctl.Framework, ctl.ID, ctl.Title)
+			}
+		} else {
+			for _, comp := range a.Compliance {
+				complianceLine(comp.Status, comp.Framework, comp.ID, comp.Title)
+			}
 		}
 		y -= 6
 	}
