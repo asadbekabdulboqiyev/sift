@@ -23,7 +23,7 @@ var knownCommands = []string{
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan",
 	"authorize", "audit", "healthcheck", "keygen", "trust", "verify", "certificate", "audit360", "urlcheck", "admin",
-	"baseline", "translog", "issuer", "quorum", "intel",
+	"baseline", "translog", "issuer", "quorum", "intel", "iso8583",
 	"test", "secure", "evidence", // alias groups; see commandGroups
 	"help", "version",
 }
@@ -186,6 +186,9 @@ func main() {
 		case "intel":
 			cmdIntel()
 			return
+		case "iso8583":
+			cmdISO8583()
+			return
 		case "admin":
 			cmdAdmin()
 			return
@@ -326,6 +329,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    issuer      Manage issuer statement chains: init|rotate|verify|show
    quorum      M-of-N cryptographic approval: request|approve|status|list
    intel       Signed offline intelligence bundles: import
+   iso8583     ISO 8583 card-switch message engine: decode|fuzz
    admin       Local admin area: code, status, unlock/lock the bypass switch
    help        Show this help
    version     Show version
