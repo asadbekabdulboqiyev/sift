@@ -85,9 +85,12 @@ type DocumentMeta struct {
 	IssuerKeyNotBefore string
 	IssuerKeyNotAfter  string
 	TransparencyLeaf   int64
-	TransparencySize   int64
-	TransparencyRoot   string
-	WitnessCosigned    bool
+	// Institutional is the ss-cert/v6 signed block, displayed by the v6
+	// renderer. Nil for every older version.
+	Institutional    *Institutional
+	TransparencySize int64
+	TransparencyRoot string
+	WitnessCosigned  bool
 	// Revocation is deliberately NOT here: it arrives after signing (a
 	// certificate is never revoked inside its own sealed envelope), so the
 	// seal can never honestly display it. It is rendered outside the seal in
@@ -180,6 +183,10 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 		signedAt = a.SignedAt
 	}
 
+	// v6 has its own institutional layout.
+	if version == VersionV6 {
+		return RenderHTMLMetaV6(a, m)
+	}
 	// v4 has its own layout (fixed A4 sheets, compact seal, paginated annex).
 	// v3's branch below is frozen forever: changing it would invalidate every
 	// v3 certificate already issued.
@@ -697,6 +704,7 @@ func HTML(c *Certificate) string {
 		TransparencySize:        provenanceSize(c),
 		TransparencyRoot:        provenanceRoot(c),
 		WitnessCosigned:         c.Transparency != nil && c.Transparency.Witness != nil,
+		Institutional:           c.Institutional,
 	}
 	out := RenderHTMLMeta(c.Assessment, m)
 	if c.Revocation != nil {

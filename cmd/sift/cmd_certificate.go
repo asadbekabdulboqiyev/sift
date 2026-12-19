@@ -28,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
@@ -46,6 +47,10 @@ func defaultCertificateKeyPath() string {
 func cmdCertificate() {
 	if len(os.Args) > 2 && os.Args[2] == "revoke" {
 		cmdCertificateRevoke()
+		return
+	}
+	if len(os.Args) > 2 && os.Args[2] == "export" {
+		cmdCertificateExport()
 		return
 	}
 	var (
@@ -94,6 +99,8 @@ func cmdCertificate() {
 	fs.BoolVar(&v4Layout, "v4", false, "issue with the ss-cert/v4 layout (fixed A4 sheets, paginated annex); the signed payload semantics are v3's")
 	var v5Layout bool
 	fs.BoolVar(&v5Layout, "v5", false, "issue as ss-cert/v5 (signs verify_url, organization and the seal template; same layout as v4)")
+	var v6Layout bool
+	fs.BoolVar(&v6Layout, "v6", false, "issue as ss-cert/v6 (institutional payload: X.500 identity, serial, validity window, mode, assurance grade, compliance matrix, quorum sign-offs, Merkle root)")
 	fs.StringVar(&trustPath, "trust-store", "", "issuer trust store (JSON file or key directory); default: $SIFT_HOME/trust.json when it exists")
 	// F-02: secure default at the CLI layer; the certificate library keeps its
 	// explicit requireAnchor parameter unchanged for other callers.
@@ -218,10 +225,10 @@ func cmdCertificate() {
 		fatal(fmt.Errorf("no input file. Try:\n  Sift certificate pentest.json    # issue\n  Sift certificate cert.json       # verify\n  Sift certificate --explain      # what is this?"))
 	}
 
-	if v4Layout && v5Layout {
-		fatal(fmt.Errorf("--v4 and --v5 are mutually exclusive"))
+	if (v4Layout && v5Layout) || (v6Layout && (v4Layout || v5Layout)) {
+		fatal(fmt.Errorf("--v4, --v5 and --v6 are mutually exclusive"))
 	}
-	issueCertificate(from, out, format, keyPath, signerRef, issuer, quiet, tr, bundleOut, v4Layout, v5Layout)
+	issueCertificate(from, out, format, keyPath, signerRef, issuer, quiet, tr, bundleOut, v4Layout, v5Layout, v6Layout)
 }
 
 // hasCertFlags reports whether the operator passed any flag at all, so a bare
@@ -291,7 +298,7 @@ func detectCertificateInput(path string) (certificateInput, error) {
 	return inputUnknown, fmt.Errorf("%s is JSON but not a file we can use — expected a pentest report (needs \"target\"), a certificate (needs \"assessment\"+\"signature\"), or an attestation bundle (needs \"format\":%q)", path, attest.FormatID)
 }
 
-func issueCertificate(from, out, format, keyPath, signerRef, issuer string, quiet bool, tr transparency.Config, bundleOut string, v4Layout, v5Layout bool) {
+func issueCertificate(from, out, format, keyPath, signerRef, issuer string, quiet bool, tr transparency.Config, bundleOut string, v4Layout, v5Layout, v6Layout bool) {
 	raw, err := os.ReadFile(filepath.Clean(from)) // #nosec G304 -- path is an operator-selected pentest report file
 	if err != nil {
 		fatal(fmt.Errorf("read report: %w", err))
@@ -371,14 +378,16 @@ func issueCertificate(from, out, format, keyPath, signerRef, issuer string, quie
 			fatal(fmt.Errorf("sign certificate: %w", err))
 		}
 	} else {
-		issue := certificate.Issue
 		switch {
+		case v6Layout:
+			cert, err = certificate.IssueV6(kp, a, "", "", v6InstitutionalFor(a, issuer))
 		case v5Layout:
-			issue = certificate.IssueV5
+			cert, err = certificate.IssueV5(kp, a, "", "")
 		case v4Layout:
-			issue = certificate.IssueV4
+			cert, err = certificate.IssueV4(kp, a, "", "")
+		default:
+			cert, err = certificate.Issue(kp, a, "", "")
 		}
-		cert, err = issue(kp, a, "", "")
 		if err != nil {
 			fatal(fmt.Errorf("sign certificate: %w", err))
 		}
@@ -533,6 +542,13 @@ func printCertificateGuide(explain bool) {
 
   Re-print a PDF from a certificate:
     Sift certificate cert.json --format pdf --out cert
+
+  ISSUE the institutional ss-cert/v6 format:
+    Sift certificate pentest.json --v6
+
+  EXPORT a sealed certificate to another standard:
+    Sift certificate export cert.json --format w3c-vc     # W3C Verifiable Credential 2.0
+    Sift certificate export cert.json --format x509-pem   # RFC 5280 + Sift OID 1.3.6.1.4.1.99999.1
 
   Both forms are the same command: it looks at the file and knows which one
   you meant. No key hunting, no network. A PDF verifies on its own: it carries
@@ -689,3 +705,130 @@ func loadTransparencyPins(logKeyFile, witnessKeyFile string) (ed25519.PublicKey,
 // cmdCertificateRevoke implements `sift certificate revoke <cert.json>`: it
 // signs a revocation statement with the issuer key, anchors it when
 // transparency is on, and writes the certificate with the proof embedded.
+
+// v6BaselineFrameworks are the four regulatory frameworks the institutional
+// matrix always names. A control that was not assessed is recorded as
+// NOT_TESTED - never as a pass.
+var v6BaselineFrameworks = []struct{ framework, id, title string }{
+	{"ISO/IEC 27001:2022", "A.8.25", "Secure development life cycle"},
+	{"PCI-DSS v4.0", "6.2.4", "Secure coding practices"},
+	{"OWASP ASVS 4.0", "V1.2.3", "Input validation"},
+	{"Data Localization O'RQ-547", "3.1", "Local data storage"},
+}
+
+// v6InstitutionalFor builds the v6 signed block from an assessment: the issuer
+// DN from the operator, the subject and window from the assessment, and the
+// compliance matrix from the measured controls plus a NOT_TESTED baseline.
+func v6InstitutionalFor(a certificate.Assessment, issuer string) certificate.Institutional {
+	cn := strings.TrimSpace(issuer)
+	if cn == "" {
+		cn = "Sift Issuing Authority"
+	}
+	base, err := time.Parse(time.RFC3339, strings.TrimSpace(a.SignedAt))
+	if err != nil {
+		base = time.Now().UTC()
+	}
+	if started, serr := time.Parse(time.RFC3339, strings.TrimSpace(a.Started)); serr == nil {
+		base = started
+	}
+	matrix := make([]certificate.ControlStatus, 0, len(a.Compliance)+len(v6BaselineFrameworks))
+	seen := map[string]bool{}
+	for _, c := range a.Compliance {
+		matrix = append(matrix, certificate.ControlStatus{
+			Framework: c.Framework, ID: c.ID, Title: c.Title, Status: v6Status(c.Status),
+		})
+		seen[c.Framework] = true
+	}
+	for _, f := range v6BaselineFrameworks {
+		if seen[f.framework] {
+			continue
+		}
+		matrix = append(matrix, certificate.ControlStatus{
+			Framework: f.framework, ID: f.id, Title: f.title, Status: "NOT_TESTED",
+		})
+	}
+	return certificate.Institutional{
+		IssuerDN:         certificate.IssuerDN{CN: cn, O: "Sift Evidence Protocol", OU: "Assurance", C: "UZ"},
+		SubjectURI:       a.Target,
+		NotBefore:        base.UTC().Format(time.RFC3339),
+		NotAfter:         base.Add(90 * 24 * time.Hour).UTC().Format(time.RFC3339),
+		Mode:             certificate.ModeActive,
+		ComplianceMatrix: matrix,
+	}
+}
+
+// v6Status folds the scanner's status vocabulary onto the institutional
+// matrix's three states. Anything that is not a measured PASS or FAIL is
+// NOT_TESTED: the matrix never upgrades an "ATTENTION" or an informational
+// note into a pass.
+func v6Status(s string) string {
+	switch strings.ToUpper(strings.TrimSpace(s)) {
+	case "PASS":
+		return "PASS"
+	case "FAIL":
+		return "FAIL"
+	default:
+		return "NOT_TESTED"
+	}
+}
+
+// cmdCertificateExport implements `Sift certificate export <file>`: the
+// interoperability exports of a sealed certificate.
+func cmdCertificateExport() {
+	fs := flag.NewFlagSet("certificate export", flag.ContinueOnError)
+	var (
+		format  string
+		out     string
+		keyPath string
+	)
+	fs.StringVar(&format, "format", "w3c-vc", "export format: w3c-vc (W3C Verifiable Credential 2.0) | x509-pem (RFC 5280 with the Sift OID extension)")
+	fs.StringVar(&out, "out", "", "output file (default: stdout)")
+	fs.StringVar(&keyPath, "key", "", "signing key for the credential proof (default: the persistent certificate key)")
+	args := parseFlags(fs, os.Args[3:])
+	if len(args) == 0 {
+		fatal(fmt.Errorf("certificate export: an input certificate file is required"))
+	}
+	raw, err := os.ReadFile(filepath.Clean(args[0])) // #nosec G304 -- operator-selected input file
+	if err != nil {
+		fatal(err)
+	}
+	var cert certificate.Certificate
+	if err := json.Unmarshal(raw, &cert); err != nil {
+		fatal(fmt.Errorf("read certificate: %w", err))
+	}
+	if err := certificate.Verify(&cert); err != nil {
+		fatal(fmt.Errorf("certificate export: %w", err))
+	}
+
+	var data []byte
+	switch strings.ToLower(format) {
+	case "x509-pem", "x509":
+		data, err = certificate.ExportX509PEM(&cert)
+	case "w3c-vc", "w3c", "vc":
+		if keyPath == "" {
+			keyPath = defaultCertificateKeyPath()
+		}
+		kp, _, kerr := attest.LoadOrCreateKeypairPEM(keyPath)
+		if kerr != nil {
+			fatal(fmt.Errorf("load signing key: %w", kerr))
+		}
+		var vc certificate.W3CVC
+		vc, err = certificate.ExportW3CVC(&cert, kp)
+		if err == nil {
+			data, err = json.MarshalIndent(vc, "", "  ")
+		}
+	default:
+		fatal(fmt.Errorf("unknown --format %q (use w3c-vc or x509-pem)", format))
+	}
+	if err != nil {
+		fatal(err)
+	}
+	if out == "" {
+		fmt.Println(string(data))
+		return
+	}
+	if err := atomicWriteFile(out, data, 0o644); err != nil { // #nosec G306 G703 -- operator-selected output path
+		fatal(err)
+	}
+	fmt.Fprintf(os.Stderr, "export written: %s (%s)\n", out, strings.ToLower(format))
+}

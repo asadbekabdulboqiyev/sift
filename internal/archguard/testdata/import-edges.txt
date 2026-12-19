@@ -137,6 +137,7 @@ github.com/asadbekabdulboqiyev/sift/internal/certificate -> github.com/asadbekab
 github.com/asadbekabdulboqiyev/sift/internal/certificate -> github.com/asadbekabdulboqiyev/sift/internal/sealqr
 github.com/asadbekabdulboqiyev/sift/internal/certificate -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/certificate -> github.com/asadbekabdulboqiyev/sift/internal/translog
+github.com/asadbekabdulboqiyev/sift/internal/certificate -> github.com/asadbekabdulboqiyev/sift/internal/trustkernel
 github.com/asadbekabdulboqiyev/sift/internal/config -> github.com/asadbekabdulboqiyev/sift/internal/fingerprint
 github.com/asadbekabdulboqiyev/sift/internal/config -> github.com/asadbekabdulboqiyev/sift/internal/secrets
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/adminlock

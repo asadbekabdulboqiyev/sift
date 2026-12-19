@@ -50,6 +50,8 @@ func Verify(c *Certificate) error {
 		return verifyV4(c, pub, sig)
 	case VersionV5:
 		return verifyV5(c, pub, sig)
+	case VersionV6:
+		return verifyV6(c, pub, sig)
 	default:
 		return fmt.Errorf("certificate: unsupported version %q", c.Version)
 	}

@@ -140,3 +140,66 @@ func issueV5With(signV5 func(Assessment, string, Envelope) (*Certificate, error)
 	cert.HTML = HTML(cert)
 	return cert, nil
 }
+
+// IssueV6 is Issue with the ss-cert/v6 institutional payload. The
+// institutional block is validated before anything is rendered, the serial and
+// Merkle root are filled deterministically when the caller left them empty, and
+// the seal template is signed in the same two-pass way as v5.
+func IssueV6(kp *attest.Keypair, a Assessment, prevHash, experimentReference string, inst Institutional) (*Certificate, error) {
+	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
+		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
+	}
+	if err := ValidateAssessmentInput(a); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(inst.MerkleRoot) == "" {
+		root, err := EvidenceMerkleRoot(a)
+		if err != nil {
+			return nil, err
+		}
+		inst.MerkleRoot = root
+	}
+	inst.EnsureSerial(a.Target + "\x00" + a.SignedAt)
+	if strings.TrimSpace(inst.AssuranceGrade) == "" {
+		inst.AssuranceGrade = AssuranceGrade(a.RiskScore)
+	}
+	if inst.SubjectURI == "" {
+		inst.SubjectURI = a.Target
+	}
+	if err := ValidateInstitutional(&inst); err != nil {
+		return nil, err
+	}
+
+	// The institutional block is part of the page body (outside the seal), so
+	// the bound render must carry it: a placeholder render would hash a
+	// different document than the one finally stored.
+	bound := RenderHTMLMeta(a, DocumentMeta{
+		Signature:     "SIGNATURE_PLACEHOLDER",
+		PublicKey:     "KEY_PLACEHOLDER",
+		SignedAt:      a.SignedAt,
+		Version:       VersionV6,
+		Institutional: &inst,
+	}) + certHTMLRevocationBlock(false, "", "")
+	env := Envelope{
+		SignedAt:                a.SignedAt,
+		ValidityPeriod:          validityPeriod,
+		PreviousCertificateHash: prevHash,
+		ExperimentReference:     experimentReference,
+	}
+	probe, err := SignV6(kp, a, bound, env, inst)
+	if err != nil {
+		return nil, err
+	}
+	probe.CertificateID = CertificateID(probe)
+	env.SealTemplateSHA, err = SealTemplateHash(HTML(probe), probe.Signature, probe.CertificateID)
+	if err != nil {
+		return nil, err
+	}
+	cert, err := SignV6(kp, a, bound, env, inst)
+	if err != nil {
+		return nil, err
+	}
+	cert.CertificateID = CertificateID(cert)
+	cert.HTML = HTML(cert)
+	return cert, nil
+}

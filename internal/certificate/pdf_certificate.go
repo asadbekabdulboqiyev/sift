@@ -92,6 +92,34 @@ func PDFLines(a Assessment, cert *Certificate) []string {
 			a.Capacity.MaxSafeRPS, a.Capacity.CrashRPS, a.Capacity.CrashUsers, basis, pdfTextOrDash(a.Capacity.Source)))
 	}
 
+	// Institutional (v6): identity, validity window, matrix, quorum and the
+	// Merkle root are printed from the signed block, never re-derived.
+	if cert != nil && cert.Version == VersionV6 && cert.Institutional != nil {
+		in := cert.Institutional
+		lines = append(lines,
+			"Institutional serial: "+pdfTextOrDash(in.SerialNumber),
+			"Issuer DN: "+pdfTextOrDash(in.IssuerDN.String()),
+			"Subject URI: "+pdfTextOrDash(in.SubjectURI)+"   Resolved IP: "+pdfTextOrDash(in.ResolvedIP)+"   TLS: "+pdfTextOrDash(in.TLSFingerprint),
+			"Validity: "+pdfTextOrDash(in.NotBefore)+" -> "+pdfTextOrDash(in.NotAfter)+"   Mode: "+pdfTextOrDash(in.Mode)+"   Assurance: "+pdfTextOrDash(in.AssuranceGrade),
+			"Merkle root (evidence): "+pdfTextOrDash(in.MerkleRoot),
+		)
+		if len(in.ComplianceMatrix) > 0 {
+			lines = append(lines, "", "Regulatory compliance matrix")
+			for _, ctl := range sortedControls(in.ComplianceMatrix) {
+				lines = append(lines, fmt.Sprintf("[%s] %s %s - %s",
+					strings.ToUpper(pdfTextOrDash(ctl.Status)), pdfTextOrDash(ctl.Framework),
+					pdfTextOrDash(ctl.ID), pdfTextOrDash(ctl.Title)))
+			}
+		}
+		if len(in.QuorumSignoffs) > 0 {
+			var q []string
+			for _, so := range sortedSignoffs(in.QuorumSignoffs) {
+				q = append(q, so.Officer+" ("+shortHex(so.KeyID, 16)+")")
+			}
+			lines = append(lines, "Quorum sign-offs: "+strings.Join(q, ", "))
+		}
+	}
+
 	// The findings and the compliance mapping belong in the printed copy too: a
 	// PDF that only carries the header is not a certificate, it is a stub.
 	if len(a.Findings) > 0 {
