@@ -264,6 +264,10 @@ func detectCertificateInput(path string) (certificateInput, error) {
 	if bytes.HasPrefix(raw, []byte("%PDF-")) {
 		return inputCertificatePDF, nil
 	}
+	// The X.509 and W3C VC exports are certificate copies: verify them too.
+	if isX509Export(raw) || isW3CVCExport(raw) {
+		return inputCertificate, nil
+	}
 	// A rendered certificate page embeds its signed JSON; it verifies like any
 	// other certificate copy.
 	if trimmed := bytes.TrimSpace(raw); len(trimmed) > 0 && trimmed[0] == '<' {

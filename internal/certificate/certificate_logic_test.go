@@ -227,6 +227,30 @@ func TestBuildAssessmentContradictoryCountsFailClosed(t *testing.T) {
 // check and never reaches validateAssessment. Re-sign the mutated envelope with
 // the issuing key and assert the *semantic* rejection, then assert the issuance
 // path refuses the same assessment before a seal is created.
+// Matched CVEs are counted into the report's severity summary, so they must be
+// carried as findings too; otherwise a report with a CVE could never be sealed.
+func TestBuildAssessmentCountsCVEsAsFindings(t *testing.T) {
+	start, _ := time.Parse(time.RFC3339, "2026-11-07T08:00:00Z")
+	r := PentestReport{
+		Target:    "https://example.com",
+		StartedAt: start,
+		Duration:  60 * time.Second,
+		RiskScore: 20,
+		Grade:     "B",
+		Verdict:   "PASS",
+		High:      2, // one high vulnerability + one high CVE
+		Vulns:     []PentestVuln{{ID: "v1", Severity: "high", Title: "h"}},
+		CVEs:      []json.RawMessage{json.RawMessage(`{"cve_id":"CVE-2023-23752","severity":"high","description":"x"}`)},
+	}
+	a := BuildAssessment(r, "issuer", "1.0")
+	if err := ValidateAssessmentInput(a); err != nil {
+		t.Fatalf("assessment with a CVE rejected: %v", err)
+	}
+	if len(a.Findings) != 2 || a.Findings[1].ID != "CVE-2023-23752" || a.Findings[1].Severity != "high" {
+		t.Fatalf("findings = %+v", a.Findings)
+	}
+}
+
 func TestVerifyRejectsContradictorySignedAssessment(t *testing.T) {
 	kp, err := attest.GenerateKeypair()
 	if err != nil {

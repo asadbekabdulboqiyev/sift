@@ -12,6 +12,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -53,12 +54,23 @@ func (e *Engine) raceBurstStep(ctx context.Context, fullURL string, step config.
 	latency := time.Since(start)
 
 	res := stepResult{latency: latency}
+	if err != nil {
+		// Run may return no report at all when the burst was interrupted
+		// (the circuit breaker cancels the run mid-burst), so the report is
+		// only read after the error is handled.
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			res.errName = errCanceled
+		} else {
+			res.errName = "race_burst_error"
+		}
+		return res, []byte(err.Error())
+	}
+	if rep == nil {
+		res.errName = "race_burst_error"
+		return res, []byte("race_burst: no report")
+	}
 	if len(rep.Attempts) > 0 {
 		res.status = rep.Attempts[0].Status
-	}
-	if err != nil {
-		res.errName = "race_burst_error"
-		return res, []byte(err.Error())
 	}
 	raw, _ := json.Marshal(rep)
 	if rep.DoubleSpend || rep.Overdraft || rep.IdempotencyMissing {

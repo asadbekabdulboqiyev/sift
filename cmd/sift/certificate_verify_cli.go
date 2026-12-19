@@ -35,6 +35,12 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 		fatal(err)
 	}
 
+	// The interoperability exports (W3C VC, X.509 carrier) verify their own
+	// proof against the issuer key they embed.
+	if verifyExportFile(path, data, store, requireAnchor, quiet) {
+		return
+	}
+
 	// A rendered HTML certificate carries its signed JSON in the page.
 	outerPage := ""
 	if trimmed := bytes.TrimSpace(data); len(trimmed) > 0 && trimmed[0] == '<' {
@@ -222,6 +228,22 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 // the seal. The second check is what makes the paper copy answerable — without
 // it a valid JSON could be pasted into a PDF that says something else.
 func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath, statusListPath, issuerPath, issuerKeyPath string, requireValid bool) {
+	// A PDF that carries a signature dictionary must have a valid PKCS#7
+	// signature too: /ByteRange covers the file around the placeholder, so an
+	// edited CMS blob (or a swapped signature) would otherwise go unnoticed.
+	if bytes.Contains(data, []byte("/ByteRange")) {
+		if sigErr := certificate.VerifyPDFSignature(data); sigErr != nil {
+			err := fmt.Errorf("PDF signature: %w", sigErr)
+			if asJSON {
+				if emitErr := emitCertificatePDFVerifyJSON(path, nil, err, transparency.Status{}, tr, revocationVerdict{}, issuerVerdict{}); emitErr != nil {
+					fmt.Fprintln(os.Stderr, emitErr)
+				}
+				exitProcess(1)
+			}
+			fmt.Fprintln(os.Stderr, "INVALID —", err)
+			exitProcess(1)
+		}
+	}
 	res, err := certificate.VerifyPDF(data, store, requireAnchor)
 	if err != nil {
 		if asJSON {

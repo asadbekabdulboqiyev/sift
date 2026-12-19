@@ -244,8 +244,32 @@ func Run(ctx context.Context, cfg Config, req Request) (*Report, error) {
 		report.Attempts = append(report.Attempts, distinctAttempts...)
 	}
 
+	// Transport failures are not findings: a burst where requests never got a
+	// response proves nothing about the target and must not be reported as a
+	// clean success (the engine would otherwise count it as a healthy step).
+	if failed, first := failedAttempts(report.Attempts); failed > 0 {
+		return report, fmt.Errorf("racespend: %d of %d attempts failed: %s", failed, len(report.Attempts), first)
+	}
+
 	analyze(report, cfg)
 	return report, nil
+}
+
+// failedAttempts counts attempts that never produced an HTTP response and
+// returns the first error message.
+func failedAttempts(attempts []Attempt) (int, string) {
+	n := 0
+	first := ""
+	for _, a := range attempts {
+		if a.Err == "" {
+			continue
+		}
+		n++
+		if first == "" {
+			first = a.Err
+		}
+	}
+	return n, first
 }
 
 func normalizeConfig(cfg Config) Config {

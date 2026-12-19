@@ -163,3 +163,23 @@ func TestInstallRestores(t *testing.T) {
 		t.Fatal("restore did not put the dialer back")
 	}
 }
+
+// TestCheckURLRefusalsAreAudited: a pre-flight refusal must leave the same
+// trace as a dial-level one, otherwise a blocked target is invisible in the
+// air-gap audit trail.
+func TestCheckURLRefusalsAreAudited(t *testing.T) {
+	path := useTempAudit(t)
+	if err := CheckURL("http://8.8.8.8/"); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("public URL = %v, want ErrBlocked", err)
+	}
+	if err := CheckURL("not a url"); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("garbage URL = %v, want ErrBlocked", err)
+	}
+	events := readAudit(t, path)
+	if len(events) != 2 {
+		t.Fatalf("audit events = %d, want 2 (%+v)", len(events), events)
+	}
+	if events[0].Event != "airgap.block" || events[0].Address != "http://8.8.8.8/" || events[0].Network != "url" {
+		t.Fatalf("first event = %+v", events[0])
+	}
+}

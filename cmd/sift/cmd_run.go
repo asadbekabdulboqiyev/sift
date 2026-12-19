@@ -127,7 +127,10 @@ func installRunCircuit(errPct float64, p99MS int, stop context.CancelFunc) {
 		MinSamples: 200,
 		MaxP99:     time.Duration(p99MS) * time.Millisecond,
 	})
-	c.OnTrip(stop)
+	c.OnTrip(func() {
+		fmt.Fprintf(os.Stderr, "circuit breaker: target protection tripped (%s); stopping the run\n", c.Reason())
+		stop()
+	})
 	guard.SetCircuit(c)
 	authz.SetDialGuard(guard.DialGuard)
 }

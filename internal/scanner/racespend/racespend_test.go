@@ -324,3 +324,28 @@ func TestRunValidation(t *testing.T) {
 		t.Fatal("expected error for unsupported method")
 	}
 }
+
+// A burst whose requests never reach the server proves nothing: Run must
+// report the transport failure instead of returning a clean-looking report.
+func TestRunSurfacesTransportFailures(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
+	url := srv.URL
+	srv.Close() // every dial is refused from here on
+
+	rep, err := Run(context.Background(), Config{Concurrency: 3, Timeout: 2 * time.Second},
+		Request{Method: http.MethodPost, URL: url})
+	if err == nil {
+		t.Fatal("Run returned no error when every attempt failed to connect")
+	}
+	if !strings.Contains(err.Error(), "attempts failed") {
+		t.Fatalf("error = %v", err)
+	}
+	if rep == nil || len(rep.Attempts) != 3 {
+		t.Fatalf("report = %+v, want the 3 partial attempts", rep)
+	}
+	for _, a := range rep.Attempts {
+		if a.Err == "" {
+			t.Fatalf("attempt %d has no error: %+v", a.Index, a)
+		}
+	}
+}

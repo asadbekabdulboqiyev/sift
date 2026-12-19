@@ -189,26 +189,34 @@ func Resolver() *net.Resolver {
 // in air-gap mode an unresolvable name is a name whose DNS answer was blocked
 // or absent, and neither is a reason to connect.
 func CheckURL(raw string) error {
+	refuse := func(reason string) error {
+		// A pre-flight refusal is a refusal like any dial-level one: it goes
+		// into the same audit trail (the package contract is that every
+		// refusal is recorded, and a CISO reading the trail must see the
+		// blocked target, not just the ones that reached a dial).
+		_ = Record("url", raw, reason)
+		return fmt.Errorf("%w: %s", ErrBlocked, reason)
+	}
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Host == "" {
-		return fmt.Errorf("%w: cannot parse target %q", ErrBlocked, raw)
+		return refuse(fmt.Sprintf("cannot parse target %q", raw))
 	}
 	host := u.Hostname()
 	if ip, err := netip.ParseAddr(host); err == nil {
 		if AllowedIP(ip) {
 			return nil
 		}
-		return fmt.Errorf("%w: target %s is outside the private network", ErrBlocked, ip)
+		return refuse(fmt.Sprintf("target %s is outside the private network", ip))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
 	if err != nil || len(addrs) == 0 {
-		return fmt.Errorf("%w: %s does not resolve inside the private network: %v", ErrBlocked, host, err)
+		return refuse(fmt.Sprintf("%s does not resolve inside the private network: %v", host, err))
 	}
 	for _, a := range addrs {
 		if ip, ok := netip.AddrFromSlice(a.IP); !ok || !AllowedIP(ip) {
-			return fmt.Errorf("%w: %s resolves to %s, outside the private network", ErrBlocked, host, a.IP)
+			return refuse(fmt.Sprintf("%s resolves to %s, outside the private network", host, a.IP))
 		}
 	}
 	return nil

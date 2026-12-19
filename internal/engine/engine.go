@@ -576,7 +576,10 @@ func (e *Engine) runIteration(reqBase context.Context, userIndex int, coExtra ti
 
 func (e *Engine) runStepForUser(ctx context.Context, step config.Step, vars map[string]string, userIndex int) stepResult {
 	fullURL := step.URL
-	if (step.Type == "http" || step.Type == "http3") && e.scenario.BaseURL != "" {
+	// race_burst dials the same HTTP target as a normal step, so a relative
+	// URL resolves against base_url exactly like http/http3. Without this it
+	// silently dials "" and every burst attempt fails without a target.
+	if (step.Type == "http" || step.Type == "http3" || step.Type == "race_burst") && e.scenario.BaseURL != "" {
 		fullURL = strings.TrimRight(e.scenario.BaseURL, "/") + "/" + strings.TrimLeft(step.URL, "/")
 	}
 	fullURL = render(fullURL, vars)
