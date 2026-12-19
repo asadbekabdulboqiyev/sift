@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/alerting"
+	"github.com/asadbekabdulboqiyev/sift/internal/alertwire"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/cliux"
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
@@ -22,9 +24,11 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/engine"
 	"github.com/asadbekabdulboqiyev/sift/internal/guard"
 	"github.com/asadbekabdulboqiyev/sift/internal/health"
+	"github.com/asadbekabdulboqiyev/sift/internal/latchsync"
 	prom "github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter"
 	"github.com/asadbekabdulboqiyev/sift/internal/otel"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
+	"github.com/asadbekabdulboqiyev/sift/internal/storage"
 	"github.com/asadbekabdulboqiyev/sift/internal/version"
 )
 
@@ -97,6 +101,7 @@ func main() {
 	authTrustProxy := flag.Bool("auth-trust-proxy", false, "Honor X-Forwarded-For / X-Real-IP for the limiter (only behind a trusted proxy)")
 	authRBACEnabled := flag.Bool("auth-rbac-enabled", false, "Enable role-based access control for state-changing endpoints")
 	insecure := flag.Bool("insecure", false, "Acknowledge running the unauthenticated control API on a non-loopback address (demo only)")
+	enterpriseDSN := flag.String("enterprise-dsn", os.Getenv("SIFT_DATABASE_URL"), "PostgreSQL DSN for enterprise HA state (shared emergency latch; default $SIFT_DATABASE_URL; empty disables)")
 	otelEnabled := flag.Bool("otel", false, "Enable OpenTelemetry tracing (or set SIFT_OTEL_ENABLED=true)")
 	otelEndpoint := flag.String("otel-endpoint", "", "OTLP/HTTP collector host:port (default $OTEL_EXPORTER_OTLP_ENDPOINT)")
 	otelSample := flag.Float64("otel-sample", 0, "Trace sampling ratio 0..1 (default 1)")
@@ -216,6 +221,37 @@ Examples:
 	// One dial guard for the whole process: the emergency latch and the
 	// air-gap rule are consulted before every outbound connection.
 	authz.SetDialGuard(guard.DialGuard)
+
+	// Enterprise HA: mirror the emergency latch through the shared database so
+	// an operator stopping traffic on one replica stops every replica. The hot
+	// path keeps reading the in-memory atomic; only the poller touches the DB.
+	if dsn := strings.TrimSpace(*enterpriseDSN); dsn != "" {
+		pgStore, err := storage.OpenPostgres(context.Background(), storage.PostgresConfig{DSN: dsn})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "FATAL: enterprise storage:", err)
+			//nolint:gocritic // startup validation; nothing below needs the deferred latch stop
+			os.Exit(1)
+		}
+		defer pgStore.Close()
+		stopLatch := latchsync.Install(context.Background(), pgStore, time.Second)
+		defer stopLatch()
+		fmt.Println("  🔗 Enterprise HA: shared emergency latch enabled")
+	}
+
+	// Alerting: internal SMTP relay and/or HMAC-signed webhook, configured from
+	// the environment. Enqueue never blocks, so a dead relay cannot slow the
+	// control path or the kill switch.
+	alertCtx, alertCancel := context.WithCancel(context.Background())
+	if d := alerting.FromEnv(); d != nil {
+		d.Start(alertCtx)
+		alerting.Configure(d)
+		alertwire.InstallGuardObserver()
+		fmt.Println("  🔔 Alerting enabled (SMTP/webhook)")
+	}
+	defer func() {
+		alertCancel()
+		alerting.Wait()
+	}()
 
 	if err := authOpts.ApplySSOFromEnv(); err != nil {
 		fmt.Fprintln(os.Stderr, "FATAL: SSO configuration:", err)

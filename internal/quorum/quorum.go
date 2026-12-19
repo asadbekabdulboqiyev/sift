@@ -181,6 +181,36 @@ type Store interface {
 	List(ctx context.Context, tenantID string, limit int) ([]Request, error)
 }
 
+// Hook event kinds delivered to Hooks.OnEvent.
+const (
+	EventRequested = "requested"
+	EventApproved  = "approved"
+)
+
+// Event is one quorum state change. Approval is set on EventApproved.
+type Event struct {
+	Kind     string
+	Request  Request
+	Approval *Approval
+}
+
+// Hooks are optional observers of the quorum state machine (SOC alerting, an
+// audit trail). OnEvent runs synchronously on the caller's path, so it must
+// be fast and must not block; an alerting dispatcher's non-blocking Enqueue is
+// the intended consumer.
+type Hooks struct {
+	OnEvent func(Event)
+}
+
+// SetHooks installs (or, with a zero Hooks, clears) the service hooks.
+func (s *Service) SetHooks(h Hooks) { s.hooks = h }
+
+func (s *Service) emit(ev Event) {
+	if s.hooks.OnEvent != nil {
+		s.hooks.OnEvent(ev)
+	}
+}
+
 // Service is the approval state machine.
 type Service struct {
 	store     Store
@@ -188,6 +218,7 @@ type Service struct {
 	threshold int
 	ttl       time.Duration
 	now       func() time.Time
+	hooks     Hooks
 }
 
 // New builds a Service. threshold <= 0 defaults to 2; ttl <= 0 defaults to 24h.
@@ -301,7 +332,11 @@ func (s *Service) Request(ctx context.Context, tenantID, action, resource, reque
 		Officers:    officerIDs,
 		State:       StatePending,
 	}
-	return s.store.Create(ctx, req)
+	created, err := s.store.Create(ctx, req)
+	if err == nil {
+		s.emit(Event{Kind: EventRequested, Request: created})
+	}
+	return created, err
 }
 
 // Approve signs the request digest with the officer's signer and records the
@@ -355,7 +390,12 @@ func (s *Service) ApproveSignature(ctx context.Context, tenantID, id, officerID 
 	if distinctApprovals(req) >= req.Threshold {
 		req.State = StateApproved
 	}
-	return s.store.Update(ctx, req)
+	updated, err := s.store.Update(ctx, req)
+	if err == nil && len(req.Approvals) > 0 {
+		ap := req.Approvals[len(req.Approvals)-1]
+		s.emit(Event{Kind: EventApproved, Request: updated, Approval: &ap})
+	}
+	return updated, err
 }
 
 // checkApprovable enforces the fail-closed rules shared by both approval

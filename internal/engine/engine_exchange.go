@@ -93,6 +93,12 @@ func (e *Engine) httpExchangeForUser(userIndex int, ctx context.Context, fullURL
 	if err != nil {
 		return stepResult{errName: errOther}, nil
 	}
+	// Recycle the outbound header map: at 100k RPS a fresh map per request is
+	// the largest remaining per-request allocation. It is returned once Do
+	// completes, when the transport no longer reads the request.
+	hdr := acquireRequestHeader()
+	req.Header = hdr
+	defer releaseRequestHeader(hdr)
 	req.Header.Set("User-Agent", defaultUserAgent)
 	for k, v := range step.Headers {
 		req.Header.Set(k, render(v, vars))

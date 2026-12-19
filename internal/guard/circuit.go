@@ -252,15 +252,27 @@ func CircuitTripped() bool {
 
 // EmergencyStop latches the kill switch and trips the installed circuit, whose
 // callbacks cancel the active run. The latch survives until ResetEmergencyStop.
+// When a shared latch backend is installed the stop is also published to the
+// other replicas (see latch.go); the local refusal is immediate either way.
 func EmergencyStop() {
-	emergency.Store(true)
+	changed := setLatch(true, "emergency stop")
 	if c := CurrentCircuit(); c != nil {
 		c.Trip("emergency stop")
+	}
+	if changed {
+		publishLatch(true, EmergencyReason())
+		notifyEmergency(true, EmergencyReason())
 	}
 }
 
 // ResetEmergencyStop clears the latch (an operator decision).
-func ResetEmergencyStop() { emergency.Store(false) }
+func ResetEmergencyStop() {
+	if !setLatch(false, "") {
+		return
+	}
+	publishLatch(false, "")
+	notifyEmergency(false, "")
+}
 
 // EmergencyLatched reports the latch state.
 func EmergencyLatched() bool { return emergency.Load() }

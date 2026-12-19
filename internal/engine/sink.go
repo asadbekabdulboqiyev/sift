@@ -42,3 +42,15 @@ type Sample struct {
 type SampleSink interface {
 	Emit(Sample)
 }
+
+// SampleSinkPtr is an optional extension of SampleSink for implementations
+// that can consume a borrowed sample without retaining it. The engine hands
+// over a pooled *Sample and takes it back as soon as EmitPtr returns, so an
+// implementation MUST copy whatever it needs and MUST NOT keep the pointer
+// (or any slice header derived from it) beyond the call. It exists to keep
+// the per-request Sample off the heap at 100k+ RPS; a sink that cannot
+// guarantee that contract simply does not implement it, and the engine falls
+// back to Emit.
+type SampleSinkPtr interface {
+	EmitPtr(*Sample)
+}

@@ -26,11 +26,14 @@ import (
 	distproto "github.com/asadbekabdulboqiyev/sift/internal/dist/proto"
 	"github.com/asadbekabdulboqiyev/sift/internal/fingerprint"
 	"github.com/asadbekabdulboqiyev/sift/internal/gate"
+	"github.com/asadbekabdulboqiyev/sift/internal/guard"
 	"github.com/asadbekabdulboqiyev/sift/internal/health"
+	"github.com/asadbekabdulboqiyev/sift/internal/latchsync"
 	prom "github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter"
 	"github.com/asadbekabdulboqiyev/sift/internal/opsserver"
 	"github.com/asadbekabdulboqiyev/sift/internal/probe"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
+	"github.com/asadbekabdulboqiyev/sift/internal/storage"
 	"github.com/asadbekabdulboqiyev/sift/internal/version"
 )
 
@@ -72,6 +75,7 @@ var (
 	// Default-off behavior change: self-registration from loopback/RFC1918 is
 	// refused unless an operator opts in. Static --workers dials are unaffected.
 	allowPrivateWorkers = flag.Bool("allow-private-workers", false, "Allow self-registering workers on loopback/private (RFC1918) addresses; default refuses them so an unauthenticated Register cannot make the master dial internal hosts (static --workers dials are unaffected)")
+	enterpriseDSN       = flag.String("enterprise-dsn", os.Getenv("SIFT_DATABASE_URL"), "PostgreSQL DSN for enterprise HA state (shared emergency latch; default $SIFT_DATABASE_URL; empty disables)")
 )
 
 // masterToken resolves the effective shared control-plane token. An explicit
@@ -304,6 +308,22 @@ func main() {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	// Control-plane dials consult the emergency latch and the air-gap rule.
+	authz.SetDialGuard(guard.DialGuard)
+	// Enterprise HA: obey the shared emergency latch, so an operator stop on
+	// another replica (dashboard or master) stops this one too. Only the
+	// poller touches the database; dials read the in-memory atomic.
+	if dsn := strings.TrimSpace(*enterpriseDSN); dsn != "" {
+		pgStore, err := storage.OpenPostgres(ctx, storage.PostgresConfig{DSN: dsn})
+		if err != nil {
+			fatalf("Enterprise storage: %v", err)
+		}
+		defer pgStore.Close()
+		stopLatch := latchsync.Install(ctx, pgStore, time.Second)
+		defer stopLatch()
+		log.Printf("Enterprise HA: shared emergency latch enabled")
+	}
 
 	addrs := workerList
 	if len(addrs) == 0 {

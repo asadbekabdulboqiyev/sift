@@ -212,7 +212,8 @@ func (e *Engine) runWithRetries(ctx context.Context, step config.Step, slot int,
 				if body != nil {
 					bytes = int64(len(body))
 				}
-				e.samples.Emit(Sample{
+				smp := acquireSample()
+				*smp = Sample{
 					Seq:       e.sampleSeq.Add(1) - 1,
 					Step:      step.Name,
 					StartNS:   start.UnixNano(),
@@ -220,7 +221,13 @@ func (e *Engine) runWithRetries(ctx context.Context, step config.Step, slot int,
 					Status:    last.status,
 					Bytes:     bytes,
 					Nonce:     last.nonce,
-				})
+				}
+				if e.samplesPtr != nil {
+					e.samplesPtr.EmitPtr(smp)
+				} else {
+					e.samples.Emit(*smp)
+				}
+				releaseSample(smp)
 			}
 		}
 		if last.errName == "" {

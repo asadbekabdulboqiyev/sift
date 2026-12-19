@@ -22,7 +22,7 @@ var knownCommands = []string{
 	"pentest", "simulate", "xray",
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan",
-	"authorize", "audit", "healthcheck", "keygen", "trust", "verify", "certificate", "audit360", "admin",
+	"authorize", "audit", "healthcheck", "doctor", "keygen", "trust", "verify", "certificate", "audit360", "admin",
 	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack",
 	"test", "secure", "evidence", // alias groups; see commandGroups
 	"help", "version",
@@ -146,6 +146,9 @@ func main() {
 			return
 		case "healthcheck":
 			cmdHealthcheck()
+			return
+		case "doctor":
+			cmdDoctor()
 			return
 		case "keygen":
 			cmdKeygen()
@@ -315,6 +318,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    certificate Issue/verify an Ed25519-signed security assessment certificate
    audit360    Verify or gate a sealed Sift 360° audit report (verify|gate)
    healthcheck Probe a URL and report whether it is healthy (2xx)
+   doctor      Pre-flight bank deployment diagnostics (limits, keys, clock, services)
    translog    Append-only signed evidence log (RFC 6962): append|sth|prove|verify|consistency|anchor|verify-anchor|anchors|witness|cosign-verify|entries
    issuer      Manage issuer statement chains: init|rotate|verify|show
    quorum      M-of-N cryptographic approval: request|approve|status|list

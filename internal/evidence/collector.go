@@ -98,6 +98,16 @@ func (c *Collector) Emit(s engine.Sample) {
 	c.recs = append(c.recs, rec)
 }
 
+// EmitPtr adapts Emit to the engine's pooled sample path (SampleSinkPtr): the
+// sample is dereferenced immediately, so the engine can take its pointer back
+// as soon as this returns. The Collector never retains it.
+func (c *Collector) EmitPtr(s *engine.Sample) {
+	if s == nil {
+		return
+	}
+	c.Emit(*s)
+}
+
 // Count returns the number of records collected so far.
 func (c *Collector) Count() int {
 	c.mu.Lock()

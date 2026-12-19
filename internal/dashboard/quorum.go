@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/alertwire"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/quorum"
 	"github.com/asadbekabdulboqiyev/sift/internal/tenant"
@@ -34,6 +35,9 @@ func (s *Server) quorumService(r *http.Request) (*quorum.Service, string, error)
 	if !configured {
 		return nil, "", errQuorumNotConfigured
 	}
+	// SOC alerting: requests and approvals flow to the configured transports
+	// (the hook is non-blocking and a no-op when alerting is not configured).
+	alertwire.InstallQuorumHooks(svc)
 	tenantID := tenant.FromContext(r.Context())
 	if tenantID == "" {
 		tenantID = "default"

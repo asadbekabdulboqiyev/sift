@@ -82,6 +82,9 @@ func (p *BufferPool) Get() *ReusableBuffer {
 func (p *BufferPool) GetMinSize(minSize int) *ReusableBuffer {
 	p.totalGets.Add(1)
 
+	rb := reusableBufferPool.Get().(*ReusableBuffer)
+	rb.pool = p
+
 	var slot *[]byte
 	switch {
 	case minSize <= bufSmall:
@@ -92,11 +95,13 @@ func (p *BufferPool) GetMinSize(minSize int) *ReusableBuffer {
 		slot = p.large.Get().(*[]byte)
 	default:
 		p.totalAllocations.Add(1)
-		buf := make([]byte, 0, minSize)
-		return &ReusableBuffer{buf: buf, pool: p}
+		rb.buf = make([]byte, 0, minSize)
+		return rb
 	}
 
-	return &ReusableBuffer{buf: (*slot)[:0], slot: slot, pool: p}
+	rb.buf = (*slot)[:0]
+	rb.slot = slot
+	return rb
 }
 
 // returnTo hands the buffer's slice header back to a tier. The pool stores a
@@ -136,6 +141,8 @@ func (p *BufferPool) put(rb *ReusableBuffer) {
 	}
 	rb.buf = nil
 	rb.slot = nil
+	rb.pool = nil
+	reusableBufferPool.Put(rb)
 }
 
 // Stats returns a snapshot of the pool usage counters.
@@ -156,6 +163,14 @@ func (p *BufferPool) Reset() {
 	p.totalAllocations.Store(0)
 	p.savedAllocations.Store(0)
 	p.upgradedBuffers.Store(0)
+}
+
+// reusableBufferPool recycles the ReusableBuffer wrappers themselves. The
+// tier pools recycle the byte slices, but returning &ReusableBuffer{...} from
+// GetMinSize was still one heap allocation per request; at 100k+ RPS that is
+// exactly the kind of steady garbage the pools exist to remove.
+var reusableBufferPool = sync.Pool{
+	New: func() any { return &ReusableBuffer{} },
 }
 
 // DefaultPool is the package-level pool used by GetBuffer, GetBufferMin, and ReleaseBuffer.

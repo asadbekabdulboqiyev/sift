@@ -29,6 +29,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/alertwire"
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/memguard"
@@ -113,7 +114,13 @@ func quorumOfficersFile() string {
 // openQuorum loads the service. configured is false when no officer registry
 // exists: quorum is then simply not in force (backward-compatible local use).
 func openQuorum(storeDir, officersFile string) (*quorum.Service, bool, error) {
-	return quorum.Open(storeDir, officersFile)
+	svc, configured, err := quorum.Open(storeDir, officersFile)
+	if err == nil && configured {
+		// SOC alerting: every request and approval is enqueued for the
+		// configured transports (non-blocking; a no-op without alerting).
+		alertwire.InstallQuorumHooks(svc)
+	}
+	return svc, configured, err
 }
 
 // quorumResource returns the identity an approval covers for a target: the

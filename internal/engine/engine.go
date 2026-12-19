@@ -213,8 +213,12 @@ type Engine struct {
 	// verifiable evidence bundle can be assembled without trusting the
 	// reporting layer (see sink.go). Nil disables sampling; the per-request
 	// cost is then a single nil check.
-	samples   SampleSink
-	sampleSeq atomic.Uint64
+	samples SampleSink
+	// samplesPtr caches whether samples also implements SampleSinkPtr, so
+	// the per-request path pays one interface assertion per run instead of
+	// one per request.
+	samplesPtr SampleSinkPtr
+	sampleSeq  atomic.Uint64
 
 	pool    []string
 	poolIdx atomic.Int64
@@ -346,6 +350,10 @@ func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, 
 	e.capture = opts.Capture
 	e.pool = opts.Pool
 	e.samples = opts.Samples
+	e.samplesPtr = nil
+	if ps, ok := opts.Samples.(SampleSinkPtr); ok {
+		e.samplesPtr = ps
+	}
 	e.sampleSeq.Store(0)
 
 	// Per-step statistics are run-scoped. New() created the initial slice for
