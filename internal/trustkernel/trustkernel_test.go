@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestCanonicalJSONGolden: same input/output pair as the bounty golden
+// TestCanonicalJSONGolden: same input/output pair as the attest golden
 // (the migration source) — bytes must be identical by construction.
 func TestCanonicalJSONGolden(t *testing.T) {
 	raw := []byte(`{"b":1,"a":[true,null,"x\n",2],"n":{"z":0,"y":"s"},"s":"é\"q"}`)

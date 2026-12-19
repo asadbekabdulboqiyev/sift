@@ -7,7 +7,7 @@
 // and golden-tested — once per package. trustkernel is a leaf package
 // (no internal imports); domain packages keep their signed *envelopes*
 // and call these primitives underneath. Byte compatibility is guarded
-// by per-package golden tests (bounty, translog RFC6962 vectors, attest
+// by per-package golden tests (translog RFC6962 vectors, attest
 // goldens) which must pass unchanged after any migration onto this
 // package.
 package trustkernel

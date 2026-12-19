@@ -480,40 +480,5 @@ async function renderGateHistory() {
   }
 }
 
-/* ---------- URL Check History ---------- */
-async function renderUrlHistory() {
-  var body = document.getElementById('urlHistoryBody');
-  var section = document.getElementById('urlHistorySection');
-  if (!body || !section) return;
-  section.classList.remove('hidden');
-  try {
-    var resp = await fetch('/api/insights/url-check/history?limit=50', { cache: 'no-store', credentials: 'same-origin' });
-    var data = await resp.json().catch(function () { return { ok: false, history: [] }; });
-    var hist = data && data.history ? data.history : [];
-    if (!hist.length) {
-      body.innerHTML = '<tr><td colspan="6" class="empty-note">No URL checks yet — run URL Safety check to record.</td></tr>';
-      return;
-    }
-    var rows = [];
-    for (var i = hist.length - 1; i >= 0; i--) {
-      var e = hist[i] || {};
-      var when = e.checked_at || '';
-      try { if (when) when = new Date(when).toLocaleString(); } catch (_) { when = String(when || '—'); }
-      var verdictCls = (e.verdict === 'SAFE') ? 'text-good' : (e.verdict === 'RISKY') ? 'text-bad' : 'text-warn';
-      rows.push('<tr>' +
-        '<td class="mono small">' + esc(when) + '</td>' +
-        '<td class="mono small">' + esc(e.url || '—') + '</td>' +
-        '<td class="mono small ' + verdictCls + '">' + esc(e.verdict || '—') + '</td>' +
-        '<td class="mono small">' + esc(e.risk_level || '—') + '</td>' +
-        '<td class="mono small">' + (e.risk_score != null ? e.risk_score : '—') + '</td>' +
-        '<td class="mono small">' + esc(e.host || '—') + '</td>' +
-        '</tr>');
-    }
-    body.innerHTML = rows.join('');
-  } catch (err) {
-    body.innerHTML = '<tr><td colspan="6" class="empty-note">Error loading URL history: ' + esc(String(err)) + '</td></tr>';
-  }
-}
-
 /* esc helper (shared) */
 function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\x22/g, '&quot;'); }

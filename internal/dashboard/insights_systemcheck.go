@@ -7,8 +7,6 @@ import (
 	"os/exec"
 	"runtime"
 	"time"
-
-	"github.com/asadbekabdulboqiyev/sift/internal/urlcheck"
 )
 
 type systemCheckItem struct {
@@ -44,16 +42,6 @@ func runSystemCheck(ctx context.Context) systemCheckResponse {
 	out := systemCheckResponse{OK: true, CheckedAt: now}
 	add := func(name, status, detail string) {
 		out.Checks = append(out.Checks, systemCheckItem{Name: name, Status: status, Detail: detail})
-	}
-
-	// URL check engine
-	ctx2, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	r := urlcheck.Check(ctx2, "http://accounts-google.com.verify-login.xyz/signin")
-	if r.Verdict == "RISKY" {
-		add("URL safety engine", "pass", "Suspicious-link detection works (sample returned RISKY).")
-	} else {
-		add("URL safety engine", "warn", "URL check ran but did not return expected RISKY result for sample.")
 	}
 
 	// Binary presence

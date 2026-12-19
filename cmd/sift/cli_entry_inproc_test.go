@@ -1,7 +1,7 @@
 package main
 
 // cli_entry_inproc_test.go — in-process coverage for the remaining command
-// entry points in package main: demo-store, healthcheck, sub-binary dispatch,
+// entry points in package main: healthcheck, sub-binary dispatch,
 // the dashboard mode and the interactive picker/CLI/wizard.
 //
 // Everything runs under cli_harness_test.go's driveCommand, so exitProcess and
@@ -14,7 +14,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -69,51 +68,6 @@ func unusedLoopbackURL(t *testing.T) string {
 	}()
 	t.Cleanup(func() { _ = ln.Close() })
 	return "http://" + ln.Addr().String() + "/"
-}
-
-// ── demo-store ────────────────────────────────────────────────────────────
-
-func TestInprocDemoStoreHelp(t *testing.T) {
-	cases := []struct {
-		name string
-		argv []string
-		want string
-	}{
-		{"store", []string{"demo-store", "--help"}, "Sift demo-store — launch"},
-		{"status", []string{"demo-store", "status", "--help"}, "demo-store status — report"},
-		{"stop", []string{"demo-store", "stop", "--help"}, "demo-store stop — stop"},
-	}
-	for _, tc := range cases {
-		tc := tc
-		t.Run(tc.name, func(t *testing.T) {
-			res := runCommandFn(t, cmdDemoStore, tc.argv...)
-			if res.code != 0 {
-				t.Fatalf("exit = %d, want 0 (stderr: %s)", res.code, res.stderr)
-			}
-			if !strings.Contains(res.stderr, tc.want) {
-				t.Errorf("stderr = %q, want %q", res.stderr, tc.want)
-			}
-		})
-	}
-}
-
-// TestInprocDemoStoreHelpPrinters exercises the three help renderers directly,
-// which is the only way to reach the flag listings without the parse wrapper.
-func TestInprocDemoStoreHelpPrinters(t *testing.T) {
-	// A flag set with no flags still renders the fixed prose.
-	fs := flag.NewFlagSet("demo-store", flag.ContinueOnError)
-	res := runCommandFn(t, func() { printDemoStoreHelp(fs) }, "demo-store")
-	if res.code != 0 || !strings.Contains(res.stderr, "Build the store binary with") {
-		t.Fatalf("printDemoStoreHelp: code=%d stderr=%q", res.code, res.stderr)
-	}
-	res = runCommandFn(t, func() { printDemoStoreStatusHelp(fs) }, "demo-store")
-	if res.code != 0 || !strings.Contains(res.stderr, "--json") {
-		t.Fatalf("printDemoStoreStatusHelp: code=%d stderr=%q", res.code, res.stderr)
-	}
-	res = runCommandFn(t, func() { printDemoStoreStopHelp(fs) }, "demo-store")
-	if res.code != 0 || !strings.Contains(res.stderr, "demo-store stop") {
-		t.Fatalf("printDemoStoreStopHelp: code=%d stderr=%q", res.code, res.stderr)
-	}
 }
 
 // ── healthcheck ───────────────────────────────────────────────────────────

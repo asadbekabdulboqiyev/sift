@@ -19,10 +19,10 @@ var buildVersion = version.Version
 // "unknown command" listing. Keep in sync with the switch in main().
 var knownCommands = []string{
 	"run", "replay", "scan", "dashboard", "master", "worker",
-	"demo-store", "pentest", "simulate", "xray", "bounty",
+	"pentest", "simulate", "xray",
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan",
-	"authorize", "audit", "healthcheck", "keygen", "trust", "verify", "certificate", "audit360", "urlcheck", "admin",
+	"authorize", "audit", "healthcheck", "keygen", "trust", "verify", "certificate", "audit360", "admin",
 	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack",
 	"test", "secure", "evidence", // alias groups; see commandGroups
 	"help", "version",
@@ -57,12 +57,12 @@ var commandGroups = map[string]commandGroup{
 		commands: []string{
 			"scan", "pentest", "xray", "fuzz", "dirbust", "jwt", "graphql",
 			"websocket", "crawl", "subdomain", "portscan", "sslscan", "templates",
-			"bounty", "audit360", "urlcheck",
+			"audit360",
 		},
 	},
 	"evidence": {
 		summary:  "cryptographic evidence, baselines and authorization handling",
-		commands: []string{"keygen", "trust", "verify", "certificate", "audit", "authorize", "baseline", "audit360", "urlcheck", "translog", "issuer"},
+		commands: []string{"keygen", "trust", "verify", "certificate", "audit", "authorize", "baseline", "audit360", "translog", "issuer"},
 	},
 }
 
@@ -108,9 +108,6 @@ func main() {
 		case "xray":
 			cmdXray()
 			return
-		case "bounty":
-			cmdBounty()
-			return
 		case "fuzz":
 			cmdFuzz()
 			return
@@ -141,9 +138,6 @@ func main() {
 		case "templates":
 			cmdTemplates()
 			return
-		case "demo-store":
-			cmdDemoStore()
-			return
 		case "authorize":
 			cmdAuthorize()
 			return
@@ -170,9 +164,6 @@ func main() {
 			return
 		case "audit360":
 			cmdAudit360()
-			return
-		case "urlcheck":
-			cmdURLCheck()
 			return
 		case "translog":
 			cmdTranslog()
@@ -312,12 +303,9 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    dashboard   Real-time web dashboard with WebSocket
    master      Distributed mode — master coordinator
    worker      Distributed mode — worker node
-   demo-store  Launch bundled VoltStore demo (VeriGate ON)
-               subcommands: status | stop
    pentest     1-click professional security assessment
    simulate    Capacity digital twin / what-if simulation from Sift reports
    xray        Opt-in host observability (aggregate /proc or runtime) and correlation
-   bounty      Verifiable bug-bounty/triage evidence package workflow
    authorize   Manage target authorizations (allow-list + approvals)
    audit       Show or verify the authorization audit trail
    keygen      Create a Sift coordinator keypair (Ed25519, PEM)
@@ -326,7 +314,6 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    baseline    Signed golden-run baselines + CI drift gate (save|check|list|verify)
    certificate Issue/verify an Ed25519-signed security assessment certificate
    audit360    Verify or gate a sealed Sift 360° audit report (verify|gate)
-   urlcheck    Check a URL for phishing/safety signals (local heuristics)
    healthcheck Probe a URL and report whether it is healthy (2xx)
    translog    Append-only signed evidence log (RFC 6962): append|sth|prove|verify|consistency|anchor|verify-anchor|anchors|witness|cosign-verify|entries
    issuer      Manage issuer statement chains: init|rotate|verify|show
@@ -343,7 +330,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
 ═══════════════════════════════════════════════════════════════════════
    test       run | replay | simulate | healthcheck
    secure     scan | pentest | xray | fuzz | dirbust | jwt | graphql
-              websocket | crawl | subdomain | portscan | sslscan | bounty
+              websocket | crawl | subdomain | portscan | sslscan
               audit360
    evidence   keygen | trust | verify | baseline | certificate | audit | authorize | audit360
 

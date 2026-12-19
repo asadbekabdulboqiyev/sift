@@ -77,7 +77,7 @@ func TestInprocGroupUnknownSubcommand(t *testing.T) {
 		want  []string
 	}{
 		{group: "test", want: []string{"run", "replay", "simulate", "healthcheck"}},
-		{group: "secure", want: []string{"scan", "pentest", "xray", "fuzz", "dirbust", "jwt", "graphql", "websocket", "crawl", "subdomain", "portscan", "sslscan", "bounty", "audit360"}},
+		{group: "secure", want: []string{"scan", "pentest", "xray", "fuzz", "dirbust", "jwt", "graphql", "websocket", "crawl", "subdomain", "portscan", "sslscan", "audit360"}},
 		{group: "evidence", want: []string{"keygen", "trust", "verify", "certificate", "audit", "authorize"}},
 	}
 

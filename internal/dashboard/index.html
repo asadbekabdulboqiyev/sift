@@ -156,7 +156,6 @@
           <div class="mini-card"><div class="mini-card-title">Do I need to be a developer?</div><div class="mini-card-body">No. For link checks, just paste a link or message and read the result.</div></div>
           <div class="mini-card"><div class="mini-card-title">Can I trust the report?</div><div class="mini-card-body">Reports can be signed and verified by QR code, file, or verify page. If data is changed, verification fails.</div></div>
           <div class="mini-card"><div class="mini-card-title">Does Sift attack websites automatically?</div><div class="mini-card-body">No. Use only authorized targets. Sift does not auto-exploit and does not auto-fix systems.</div></div>
-          <div class="mini-card"><div class="mini-card-title">What does URL Safety check do?</div><div class="mini-card-body">It looks for common phishing signs: fake-looking domains, unsafe HTTP, redirects, certificate issues, and suspicious link patterns.</div></div>
           <div class="mini-card"><div class="mini-card-title">Is the result always 100% correct?</div><div class="mini-card-body">No. It is a safety signal. Always double-check important links before entering passwords or payment details.</div></div>
         </div>
       </details>
@@ -179,7 +178,6 @@
           <label class="form-label" for="a360Target">Target URL</label>
           <div class="a360-input-wrap">
             <input id="a360Target" class="form-input form-input-lg a360-target-input" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://example.com" aria-describedby="a360TargetHelp a360Error">
-            <button type="button" class="btn btn-ghost btn-sm tip tp-58" id="btnA360CheckURLSafety" title="Run URL Safety precheck for this target before audit" data-tip="Precheck this target in URL Safety (phishing/risk signals)">Check URL safety</button>
           </div>
           <div class="form-help" id="a360TargetHelp">Enter any <code>http(s)</code> URL you are authorized to test. <strong>Passive</strong>: non-intrusive checks only (no active load). <strong>Standard</strong>: requires authorization confirmation and may run an active load/breaking-point test. Demo targets are available in <strong>Sandbox &amp; Validation Targets</strong>.</div>
         </div>
@@ -744,7 +742,6 @@
       <div class="tool-guide-card"><strong>360° Audit</strong><span>Overview — the full picture</span><p>Security checks + load/breaking point + sealed, verifiable report in one run. <em>Strongest for: a complete pre-launch verdict.</em></p></div>
       <div class="tool-guide-card"><strong>Pentest</strong><span>Deep offensive scan (ticket required)</span><p>OWASP Top 10 plus intrusive families (SQLi, SSRF, traversal, write methods) with a live War Room. <em>Strongest for: an authorized deep assessment.</em></p></div>
       <div class="tool-guide-card"><strong>OWASP</strong><span>Standard Top-10 baseline</span><p>Fast passive-first category check that reports NOT TESTED instead of pretending PASS. <em>Strongest for: quick routine screening.</em></p></div>
-      <div class="tool-guide-card"><strong>URL Safety</strong><span>Insights — instant link verdict</span><p>Phishing signals, brand look-alikes and IP-logger links scored in seconds. <em>Strongest for: a suspicious message or link, right now.</em></p></div>
     </div>
 
     <nav class="sec-nav" aria-label="Security tools">
@@ -870,7 +867,6 @@
         <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58 active" id="pentestPassive" aria-pressed="true" data-tip="Passive checks (read-only)">Passive</button>
         <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58" id="pentestIntrusive" aria-pressed="false" data-tip="Intrusive probes">Intrusive</button>
         <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58" id="pentestDryRun" aria-pressed="false" data-tip="Dry run">Dry run</button>
-        <button type="button" class="btn btn-ghost btn-sm tip tp-58" id="btnPentestCheckURLSafety" data-tip="Precheck this target in URL Safety before pentest">Check URL safety</button>
       </div>
       <button class="btn btn-primary pentest-run" id="btnPentestRun" type="submit">
         <span class="btn-label">Run pentest</span>
@@ -1499,7 +1495,7 @@ requests:
     <div class="page-head">
       <p class="page-kicker">5th section — New features</p>
       <h1 class="page-title">Insights</h1>
-      <p class="page-sub">Capacity prediction from real load-test evidence: estimate safe load, see failure risk, and compare best/likely/worst scenarios. Advanced tools (Host X-Ray, backtesting, bounty evidence) remain available below.</p>
+      <p class="page-sub">Capacity prediction from real load-test evidence: estimate safe load, see failure risk, and compare best/likely/worst scenarios. Advanced tools (Host X-Ray, backtesting) remain available below.</p>
     </div>
 
     <div class="card" style="margin-bottom:16px;border:1px solid rgba(56,189,248,.22);background:linear-gradient(180deg,rgba(14,165,233,.06),rgba(255,255,255,.02));">
@@ -1519,40 +1515,6 @@ requests:
         <button class="btn btn-ghost tip tp-58" id="btnXrayCaps" type="button" data-tip="Refresh">Refresh</button>
       </div>
       <div id="xrayCapsOut" class="ins-out">Loading…</div>
-    </div>
-
-    <div class="card" style="margin-bottom:16px;">
-      <div class="card-header"><div><div class="card-title">URL Safety Check (Anti-Phishing Signals)</div><div class="card-subtitle">For normal users: paste a suspicious link or message and get a simple answer before you click.</div></div></div>
-      <div style="padding:12px;border:1px solid rgba(148,163,184,.18);border-radius:12px;background:rgba(255,255,255,.03);margin-bottom:12px">
-        <div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Why this helps</div>
-        <div style="font-size:13px;color:#cbd5e1;margin-top:6px;line-height:1.7">
-          <strong>If you are a normal user:</strong> use this when you get a strange SMS, Telegram/WhatsApp message, email, or login link.
-          Sift checks the link for common scam signs and tells you <strong>SAFE / CAUTION / RISKY</strong> in simple words.
-        </div>
-        <div style="font-size:13px;color:#cbd5e1;margin-top:8px;line-height:1.7">
-          <strong>Examples:</strong> "Your account is blocked, click here", fake login pages, strange payment links, short links.
-        </div>
-      </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-        <div style="flex:0 1 680px;min-width:260px;max-width:100%">
-          <label class="ins-label" for="urlCheckInput">Website URL or message</label>
-          <input id="urlCheckInput" class="gate-input" style="width:100%;max-width:680px" type="text" placeholder="Paste a link or a suspicious message..." spellcheck="false">
-        </div>
-        <button class="btn btn-primary btn-sm tip tp-58" id="btnUrlCheck" type="button" data-tip="Check URL safety signals">Check link</button>
-        <button class="btn btn-ghost btn-sm" id="btnUrlCheckClear" type="button">Clear</button>
-      </div>
-      <div style="margin-top:8px;font-size:12px;color:#94a3b8">Tip: you can paste a full SMS/email text. Sift will pick the first link automatically.</div>
-      <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <span style="font-size:12px;color:#94a3b8">Try example:</span>
-        <button class="btn btn-ghost btn-sm" id="btnUrlExampleSafe" type="button">Safe link</button>
-        <button class="btn btn-ghost btn-sm" id="btnUrlExampleRisky" type="button">Suspicious link</button>
-        <button class="btn btn-ghost btn-sm" id="btnUrlExampleMsg" type="button">Suspicious message</button>
-      </div>
-      <div id="urlCheckOut" class="ins-out" style="margin-top:12px"></div>
-      <div style="margin-top:12px">
-        <div class="ins-subtitle">Recent checks (this browser)</div>
-        <div id="urlCheckHistory" class="ins-out" style="margin-top:6px"></div>
-      </div>
     </div>
 
     <div class="ins-cols">
@@ -1582,7 +1544,7 @@ requests:
     </div>
 
     <details class="ins-details" style="margin-top:16px">
-      <summary style="cursor:pointer;font-weight:700;padding:10px 0">Advanced tools (validation, backtesting, host X-ray, bounty evidence)</summary>
+      <summary style="cursor:pointer;font-weight:700;padding:10px 0">Advanced tools (validation, backtesting, host X-ray)</summary>
     <div class="ins-cols" style="margin-top:16px;">
       <div class="card">
         <div class="card-header"><div><div class="card-title">Model validation & backtesting</div><div class="card-subtitle">Compute MAE/RMSE/MAPE/error% and detect drift/OOD from paired predicted vs actual samples. Caller must enforce train/validation split and no leakage.</div></div></div>
@@ -1604,34 +1566,6 @@ requests:
 
     <div class="ins-cols" style="margin-top:16px;">
       <div class="card">
-        <div class="card-header"><div><div class="card-title">Bounty — verify evidence package</div><div class="card-subtitle">Validate manifest integrity or run full artifact re-hash and attestation replay by uploading package files.</div></div></div>
-        <label class="ins-label" for="bountyManifestJson">Manifest JSON (for quick validate)</label>
-        <textarea id="bountyManifestJson" class="ins-textarea" spellcheck="false" placeholder='Paste bounty-package.json'></textarea>
-        <div class="ins-actions"><button class="btn btn-ghost btn-sm tip tp-58" id="btnBountyValidate" type="button" data-tip="Validate manifest">Validate manifest</button></div>
-        <hr class="ins-hr">
-        <div class="ins-label">Full verify (upload files)</div>
-        <div class="ins-row"><label class="ins-label" for="bountyManifestFile">Manifest file</label><input id="bountyManifestFile" type="file" accept=".json,application/json"></div>
-        <div class="ins-row"><label class="ins-label" for="bountyArtifactFiles">Artifact files (select all package files)</label><input id="bountyArtifactFiles" type="file" multiple></div>
-        <div class="ins-row ins-row-3">
-          <div><label class="ins-label" for="bountyTarget">Target (optional)</label><input id="bountyTarget" type="text" placeholder="https://example.com"></div>
-          <div><label class="ins-label" for="bountyKey">Pinned public key (optional)</label><input id="bountyKey" type="text" placeholder="hex ed25519 key"></div>
-          <div class="ins-check"><label><input id="bountySkipCI" type="checkbox"> Skip CI check</label></div>
-        </div>
-        <div class="ins-actions"><button class="btn btn-primary btn-sm tip tp-58" id="btnBountyVerifyUpload" type="button" data-tip="Run full verification">Run full verification</button></div>
-        <div id="bountyValidateOut" class="ins-out"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-header"><div><div class="card-title">Bounty — triage status</div><div class="card-subtitle">Replay a triage JSONL log (as a JSON array). States are audit outcomes; “rewarded” is not an automatic payment.</div></div></div>
-        <label class="ins-label" for="bountyEventsJson">Events JSON array</label>
-        <textarea id="bountyEventsJson" class="ins-textarea" spellcheck="false" placeholder='Paste events array'></textarea>
-        <div class="ins-actions"><button class="btn btn-primary btn-sm tip tp-58" id="btnBountyStatus" type="button" data-tip="Replay status">Replay status</button></div>
-        <div id="bountyStatusOut" class="ins-out"></div>
-      </div>
-    </div>
-
-    <div class="ins-cols" style="margin-top:16px;">
-      <div class="card">
         <div class="card-header"><div><div class="card-title">Host X-Ray — correlate</div><div class="card-subtitle">Correlate host samples with workload signals (JSON arrays). Paste data from <code>sift xray collect</code> output and your signal timeline.</div></div></div>
         <label class="ins-label" for="xraySamplesJson">Samples JSON array</label>
         <textarea id="xraySamplesJson" class="ins-textarea" spellcheck="false" placeholder='[{"timestamp":"2026-...","cpu":{...},"memory":{...}}]'></textarea>
@@ -1642,9 +1576,8 @@ requests:
         <div id="xrayCorrelateOut" class="ins-out"></div>
       </div>
       <div class="card">
-        <div class="card-header"><div><div class="card-title">Bounty / Host X-Ray notes</div><div class="card-subtitle">Advanced evidence tools.</div></div></div>
+        <div class="card-header"><div><div class="card-title">Host X-Ray notes</div><div class="card-subtitle">Advanced evidence tools.</div></div></div>
         <ul class="ins-notes">
-          <li><strong>Bounty:</strong> for complete evidence replay, upload the manifest and all package files (bundle/samples/report/scope) for full verification.</li>
           <li><strong>X-Ray:</strong> collection is opt-in (<code>sift xray collect --allow</code>); correlation highlights time-aligned host and workload evidence.</li>
         </ul>
       </div>
@@ -1673,10 +1606,7 @@ sift xray capabilities
 sift xray collect --allow --interval 2s --duration 30s --out reports/xray.jsonl
 sift xray report --input reports/xray.jsonl --signals signals.json --out reports/xray-report.md
 
-sift bounty package --bundle bundle.json --samples samples.jsonl --report report.md --scope scope.txt --program "Acme" --out ./pkg
-sift bounty verify --package ./pkg/bounty-package.json --dir ./pkg
-sift bounty triage --package ./pkg/bounty-package.json --log triage.jsonl --to triaged --actor alice --role triager --reason "confirmed"
-sift bounty status --log triage.jsonl</code></pre>
+</code></pre>
     </div>
   </section>
 
@@ -1774,24 +1704,6 @@ sift bounty status --log triage.jsonl</code></pre>
         </table>
       </div>
       <div style="margin-top:8px"><button type="button" class="btn btn-ghost btn-sm" id="btnRefreshGateHistory">Refresh</button></div>
-    </div>
-  </div>
-
-  <!-- URL Check History -->
-  <div class="history-section hidden" id="urlHistorySection">
-    <div class="panel">
-      <div class="panel-title"><span class="dot dot-green"></span> URL Check History</div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>At</th><th>URL</th><th>Verdict</th><th>Risk</th><th>Score</th><th>Host</th></tr>
-          </thead>
-          <tbody id="urlHistoryBody">
-            <tr><td colspan="6" class="empty-note">No URL checks yet — run URL Safety check to record.</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div style="margin-top:8px"><button type="button" class="btn btn-ghost btn-sm" id="btnRefreshUrlHistory">Refresh</button></div>
     </div>
   </div>
 

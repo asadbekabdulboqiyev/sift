@@ -1,7 +1,7 @@
 /* ==========================================================================
    app-14-insights.js — part 14 of 16 of the dashboard bundle.
 
-   INSIGHTS — Digital Twin, Host X-Ray, and Bounty triage helpers
+   INSIGHTS — Digital Twin and Host X-Ray helpers
 
    Every file in this directory is concatenated, in name order, into the
    single /app.js the page loads. They share one global scope, so a
@@ -10,7 +10,7 @@
    signal to split it, not to let it grow (see assets_test.go).
    ========================================================================== */
 
-/* app-14-insights.js — Insights view (twin/xray/bounty helpers) */
+/* app-14-insights.js — Insights view (twin/xray helpers) */
 
 (function () {
   function esc(s) {
@@ -555,88 +555,6 @@
     }
   }
 
-  async function doBountyValidate() {
-    setOut('bountyValidateOut', 'Validating…');
-    try {
-      var manifest = parseJSONFrom('bountyManifestJson');
-      var d = await api('/api/insights/bounty/validate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ manifest: manifest }) });
-      if (!d || d.ok === false) throw new Error((d && d.error) || 'validation failed');
-      var checks = d.checks || d.manifest_checks || [];
-      var html = '<div class="ins-kv">' + kv('Verdict', d.verdict) + kv('Package ID', d.package_id) + '</div>';
-      if (checks && checks.length) html += renderChecks(checks);
-      if (d.reasons && d.reasons.length) html += '<ul class="ins-notes err">' + d.reasons.map(function(x){return '<li>'+esc(x)+'</li>';}).join('') + '</ul>';
-      if (d.notes && d.notes.length) html += renderList(d.notes);
-      var cls = d.verdict === 'failed' ? 'err' : (d.verdict === 'verified' ? 'ok' : 'warn');
-      setOut('bountyValidateOut', html, cls);
-    } catch (e) {
-      if (e && e.message === 'locked') return;
-      setText('bountyValidateOut', 'Error: ' + (e && e.message ? e.message : String(e)), 'err');
-    }
-  }
-
-  async function doBountyStatus() {
-    setOut('bountyStatusOut', 'Replaying…');
-    try {
-      var events = parseJSONFrom('bountyEventsJson');
-      if (!Array.isArray(events)) throw new Error('events must be a JSON array');
-      var d = await api('/api/insights/bounty/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ events: events }) });
-      if (!d || d.ok === false) throw new Error((d && d.error) || 'failed');
-      var html = '<div class="ins-kv">' + kv('Current state', d.state) + kv('Events', d.events) + '</div>';
-      if (d.last) html += '<div class="ins-kv" style="margin-top:8px">' + kv('Last actor', (d.last.actor || '') + ' (' + (d.last.role || '') + ')') + kv('Reason', d.last.reason || '—') + '</div>';
-      if (d.note) html += '<p class="ins-note">' + esc(d.note) + '</p>';
-      setOut('bountyStatusOut', html, 'ok');
-    } catch (e) {
-      if (e && e.message === 'locked') return;
-      setText('bountyStatusOut', 'Error: ' + (e && e.message ? e.message : String(e)), 'err');
-    }
-  }
-
-  function renderChecks(checks) {
-    checks = checks || [];
-    if (!checks.length) return '';
-    return '<table class="ins-table"><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tbody>' +
-      checks.map(function (c) { return '<tr><td>' + esc(c.name) + '</td><td class="st-' + esc(c.status) + '">' + esc(c.status) + '</td><td>' + esc(c.detail || '') + '</td></tr>'; }).join('') +
-      '</tbody></table>';
-  }
-
-  async function doBountyVerifyUpload() {
-    setOut('bountyValidateOut', 'Uploading and verifying…');
-    try {
-      var manifestInput = document.getElementById('bountyManifestFile');
-      var filesInput = document.getElementById('bountyArtifactFiles');
-      var target = (document.getElementById('bountyTarget') || {}).value || '';
-      var key = (document.getElementById('bountyKey') || {}).value || '';
-      var skipCI = !!((document.getElementById('bountySkipCI') || {}).checked);
-      var form = new FormData();
-      if (manifestInput && manifestInput.files && manifestInput.files.length) form.append('manifest_file', manifestInput.files[0], manifestInput.files[0].name);
-      else { var ta = document.getElementById('bountyManifestJson'); if (ta && ta.value.trim()) form.append('manifest', ta.value.trim()); }
-      if (filesInput && filesInput.files) { for (var i = 0; i < filesInput.files.length; i++) form.append('files', filesInput.files[i], filesInput.files[i].name); }
-      if (target) form.append('target', target);
-      if (key) form.append('public_key', key);
-      if (skipCI) form.append('skip_ci_check', '1');
-      var resp = await fetch('/api/insights/bounty/verify-upload', { method: 'POST', body: form });
-      var text = await resp.text();
-      var d; try { d = JSON.parse(text); } catch (_) { d = { ok: false, error: text }; }
-      if (!resp.ok && d && !d.error) d.error = 'HTTP ' + resp.status;
-      if (!d || d.ok === false) throw new Error((d && d.error) || 'verification failed');
-      var report = d.report || {};
-      var verdict = d.verdict || report.verdict || 'unknown';
-      var checks = report.checks || report.manifest_checks || d.checks || [];
-      var html = '<div class="ins-kv">' + kv('Verdict', verdict) + kv('Package ID', report.package_id || d.package_id) + kv('Uploaded files', d.uploaded_artifacts) + '</div>';
-      if (checks && checks.length) html += renderChecks(checks);
-      if (report.reasons && report.reasons.length) html += '<ul class="ins-notes err">' + report.reasons.map(function(x){return '<li>'+esc(x)+'</li>';}).join('') + '</ul>';
-      var notes = [].concat(report.notes || d.notes || []);
-      if (notes.length) html += renderList(notes);
-      if (report.attest) html += '<details class="ins-details"><summary>Attestation summary</summary><pre>' + esc(JSON.stringify(report.attest, null, 2)) + '</pre></details>';
-      html += '<details class="ins-details"><summary>Verification report JSON</summary><pre>' + esc(JSON.stringify(report, null, 2)) + '</pre></details>';
-      var cls = verdict === 'failed' ? 'err' : (verdict === 'verified' ? 'ok' : 'warn');
-      setOut('bountyValidateOut', html, cls);
-    } catch (e) {
-      if (e && e.message === 'locked') return;
-      setText('bountyValidateOut', 'Error: ' + (e && e.message ? e.message : String(e)), 'err');
-    }
-  }
-
   function parseDurationToNs(s) {
     if (s == null) return 0;
     if (typeof s === 'number' && isFinite(s)) return Math.round(s * 1e9);
@@ -734,97 +652,6 @@
     }
   }
 
-  function renderUrlCheck(d) {
-    var verdict = d.verdict || '—';
-    var tone = verdict === 'SAFE' ? 'ok' : (verdict === 'CAUTION' ? 'warn' : (verdict === 'RISKY' || verdict === 'INVALID' ? 'err' : 'muted'));
-    var checks = d.checks || [];
-    var rows = checks.map(function(c){
-      var st = c.status || 'info';
-      var b = st === 'pass' ? badge('PASS','good') : (st === 'warn' ? badge('WARN','warn') : (st === 'fail' ? badge('FAIL','bad') : badge('INFO','muted')));
-      return '<tr><td>'+esc(c.name||'')+'</td><td>'+b.__html+'</td><td>'+esc(c.detail||'')+'</td></tr>';
-    }).join('');
-    var recs = (d.recommendations||[]).map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('');
-    var signals = (d.signals||[]).map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('');
-    var chain = (d.redirect_chain||[]);
-    var chainHtml = '';
-    if (chain.length > 1) {
-      chainHtml = '<div class="ins-subtitle" style="margin-top:10px">Redirect chain</div><ul class="ins-notes">' + chain.map(function(h,i){
-        return '<li>' + esc((i===0?'Start: ':'Final: ')) + '<code>' + esc(h.url||'') + '</code>' + (h.status_code ? ' (HTTP '+esc(String(h.status_code))+')' : '') + '</li>';
-      }).join('') + '</ul>';
-    }
-    var passCount = 0, warnCount = 0, failCount = 0;
-    checks.forEach(function(c){ if(c.status==='pass') passCount++; else if(c.status==='warn') warnCount++; else if(c.status==='fail') failCount++; });
-    var html = '';
-    html += '<div style="padding:12px;border:1px solid rgba(99,102,241,.25);border-radius:12px;background:rgba(79,70,229,.08);margin-bottom:10px">';
-    html += '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Result</div>';
-    html += '<div style="font-size:20px;font-weight:900;margin-top:6px;color:#e5e7eb">'+badge(verdict, tone === 'ok' ? 'good' : (tone==='warn'?'warn':(tone==='err'?'bad':'muted'))).__html+' <span style="margin-left:8px;font-size:14px;color:#cbd5e1">Risk score: '+esc(String(d.risk_score!=null?d.risk_score:'—'))+'/100 ('+esc(d.risk_level||'—')+')</span></div>';
-    html += '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Checks: '+passCount+' passed, '+warnCount+' warnings, '+failCount+' failed.</div>';
-    html += '<div style="font-size:13px;color:#cbd5e1;margin-top:8px;line-height:1.6">'+esc(d.summary||'')+'</div>';
-    if (d.simple_summary) html += '<div style="margin-top:8px;padding:10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(148,163,184,.18)"><strong>Simple explanation:</strong> '+esc(d.simple_summary)+'</div>';
-    if (d.normalized_url) html += '<div style="font-size:12px;color:#94a3b8;margin-top:6px">Checked URL: <code>'+esc(d.normalized_url)+'</code></div>';
-    if (d.final_url && d.final_url !== d.normalized_url) html += '<div style="font-size:12px;color:#94a3b8;margin-top:4px">Final URL: <code>'+esc(d.final_url)+'</code></div>';
-    html += '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" id="btnUrlCheckCopySummary" type="button">Copy summary</button><button class="btn btn-ghost btn-sm" id="btnUrlCheckCopyWarning" type="button">Copy warning message</button><button class="btn btn-ghost btn-sm" id="btnUrlCheckCopy" type="button">Copy JSON</button><button class="btn btn-ghost btn-sm" id="btnUrlCheckDownload" type="button">Download JSON</button><button class="btn btn-ghost btn-sm" id="btnUrlCheckDownloadHtml" type="button">Download report (HTML)</button><button class="btn btn-primary btn-sm" id="btnUrlCheckSign" type="button">Sign verdict</button><button class="btn btn-ghost btn-sm" id="btnUrlCheckVerifyVerdict" type="button">Verify signed verdict</button></div>';
-    html += '<div id="urlVerdictOut" style="margin-top:10px"></div>';
-    html += '</div>';
-    var actionTitle = verdict === 'RISKY' ? 'Do not open / do not login' : (verdict === 'CAUTION' ? 'Be careful before opening' : 'Looks okay, but still verify');
-    var actionText = verdict === 'RISKY' ? 'Do not enter password, code, or card details. Open the official website manually.' : (verdict === 'CAUTION' ? 'Check the domain spelling and sender. If unexpected, do not trust it.' : 'No strong phishing signs found. For important accounts, open the site from bookmark/manual typing.');
-    html += '<div style="padding:12px;border:1px solid rgba(148,163,184,.2);border-radius:12px;background:rgba(255,255,255,.03);margin-bottom:10px"><div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">What to do now</div><div style="font-size:15px;font-weight:700;margin-top:6px;color:#e5e7eb">'+esc(actionTitle)+'</div><div style="font-size:13px;color:#cbd5e1;margin-top:6px">'+esc(actionText)+'</div></div>';
-    if (d.impersonated_brand || d.official_domain) {
-      html += '<div style="padding:12px;border:1px solid rgba(245,158,11,.25);border-radius:12px;background:rgba(245,158,11,.06);margin-bottom:10px">';
-      html += '<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.06em">Possible impersonation</div>';
-      html += '<div style="font-size:14px;color:#e5e7eb;margin-top:6px;line-height:1.7">This link may look related to <strong>'+esc(d.impersonated_brand||'a known brand')+'</strong>, but the domain is <code>'+esc(d.host||d.normalized_url||'')+'</code>.';
-      if (d.official_domain) html += ' Official domain: <code>'+esc(d.official_domain)+'</code>.';
-      html += '</div></div>';
-    }
-    if (signals) html += '<div class="ins-subtitle">Detected warning signals</div><ul class="ins-notes warn">'+signals+'</ul>';
-    html += chainHtml;
-    html += '<div class="ins-subtitle" style="margin-top:10px">Checks</div><table class="ins-table"><thead><tr><th>Check</th><th>Status</th><th>Detail</th></tr></thead><tbody>'+rows+'</tbody></table>';
-    if (recs) html += '<div class="ins-subtitle" style="margin-top:10px">Recommendations</div><ul class="ins-notes">'+recs+'</ul>';
-    var apiCurl = "curl -s http://127.0.0.1:8787/api/insights/url-check -H 'Content-Type: application/json' -d '{\"url\":\""+String(d.normalized_url||d.url||"").replace(/"/g,'')+"\"}'";
-    html += '<details style="margin-top:10px"><summary style="cursor:pointer;color:#94a3b8;font-size:12px">For IT specialists (API / automation)</summary><pre style="margin-top:8px;white-space:pre-wrap;font-size:12px;color:#cbd5e1;line-height:1.7">'+esc(apiCurl)+'</pre></details>';
-    html += '<p class="ins-note">Checked: HTTPS, domain/typosquat, URL tricks, DNS, domain age (RDAP), redirects, HTTP response, and TLS certificate. This is a local signal-based check and cannot guarantee a website is safe or malicious.</p>';
-    return {html:html, tone:tone};
-  }
-
-  function extractFirstURL(text) {
-    var t = String(text || '').trim();
-    if (!t) return '';
-    var m = t.match(/https?:\/\/[^\s"'<>]+/i);
-    if (m && m[0]) return m[0].replace(/[),.;\]]+$/, '');
-    if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(t)) return t;
-    var m2 = t.match(/\b([a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s"'<>]*)?)/i);
-    if (m2 && m2[1]) return m2[1].replace(/[),.;\]]+$/, '');
-    return '';
-  }
-
   function loadUrlCheckHistory() {
     try { return JSON.parse(localStorage.getItem('sift_urlcheck_history') || '[]') || []; } catch (_) { return []; }
-  }
-  // Mirror of the server-side history redaction (audit P6): credentials
-  // must not land in localStorage either. Userinfo and fragment are
-  // dropped; sensitive query values become REDACTED.
-  function redactHistoryURL(raw) {
-    try {
-      var u = new URL(raw);
-      u.username = ''; u.password = ''; u.hash = '';
-      var sensitive = /token|secret|password|passwd|api[_-]?key|auth|session|signature|credential|private/i;
-      var keys = [];
-      u.searchParams.forEach(function (_, k) { keys.push(k); });
-      keys.forEach(function (k) { if (sensitive.test(k)) u.searchParams.set(k, 'REDACTED'); });
-      return u.toString();
-    } catch (_) { return '<redacted-unparseable-url>'; }
-  }
-  function saveUrlCheckHistory(item) {
-    try {
-      if (item && item.url) item = Object.assign({}, item, {url: redactHistoryURL(item.url)});
-      var list = loadUrlCheckHistory();
-      list.unshift(item);
-      var out = [];
-      var seen = {};
-      for (var i=0;i<list.length;i++) {
-        var k = String((list[i]&&list[i].url)||'') + '|' + String((list[i]&&list[i].verdict)||'');
-        if (seen[k]) continue; seen[k]=true; out.push(list[i]); if (out.length>=5) break;
-      }
-      localStorage.setItem('sift_urlcheck_history', JSON.stringify(out));
-    } catch (_) {}
   }

@@ -61,12 +61,10 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 - [Web Dashboard](#web-dashboard)
 - [Capacity Digital Twin (`simulate`)](#capacity-digital-twin-simulate)
 - [Host X-Ray (`xray`)](#host-x-ray-xray)
-- [Bounty & Triage (`bounty`)](#bounty--triage-bounty)
 - [Distributed Mode (Master/Worker)](#distributed-mode-masterworker)
 - [Authorization, Audit, Certificates, and Admin Controls](#authorization-audit-certificates-and-admin-controls)
 - [Signed Baselines & Drift Gate (`baseline`)](#signed-baselines--drift-gate-baseline)
 - [Verifiable Evidence (VPMP v1)](#verifiable-evidence-vpmp-v1)
-- [VeriGate and Demo Store](#verigate-and-demo-store)
 - [Go Library API](#go-library-api)
 - [Reports, Artifacts, SLA Gates, and Exit Codes](#reports-artifacts-sla-gates-and-exit-codes)
 - [Configuration and Environment Variables](#configuration-and-environment-variables)
@@ -86,7 +84,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 
 **Sift** is a professional, self-hostable toolkit written in Go for **multi-protocol load testing**, **traffic replay**, **security scanning/pentest workflows**, **verifiable (cryptographically attestable) evidence**, and **planning/triage insights**.
 
-It is designed for engineers, QA teams, and security practitioners who need a unified CLI/dashboard workflow for performance validation, authorized security assessment, CI quality gates, reproducible evidence, capacity what-if analysis, and evidence-oriented bounty triage.
+It is designed for engineers, QA teams, and security practitioners who need a unified CLI/dashboard workflow for performance validation, authorized security assessment, CI quality gates, reproducible evidence, capacity what-if analysis.
 
 Sift unifies multiple testing, assessment, and evidence workflows in one toolchain:
 
@@ -95,7 +93,6 @@ Sift unifies multiple testing, assessment, and evidence workflows in one toolcha
 - **Security assessment:** TLS/WAF/HTTP scanning, individual scanners, and a multi-phase `pentest` workflow
 - **Capacity planning:** Evidence-based digital-twin fitting (multi-point staircase fit when stages exist) and what-if simulation from completed reports, with explicit extrapolation tiers (a prediction past twice the fitted load is labeled out of distribution, not presented as an ordinary estimate)
 - **Host observability correlation:** Opt-in, aggregate host/runtime snapshots correlated with workload signals (no eBPF loading, no privilege escalation)
-- **Bounty/triage evidence:** Verifiable package integrity, attestation replay helpers, and staged human triage workflow
 - **Operational visibility:** Real-time web dashboard, metrics endpoints, structured reports, and dashboard **Insights**/**Report** views
 - **Distributed execution:** Master/worker architecture for scaling test generation
 - **Trust and evidence:** Authorization/audit controls and cryptographically verifiable evidence bundles (VPMP v1)
@@ -141,15 +138,14 @@ The dashboard includes quick actions for local demos: **Use VoltStore demo** (`h
 - `scan`: TLS/WAF/HTTP fingerprinting and security-header analysis
 - Safety controls: authorization tickets/policy, allowlists, dry-run, rate/budget controls, audit logging; untested categories are reported as `NOT TESTED` (not `PASS`)
 
-### Planning, Observability & Bounty Triage
+### Planning & Observability
 - **Digital Twin (`simulate`)**: fit capacity models from completed Sift reports and run best/likely/worst or custom what-if scenarios with quantified confidence and uncertainty bounds (**estimates, not guarantees**)
 - **Host X-Ray (`xray`)**: opt-in, cgo-free, aggregate-only collection (Linux `/proc` counters where available, otherwise Go runtime metrics of the Sift process), capability detection, and correlation with workload signals (**correlated indicators, not causal findings**)
-- **Bounty/Triage (`bounty`)**: package artifacts with digests, verify integrity/scope and replay attestation evidence where provided, and maintain an append-only validated triage state log (**human review determines validity; `rewarded` is an audit state, not a payment**)
 
 ### Dashboard & Distribution
 - Real-time dashboard with run control, scanner panels, **Report** view (latest completed run rendered inline), and **Insights** view
 - **Attack surface explorer:** an interactive SVG graph for the 360°, OWASP and pentest results with severity filters, search, pan/zoom, chain focus, SVG export and an accessible PoC drawer (click a weakness to open it, Escape closes it) with a one-click **Copy cURL PoC**
-- **Insights**: X-Ray capability/correlation helpers, Twin fit/simulate helpers, Bounty manifest validation, full verify-upload, and triage status replay
+- **Insights**: X-Ray capability/correlation helpers, Twin fit/simulate helpers
 - Operational endpoints: `/healthz`, `/readyz`, `/metrics`
 - Distributed `master`/`worker` over gRPC (static fleet or auto-discovery, depending on setup)
 - Deployment assets for Docker, Docker Compose, Kubernetes/Helm, and systemd
@@ -281,7 +277,6 @@ Work merged after 0.20.2, keeping every older format verifiable:
 - **`vpmp/v2` target witness:** the target signs each epoch's nonce and its arrival count, the verifier bounds the samples by those signed counts, and `--target-key` pins the witness key (without a pin the witness is reported as unpinned, never as an independent party).
 - **Issuer statements v2:** each signed field is length-prefixed; `v1` statements keep verifying.
 - **Pinned bundle verification:** `sift verify --expect-key <hex>` fails unless the bundle is signed by that key.
-- **`urlcheck --offline`:** disables every network check (DNS/RDAP/HTTP) so the check runs in a sandbox; the offline olympiad demo uses it.
 - **`scripts/one-flow.sh`:** one command for an SLA-gated run whose final evidence is the sealed bundle, pinned to the saved key; the pentest is opt-in (`--pentest --authorized <ticket>`), and no certificate is issued because `ss-cert` cannot bind a load bundle. `scripts/one-flow-test.sh` covers both the pass and the fail path.
 - **Trust Portal:** a plain visit keeps the idle verdict (a URL without a payload is not an error), the sample certificate verifies in the browser, and simulating one tampered byte flips it to INVALID.
 
@@ -328,127 +323,6 @@ Work merged after 0.20.2, keeping every older format verifiable:
 
 ## What's Included in 0.18.6
 
-**URL Safety (Anti-Phishing) + Verifiable Verdict (SafeLink Shield)**
-
-- **URL Safety Check (dashboard + CLI):** paste a suspicious link or full message and get a simple `SAFE / CAUTION / RISKY` result with risk score, clear reasons, and "What to do now" guidance.
-- **Signal-based detection (honest, local-first):** HTTPS/HTTP, punycode/confusable characters, `@` userinfo trick, IP-host URLs, suspicious TLD/keywords, subdomain depth, brand look-alike/typosquat heuristic (e.g. Google official domain vs fake look-alike), redirect chain/cross-host redirect, reachability, DNS/private-IP resolution, TLS certificate checks, and RDAP domain-age signal (best-effort).
-- **Signed verifiable verdict:** URL check result can be signed (Ed25519 + SHA-256 checks digest) and verified via `/verify` link/QR or JSON upload. If someone tampers with the verdict (for example changes `RISKY` to `SAFE`), verification fails.
-- **SafeLink Shield demo flow:** suspicious link/message -> RISKY + impersonation warning -> copy warning message -> sign verdict -> QR/verify link -> VERIFIED -> tamper check -> NOT VERIFIED.
-- **New command:** `sift urlcheck <url> [--json] [--timeout]` for quick terminal checks.
-- **Demo readiness helpers:** dashboard "Demo readiness" system check, `scripts/demo-smoke.sh`, and `docs/DEMO-RUNBOOK.md`.
-
-Safety note: URL Safety is signal-based and does **not** guarantee a site is safe or malicious. Signed verdicts prove the Sift result was not modified after signing.
-
-![URL Safety RISKY check](docs/images/08-url-safety-risky.png)
-
-![Signed URL verdict](docs/images/09-url-safety-signed-verdict.png)
-
-![Verified URL verdict](docs/images/10-url-verdict-verified.png)
-
-![Tampered URL verdict detected](docs/images/11-url-verdict-tampered.png)
-
-## What's Included in 0.18.5
-
-**QR / certificate verification fixes (real-scan fix)**
-
-- **QR decode fix**: fixed QR EC-level -> RS-block mapping so generated certificate/audit QR references decode correctly in standard scanners (previous mapping could produce invalid QR codes).
-- **QR safety**: guarded QR GF multiplication/modulo against zero-coefficient panic edge cases; added regression tests.
-- **QR meaning unchanged**: QR remains a reference-only pointer (certificate/report ID + evidence/document hash). Cryptographic truth remains `sift audit360 verify` / `sift certificate`.
-
-**360° audit scoring & reporting clarity**
-
-- **Client-limited measurement (fairness)**: timeout/transport-dominated runner-side failures are reported as **not reliably measurable** (no false target-attributed breach/capacity claim). Connection-refused/overload signals are not mislabeled as client-limited.
-- **Signed transparency fields**: `capacity_measurement_limited`, `peak_error_rate_pct`, `peak_p99_ms`, and `breach_reason` are included in the canonical audit360 seal payload (omitempty keeps legacy signed reports verifiable).
-- **Dashboard/report UX**: dashboard shows client/network-limited capacity state clearly; audit360 HTML/PDF and pentest certificate PDF seal/QR layout tightened to reduce overlap.
-
-**Release/readiness**
-
-- **Patch release**: includes post-0.18.4 fixes merged to `main` (PR #27, PR #28).
-
-## What's Included in 0.18.4
-
-**Certificate/PDF rendering fixes**
-
-- **360° audit PDF overlap fix**: hero title/subtitle and summary-card spacing adjusted so generated audit reports no longer render overlapping text.
-- **Pentest certificate PDF overlap fix**: verdict/meta column layout adjusted so long verdict text no longer overlaps target metadata.
-- **QR verification reference**: 360° audit and pentest certificate HTML/PDF now embed a scannable QR reference (certificate/report ID + evidence/document hash). QR is reference-only; cryptographic verification remains `sift audit360 verify` / `sift certificate`.
-- **Artifacts regenerated**: 360° audit HTML/PDF and pentest certificate HTML/PDF regenerated with the fixed renderer; signed JSON verification remains valid.
-
-**360° audit scoring transparency**
-
-- **Client/network-limited load measurement**: transport-dominated failures (timeout/connection) are no longer misattributed as target capacity breaches; report marks capacity as not reliably measurable.
-- **Additive transparency fields**: `peak_error_rate_pct`, `peak_p99_ms`, and `breach_reason` added to 360 audit report output.
-
-**Included from 0.18.3**
-
-- **360 audit unassessable targets**: unreachable/non-assessable targets report `overall: 0` and risk `Unassessable` instead of a misleading score; dashboard renders the state distinctly.
-- **Digital Twin report compatibility**: Twin fit/compare accept dashboard Run History report JSON; pasting a `sift.twin/*` model into the report field returns a clear, actionable error.
-- **Dashboard API validation**: invalid/unresolvable scan targets return HTTP **400** with clear messages; policy/internal/authz failures keep appropriate status codes.
-- **Certificate dashboard tabs**: Verify/History tab visibility fix.
-
-**Included from 0.18.2**
-
-- **Styled 360 audit PDF**: A4 layout matches the HTML report (hero, meta cards, score bars, capacity, findings, cryptographic seal, notes).
-- **Styled pentest certificate PDF**: A4 design matches HTML (masthead, grade/verdict, severity counts, details, findings, compliance, seal). Legacy simple-text cert PDFs still verify.
-- **Certificate PDF verify fix**: WinAnsi octal decode in styled digest extraction fixed (smart quotes/dash/euro no longer break verification).
-- **Dashboard hardening**: certificate/attestation download+verify flows hardened (fetch+blob, JSON/content-type checks, same-origin/method guards); 360 start/status/stream/download JSON error handling fixed; 500 internal error leaks replaced with generic messages.
-- **`sift baseline`**: Ed25519-signed golden-run baselines with CI drift gate (hard limits + advisory `report.Compare` grade, `--strict`, signer pinning, fail-closed tamper handling).
-
-**Included from 0.18.1**
-
-- **One canonical finding type (`internal/finding`):** certificate and audit360 paths now emit through adapters into a single model with a `confidence` enum (`verified`, `heuristic`, `unchecked`). The legacy JSON shape is unchanged.
-- **Source split without behavior change:** `vuln_scanner.go` went from 1468 to 305 lines across 4 new check files; `dashboard/server.go` went from 1441 to 429 lines across 8 new files. Race tests pass.
-- **Lower bus factor:** expanded good-first issues in `CONTRIBUTING.md`, an explicit ownership map in `MAINTAINERS.md`, and a new `docs/ROADMAP-90D.md`.
-- **Reliability fixes:** idempotent pentest report conversion, a top-level TLS opt-out flag, consistent test naming, and a confidence breakdown in reports.
-- **Verification:** fast and heavy (integration) test tiers both pass.
-
-**Included from 0.17.0**
-
-**Verifiable certificates: trust anchors, printed-copy verification, A4**
-
-- **Issuer trust anchors (`sift trust add|list|remove|check|path`):** a certificate carries the key that signed it, so a passing signature proves the file is self-consistent and says nothing about who issued it. `sift verify` and `sift certificate` consult an out-of-band trust store (`$SIFT_HOME/trust.json`, or `--trust-store`). Verification now **requires a trust anchor by default**: a signer outside the store, or no store at all, is INVALID (exit 1). Pass `--allow-unpinned` for the explicit legacy self-consistency-only check.
-- **A printed certificate verifies on its own:** the PDF embeds the signed certificate and a SHA-256 digest of the words drawn on its pages (`/SiftEvidence`, `sift-cert-pdf/v1`). `sift certificate cert.pdf` checks that the page matches the seal, that it matches the pages the embedded certificate renders to, **and** that every object a viewer can reach is byte-identical to the object that certificate renders — the writer is deterministic, so the expected document is computed, not approximated. The object check is what catches what a text digest cannot: a drawn rectangle, a grade redrawn as a hex string, a swapped font, or a decoy object reached through a rebuilt cross-reference table. `sift certificate cert.json --format pdf` reprints a sealed PDF from a certificate that still verifies. The dashboard's **Download PDF** goes through the same printer, so a file downloaded from the browser passes the same `sift certificate cert.pdf` check.
-- **A4 everywhere:** the PDF was US Letter while the HTML was A4; both are now 595.28x841.89 pt, so a printed certificate no longer shrinks on a European printer.
-- **Verdict tone fix:** the certificate derived its colour class with `strings.ToLower`, which turned `MEDIUM RISK -- Remediation recommended` into a class name containing spaces. No rule matched, so every verdict rendered uncoloured; the headline now carries the tone and the detail sits underneath it.
-- **Independent verifier:** `verify/standalone/sift_verify.py` checks a bundle with the Python standard library only, and `internal/attest/golden_test.go` pins the canonical digest so the Go and Python implementations cannot drift silently.
-- **Blank-PDF regression:** the PDF writer assigns object numbers deterministically and refuses to emit a cross-reference table with a gap; the tests resolve every reference instead of asserting the bytes are non-empty.
-
-**Included from 0.16.6** (historical release note)
-
-**100-point demo target, visual guide, and dashboard audit flow**
-
-- **100-point demo site example (`examples/perfect_demo_site/`):** local, authorized Sift 360° target with recommended security headers and stable endpoints (`/`, `/health`), polished UI, and English documentation (`README.md`, `GUIDE.md`).
-- **Visual guide with real screenshots (`/guide`):** served by the demo site at `http://127.0.0.1:8095/guide` (`examples/perfect_demo_site/guide.html`, `guide-assets/`), captured via **ego-browser** from real local/authorized runs. Shows the audit flow against the local demo target (Dashboard → Sift 360° → **Test 100-point demo site** → progress → its 100/100 scorecard) and where/what to change (security headers/CSP and code locations, endpoint stability, Standard-mode measurable load/evidence) with a checklist.
-- **Dashboard quick action:** **`Test 100-point demo site`** prefills `http://127.0.0.1:8095`, sets Standard mode with authorization, performs a reachability preflight (actionable warning if unreachable; proceeds so the run is not blocked by browser preflight restrictions), and starts the audit.
-- **Audit360 reports:** deterministic, prioritized recommended action notes are generated and sealed into reports (additive), alongside existing no-fabrication/measured-evidence behavior.
-
-**Hardening and tests (verified in this cycle)**
-
-- Dashboard/audit360 helper and API guard coverage added; JS/asset and flow fixes maintained. Pentest report/output error handling and run-start refusal/guard behavior hardened in prior staged commits on this line.
-- **Verification (measured):** `gofmt` clean, `go vet ./...` OK, `go build ./...` OK; package tests and targeted `-race` runs pass in controlled environments (see commit/test evidence). In a local authorized Standard audit of the demo target, the example target measured **100/100** (all split scores 100, 0 findings, Low Risk, sealed report).
-
-**Recent updates on the 0.16.x line**
-
-- **360° evidence-based scoring v3:** `sift.audit360-scoring/v3` with split scores plus assessment `coverage` (evidence basis), stronger evidence-driven deductions and transparent notes; every detected security/load/evidence issue is reported as an individual, detailed finding. No-fabrication preserved (untested/unmeasured/refused capacity explicitly reported). Against the local demo site (`127.0.0.1:8095`, Standard/authorized), the measured score can reach **100/100** (all split scores 100, 0 findings, Low Risk, sealed) under v3.
-- **Pentest full weakness breakdown:** every discovered weakness is reported individually with full detail across all sources (headers/TLS/CORS, passive/intrusive/deep/sensitive-file, CVE/NVD, OWASP and other checks) — severity, evidence, impact, remediation, location/parameter/CWE/source/confidence as available — consistently in CLI, dashboard, certificates, and JSON/HTML/Markdown/professional reports (not limited to OWASP category summaries). OWASP coverage/status remains separate and `NOT TESTED` is never reported as `PASS`. Scoring/counters/merge/dedupe aligned to the detailed finding set.
-
-**Included from 0.16.4**
-- **Reliability & correctness hardening:** Audit360 SSE/subscriber publish-close race fix and load-test cancellation/drain hardening; Host X-Ray artifact persistence integrity (atomic temp-write/sync/rename, mode enforcement); accumulated staged bounty-hunt hardening across Audit360/scoring/seal, dashboard/report/certificate/insights, scanners/OWASP, host X-Ray/twin/bounty/report paths and tests.
-- **Honest scoring when capacity is unmeasurable:** blocked/refused-load and intentionally skipped passive-mode load tests do not penalize capacity/resilience as measured failures; capacity remains unclaimed/unmeasured and evidence quality reflects missing capacity evidence.
-- **Certificate QR reliability:** QR preview encodes a compact, scannable verification reference.
-
-**Included from 0.16.2 baseline**
-- **Split scoring (0–100):** overall plus `security`, `resilience`, `capacity`, `evidence_quality` (`scoring_version: sift.audit360-scoring/v2`, backward-compatible fields).
-- **Certificate integrity binding:** sealing binds target, timestamp, config, raw evidence hash/format, scoring version, scores, findings, notes (`sift.audit360/v2` additive fields).
-- **Capacity reporting clarity:** observed peak vs sustainable/safe estimates (measured only).
-- **Findings:** normalized `evidence` and `remediation` with improved deduplication.
-- **Distributed reliability:** preserves accepted telemetry and synthesizes partial report on worker attestation rejection.
-
-**Notes**
-- No fabricated metrics: scores/findings/capacity reported only from measured/observed or explicitly provided inputs; unavailable checks labeled explicitly.
-- Backward compatibility preserved via additive fields and legacy wrappers.
-- 100/100 reflects measured results for the executed configuration/window (not a lifetime guarantee). Only test systems you own or have explicit written permission to test.
-
 ---
 
 ## Comparison with Paid Alternatives
@@ -461,7 +335,7 @@ Sift is an open-core, self-hostable toolkit that combines load testing, replay, 
 | **Load testing** | Multi-protocol load generation, profiles, scenarios, SLA/regression gates, local/CI/self-managed distributed runs | Managed global load generation, hosted analytics, collaboration features (vendor-dependent) | Paid SaaS can simplify very large geographically distributed tests; Sift offers strong control and local/CI integration. |
 | **Replay** | Built-in PCAP/HAR replay with pacing, filters, validation | Often part of broader APM/performance platforms or separate tooling | Sift includes replay as a first-class CLI workflow. |
 | **Security scanning** | Integrated scan/pentest/scanner commands with authorization and audit controls | Commercial DAST platforms with larger managed vuln intelligence, enterprise workflows, vendor SLAs/support | Sift is strong for integrated engineering workflows; commercial platforms may offer broader managed coverage/governance. |
-| **Evidence & verification** | VPMP v1 attestations with Merkle-locked samples, offline replay (independent Go, Python and JavaScript verifiers), a transparency log with witness cosigning, signed certificates with revocation/issuer checks, bounty evidence packaging/triage | Not always a primary feature in load-testing products; audit features vary in security products | Sift emphasizes reproducible, tamper-evident run/evidence workflows, and a third party can verify a result without trusting the operator. |
+| **Evidence & verification** | VPMP v1 attestations with Merkle-locked samples, offline replay (independent Go, Python and JavaScript verifiers), a transparency log with witness cosigning, signed certificates with revocation/issuer checks | Not always a primary feature in load-testing products; audit features vary in security products | Sift emphasizes reproducible, tamper-evident run/evidence workflows, and a third party can verify a result without trusting the operator. |
 | **Planning/observability insights** | Digital twin what-if simulation and opt-in host correlation helpers | Capacity planning/observability often provided by separate APM/SRE platforms | Sift provides lightweight, report/evidence-oriented analysis close to test workflows. |
 | **Operations** | Self-hosted dashboard, metrics endpoints, deploy assets (Docker/K8s/systemd) | Hosted dashboards, team management, SSO/RBAC/governance (plan-dependent) | Paid platforms may reduce ops overhead; Sift provides operator control and portability. |
 | **Extensibility** | Open codebase (core), Go API, YAML scenarios, scripts | Vendor SDKs/plugins/integrations vary | Sift is customizable in-repo; paid ecosystems vary in openness and flexibility. |
@@ -484,7 +358,6 @@ Sift is an open-core, self-hostable toolkit that combines load testing, replay, 
 - **kubectl / Helm / Kubernetes cluster:** For Kubernetes/Helm deployments
 - **Chrome/Chromium:** For browser-based pentest/crawl/auth features (`--use-browser`, browser auth flows)
 - **Caddy/nginx/ingress controller/cert-manager:** For TLS termination and hardened external exposure (deployment-dependent)
-- **Ollama (local):** For AI fuzzing gateway features exposed in interactive tools (if used)
 
 ---
 
@@ -740,13 +613,13 @@ These files are useful for packaging/distribution workflows, but availability in
 
 ### Verify Installation and Update on macOS
 
-If you do not see new commands (`simulate`, `xray`, `bounty`) or new dashboard views (**Insights**, **Report**), verify the installed binary and running process:
+If you do not see new commands (`simulate`, `xray`) or new dashboard views (**Insights**, **Report**), verify the installed binary and running process:
 
 ```bash
 # 1) Confirm which binary and version you are running
 which -a sift
 sift version
-sift --help | rg "simulate|xray|bounty"
+sift --help | rg "simulate|xray"
 
 # 2) Rebuild and install latest local build (from repo root)
 cd /path/to/sift
@@ -807,10 +680,6 @@ sift simulate run --model reports/twin/twin-model.json --scenario likely
 # Opt-in host x-ray
 sift xray capabilities
 sift xray collect --allow --interval 2s --duration 30s --out reports/xray.jsonl
-
-# Bounty evidence package
-sift bounty package --report report.md --scope scope.txt --claim claim.json --program "Acme" --out ./pkg
-sift bounty verify --package ./pkg/bounty-package.json --dir ./pkg
 ```
 
 ---
@@ -822,12 +691,12 @@ Run `sift` without arguments in a terminal to open the interactive menu:
 1. **CLI** — Guided/run load test and view report in terminal
 2. **WEB** — Open real-time dashboard in browser
 3. **AUTH** — Certificate, authorization, audit, and verification workflows
-4. **TOOLS** — GitOps reporting, AI fuzzing gateway (Ollama), SIEM/Telegram alerts
+4. **TOOLS** — GitOps reporting
 0. **Quit**
 
 Notes:
 - **WEB** mode opens the dashboard immediately using default or previously saved settings.
-- **TOOLS** options may require external services/credentials (e.g. GitHub token, local Ollama, Telegram bot/chat IDs).
+- **TOOLS** options may require external services/credentials (e.g. a GitHub token).
 
 ---
 
@@ -852,7 +721,6 @@ sift <command> --help
 | `worker` | Distributed worker node |
 | `simulate` | Capacity digital-twin / what-if simulation from Sift reports (**estimates**) |
 | `xray` | Opt-in host observability snapshots and correlation (aggregate, no eBPF loading) |
-| `bounty` | Verifiable bug-bounty/triage evidence package workflow |
 
 ### Individual Security Scanners
 
@@ -885,8 +753,6 @@ sift <command> --help
 
 | Command | Description |
 |---|---|
-| `urlcheck` | Check a suspicious URL/message for phishing/scam signals (local heuristics + RDAP/TLS checks) |
-| `demo-store` | Launch/manage bundled VoltStore demo (subcommands may include `status`, `stop`) |
 | `admin` | Local admin controls (code/status/unlock/lock, depending on configuration) |
 | `help` | Show help |
 | `version` | Show version |
@@ -1105,7 +971,6 @@ If the target answers the load generator with `403`/`401`/`407`/`429` for the ma
 The bundled demo store launched from the dashboard runs with VeriGate protection ON, so it is deliberately in this category. To measure real capacity against it, run the store without protection and audit it again:
 
 ```bash
-sift demo-store -protect=false   # or: curl -X POST localhost:8090/admin/protect -d '{"enabled":false}'
 ```
 
 Run a test and control/view it in dashboard mode:
@@ -1120,9 +985,7 @@ sift run --url https://api.example.com --users 50 --duration 60 --mode dashboard
 ![Dashboard Report View](docs/images/03-report.png)
 
 ### Insights (5th section — New Features)
-![Dashboard Insights — Digital Twin / X-Ray / Bounty](docs/images/02-insights-1.png)
 ![Dashboard Insights — Correlation and Analysis](docs/images/02-insights-2.png)
-![Dashboard Insights — Bounty and Triage Workflows](docs/images/02-insights-3.png)
 
 ### Security Scanners
 ![Dashboard Security Scanners](docs/images/04-security-1.png)
@@ -1141,7 +1004,6 @@ sift run --url https://api.example.com --users 50 --duration 60 --mode dashboard
 - **Insights** view:
   - Digital Twin: load latest run data, fit model, run/simulate scenarios
   - X-Ray: capability detection and correlation helpers
-  - Bounty: manifest validation, full verify-upload (artifact re-hash/replay), and triage status replay
 - Scanner/security panels (OWASP, pentest, crawl, fuzz, subdomains, ports, TLS, JWT, GraphQL, WebSocket, etc.) with **toggle-button options** (e.g. Passive/Intrusive/Dry run) instead of checklists
 - Refined UI interactions/animations (tooltips, running indicators) and improved **Certificate** tab/button styling
 - Operational endpoints: `/healthz`, `/readyz`, `/metrics`
@@ -1273,44 +1135,6 @@ sift xray report --input reports/xray.jsonl --signals signals.json --window 5s -
 
 ---
 
-## Bounty & Triage (`bounty`)
-
-`sift bounty` implements a verifiable, staged bug-bounty/triage evidence workflow.
-
-![Insights — Bounty & Triage](docs/images/02-insights-3.png)
-
-### Commands
-- `package` — build `bounty-package.json` by hashing referenced artifacts
-- `verify` — re-hash package artifacts, check scope, and replay attestation evidence when provided
-- `triage` — append a validated state transition
-- `status` — replay and display current triage state
-
-### Example Workflow
-```bash
-# Create package
-sift bounty package \
-  --report report.md \
-  --scope scope.txt \
-  --claim claim.json \
-  --program "Acme Web" \
-  --out ./pkg
-
-# Verify integrity/scope (attestation replay optional)
-sift bounty verify --package ./pkg/bounty-package.json --dir ./pkg --target https://example.com/search
-
-# Triage state transitions
-sift bounty triage --package ./pkg/bounty-package.json --log triage.jsonl --to submitted --actor alice --role reporter --reason "submitted"
-sift bounty triage --package ./pkg/bounty-package.json --log triage.jsonl --to triaged --actor bob --role triager --reason "confirmed"
-sift bounty status --log triage.jsonl
-```
-
-### Important Semantics
-- Evidence integrity does **not** prove finding validity.
-- `rewarded` is an **audit/workflow state**, not an automatic payment or smart-contract action.
-- Human triage and program policy decisions remain required.
-
----
-
 ## Distributed Mode (Master/Worker)
 
 Sift supports distributed load generation using a master/worker model over gRPC.
@@ -1438,10 +1262,12 @@ References: `docs/VPMP-RFC.md`, `docs/EXPLAINER.md`, `docs/VERIFIER.html`.
 
 Sift includes a bundled demo application (**VoltStore**) and **VeriGate** protection features for demonstration and testing.
 
+The demo lives in `examples/demo_store` (it is not a production `sift`
+subcommand):
+
 ```bash
-sift demo-store
-sift demo-store status
-sift demo-store stop
+make demo-store            # run it
+make demo-store-protect    # run it with VeriGate protection ON
 ```
 
 VeriGate demonstrates protective controls such as:
@@ -1517,7 +1343,6 @@ Refer to the `api` package for supported config/result fields and behavior.
 - Evidence bundles and sidecars (VPMP workflows)
 - Twin model/simulation outputs (`reports/twin/` by default)
 - X-Ray sample/report artifacts
-- Bounty package manifests, verification outputs, and triage logs
 
 ### SLA and Regression Gates
 - SLA thresholds (examples): `--expect-p99-ms`, `--expect-error-rate`, `--expect-min-rps`

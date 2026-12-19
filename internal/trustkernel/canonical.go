@@ -7,8 +7,8 @@ package trustkernel
 // minimal RFC 8259 string escaping (", \, and C0 controls only), and
 // integers only — a float64 has no single textual rendering, so any
 // fractional or exponent notation is rejected rather than normalised.
-// These are exactly the conventions internal/bounty and internal/attest
-// used before consolidation; the bounty golden test pins the bytes.
+// These are exactly the conventions internal/attest used before
+// consolidation; its golden test pins the bytes.
 
 import (
 	"bytes"

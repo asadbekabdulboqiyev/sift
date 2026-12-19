@@ -142,8 +142,6 @@ func interactiveTools(r *bufio.Reader) {
 		fmt.Println("TOOLS - enhancement features:")
 		fmt.Println()
 		fmt.Println("  1) GitOps Rich-Markdown  - post assessment reports to PR/issue comments")
-		fmt.Println("  2) AI Fuzzing Gateway    - generate fuzzing payloads via local Ollama LLM")
-		fmt.Println("  3) SIEM Telegram alerts  - send security alerts to Telegram chat")
 		fmt.Println("  0) Back")
 		fmt.Println()
 
@@ -152,12 +150,6 @@ func interactiveTools(r *bufio.Reader) {
 		case "1", "github":
 			fmt.Println("    GitOps: requires GITHUB_TOKEN env var set in GitHub Actions")
 			fmt.Println("    Will post RichReport to PR/issue comments automatically")
-		case "2", "ai":
-			fmt.Println("    AI Fuzzing: ensure Ollama is running: ollama pull deepseek-coder:1.5b")
-			fmt.Println("    Generates 20 fuzzing payloads for SQLi, XSS, traversal, etc.")
-		case "3", "siem":
-			fmt.Println("    SIEM Telegram: set BOT_TOKEN and CHATID env vars")
-			fmt.Println("    Sends Markdown alerts on HTTP 500, security findings, etc.")
 		case "0", "back":
 			interactivePicker()
 			return

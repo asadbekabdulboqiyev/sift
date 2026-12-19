@@ -81,7 +81,7 @@ var winHandlers = {};
 var clock = 1000;
 var locationStub = { hash: '' };
 
-var counts = { renderHistory: 0, renderGateHistory: 0, renderUrlHistory: 0, certRefreshReset: 0, certLoadLatest: 0, adminStart: 0, adminStop: 0, toast: 0 };
+var counts = { renderHistory: 0, renderGateHistory: 0, certRefreshReset: 0, certLoadLatest: 0, adminStart: 0, adminStop: 0, toast: 0 };
 
 var sandbox = {
   document: documentStub,
@@ -95,7 +95,6 @@ var sandbox = {
   Date: { now: function () { return clock; } },
   renderHistory: function () { counts.renderHistory++; },
   renderGateHistory: function () { counts.renderGateHistory++; },
-  renderUrlHistory: function () { counts.renderUrlHistory++; },
   certRefreshReset: function () { counts.certRefreshReset++; },
   certLoadLatest: function () { counts.certLoadLatest++; },
   adminStart: function () { counts.adminStart++; },
@@ -164,7 +163,7 @@ check(localData.ss_view === 'viewInsights', 'silent does not persist');
 
 // Loaders per view.
 showView('viewHistory');
-check(counts.renderHistory === 1 && counts.renderGateHistory === 1 && counts.renderUrlHistory === 1, 'history loaders fire');
+check(counts.renderHistory === 1 && counts.renderGateHistory === 1, 'history loaders fire');
 showView('viewCertificate');
 check(counts.certRefreshReset === 1 && counts.certLoadLatest === 1, 'certificate loaders fire');
 

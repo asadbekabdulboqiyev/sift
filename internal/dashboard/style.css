@@ -3388,7 +3388,7 @@ html {
 }
 
 /* ==========================================================================
-   INSIGHTS (Digital Twin / X-Ray / Bounty helpers)
+   INSIGHTS (Digital Twin / X-Ray helpers)
    ========================================================================== */
 .ins-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 @media (max-width: 980px) { .ins-cols { grid-template-columns: 1fr; } }
