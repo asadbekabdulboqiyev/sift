@@ -1,9 +1,9 @@
-# Sift v0.20.2
+# Sift v1.0.0-industrial
 
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-0.20.2-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.20.2)
+[![Version](https://img.shields.io/badge/Version-1.0.0-industrial-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v0.20.2)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -196,7 +196,7 @@ In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahea
 
 ---
 
-## What's Included in 0.23.0 (bankfull)
+## What's Included in 1.0.0 (industrial)
 
 **Banking application security & assurance packages**
 
@@ -220,9 +220,24 @@ In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahea
   certificates (PEM or PKCS#12) and OAuth2/OIDC access tokens that refresh on
   401 with rotated refresh-token persistence and single-flight refresh under
   concurrency.
+- **Egress guard rails** (`internal/guard`): air-gapped mode denies external
+  egress at dial time (private ranges only, every block audited to
+  `airgap-audit.jsonl`), and a sliding-window circuit breaker trips on the
+  target's error rate or p99 latency so a failing target aborts the run.
+- **Quorum approvals**: the adversary engine refuses state-changing canaries
+  on a production target without a quorum approval, and
+  `sift quorum split-recovery|recover` provides Shamir break-glass recovery.
 
 **Also in this line (v0.22.0-sovereign)**
 
+- **Adversary emulation**: `sift simulate-attack --target <url> --authorized <ticket>`
+  runs a bounded, non-destructive MITRE ATT&CK kill chain (strict same-host
+  containment, read-only by default, sealed Ed25519 report, optional SIEM
+  dispatch).
+- **YAML race_burst step**: `sift run --config` scenarios can fire a
+  synchronized transfer burst (`type: race_burst`, `race_concurrency`,
+  `race_idempotency_key`); a confirmed double-spend fails the step and feeds
+  the SLA gate.
 - ISO 8583 message engine: `sift iso8583 decode|fuzz`.
 - SOAP/WSDL checks and the synchronized race-spend detector:
   `sift pentest --soap-wsdl <file> --test-race-spend --race-url <url>`.

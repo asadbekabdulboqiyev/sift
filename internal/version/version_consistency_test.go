@@ -45,7 +45,7 @@ func versionFile(t *testing.T) string {
 }
 
 // declaredVersionRe matches the exact pattern the release workflow greps for.
-var declaredVersionRe = regexp.MustCompile(`var (version|Version) = "(0\.[0-9]+\.[0-9]+)"`)
+var declaredVersionRe = regexp.MustCompile(`var (version|Version) = "([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?)"`)
 
 // TestVersionFileIsTheOnlyDeclaredVersion pins the two inputs the release
 // gate reads from the tree: the VERSION file and the version literal in
@@ -54,8 +54,8 @@ func TestVersionFileIsTheOnlyDeclaredVersion(t *testing.T) {
 	root := repoRoot(t)
 	want := versionFile(t)
 
-	if !regexp.MustCompile(`^0\.[0-9]+\.[0-9]+$`).MatchString(want) {
-		t.Fatalf("VERSION = %q, want 0.x.y", want)
+	if !regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.]+)?$`).MatchString(want) {
+		t.Fatalf("VERSION = %q, want MAJOR.MINOR.PATCH[-suffix]", want)
 	}
 
 	found := map[string]string{} // version -> file that declared it
