@@ -296,21 +296,32 @@
     if (!btn) return;
     btn.addEventListener('click', function () {
       if (btn.disabled) return;
+      // While latched the same button is the explicit operator reset.
+      var latched = btn.classList.contains('is-latched');
+      var method = latched ? 'DELETE' : 'POST';
       btn.disabled = true;
       fetch('/api/emergency-stop', {
-        method: 'POST',
+        method: method,
         headers: { 'Accept': 'application/json' },
         credentials: 'same-origin'
       }).then(function (r) {
         if (!r.ok) throw new Error('http ' + r.status);
         return r.json();
       }).then(function (st) {
+        btn.disabled = false;
+        if (latched) {
+          btn.textContent = '■ EMERGENCY STOP';
+          btn.classList.remove('is-latched');
+          btn.title = 'Emergency stop cleared by the operator';
+          return;
+        }
         btn.textContent = '■ STOPPED';
         btn.classList.add('is-latched');
-        if (st && st.circuit && st.circuit.reason) btn.title = 'Circuit open: ' + st.circuit.reason;
+        btn.title = 'Latched. Click again to reset.';
+        if (st && st.circuit && st.circuit.reason) btn.title = 'Circuit open: ' + st.circuit.reason + ' (click to reset)';
       }).catch(function () {
         btn.disabled = false;
-        btn.textContent = '■ EMERGENCY STOP';
+        btn.textContent = latched ? '■ STOPPED' : '■ EMERGENCY STOP';
         btn.title = 'Emergency stop failed: the dashboard did not confirm it';
       });
     });

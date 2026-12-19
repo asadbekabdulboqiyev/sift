@@ -334,6 +334,16 @@ var secretArgvFlags = map[string]bool{
 	"--mtls-p12-pass":        true,
 	"--mtls-key":             true,
 	"--mtls-p12":             true,
+	// Scanner credentials: any of these can carry a bearer token, a session
+	// cookie or a password, so none may reach the audit trail verbatim.
+	"--auth-a":          true,
+	"--auth-b":          true,
+	"--auth-pass":       true,
+	"--auth-cookie":     true,
+	"--auth-header":     true,
+	"--soap-auth-value": true,
+	// Key material paths.
+	"--bundle-key": true,
 }
 
 // RedactArgv masks the value of every secret-bearing flag in argv before the

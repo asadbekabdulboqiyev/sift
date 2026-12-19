@@ -46,7 +46,13 @@ func TestEmergencyStopHandlers(t *testing.T) {
 		t.Fatalf("circuit body = %s (%v)", rec.Body.String(), err)
 	}
 
-	guard.ResetEmergencyStop()
+	// DELETE clears the latch through the API (operator decision) and lets
+	// traffic resume (the circuit is reset too).
+	rec = httptest.NewRecorder()
+	s.handleEmergencyStop(rec, httptest.NewRequest(http.MethodDelete, "/api/emergency-stop", nil))
+	if rec.Code != http.StatusOK || guard.EmergencyLatched() || guard.CircuitTripped() {
+		t.Fatalf("reset: %d latched=%v tripped=%v", rec.Code, guard.EmergencyLatched(), guard.CircuitTripped())
+	}
 	rec = httptest.NewRecorder()
 	s.handleCircuit(rec, httptest.NewRequest(http.MethodGet, "/api/circuit", nil))
 	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil || st.Latched {

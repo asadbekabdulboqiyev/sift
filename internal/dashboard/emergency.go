@@ -28,18 +28,27 @@ func currentEmergencyState() emergencyState {
 	}
 }
 
-// handleEmergencyStop trips the kill switch (POST only).
+// handleEmergencyStop trips the kill switch (POST) or clears it (DELETE).
+// Clearing is an explicit operator decision: it also resets the process
+// circuit breaker, which the stop tripped, so traffic can resume.
 func (s *Server) handleEmergencyStop(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.Header().Set("Allow", http.MethodPost)
-		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+	if r.Method != http.MethodPost && r.Method != http.MethodDelete {
+		w.Header().Set("Allow", "POST, DELETE")
+		http.Error(w, "POST or DELETE required", http.StatusMethodNotAllowed)
 		return
 	}
 	if !sameOrigin(r) {
 		http.Error(w, "cross-origin requests are not allowed", http.StatusForbidden)
 		return
 	}
-	guard.EmergencyStop()
+	if r.Method == http.MethodDelete {
+		guard.ResetEmergencyStop()
+		if c := guard.CurrentCircuit(); c != nil {
+			c.Reset()
+		}
+	} else {
+		guard.EmergencyStop()
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, currentEmergencyState())
