@@ -443,6 +443,11 @@ func buildStyledCertPDFWithOptions(c *Certificate, seal []byte, fixSealPageBreak
 	if c == nil {
 		return nil, fmt.Errorf("certificate: no certificate to render")
 	}
+	// v6 has its own institutional sheet (pdf_v6.go). v1-v5 keep the layout
+	// below byte for byte: their printed copies are sealed documents.
+	if c.Version == VersionV6 {
+		return buildStyledCertV6PDF(c, seal)
+	}
 	a := c.Assessment
 	p := NewPDF().EnableStyled()
 	if seal != nil {
