@@ -124,7 +124,7 @@ type Assertion struct {
 // Step is one request (or one conditional branch) in a scenario.
 type Step struct {
 	Name       string            `yaml:"name" json:"name"`
-	Type       string            `yaml:"type" json:"type"` // http (default) | http3 | ws | grpc | grpc-stream | tcp | udp | if
+	Type       string            `yaml:"type" json:"type"` // http (default) | http3 | ws | grpc | grpc-stream | tcp | udp | if | race_burst
 	Method     string            `yaml:"method" json:"method"`
 	URL        string            `yaml:"url" json:"url"`
 	Headers    map[string]string `yaml:"headers" json:"headers"`
@@ -134,11 +134,13 @@ type Step struct {
 	Timeout    int               `yaml:"timeout" json:"timeout"`
 
 	// Protocol-specific options (all optional; empty keeps protocol defaults).
-	FrameType     string `yaml:"frame_type" json:"frame_type"`         // ws: text (default) | binary
-	GrpcMethod    string `yaml:"grpc_method" json:"grpc_method"`       // grpc: "/pkg.Service/Method"; empty = health check
-	GrpcStream    bool   `yaml:"grpc_stream" json:"grpc_stream"`       // grpc: client-streaming RPC (body lines → SendMsg, then RecvMsg)
-	AwaitResponse bool   `yaml:"await_response" json:"await_response"` // udp: wait for a reply and measure RTT
-	Session       bool   `yaml:"session" json:"session"`               // ws|tcp: keep one persistent connection per virtual user
+	FrameType          string `yaml:"frame_type" json:"frame_type"`                     // ws: text (default) | binary
+	GrpcMethod         string `yaml:"grpc_method" json:"grpc_method"`                   // grpc: "/pkg.Service/Method"; empty = health check
+	GrpcStream         bool   `yaml:"grpc_stream" json:"grpc_stream"`                   // grpc: client-streaming RPC (body lines → SendMsg, then RecvMsg)
+	AwaitResponse      bool   `yaml:"await_response" json:"await_response"`             // udp: wait for a reply and measure RTT
+	Session            bool   `yaml:"session" json:"session"`                           // ws|tcp: keep one persistent connection per virtual user
+	RaceConcurrency    int    `yaml:"race_concurrency" json:"race_concurrency"`         // race_burst: parallel transfer requests (default 8)
+	RaceIdempotencyKey string `yaml:"race_idempotency_key" json:"race_idempotency_key"` // race_burst: Idempotency-Key reused across the burst
 
 	// Control-flow (all optional; zero values keep the documented defaults).
 	ThinkTime    float64 `yaml:"think_time" json:"think_time"`         // seconds to pause after this step (0.1 = 100ms)
@@ -549,9 +551,13 @@ func normalizeStep(st *Step, depth int) error {
 		st.GrpcStream = true
 	}
 	switch st.Type {
+	case "race_burst":
+		if st.Method == "" {
+			st.Method = "POST"
+		}
 	case "http", "http3", "ws", "grpc", "tcp", "udp", "if":
 	default:
-		return fmt.Errorf("step %q: unsupported type %q (use http, http3, ws, grpc, grpc-stream, tcp, udp, if)", st.Name, st.Type)
+		return fmt.Errorf("step %q: unsupported type %q (use http, http3, ws, grpc, grpc-stream, tcp, udp, if, race_burst)", st.Name, st.Type)
 	}
 	if st.GrpcStream && st.Type != "grpc" {
 		return fmt.Errorf("step %q: grpc_stream is only valid on grpc steps", st.Name)

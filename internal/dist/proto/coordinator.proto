@@ -167,6 +167,8 @@ message Step {
   string stop_on_status = 20;   // "4xx"|"5xx"|"2xx"|exact code: halt run
   string condition = 21;        // type:if condition expression
   repeated Step steps = 22;     // nested steps for type:if branches
+  int32 race_concurrency = 23;  // race_burst: parallel transfer requests
+  string race_idempotency_key = 24; // race_burst: Idempotency-Key reused across the burst
 }
 
 message Extract {

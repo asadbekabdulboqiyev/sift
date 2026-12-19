@@ -330,25 +330,27 @@ func ScenarioToProto(sc *config.Scenario) *distproto.Scenario {
 // carried: the worker re-derives them in Normalize.
 func stepToProto(s config.Step) *distproto.Step {
 	step := &distproto.Step{
-		Name:          s.Name,
-		Type:          s.Type,
-		Method:        s.Method,
-		Url:           s.URL,
-		Headers:       s.Headers,
-		Body:          s.Body,
-		Timeout:       int32(s.Timeout), // #nosec G115 -- configuration/protocol values are within expected int32 range
-		FrameType:     s.FrameType,
-		GrpcMethod:    s.GrpcMethod,
-		GrpcStream:    s.GrpcStream,
-		AwaitResponse: s.AwaitResponse,
-		Session:       s.Session,
-		ThinkTime:     s.ThinkTime,
-		SkipOnError:   s.SkipOnError,
-		OnError:       s.OnError,
-		Retries:       int32(s.Retries), // #nosec G115 -- configuration/protocol values are within expected int32 range
-		RetryBackoff:  s.RetryBackoff,
-		StopOnStatus:  s.StopOnStatus,
-		Condition:     s.Condition,
+		Name:               s.Name,
+		Type:               s.Type,
+		Method:             s.Method,
+		Url:                s.URL,
+		Headers:            s.Headers,
+		Body:               s.Body,
+		Timeout:            int32(s.Timeout), // #nosec G115 -- configuration/protocol values are within expected int32 range
+		FrameType:          s.FrameType,
+		GrpcMethod:         s.GrpcMethod,
+		GrpcStream:         s.GrpcStream,
+		AwaitResponse:      s.AwaitResponse,
+		Session:            s.Session,
+		RaceConcurrency:    int32(s.RaceConcurrency), // #nosec G115 -- configuration/protocol values are within expected int32 range
+		RaceIdempotencyKey: s.RaceIdempotencyKey,
+		ThinkTime:          s.ThinkTime,
+		SkipOnError:        s.SkipOnError,
+		OnError:            s.OnError,
+		Retries:            int32(s.Retries), // #nosec G115 -- configuration/protocol values are within expected int32 range
+		RetryBackoff:       s.RetryBackoff,
+		StopOnStatus:       s.StopOnStatus,
+		Condition:          s.Condition,
 	}
 	for _, ext := range s.Extract {
 		step.Extract = append(step.Extract, &distproto.Extract{
@@ -419,25 +421,27 @@ func stepFromProto(s *distproto.Step) config.Step {
 		return config.Step{}
 	}
 	step := config.Step{
-		Name:          s.Name,
-		Type:          s.Type,
-		Method:        s.Method,
-		URL:           s.Url,
-		Headers:       s.Headers,
-		Body:          s.Body,
-		Timeout:       int(s.Timeout),
-		FrameType:     s.FrameType,
-		GrpcMethod:    s.GrpcMethod,
-		GrpcStream:    s.GrpcStream,
-		AwaitResponse: s.AwaitResponse,
-		Session:       s.Session,
-		ThinkTime:     s.ThinkTime,
-		SkipOnError:   s.SkipOnError,
-		OnError:       s.OnError,
-		Retries:       int(s.Retries),
-		RetryBackoff:  s.RetryBackoff,
-		StopOnStatus:  s.StopOnStatus,
-		Condition:     s.Condition,
+		Name:               s.Name,
+		Type:               s.Type,
+		Method:             s.Method,
+		URL:                s.Url,
+		Headers:            s.Headers,
+		Body:               s.Body,
+		Timeout:            int(s.Timeout),
+		FrameType:          s.FrameType,
+		GrpcMethod:         s.GrpcMethod,
+		GrpcStream:         s.GrpcStream,
+		AwaitResponse:      s.AwaitResponse,
+		Session:            s.Session,
+		RaceConcurrency:    int(s.RaceConcurrency),
+		RaceIdempotencyKey: s.RaceIdempotencyKey,
+		ThinkTime:          s.ThinkTime,
+		SkipOnError:        s.SkipOnError,
+		OnError:            s.OnError,
+		Retries:            int(s.Retries),
+		RetryBackoff:       s.RetryBackoff,
+		StopOnStatus:       s.StopOnStatus,
+		Condition:          s.Condition,
 	}
 	for _, ext := range s.Extract {
 		step.Extract = append(step.Extract, config.Extract{

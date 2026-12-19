@@ -197,6 +197,7 @@ github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulbo
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/http3
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/metrics
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/otel
+github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/scanner/racespend
 github.com/asadbekabdulboqiyev/sift/internal/evidence -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/evidence -> github.com/asadbekabdulboqiyev/sift/internal/config
 github.com/asadbekabdulboqiyev/sift/internal/evidence -> github.com/asadbekabdulboqiyev/sift/internal/engine

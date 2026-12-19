@@ -582,6 +582,8 @@ func (e *Engine) runStepForUser(ctx context.Context, step config.Step, vars map[
 		res, body = e.http3ClientForUser(userIndex, ctx, fullURL, step, vars, timeout)
 	case "tcp", "udp":
 		res, body = e.rawClientForUser(userIndex, ctx, step.Type, fullURL, step, vars, timeout)
+	case "race_burst":
+		res, body = e.raceBurstStep(ctx, fullURL, step, vars, timeout)
 	default:
 		res, body = e.httpClientForUser(userIndex, ctx, fullURL, step, vars, timeout)
 	}

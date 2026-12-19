@@ -1191,17 +1191,19 @@ type Step struct {
 	// Control-flow and protocol fields below mirror internal/config.Step
 	// (added 2026-12-08: fleet runs previously dropped them silently).
 	// All additive proto3 fields; older workers ignore them.
-	GrpcStream    bool    `protobuf:"varint,14,opt,name=grpc_stream,json=grpcStream,proto3" json:"grpc_stream,omitempty"`        // grpc: client-streaming RPC
-	ThinkTime     float64 `protobuf:"fixed64,15,opt,name=think_time,json=thinkTime,proto3" json:"think_time,omitempty"`          // seconds to pause after this step
-	SkipOnError   bool    `protobuf:"varint,16,opt,name=skip_on_error,json=skipOnError,proto3" json:"skip_on_error,omitempty"`   // skip when the previous step errored
-	OnError       string  `protobuf:"bytes,17,opt,name=on_error,json=onError,proto3" json:"on_error,omitempty"`                  // "continue" | "stop" (default stop)
-	Retries       int32   `protobuf:"varint,18,opt,name=retries,proto3" json:"retries,omitempty"`                                // extra attempts on failure
-	RetryBackoff  float64 `protobuf:"fixed64,19,opt,name=retry_backoff,json=retryBackoff,proto3" json:"retry_backoff,omitempty"` // seconds between retries
-	StopOnStatus  string  `protobuf:"bytes,20,opt,name=stop_on_status,json=stopOnStatus,proto3" json:"stop_on_status,omitempty"` // "4xx"|"5xx"|"2xx"|exact code: halt run
-	Condition     string  `protobuf:"bytes,21,opt,name=condition,proto3" json:"condition,omitempty"`                             // type:if condition expression
-	Steps         []*Step `protobuf:"bytes,22,rep,name=steps,proto3" json:"steps,omitempty"`                                     // nested steps for type:if branches
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	GrpcStream         bool    `protobuf:"varint,14,opt,name=grpc_stream,json=grpcStream,proto3" json:"grpc_stream,omitempty"`                          // grpc: client-streaming RPC
+	ThinkTime          float64 `protobuf:"fixed64,15,opt,name=think_time,json=thinkTime,proto3" json:"think_time,omitempty"`                            // seconds to pause after this step
+	SkipOnError        bool    `protobuf:"varint,16,opt,name=skip_on_error,json=skipOnError,proto3" json:"skip_on_error,omitempty"`                     // skip when the previous step errored
+	OnError            string  `protobuf:"bytes,17,opt,name=on_error,json=onError,proto3" json:"on_error,omitempty"`                                    // "continue" | "stop" (default stop)
+	Retries            int32   `protobuf:"varint,18,opt,name=retries,proto3" json:"retries,omitempty"`                                                  // extra attempts on failure
+	RetryBackoff       float64 `protobuf:"fixed64,19,opt,name=retry_backoff,json=retryBackoff,proto3" json:"retry_backoff,omitempty"`                   // seconds between retries
+	StopOnStatus       string  `protobuf:"bytes,20,opt,name=stop_on_status,json=stopOnStatus,proto3" json:"stop_on_status,omitempty"`                   // "4xx"|"5xx"|"2xx"|exact code: halt run
+	Condition          string  `protobuf:"bytes,21,opt,name=condition,proto3" json:"condition,omitempty"`                                               // type:if condition expression
+	Steps              []*Step `protobuf:"bytes,22,rep,name=steps,proto3" json:"steps,omitempty"`                                                       // nested steps for type:if branches
+	RaceConcurrency    int32   `protobuf:"varint,23,opt,name=race_concurrency,json=raceConcurrency,proto3" json:"race_concurrency,omitempty"`           // race_burst: parallel transfer requests
+	RaceIdempotencyKey string  `protobuf:"bytes,24,opt,name=race_idempotency_key,json=raceIdempotencyKey,proto3" json:"race_idempotency_key,omitempty"` // race_burst: Idempotency-Key reused across the burst
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Step) Reset() {
@@ -1386,6 +1388,20 @@ func (x *Step) GetSteps() []*Step {
 		return x.Steps
 	}
 	return nil
+}
+
+func (x *Step) GetRaceConcurrency() int32 {
+	if x != nil {
+		return x.RaceConcurrency
+	}
+	return 0
+}
+
+func (x *Step) GetRaceIdempotencyKey() string {
+	if x != nil {
+		return x.RaceIdempotencyKey
+	}
+	return ""
 }
 
 type Extract struct {
@@ -2907,7 +2923,7 @@ const file_internal_dist_proto_coordinator_proto_rawDesc = "" +
 	"keep_alive\x18\v \x01(\bR\tkeepAlive\x12\x1d\n" +
 	"\n" +
 	"target_rps\x18\f \x01(\x05R\ttargetRps\x12'\n" +
-	"\x0ftls_fingerprint\x18\r \x01(\tR\x0etlsFingerprint\"\x88\x06\n" +
+	"\x0ftls_fingerprint\x18\r \x01(\tR\x0etlsFingerprint\"\xe5\x06\n" +
 	"\x04Step\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x16\n" +
@@ -2937,7 +2953,9 @@ const file_internal_dist_proto_coordinator_proto_rawDesc = "" +
 	"\rretry_backoff\x18\x13 \x01(\x01R\fretryBackoff\x12$\n" +
 	"\x0estop_on_status\x18\x14 \x01(\tR\fstopOnStatus\x12\x1c\n" +
 	"\tcondition\x18\x15 \x01(\tR\tcondition\x12%\n" +
-	"\x05steps\x18\x16 \x03(\v2\x0f.sift.dist.StepR\x05steps\x1a:\n" +
+	"\x05steps\x18\x16 \x03(\v2\x0f.sift.dist.StepR\x05steps\x12)\n" +
+	"\x10race_concurrency\x18\x17 \x01(\x05R\x0fraceConcurrency\x120\n" +
+	"\x14race_idempotency_key\x18\x18 \x01(\tR\x12raceIdempotencyKey\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"E\n" +

@@ -643,3 +643,24 @@ func TestNormalizeStepProfileRejectsBadPlan(t *testing.T) {
 		})
 	}
 }
+
+// TestRaceBurstStepNormalizes keeps the new step type in the documented set
+// and defaults its method to POST.
+func TestRaceBurstStepNormalizes(t *testing.T) {
+	sc := &Scenario{
+		Name:    "race",
+		BaseURL: "http://127.0.0.1:1",
+		Profile: Profile{Type: ProfileSteady, Users: 1, Duration: 1},
+		Steps: []Step{{
+			Name: "burst", Type: "race_burst", URL: "/transfer",
+			Body: `{"amount":1}`, RaceConcurrency: 4, RaceIdempotencyKey: "k1",
+		}},
+	}
+	if err := sc.Normalize(); err != nil {
+		t.Fatalf("Normalize: %v", err)
+	}
+	st := sc.Steps[0]
+	if st.Type != "race_burst" || st.Method != "POST" || st.RaceConcurrency != 4 || st.RaceIdempotencyKey != "k1" {
+		t.Fatalf("step = %+v", st)
+	}
+}
