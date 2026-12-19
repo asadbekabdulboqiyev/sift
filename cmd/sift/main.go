@@ -23,7 +23,7 @@ var knownCommands = []string{
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan",
 	"authorize", "audit", "healthcheck", "keygen", "trust", "verify", "certificate", "audit360", "urlcheck", "admin",
-	"baseline", "translog", "issuer", "quorum", "intel", "iso8583",
+	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack",
 	"test", "secure", "evidence", // alias groups; see commandGroups
 	"help", "version",
 }
@@ -189,6 +189,9 @@ func main() {
 		case "iso8583":
 			cmdISO8583()
 			return
+		case "simulate-attack":
+			cmdSimulateAttack()
+			return
 		case "admin":
 			cmdAdmin()
 			return
@@ -330,6 +333,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    quorum      M-of-N cryptographic approval: request|approve|status|list
    intel       Signed offline intelligence bundles: import
    iso8583     ISO 8583 card-switch message engine: decode|fuzz
+   simulate-attack  Bounded, non-destructive adversary emulation with a sealed report
    admin       Local admin area: code, status, unlock/lock the bypass switch
    help        Show this help
    version     Show version
