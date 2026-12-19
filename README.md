@@ -26,6 +26,8 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 - [Start here](#start-here)
 - [Overview](#overview)
 - [Key Capabilities](#key-capabilities)
+- [What's Included in 1.1.0 (institutional)](#whats-included-in-110-institutional)
+- [What's Included in 1.0.0 (industrial)](#whats-included-in-100-industrial)
 - [What's Included in 0.20.2](#whats-included-in-0202)
 - [What's Included on the one-flow branch (unreleased)](#whats-included-on-the-one-flow-branch-unreleased)
 - [What's Included in 0.20.1](#whats-included-in-0201)
@@ -173,6 +175,43 @@ Measured with `scripts/bench-compare.sh` (fresh demo server per repetition, cool
 In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahead of k6 and ~30x ahead of Locust. Methodology and history: `docs/BENCHMARKS.md`.
 
 ---
+
+## What's Included in 1.1.0 (institutional)
+
+**Inline protection, institutional evidence and the CISO console.** The
+institutional release turns Sift from a pre-deployment verifier into a runtime
+guard as well, and rebuilds the console around the institutional operator:
+
+- **Inline API protection gateway (`sift shield`)**: a reverse proxy in front
+  of a bank API that refuses synchronized race-spend bursts (`429`), blocks
+  SQLi, SSTI, XXE, path traversal, forged `alg:none` JWTs and mass assignment
+  (`403`), records every event in the hash-chained audit trail and dispatches
+  it to the configured SIEM sink.
+- **Deception modes**: `--mode mirror` (a zero-risk shadow tap that answers
+  `202` and never dials the upstream) and `--gluttony` (a stateless decoy
+  honeypot), with bounded LRU bans, Ed25519-signed forensic receipts and a
+  7-policy inspection set.
+- **Zero-config audit autopilot (`sift audit <url>`)**: read-only BAS,
+  BOLA/business-logic probes and a bounded load check under the circuit
+  breaker, emitted as a complete `ss-cert/v6` bundle (JSON + A4 PKCS#7 PDF +
+  W3C VC) under the same authorization gate as every assessment.
+- **Workspace role cards**: *The Institution* (Institutional Banking) and
+  *The Operator* (Standalone Engineering) as collectible vertical cards, opened
+  with the top-left trigger, `Alt+M` or on first launch; the choice persists
+  `ss_mode`/`ss_vibe` and shifts the console accent tokens. The posture only
+  changes what is shown - every security gate stays armed in both.
+- **Institutional CISO Overview**: assurance, verification, inline gateway and
+  governance posture cards, one inline assessment bar and a structured audit
+  stream fed by the certificate history, the shield counters, the circuit
+  state and live BAS stages, with one-click `ss-cert/v6` PDF generation.
+- **`ss-cert/v6` PDF rebuilt**: one authoritative header, the full regulatory
+  compliance matrix with coloured PASS/FAIL/NOT_TESTED cells, the complete
+  cryptographic provenance / PKCS#7 seal with a centred QR caption, and
+  word-wrapped cells - no truncated strings, no border overflow, balanced A4
+  pages.
+
+The per-change list is in [CHANGELOG.md](CHANGELOG.md) and the signed release
+is [v1.1.0-institutional](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.1.0-institutional).
 
 ## What's Included in 1.0.0 (industrial)
 
