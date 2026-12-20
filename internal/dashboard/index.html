@@ -261,6 +261,55 @@
     <div class="fleet-out" id="fleetOut" role="status" aria-live="polite"></div>
   </section>
 
+  <!-- Bank Service Topology & Attack Graph: pure SVG fed by the fleet, shield
+       and BAS feeds. Clicking a node opens the inspector drawer with its
+       evidence, the auto-generated virtual patch and code remediation tabs. -->
+  <section class="card topo-card bank-only" id="topoCard" aria-labelledby="topoTitle">
+    <div class="topo-head">
+      <div>
+        <p class="page-kicker">Attack surface</p>
+        <h2 class="topo-title" id="topoTitle">Bank Service Topology &amp; Attack Graph</h2>
+        <p class="topo-sub">External and mirrored traffic flows through the Gluttony Shield gateway into every bank service. Node health is evidence from the fleet, shield and BAS feeds; a node with no evidence stays neutral, never a fabricated pass.</p>
+      </div>
+      <div class="topo-legend" aria-label="Health legend">
+        <span class="topo-key pass">PASS</span>
+        <span class="topo-key warn">WARN</span>
+        <span class="topo-key crit">CRITICAL</span>
+        <span class="topo-key shielded">SHIELDED</span>
+      </div>
+    </div>
+    <div class="topo-body" id="topoBody">
+      <div class="topo-canvas-wrap">
+        <svg class="topo-svg" id="topoSvg" viewBox="0 0 800 400" role="img" aria-label="Bank service topology and attack graph: external traffic, the shield gateway, five bank services and the WebSocket stream">
+          <g id="topoEdges"></g>
+          <g id="topoNodes"></g>
+        </svg>
+      </div>
+      <aside class="topo-inspector" id="topoInspector" aria-live="polite" hidden>
+        <div class="topo-inspector-head">
+          <div>
+            <div class="topo-inspector-kicker" id="topoInspKicker">Node</div>
+            <h3 class="topo-inspector-title" id="topoInspTitle">Service</h3>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="topoInspClose" aria-label="Close the node inspector">Close</button>
+        </div>
+        <div class="topo-insp-status" id="topoInspStatus">&mdash;</div>
+        <ul class="topo-insp-evidence" id="topoInspEvidence"></ul>
+        <div class="topo-insp-block">
+          <div class="topo-insp-sub">Auto-generated virtual patch</div>
+          <div class="topo-mini-tabs" id="topoVirtualTabs" role="tablist" aria-label="Virtual patch language"></div>
+          <pre class="topo-code" id="topoVirtualCode">Select a node to generate its patch.</pre>
+        </div>
+        <div class="topo-insp-block">
+          <div class="topo-insp-sub">Code remediation</div>
+          <div class="topo-mini-tabs" id="topoCodeTabs" role="tablist" aria-label="Code remediation language"></div>
+          <pre class="topo-code" id="topoCode">Select a node to generate its patch.</pre>
+        </div>
+      </aside>
+    </div>
+    <div class="topo-out" id="topoOut" role="status" aria-live="polite"></div>
+  </section>
+
   <section class="card diagnostics-card" aria-labelledby="diagnosticsTitle">
     <div class="card-head">
       <div>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-LXAOHY+H1WfGFMMdl9/fZhYc6tKil3CMqdRf7tVvEBA='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-4gNl75wmXqUjQNdMdYR0gIgTzxEcgbpQCgjmYVIfPL8='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
 <meta http-equiv="Referrer-Policy" content="no-referrer">
 <title>Sift Trust Portal — Cryptographic Verifier</title>
 <meta name="description" content="A zero-backend, offline verifier for Sift VPMP v1 certificates: canonical SHA-256 digest, Ed25519 signature, RFC 6962 Merkle proofs and trust pinning, entirely in your browser.">
@@ -825,7 +825,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     </div>
     <div class="colophon-hashes">
       <span><span data-i18n="footer.module">Verifier module SHA-256</span>: <code>a98008be0aa72fa05e16cda1bf6b25d2272658df00a778cb1f4054c4c6dfca9f</code></span>
-      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>869a212ab142248309475d60415ba698c51989888075e143203c581a25904bea</code></span>
+      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>a41bdc5701434eaf6d27c0ace8f9def3e7bfc2f117dfc0ae8de798395df1ce1d</code></span>
     </div>
   </footer>
 
@@ -13953,7 +13953,7 @@ const FINDING_FIELDS = [
   ['id', 'str'], ['severity', 'str'], ['title', 'str'], ['evidence', 'str', true],
   ['url', 'str', true], ['category', 'str', true], ['parameter', 'str', true], ['cwe', 'str', true],
   ['confidence', 'str', true], ['impact', 'str', true], ['remediation', 'str', true],
-  ['poc', 'str', true], ['references', 'strings', true],
+  ['poc', 'str', true], ['references', 'strings', true], ['remediation_summary', 'str', true],
 ];
 const COMPLIANCE_FIELDS = [
   ['framework', 'str'], ['id', 'str'], ['title', 'str'], ['status', 'str'],

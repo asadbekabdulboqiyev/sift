@@ -22,7 +22,7 @@ var knownCommands = []string{
 	"pentest", "simulate", "xray",
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan",
-	"authorize", "audit", "healthcheck", "doctor", "keygen", "trust", "verify", "certificate", "audit360", "admin",
+	"authorize", "audit", "healthcheck", "doctor", "keygen", "trust", "verify", "certificate", "remediate", "audit360", "admin",
 	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack", "shield",
 	"test", "secure", "evidence", "protect", // alias groups; see commandGroups
 	"help", "version",
@@ -165,6 +165,9 @@ func main() {
 			return
 		case "certificate":
 			cmdCertificate()
+			return
+		case "remediate":
+			cmdRemediate()
 			return
 		case "baseline":
 			cmdBaseline()
@@ -323,6 +326,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    verify      Verify a Sift (vpmp/v1) evidence bundle
    baseline    Signed golden-run baselines + CI drift gate (save|check|list|verify)
    certificate Issue/verify an Ed25519-signed security assessment certificate
+   remediate   Map report findings to virtual patches and Go/Java/Node/Python fixes
    audit360    Verify or gate a sealed Sift 360° audit report (verify|gate)
    healthcheck Probe a URL and report whether it is healthy (2xx)
    doctor      Pre-flight bank deployment diagnostics (limits, keys, clock, services)

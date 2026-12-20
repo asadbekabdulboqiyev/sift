@@ -13,10 +13,12 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner/graphql"
+	"github.com/asadbekabdulboqiyev/sift/internal/scanner/wssec"
 )
 
 // runAuditBankingSuite returns the stage's findings and whether it ran.
@@ -64,6 +66,22 @@ func runAuditBankingSuite(ctx context.Context, target string, client *http.Clien
 			}
 			if len(rep.Matches) > 0 {
 				fmt.Fprintf(os.Stderr, "          DLP: %d match(es) in the target response\n", len(rep.Matches))
+			}
+		}
+	}
+	if wsURL, werr := wsTarget(target); werr == nil {
+		if rep, werr := wssec.Scan(ctx, wssec.Config{TargetURL: wsURL, Client: client, Timeout: 5 * time.Second}); werr == nil {
+			ran = true
+			for _, f := range rep.Findings {
+				out = append(out, certificate.Finding{
+					ID:          "WS-" + strings.ToUpper(strings.ReplaceAll(f.ID, "-", "_")),
+					Severity:    normalizeSeverity(f.Severity),
+					Title:       f.Title,
+					Evidence:    f.Evidence,
+					CWE:         f.CWE,
+					Confidence:  "high",
+					Remediation: "bind the WebSocket handshake to the authenticated session (Origin allow-list plus a CSRF/token check), authorize every frame server-side, validate and bound frame payloads",
+				})
 			}
 		}
 	}

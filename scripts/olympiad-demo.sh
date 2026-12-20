@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # olympiad-demo.sh - one self-contained, 100% offline demo of the
-# v1.2.1-hardened stack. No third-party network access is required: every
+# v2.0.0-sovereign stack. No third-party network access is required: every
 # binary is built from this checkout and every service is local.
 #
 # It shows, in order:

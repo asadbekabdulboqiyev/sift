@@ -5,6 +5,48 @@ All notable changes to Sift are documented here. This file follows
 versioning. Entries are taken from git tags and commit history; nothing here is
 a promise of future work.
 
+## [2.0.0-sovereign] - 2026-12-20
+
+The sovereign release: Sift now turns every finding into protection and a fix.
+Three architectural capabilities, built from the Go stdlib and existing
+internal packages - no new external modules.
+
+### Added
+
+- **Automated virtual-patch & multi-language remediation engine
+  (`internal/remediate`).** Eight finding classes (BOLA/IDOR, double-spend
+  race, GraphQL batching, PCI-DSS PAN/PINFL, JWT/FAPI, SQLi/SSTI/XXE, SOAP,
+  missing security headers) each map to three instant virtual patches (Sift
+  Shield policy, Nginx location/header rule, Envoy RBAC/rate-limit filter) and
+  four secure code patches (Go, Java Spring Boot, Node.js Express, Python
+  FastAPI). Exposed as `sift remediate <report.json> [--lang ...]`, embedded in
+  the pentest report JSON and rendered as an HTML drawer, carried by the audit
+  certificate JSON (`remediation_summary` per finding) and printed in the
+  `ss-cert/v6` PDF Findings Annex. The summary is generated at seal time and is
+  part of the signed payload; certificates sealed before the field existed
+  render and verify byte-identically.
+- **WebSocket banking security & CSWSH fuzzer (`internal/scanner/wssec`).**
+  Pure-stdlib RFC 6455 handshake and frame codec: forged cross-origin Origin
+  handshake detection (CSWSH, with and without auth), unauthenticated and
+  privileged frame subscriptions, frame injection, and a bounded burst
+  rate-limit probe. Every frame and payload is bounded, evidence is redacted,
+  and hostile server frames (masked, reserved opcode, oversized control frame,
+  truncated, invalid UTF-8, oversized payload) close with a protocol error
+  instead of panicking. Wired into `sift pentest --test-ws` and the
+  `sift audit` banking stage.
+- **Interactive bank topology & attack kill-chain graph (dashboard).** A
+  pure-SVG graph of External/Mirrored traffic -> Gluttony Shield gateway ->
+  the five bank microservices + WebSocket stream, coloured from
+  `/api/fleet/status`, `/api/shield/status` and the sealed BAS report. The node
+  inspector shows evidence, the auto-generated virtual patch (Shield/Envoy)
+  and code remediation tabs (Go/Java/Node/Python/Nginx) from the new
+  `GET /api/remediate` endpoint.
+
+### Changed
+
+- Version `2.0.0-sovereign` across `VERSION`, the README badge, the winget
+  manifests, the coordinator and the demo script.
+
 ## [1.2.1-hardened] - 2026-12-20
 
 The hardening release: the two role seats are now distinct workspaces, `sift

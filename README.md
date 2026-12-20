@@ -1,9 +1,9 @@
-# Sift v1.2.1-hardened
+# Sift v2.0.0-sovereign
 
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-1.2.1-hardened-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.2.1-hardened)
+[![Version](https://img.shields.io/badge/Version-2.0.0-sovereign-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v2.0.0-sovereign)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -26,6 +26,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 - [Start here](#start-here)
 - [Overview](#overview)
 - [Key Capabilities](#key-capabilities)
+- [What's Included in 2.0.0 (sovereign)](#whats-included-in-200-sovereign)
 - [What's Included in 1.2.1 (hardened)](#whats-included-in-121-hardened)
 - [What's Included in 1.2.0 (banking-suite)](#whats-included-in-120-banking-suite)
 - [What's Included in 1.1.0 (institutional)](#whats-included-in-110-institutional)
@@ -86,7 +87,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 
 ## Overview
 
-**Sift** is the **v1.2.1-hardened Banking & Sovereign Security Assurance Platform**: a self-hostable Go toolkit that measures a system under load, attacks it like an adversary, and seals every result into evidence a third party can verify offline.
+**Sift** is the **v2.0.0-sovereign Banking & Sovereign Security Assurance Platform**: a self-hostable Go toolkit that measures a system under load, attacks it like an adversary, and seals every result into evidence a third party can verify offline.
 
 It is built for bank security teams, SOC analysts, QA engineers and auditors who must prove *what was measured, on which target, with which authority, and that nobody edited it afterwards* - on air-gapped networks, with no SaaS dependency.
 
@@ -103,7 +104,7 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 
 ## Key Capabilities
 
-### Sift v1.2.1-hardened
+### Sift v2.0.0-sovereign
 
 #### 1. Unified high-throughput engine
 - **Zero-allocation hot path:** tiered `sync.Pool` response buffers, recycled request header maps, pooled metric samples and pooled buffer wrappers keep steady-state GC pressure flat at 100k+ RPS.
@@ -177,6 +178,39 @@ Measured with `scripts/bench-compare.sh` (fresh demo server per repetition, cool
 In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahead of k6 and ~30x ahead of Locust. Methodology and history: `docs/BENCHMARKS.md`.
 
 ---
+
+## What's Included in 2.0.0 (sovereign)
+
+**The sovereign release: from findings to protection and fixes.** Three
+architectural capabilities, all pure Go stdlib and existing `internal/`
+packages, no new external modules:
+
+- **Automated virtual-patch & multi-language remediation engine
+  (`internal/remediate`).** Every Sift finding class - BOLA/IDOR,
+  double-spend race, GraphQL batching, PCI-DSS PAN/PINFL, JWT/FAPI,
+  SQLi/SSTI/XXE, SOAP and missing security headers - maps to instant virtual
+  patches (**Sift Shield policy**, **Nginx `location`/header rule**, **Envoy
+  RBAC/rate-limit filter**) and to secure code patches in **Go**, **Java
+  (Spring Boot)**, **Node.js (Express)** and **Python (FastAPI)**. It is
+  integrated into the pentest and audit reports (JSON plus an HTML drawer),
+  the `sift remediate <report.json> [--lang ...]` command, and the
+  `ss-cert/v6` PDF Findings Annex (a concise remediation line per finding,
+  never truncated).
+- **WebSocket banking security & CSWSH fuzzer (`internal/scanner/wssec`).**
+  A pure-stdlib RFC 6455 scanner: forged cross-origin `Origin` handshakes
+  (CSWSH) with and without token binding, unauthenticated and privileged
+  frame subscriptions, frame injection, and a bounded message-burst
+  rate-limit probe. Wired into `sift pentest --test-ws` and `sift audit`;
+  hostile server frames (masked, reserved opcodes, oversized control frames,
+  truncated frames, invalid UTF-8) are handled without a panic.
+- **Interactive live bank topology & attack kill-chain graph.** A pure-SVG
+  diagram in the institutional CISO console connects External/Mirrored
+  traffic to the Gluttony Shield gateway and the five bank microservices plus
+  the WebSocket stream. Node health (PASS / WARN / CRITICAL / SHIELDED) comes
+  from `/api/fleet/status`, `/api/shield/status` and the sealed BAS
+  kill-chain; clicking a node opens an inspector with its evidence, the
+  auto-generated virtual patch and code remediation tabs
+  (Go | Java | Node | Python | Nginx) served by `GET /api/remediate`.
 
 ## What's Included in 1.2.1 (hardened)
 
@@ -265,7 +299,7 @@ guard as well, and rebuilds the console around the institutional operator:
   pages.
 
 The per-change list is in [CHANGELOG.md](CHANGELOG.md) and the signed release
-is [v1.2.1-hardened](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.2.1-hardened).
+is [v2.0.0-sovereign](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v2.0.0-sovereign).
 
 ## What's Included in 1.0.0 (industrial)
 
@@ -1039,11 +1073,11 @@ sift pentest --target https://example.com --dry-run
 
 ## Web Dashboard
 
-### Institutional CISO console (v1.2.1-hardened)
+### Institutional CISO console (v2.0.0-sovereign)
 
 The dashboard is the operator console of the platform: a left navigation rail (240 px, collapsible to 64 px), a sticky command bar with the workspace role trigger, the live posture (AIR-GAP, SIGNER, QUORUM, CIRCUIT), the workspace pill, a Dark/Light segmented switch and the EMERGENCY STOP, and a 1440 px workspace grid of KPI cards, split forms and live telemetry.
 
-The workspace role switcher opens from the top-left trigger, with `Alt+M`, or on first launch: two collectible vertical cards (300x440, double-hairline frame, corner indices, inline engraved SVG portraits) present the two postures - **The Institution** (Institutional Banking, Obsidian Navy + Sovereign Gold) and **The Operator** (Standalone Engineering, Carbon Graphite + Cyan-Emerald). Selecting one persists `ss_mode`/`ss_vibe` and shifts the console accent tokens with a 200 ms transition; it also switches the workspace itself - the institutional seat keeps the fleet/governance/certificate cards, the operator seat hides them and moves the direct load runner to the top with its CLI preview and JSON/HTML report export - while every security gate stays armed in both. The Institutional CISO Overview leads with four posture cards (assurance grade, verification suite, inline gateway & circuit, governance & compliance), one inline assessment bar and a monospace audit stream fed by the certificate history, the shield counters and the live BAS stages. The shell keeps every existing panel and binding; the look is Tactical Obsidian Dark or Swiss-Banking Light.
+The workspace role switcher opens from the top-left trigger, with `Alt+M`, or on first launch: two collectible vertical cards (300x440, double-hairline frame, corner indices, inline engraved SVG portraits) present the two postures - **The Institution** (Institutional Banking, Obsidian Navy + Sovereign Gold) and **The Operator** (Standalone Engineering, Carbon Graphite + Cyan-Emerald). Selecting one persists `ss_mode`/`ss_vibe` and shifts the console accent tokens with a 200 ms transition; it also switches the workspace itself - the institutional seat keeps the fleet/governance/certificate cards, the operator seat hides them and moves the direct load runner to the top with its CLI preview and JSON/HTML report export - while every security gate stays armed in both. The Institutional CISO Overview leads with four posture cards (assurance grade, verification suite, inline gateway & circuit, governance & compliance), one inline assessment bar and a monospace audit stream fed by the certificate history, the shield counters and the live BAS stages. The shell keeps every existing panel and binding; the look is Tactical Obsidian Dark or Swiss-Banking Light. The institutional seat also carries the interactive Bank Service Topology & Attack Graph: a pure-SVG kill-chain map whose nodes are coloured from the fleet, shield and BAS feeds, and whose inspector drawer shows the auto-generated virtual patch with Go/Java/Node/Python/Nginx remediation tabs.
 
 Sift 360° — 1-Click Security & Capacity Audit
 The dashboard features **Sift 360° — 1-Click Full Audit** with a large target URL input (any `http(s)` target) and mode selection:

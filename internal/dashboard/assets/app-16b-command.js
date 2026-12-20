@@ -387,6 +387,8 @@
         var steps = rep.steps || [];
         var findings = rep.findings || [];
         var summary = steps.length + ' step(s), ' + findings.length + ' finding(s); stopped: ' + (rep.stopped || d.status || 'done');
+        // The topology graph colours nodes from the sealed kill-chain report.
+        document.dispatchEvent(new CustomEvent('sift:bas', { detail: rep }));
         note('BAS finished: ' + summary);
         addLive('BAS', 'Verification complete · ' + summary, d.status === 'done' ? 'DONE' : 'ERROR', d.status === 'done' ? 'ok' : 'bad');
         refreshGuard();

@@ -169,6 +169,11 @@ func IssueV6Envelope(kp *attest.Keypair, a Assessment, prevHash, experimentRefer
 		return nil, err
 	}
 
+	// Every finding gets its remediation summary before the document is
+	// bound, so the summary is part of both the signed payload and the page
+	// a verifier re-renders.
+	a = WithRemediationSummaries(a)
+
 	// The institutional block is part of the page body (outside the seal), so
 	// the bound render must carry it: a placeholder render would hash a
 	// different document than the one finally stored.

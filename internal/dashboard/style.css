@@ -4966,3 +4966,160 @@ body.role-open { overflow: hidden; }
   margin-top: 10px; min-height: 18px; color: var(--text-2);
   font-family: var(--font-mono); font-size: 11px;
 }
+
+/* --------------------------------------------------------------------------
+   Bank Service Topology & Attack Graph (THE INSTITUTION workspace).
+   Pure SVG. Node health is evidence from the fleet/shield/BAS feeds and every
+   colour restates itself in words; a node with no evidence stays neutral.
+   -------------------------------------------------------------------------- */
+.topo-card { padding: 18px; }
+.topo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.topo-title { font-size: 18px; margin: 2px 0 0; color: var(--text-primary); }
+.topo-sub { color: var(--text-secondary); font-size: 13px; margin: 4px 0 0; max-width: 72ch; }
+.topo-legend { display: flex; flex-wrap: wrap; gap: 8px; }
+.topo-key {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid;
+}
+.topo-key.pass { color: var(--pass-soft); background: var(--tint-pass); border-color: var(--tint-pass); }
+.topo-key.warn { color: var(--warn-soft); background: var(--tint-warn); border-color: var(--tint-warn); }
+.topo-key.crit { color: var(--crit-soft); background: var(--tint-crit); border-color: var(--tint-crit); }
+.topo-key.shielded { color: #D4AF37; background: rgba(212, 175, 55, .12); border-color: rgba(212, 175, 55, .4); }
+:root[data-theme="light"] .topo-key.shielded { color: #7A5C12; background: rgba(176, 138, 38, .12); border-color: rgba(176, 138, 38, .4); }
+
+.topo-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 14px; }
+.topo-body.inspecting { grid-template-columns: minmax(0, 1fr) 360px; }
+.topo-canvas-wrap {
+  min-width: 0;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 10px;
+}
+.topo-svg { display: block; width: 100%; height: auto; }
+
+.topo-edge { fill: none; stroke: var(--border-strong); stroke-width: 1.4; }
+.topo-edge.pass { stroke: color-mix(in srgb, var(--status-pass) 60%, transparent); }
+.topo-edge.warn { stroke: color-mix(in srgb, var(--status-warn) 60%, transparent); }
+.topo-edge.crit { stroke: var(--status-crit); stroke-dasharray: 5 4; animation: topo-dash 1.2s linear infinite; }
+.topo-edge.shielded { stroke: color-mix(in srgb, #D4AF37 65%, transparent); }
+@keyframes topo-dash { to { stroke-dashoffset: -18; } }
+@media (prefers-reduced-motion: reduce) { .topo-edge.crit { animation: none; } }
+
+.topo-node { cursor: pointer; outline: none; }
+.topo-node rect {
+  fill: var(--bg-surface);
+  stroke: var(--border-strong);
+  stroke-width: 1.2;
+  transition: stroke .15s ease, fill .15s ease;
+}
+.topo-node:hover rect, .topo-node:focus-visible rect { stroke: var(--accent-soft); }
+.topo-node.selected rect { stroke: var(--accent-soft); stroke-width: 2.4; }
+.topo-node.pass rect { stroke: var(--status-pass); }
+.topo-node.warn rect { stroke: var(--status-warn); }
+.topo-node.crit rect { stroke: var(--status-crit); }
+.topo-node.shielded rect { stroke: #D4AF37; }
+.topo-dot { fill: var(--text-secondary); }
+.topo-node.pass .topo-dot { fill: var(--status-pass); }
+.topo-node.warn .topo-dot { fill: var(--status-warn); }
+.topo-node.crit .topo-dot { fill: var(--status-crit); }
+.topo-node.shielded .topo-dot { fill: #D4AF37; }
+.topo-name { font-family: var(--body-font); font-size: 11px; font-weight: 600; fill: var(--text-primary); }
+.topo-meta { font-family: var(--font-mono); font-size: 9.5px; fill: var(--text-secondary); }
+
+.topo-inspector {
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 620px;
+  overflow: auto;
+}
+.topo-inspector[hidden] { display: none; }
+.topo-inspector-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.topo-inspector-kicker {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+.topo-inspector-title { font-size: 15px; margin: 2px 0 0; color: var(--text-primary); }
+.topo-insp-status {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid;
+}
+.topo-insp-status.pass { color: var(--pass-soft); background: var(--tint-pass); border-color: var(--tint-pass); }
+.topo-insp-status.warn { color: var(--warn-soft); background: var(--tint-warn); border-color: var(--tint-warn); }
+.topo-insp-status.crit { color: var(--crit-soft); background: var(--tint-crit); border-color: var(--tint-crit); }
+.topo-insp-status.shielded { color: #D4AF37; background: rgba(212, 175, 55, .12); border-color: rgba(212, 175, 55, .4); }
+:root[data-theme="light"] .topo-insp-status.shielded { color: #7A5C12; }
+
+.topo-insp-evidence {
+  margin: 0;
+  padding-left: 16px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+  display: grid;
+  gap: 3px;
+}
+.topo-insp-block { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.topo-insp-sub {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+.topo-mini-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.topo-tab {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 2px 9px;
+  cursor: pointer;
+}
+.topo-tab:hover { border-color: var(--accent-soft); color: var(--text-primary); }
+.topo-tab.active { background: var(--tint-accent); border-color: var(--accent-soft); color: var(--text-primary); }
+.topo-tab:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
+.topo-code {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  overflow: auto;
+}
+.topo-out { margin-top: 10px; font-size: 12px; color: var(--text-secondary); min-height: 16px; }
+@media (max-width: 1100px) {
+  .topo-body.inspecting { grid-template-columns: minmax(0, 1fr); }
+}

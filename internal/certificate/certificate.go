@@ -97,6 +97,11 @@ type Finding struct {
 	Remediation string   `json:"remediation,omitempty"`
 	PoC         string   `json:"poc,omitempty"`
 	References  []string `json:"references,omitempty"`
+	// RemediationSummary is the concise, actionable fix from
+	// internal/remediate, filled at seal time. It is optional: certificates
+	// sealed before it existed carry no value and still render (and verify)
+	// byte-identically.
+	RemediationSummary string `json:"remediation_summary,omitempty"`
 }
 
 // Canonical converts a certificate finding into the shared model. Only the

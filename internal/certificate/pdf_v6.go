@@ -711,6 +711,12 @@ func (v *v6PDF) findingsAnnex(c *Certificate) {
 			v.inkOf(v.muted)
 			v.para("F1", 6.4, titleX, titleW, 8.4, strings.Join(meta, " · "))
 		}
+		// The actionable fix, wrapped in full. Only certificates sealed with
+		// the field carry it, so older pages render byte-identically.
+		if sum := strings.TrimSpace(f.RemediationSummary); sum != "" {
+			v.inkOf(v.muted)
+			v.para("F1", 7.2, titleX, titleW, 9.2, "Remediation: "+sum)
+		}
 		v.y -= 5
 	}
 }

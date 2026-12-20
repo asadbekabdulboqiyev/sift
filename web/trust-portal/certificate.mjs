@@ -113,7 +113,7 @@ const FINDING_FIELDS = [
   ['id', 'str'], ['severity', 'str'], ['title', 'str'], ['evidence', 'str', true],
   ['url', 'str', true], ['category', 'str', true], ['parameter', 'str', true], ['cwe', 'str', true],
   ['confidence', 'str', true], ['impact', 'str', true], ['remediation', 'str', true],
-  ['poc', 'str', true], ['references', 'strings', true],
+  ['poc', 'str', true], ['references', 'strings', true], ['remediation_summary', 'str', true],
 ];
 const COMPLIANCE_FIELDS = [
   ['framework', 'str'], ['id', 'str'], ['title', 'str'], ['status', 'str'],
