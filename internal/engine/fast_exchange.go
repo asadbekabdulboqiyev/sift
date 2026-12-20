@@ -25,7 +25,13 @@ import (
 // environment proxy (or any configured one) disqualifies it: the fast client
 // dials the target directly and must never bypass a proxy.
 func (e *Engine) fastEligible(req *http.Request) bool {
-	if e.fast == nil || req == nil || req.URL == nil || req.URL.Scheme != "http" || req.Body != nil {
+	if e.fast == nil || req == nil || req.URL == nil || req.URL.Scheme != "http" {
+		return false
+	}
+	// net/http turns URL userinfo into a Basic Authorization header; the
+	// fast path does not, so such a URL stays on net/http rather than
+	// silently losing the credential.
+	if req.URL.User != nil {
 		return false
 	}
 	if e.transport != nil && e.transport.Proxy != nil {
@@ -43,6 +49,12 @@ func (e *Engine) fastExchange(hx *hotExchange, req *http.Request, step config.St
 	fr.URL = req.URL
 	fr.Timeout = timeout
 	fr.MaxBody = bodyReadLimit
+	// The rendered body already lives in the pooled exchange: hand it over
+	// without a copy. A bodyless request must not inherit a previous one.
+	fr.Body = nil
+	if hx.body.s != "" {
+		fr.Body = []byte(hx.body.s)
+	}
 	fr.Header = hx.fastHeaders[:0]
 	for k, vv := range req.Header {
 		for _, v := range vv {
