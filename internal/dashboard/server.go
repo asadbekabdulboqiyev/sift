@@ -14,6 +14,7 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
+	"github.com/asadbekabdulboqiyev/sift/internal/bankfleet"
 	"github.com/asadbekabdulboqiyev/sift/internal/demostore"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 )
@@ -74,6 +75,12 @@ type Server struct {
 	history   []HistoryEntry
 	onCommand func(cmd string, args map[string]interface{})
 	store     *demostore.DemoStore // bundled VoltStore demo launcher/supervisor
+
+	// fleetAudit is the last Bank Fleet audit, kept so /api/fleet/status can
+	// show its per-service grades after the POST that produced it. Guarded by
+	// fleetMu (the audit itself runs without the lock).
+	fleetMu    sync.Mutex
+	fleetAudit *bankfleet.AuditSummary
 
 	// Optional operations endpoints and auth, injected by the host binary.
 	// They are plain http.Handler / middleware values so this package does not

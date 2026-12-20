@@ -194,7 +194,7 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 	)
 
 	// a. BAS verification (read-only)
-	fmt.Fprintln(os.Stderr, "    [1/4] BAS verification (read-only)")
+	fmt.Fprintln(os.Stderr, "    [1/5] BAS verification (read-only)")
 	basFindings, err := runAuditBAS(ctx, o.target, client)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "          BAS stage skipped: %v\n", err)
@@ -204,7 +204,7 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 	}
 
 	// b. Authorization & business-logic probes
-	fmt.Fprintln(os.Stderr, "    [2/4] Authorization and business-logic probes")
+	fmt.Fprintln(os.Stderr, "    [2/5] Authorization and business-logic probes")
 	bolaFindings, err := runAuditBOLA(ctx, o.target, client)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "          BOLA probes skipped: %v\n", err)
@@ -224,8 +224,15 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 	}
 	_ = bizlogic.Config{} // keep import meaningful in case of refactors
 
-	// c. Bounded load check
-	fmt.Fprintln(os.Stderr, "    [3/4] Bounded load check")
+	// c. Banking suite: GraphQL attack engine + response DLP.
+	fmt.Fprintln(os.Stderr, "    [3/5] Banking suite (GraphQL engine + response DLP)")
+	if suiteFindings, suiteRan := runAuditBankingSuite(ctx, o.target, client); suiteRan {
+		findings = append(findings, suiteFindings...)
+		covered = append(covered, "graphql", "dlp")
+	}
+
+	// d. Bounded load check
+	fmt.Fprintln(os.Stderr, "    [4/5] Bounded load check")
 	loadFinding, loadCap, err := runAuditLoad(ctx, o.target, client)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "          load check skipped: %v\n", err)
@@ -271,7 +278,7 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 		SignedAt:    ended.Format(time.RFC3339Nano),
 	}
 
-	fmt.Fprintln(os.Stderr, "    [4/4] Issuing certificate bundle")
+	fmt.Fprintln(os.Stderr, "    [5/5] Issuing certificate bundle")
 	if err := os.MkdirAll(o.outDir, 0o750); err != nil {
 		return auditAutopilotSummary{}, fmt.Errorf("create out dir: %w", err)
 	}

@@ -38,9 +38,12 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/s
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/report
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/revocation
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner
+github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner/bizlogic
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner/bola
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner/core
+github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner/fapi
+github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner/graphql
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner/owasp
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner/racespend
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner/soap
@@ -137,6 +140,7 @@ github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdul
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/translog
 github.com/asadbekabdulboqiyev/sift/internal/auditdb -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/auditdb -> github.com/asadbekabdulboqiyev/sift/internal/store
+github.com/asadbekabdulboqiyev/sift/internal/bankfleet -> github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp
 github.com/asadbekabdulboqiyev/sift/internal/baseline -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/baseline -> github.com/asadbekabdulboqiyev/sift/internal/cliux
 github.com/asadbekabdulboqiyev/sift/internal/baseline -> github.com/asadbekabdulboqiyev/sift/internal/report
@@ -160,6 +164,7 @@ github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdu
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/audit360
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/authz
+github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/bankfleet
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/certificate
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/config
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/demostore
@@ -271,6 +276,7 @@ github.com/asadbekabdulboqiyev/sift/internal/shared -> github.com/asadbekabdulbo
 github.com/asadbekabdulboqiyev/sift/internal/shared -> github.com/asadbekabdulboqiyev/sift/internal/scanner/core
 github.com/asadbekabdulboqiyev/sift/internal/shield -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/shield -> github.com/asadbekabdulboqiyev/sift/internal/authz
+github.com/asadbekabdulboqiyev/sift/internal/shield -> github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp
 github.com/asadbekabdulboqiyev/sift/internal/shield -> github.com/asadbekabdulboqiyev/sift/internal/siem
 github.com/asadbekabdulboqiyev/sift/internal/siem -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/storage -> github.com/asadbekabdulboqiyev/sift/internal/authz

@@ -26,6 +26,7 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
+	"github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp"
 	"github.com/asadbekabdulboqiyev/sift/internal/siem"
 )
 
@@ -70,6 +71,7 @@ type Config struct {
 	MaxForensicEvents int             // ring cap, default 4096
 	BanCapacity       int             // bounded LRU of banned fingerprints, default 1024
 	BanTTL            time.Duration   // ban lifetime, default 15m
+	DisableDLP        bool            // turn off response DLP (bank traffic keeps it on)
 }
 
 // Counters is the telemetry snapshot served to the CISO console. It is a
@@ -81,6 +83,7 @@ type Counters struct {
 	AttacksSwallowed     int64   `json:"attacks_swallowed"`
 	UpstreamProtectedPct float64 `json:"upstream_protected_pct"`
 	ActivePolicies       int64   `json:"active_policies"`
+	DLPRedactions        int64   `json:"dlp_redactions"`
 }
 
 // Status is the published gateway snapshot: counters plus where the gateway
@@ -140,6 +143,12 @@ type Gateway struct {
 
 	burstMu sync.Mutex
 	bursts  map[string]*burstState
+
+	// dlpRedactions counts response bodies whose cardholder/PII values were
+	// masked before leaving the gateway.
+	dlpRedactions atomic.Int64
+	// dlpOff is the operator's opt-out of response DLP.
+	dlpOff bool
 
 	receiptMu sync.Mutex
 	receipts  []ForensicReceipt
@@ -268,6 +277,7 @@ func New(cfg Config) (*Gateway, error) {
 	if g.burstThreshold <= 0 {
 		g.burstThreshold = defaultBurstThreshold
 	}
+	g.dlpOff = cfg.DisableDLP
 	if len(g.spendPaths) == 0 {
 		g.spendPaths = append([]string(nil), defaultSpendPaths...)
 	}
@@ -340,7 +350,8 @@ func (g *Gateway) Counters() Counters {
 		RaceBurstsBlocked:    g.raceBurstsBlocked.Load(),
 		AttacksSwallowed:     g.attacksSwallowed.Load(),
 		UpstreamProtectedPct: pct,
-		ActivePolicies:       7,
+		ActivePolicies:       8,
+		DLPRedactions:        g.dlpRedactions.Load(),
 	}
 }
 
@@ -445,6 +456,12 @@ func (g *Gateway) detect(r *http.Request, clientIP, path, rawQuery string, body 
 	headers := pickHeaders(r.Header)
 	bodyText := bodyInspectionText(r.Header.Get("Content-Type"), body)
 
+	// graphql-alias-burst: one HTTP request carrying many aliases of the same
+	// field is the shape that brute-forces an OTP/2FA mutation past an
+	// HTTP-level rate limit. Only the JSON envelope is inspected, never stored.
+	if rule, reason, ok2 := graphqlAliasBurst(r.Header.Get("Content-Type"), body); ok2 {
+		return rule, reason, http.StatusTooManyRequests, true
+	}
 	// jwt-none (inspect headers, especially Authorization; also query/body just in case)
 	if rr, reason, ok2 := g.checkJWTNone(headers, decodedQuery, bodyText); ok2 {
 		return rr, reason, http.StatusForbidden, true
@@ -540,8 +557,130 @@ func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, body []byte) {
 
 	copyResponseHeaders(w.Header(), resp.Header)
 	stripHopByHop(w.Header())
+
+	// Response DLP: cardholder and national-PII data must not leave the bank
+	// through this gateway. The body is scanned before it is written; the
+	// raw digits never reach the client, the audit log or the SIEM.
+	if g.dlpEnabled() && r.Method != http.MethodHead &&
+		resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusNotModified &&
+		dlpScannable(resp.Header.Get("Content-Type"), resp.Header.Get("Content-Encoding")) {
+		buf, _ := io.ReadAll(io.LimitReader(resp.Body, bankdlp.MaxScanBytes))
+		clean, rep := bankdlp.Redact(buf)
+		if len(rep.Matches) > 0 {
+			w.Header().Del("Content-Length")
+			w.Header().Set("X-Sift-DLP", "redacted")
+			g.recordDLP(r, clientIP, rep)
+		}
+		w.WriteHeader(resp.StatusCode)
+		_, _ = w.Write(clean)
+		_, _ = io.Copy(w, resp.Body)
+		return
+	}
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
+}
+
+// dlpEnabled is the response-DLP switch. It is on by default; a deployment
+// that proxies non-bank traffic can turn it off in the gateway config.
+func (g *Gateway) dlpEnabled() bool { return !g.dlpOff }
+
+// dlpScannable limits DLP to bodies it can actually read: text-ish content
+// with no transfer encoding (a gzip body would only show compressed bytes).
+func dlpScannable(contentType, contentEncoding string) bool {
+	enc := strings.ToLower(strings.TrimSpace(contentEncoding))
+	if enc != "" && enc != "identity" {
+		return false
+	}
+	ct := strings.ToLower(strings.TrimSpace(contentType))
+	if ct == "" {
+		return true
+	}
+	for _, ok := range []string{"json", "xml", "text", "html", "javascript", "graphql"} {
+		if strings.Contains(ct, ok) {
+			return true
+		}
+	}
+	return false
+}
+
+// recordDLP appends one redaction to the hash-chained audit trail and emits it
+// to SIEM. It records only the kinds found - never the values.
+func (g *Gateway) recordDLP(r *http.Request, clientIP string, rep bankdlp.Report) {
+	kinds := make([]string, 0, len(rep.ByKind))
+	for _, k := range rep.Kinds() {
+		kinds = append(kinds, string(k))
+	}
+	g.dlpRedactions.Add(1)
+	cleanPath := sanitizePath(r.URL.Path)
+	hostPath := cleanTarget(r.Host, cleanPath)
+	if g.audit != nil {
+		entry := authz.Entry{
+			Actor:   g.actor,
+			Action:  "shield.dlp_redact",
+			Targets: []string{hostPath},
+			Class:   "shield",
+			Allowed: true,
+			Rule:    "bankdlp",
+			Reason:  "masked " + strings.Join(kinds, ",") + " in the response",
+			IPs:     []string{clientIP},
+		}
+		if _, err := g.audit.Append(entry); err != nil {
+			log.Printf("sift shield: audit append: %v", err)
+		}
+	}
+	if g.siem != nil {
+		ev := siem.Event{
+			Timestamp: time.Now().UTC(),
+			Source:    "sift.shield",
+			Severity:  "high",
+			Message:   "DLP redacted cardholder data",
+			Fields: map[string]string{
+				"rule":      "bankdlp",
+				"method":    r.Method,
+				"path":      cleanPath,
+				"client_ip": clientIP,
+				"mode":      g.mode,
+				"kinds":     strings.Join(kinds, ","),
+			},
+		}
+		if err := g.siem.Emit(context.Background(), ev); err != nil {
+			log.Printf("sift shield: siem emit: %v", err)
+		}
+	}
+}
+
+// gqlAliasRe pairs an alias with the field it names: "q1: verifyOtp(...)".
+var gqlAliasRe = regexp.MustCompile(`([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z_][A-Za-z0-9_]*)`)
+
+// gqlAliasBurstLimit is how many aliases of one field one request may carry.
+const gqlAliasBurstLimit = 15
+
+// graphqlAliasBurst inspects a GraphQL JSON envelope and reports the field
+// with too many aliases. It never reads a non-JSON body and never keeps it.
+func graphqlAliasBurst(contentType string, body []byte) (rule, reason string, ok bool) {
+	if len(body) == 0 || len(body) > 1<<20 || !strings.Contains(strings.ToLower(contentType), "json") {
+		return "", "", false
+	}
+	var payload struct {
+		Query string `json:"query"`
+	}
+	if json.Unmarshal(body, &payload) != nil || strings.TrimSpace(payload.Query) == "" {
+		return "", "", false
+	}
+	counts := map[string]int{}
+	for _, m := range gqlAliasRe.FindAllStringSubmatch(payload.Query, -1) {
+		counts[m[2]]++
+	}
+	bestField, bestCount := "", 0
+	for field, n := range counts {
+		if n > bestCount || (n == bestCount && field < bestField) {
+			bestField, bestCount = field, n
+		}
+	}
+	if bestCount >= gqlAliasBurstLimit {
+		return "graphql-alias-burst", fmt.Sprintf("%d aliases of %s in one request", bestCount, bestField), true
+	}
+	return "", "", false
 }
 
 func (g *Gateway) recordBlock(r *http.Request, clientIP, rule, reason, id string) {

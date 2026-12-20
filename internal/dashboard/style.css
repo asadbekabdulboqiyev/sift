@@ -4857,3 +4857,60 @@ html[data-theme="light"] .theme-seg-light { background: var(--bg-raised); color:
   .role-card.selected { transform: scale(.92) translateY(-4px); }
 }
 body.role-open { overflow: hidden; }
+
+/* Bank Microservice Fleet matrix. */
+.fleet-card { padding: 18px; }
+.fleet-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px; margin-bottom: 14px; flex-wrap: wrap;
+}
+.fleet-title {
+  font-family: var(--heading-font); font-size: 22px; font-weight: 800;
+  letter-spacing: -0.02em; margin: 4px 0; color: var(--text-0);
+}
+.fleet-sub { color: var(--text-2); font-size: 13px; margin: 0; max-width: 72ch; }
+.fleet-table-wrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius); }
+.fleet-table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 640px; }
+.fleet-table th {
+  text-align: left; font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--text-2); font-weight: 800; padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle); background: var(--bg-elevated);
+  white-space: nowrap;
+}
+.fleet-table td { padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
+.fleet-table tr:last-child td { border-bottom: 0; }
+.fleet-svc { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fleet-name { color: var(--text-0); font-weight: 700; }
+.fleet-kind {
+  color: var(--text-2); font-family: var(--font-mono); font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.fleet-mono { font-family: var(--font-mono); font-size: 11px; color: var(--text-1); }
+.fleet-empty { color: var(--text-2); text-align: center; padding: 18px 12px; }
+
+/* Badges: the colour states the verdict, the word states it again. */
+.fleet-card {
+  --fleet-ok: #4ADE80; --fleet-ok-bg: rgba(74, 222, 128, .12); --fleet-ok-bd: rgba(74, 222, 128, .38);
+  --fleet-warn: #FBBF24; --fleet-warn-bg: rgba(251, 191, 36, .13); --fleet-warn-bd: rgba(251, 191, 36, .38);
+  --fleet-bad: #F87171; --fleet-bad-bg: rgba(248, 113, 113, .13); --fleet-bad-bd: rgba(248, 113, 113, .40);
+  --fleet-none: var(--text-2); --fleet-none-bg: rgba(148, 163, 184, .10); --fleet-none-bd: rgba(148, 163, 184, .30);
+}
+:root[data-theme="light"] .fleet-card {
+  --fleet-ok: #166534; --fleet-ok-bg: rgba(22, 101, 52, .08); --fleet-ok-bd: rgba(22, 101, 52, .30);
+  --fleet-warn: #92400E; --fleet-warn-bg: rgba(146, 64, 14, .08); --fleet-warn-bd: rgba(146, 64, 14, .28);
+  --fleet-bad: #991B1B; --fleet-bad-bg: rgba(153, 27, 27, .08); --fleet-bad-bd: rgba(153, 27, 27, .28);
+  --fleet-none: #475569; --fleet-none-bg: rgba(71, 85, 105, .07); --fleet-none-bd: rgba(71, 85, 105, .24);
+}
+.fleet-grade, .fleet-dlp, .fleet-status {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--fleet-none-bd); background: var(--fleet-none-bg);
+  color: var(--fleet-none); font-weight: 800; font-size: 11px;
+  font-family: var(--font-mono); letter-spacing: .04em; white-space: nowrap;
+}
+.fleet-grade.a, .fleet-dlp.clean, .fleet-status.ready { color: var(--fleet-ok); background: var(--fleet-ok-bg); border-color: var(--fleet-ok-bd); }
+.fleet-grade.c, .fleet-dlp.armed, .fleet-status.unconfigured { color: var(--fleet-warn); background: var(--fleet-warn-bg); border-color: var(--fleet-warn-bd); }
+.fleet-grade.f, .fleet-dlp.findings, .fleet-status.degraded { color: var(--fleet-bad); background: var(--fleet-bad-bg); border-color: var(--fleet-bad-bd); }
+.fleet-out {
+  margin-top: 10px; min-height: 18px; color: var(--text-2);
+  font-family: var(--font-mono); font-size: 11px;
+}

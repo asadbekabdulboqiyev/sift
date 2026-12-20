@@ -1,5 +1,5 @@
 /* ==========================================================================
-   app-20-exec-posture.js — part 20 of 20 of the dashboard bundle.
+   app-20-exec-posture.js — part 20 of 21 of the dashboard bundle.
 
    EXECUTIVE POSTURE — theme toggle, posture bar, CISO overview
 

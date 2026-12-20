@@ -5,6 +5,54 @@ All notable changes to Sift are documented here. This file follows
 versioning. Entries are taken from git tags and commit history; nothing here is
 a promise of future work.
 
+## [1.2.0-banking-suite] - 2026-12-20
+
+The banking-suite release: the GraphQL attack engine, PCI-DSS data-loss
+prevention for cardholder and national-PII data, the FAPI/JWT auditor and the
+multi-service Bank Fleet posture matrix in the CISO console.
+
+### Added
+
+- **GraphQL banking API attack engine (`internal/scanner/graphql`).** Wired into
+  `sift pentest --test-banking-suite` and the `sift audit <url>` autopilot:
+  - **Alias/batching overloading:** a bounded probe of 20 aliases shows whether
+    one HTTP request executes many operations - the primitive that brute-forces
+    2FA/OTP codes past an HTTP-level rate limit. The probe uses `__typename`,
+    never an OTP mutation.
+  - **Introspection and sensitive-field exposure:** detects `__schema` leaks and
+    names exposed banking mutations (`transfer`, `withdraw`, `cardPin`,
+    `balance`, `verifyOtp`, ...).
+  - **Bounded depth probe:** nests introspection fields only up to a configured
+    cap (default 6) and reports whether the endpoint accepted it, never
+    crashing the upstream.
+- **PCI-DSS banking DLP (`internal/scanner/bankdlp`).** Luhn-validated PAN
+  detection (Visa, Mastercard, Uzcard `8600`, Humo `9860`), masked-number
+  exclusion, labeled CVV and magnetic-track detection, Uzbek PINFL (JShShIR)
+  with a structural date check, and mod-97 IBAN detection. Every finding carries
+  its compliance reference (`PCI-DSS v4.0 Req 3.4`/`3.2`, `O'RQ-547`) and only a
+  masked display form: the raw digits never enter a report, a log or an audit
+  entry. Wired into `sift pentest --test-banking-suite`, the audit autopilot and
+  the shield's response path (redacted before the body leaves the gateway).
+- **FAPI & JWT auditor (`internal/scanner/fapi`).** JWT attack suite: alg:none
+  acceptance, `kid` path-traversal/SQLi injection, `jku`/`x5u` external key
+  spoofing, expired-token acceptance and a built-in weak-HMAC-secret dictionary
+  (with re-signed expired/admin forgeries when a secret is recovered). FAPI
+  controls: PKCE `S256` enforcement and `plain` rejection on the authorization
+  endpoint, plus DPoP / `Idempotency-Key` advertisement on mutation endpoints.
+  Wired into `sift pentest --test-banking-suite --fapi-token ...`.
+- **Bank Microservice Fleet matrix (`internal/bankfleet`, `GET /api/fleet/status`,
+  `POST /api/fleet/audit`).** The CISO Overview gains a five-service registry
+  (Auth & OAuth2 Gateway, Card Processing ISO-8583, Mobile GraphQL API,
+  Transfers & Payments, Open Banking FAPI) with per-service assurance grade
+  (A-F), shield policy status, DLP status and one-click **Audit Entire Bank
+  Fleet**. The audit is read-only: one GET per configured service
+  (`$SIFT_HOME/fleet.json`), scanned by the DLP engine. Unknown values render as
+  "-", never as a pass.
+- **Shield policy set is now 8:** the GraphQL alias-burst rule refuses a request
+  carrying 15+ aliases of the same field with `429`, and response DLP redacts
+  cardholder/PII values before the body leaves the gateway (`X-Sift-DLP`,
+  `dlp_redactions` counter, audit entry and SIEM event with the kinds only).
+
 ## [1.1.0-institutional] - 2026-12-19
 
 The institutional release: Sift now protects a running API as well as verifying

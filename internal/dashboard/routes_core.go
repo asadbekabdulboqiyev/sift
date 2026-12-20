@@ -34,6 +34,9 @@ func coreRoutes() []appRoute {
 		{path: "/api/certificate/generate", handler: (*Server).handleCertificateIssue},
 		{path: "/api/certificate/status-list", handler: (*Server).handleCertificateStatusList},
 
+		{path: "/api/fleet/status", handler: (*Server).handleFleetStatus},
+		{path: "/api/fleet/audit", handler: (*Server).handleFleetAudit},
+
 		{path: "/api/admin/status", handler: (*Server).handleAdminStatus},
 		{path: "/api/admin/unlock", handler: (*Server).handleAdminUnlock},
 		{path: "/api/admin/lock", handler: (*Server).handleAdminLock},

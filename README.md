@@ -1,9 +1,9 @@
-# Sift v1.1.0-institutional
+# Sift v1.2.0-banking-suite
 
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-1.1.0-institutional-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.1.0-institutional)
+[![Version](https://img.shields.io/badge/Version-1.2.0-banking-suite-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.2.0-banking-suite)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -26,6 +26,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 - [Start here](#start-here)
 - [Overview](#overview)
 - [Key Capabilities](#key-capabilities)
+- [What's Included in 1.2.0 (banking-suite)](#whats-included-in-120-banking-suite)
 - [What's Included in 1.1.0 (institutional)](#whats-included-in-110-institutional)
 - [What's Included in 1.0.0 (industrial)](#whats-included-in-100-industrial)
 - [What's Included in 0.20.2](#whats-included-in-0202)
@@ -84,7 +85,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 
 ## Overview
 
-**Sift** is the **v1.1.0-institutional Banking & Sovereign Security Assurance Platform**: a self-hostable Go toolkit that measures a system under load, attacks it like an adversary, and seals every result into evidence a third party can verify offline.
+**Sift** is the **v1.2.0-banking-suite Banking & Sovereign Security Assurance Platform**: a self-hostable Go toolkit that measures a system under load, attacks it like an adversary, and seals every result into evidence a third party can verify offline.
 
 It is built for bank security teams, SOC analysts, QA engineers and auditors who must prove *what was measured, on which target, with which authority, and that nobody edited it afterwards* - on air-gapped networks, with no SaaS dependency.
 
@@ -101,7 +102,7 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 
 ## Key Capabilities
 
-### Sift v1.1.0-institutional
+### Sift v1.2.0-banking-suite
 
 #### 1. Unified high-throughput engine
 - **Zero-allocation hot path:** tiered `sync.Pool` response buffers, recycled request header maps, pooled metric samples and pooled buffer wrappers keep steady-state GC pressure flat at 100k+ RPS.
@@ -176,6 +177,35 @@ In this loopback smoke Sift is ~1.6x behind wrk2 (a minimal C client), ~18% ahea
 
 ---
 
+## What's Included in 1.2.0 (banking-suite)
+
+**Every modern financial attack vector, one suite.** The banking-suite release
+adds three engines and a fleet console on top of v1.1.0:
+
+- **GraphQL banking API attack engine** (`internal/scanner/graphql`): bounded,
+  read-only probes for alias/batching overloading (the OTP brute-force
+  primitive), schema introspection with exposed banking mutations, and
+  query-depth limits. Wired into `sift pentest --test-banking-suite` and the
+  `sift audit <url>` autopilot.
+- **PCI-DSS banking DLP** (`internal/scanner/bankdlp`): Luhn-validated PAN
+  detection (Visa, Mastercard, Uzcard `8600`, Humo `9860`) with masked-number
+  exclusion, labeled CVV and track data, Uzbek PINFL (JShShIR) and mod-97
+  IBANs. Every finding maps to `PCI-DSS v4.0 Req 3.4`/`3.2` and `O'RQ-547`, and
+  only a masked form is ever reported - raw digits stay in memory. Enforced in
+  the shield's response path and the audit autopilot.
+- **FAPI & JWT auditor** (`internal/scanner/fapi`): alg:none acceptance, `kid`
+  traversal/SQLi, `jku`/`x5u` key spoofing, expired-token acceptance, a
+  weak-HMAC-secret dictionary (with re-signed admin/expired forgeries), PKCE
+  `S256` enforcement and DPoP / `Idempotency-Key` advertisement.
+- **Bank Microservice Fleet matrix** in the CISO Overview: five services
+  (Auth & OAuth2 Gateway, Card Processing ISO-8583, Mobile GraphQL API,
+  Transfers & Payments, Open Banking FAPI) with per-service assurance grade,
+  shield policy status, DLP status and one-click **Audit Entire Bank Fleet**
+  (`GET /api/fleet/status`, `POST /api/fleet/audit`, registry in
+  `$SIFT_HOME/fleet.json`).
+- **Shield policy set 8:** GraphQL alias-burst refusal (`429`) and response DLP
+  redaction (`X-Sift-DLP`, `dlp_redactions`, audit + SIEM with kinds only).
+
 ## What's Included in 1.1.0 (institutional)
 
 **Inline protection, institutional evidence and the CISO console.** The
@@ -211,7 +241,7 @@ guard as well, and rebuilds the console around the institutional operator:
   pages.
 
 The per-change list is in [CHANGELOG.md](CHANGELOG.md) and the signed release
-is [v1.1.0-institutional](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.1.0-institutional).
+is [v1.2.0-banking-suite](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.2.0-banking-suite).
 
 ## What's Included in 1.0.0 (industrial)
 
@@ -985,7 +1015,7 @@ sift pentest --target https://example.com --dry-run
 
 ## Web Dashboard
 
-### Institutional CISO console (v1.1.0-institutional)
+### Institutional CISO console (v1.2.0-banking-suite)
 
 The dashboard is the operator console of the platform: a left navigation rail (240 px, collapsible to 64 px), a sticky command bar with the workspace role trigger, the live posture (AIR-GAP, SIGNER, QUORUM, CIRCUIT), the workspace pill, a Dark/Light segmented switch and the EMERGENCY STOP, and a 1440 px workspace grid of KPI cards, split forms and live telemetry.
 

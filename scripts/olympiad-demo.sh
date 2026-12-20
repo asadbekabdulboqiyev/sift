@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # olympiad-demo.sh - one self-contained, 100% offline demo of the
-# v1.1.0-institutional stack. No third-party network access is required: every
+# v1.2.0-banking-suite stack. No third-party network access is required: every
 # binary is built from this checkout and every service is local.
 #
 # It shows, in order:

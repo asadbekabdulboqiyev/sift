@@ -467,7 +467,7 @@ func TestCountersAndStatusRoundtrip(t *testing.T) {
 	if c.RaceBurstsBlocked <= 0 {
 		t.Fatalf("race_bursts_blocked=%d", c.RaceBurstsBlocked)
 	}
-	if c.ActivePolicies != 7 {
+	if c.ActivePolicies != 8 {
 		t.Fatalf("active_policies=%d", c.ActivePolicies)
 	}
 
@@ -490,7 +490,7 @@ func TestCountersAndStatusRoundtrip(t *testing.T) {
 	if !got.Running || got.Listen != st.Listen || got.Upstream != st.Upstream {
 		t.Fatalf("status mismatch: %+v", got)
 	}
-	if got.RequestsInspected != c.RequestsInspected || got.ThreatsBlocked != c.ThreatsBlocked || got.RaceBurstsBlocked != c.RaceBurstsBlocked || got.ActivePolicies != 7 {
+	if got.RequestsInspected != c.RequestsInspected || got.ThreatsBlocked != c.ThreatsBlocked || got.RaceBurstsBlocked != c.RaceBurstsBlocked || got.ActivePolicies != 8 {
 		t.Fatalf("counters mismatch: %+v", got.Counters)
 	}
 
@@ -866,5 +866,99 @@ func TestReceiptRedactionNoSecrets(t *testing.T) {
 		if bytes.Contains(b, []byte("SUPERSECRET-999")) || bytes.Contains(b, []byte("TOPSECRET")) || bytes.Contains(b, []byte("HIDDEN")) {
 			t.Fatalf("siem leaked: %s", string(b))
 		}
+	}
+}
+
+// TestGraphQLAliasBurstBlocked: one request carrying many aliases of the same
+// field is the shape that brute-forces an OTP mutation past an HTTP rate
+// limit; it is refused with 429 and never proxied.
+func TestGraphQLAliasBurstBlocked(t *testing.T) {
+	var called int32
+	up := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&called, 1)
+		w.WriteHeader(200)
+	})
+	gw, _ := newTestGateway(t, up, nil)
+
+	body := `{"query":"{` + strings.Repeat(`q:verifyOtp `, 16) + `}"}`
+	req := httptest.NewRequest(http.MethodPost, "/graphql", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	gw.ServeHTTP(rec, req)
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("alias burst status=%d, want 429", rec.Code)
+	}
+	if atomic.LoadInt32(&called) != 0 {
+		t.Fatal("the alias burst reached the upstream")
+	}
+
+	// A small legitimate query passes through untouched.
+	fine := `{"query":"{a:user b:account c:card}"}`
+	req2 := httptest.NewRequest(http.MethodPost, "/graphql", strings.NewReader(fine))
+	req2.Header.Set("Content-Type", "application/json")
+	rec2 := httptest.NewRecorder()
+	gw.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("benign query status=%d", rec2.Code)
+	}
+}
+
+// TestResponseDLPRedacts: a response that leaks a PAN and a PINFL leaves the
+// gateway masked, with an audit entry and a SIEM event that carry the kinds
+// only - never the digits.
+func TestResponseDLPRedacts(t *testing.T) {
+	up := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"card":"4111 1111 1111 1111","pinfl":"51234567890123","note":"ok"}`))
+	})
+	auditPath := filepath.Join(t.TempDir(), "audit.jsonl")
+	sink := &fakeSink{}
+	gw, _ := newTestGateway(t, up, func(c *Config) { c.AuditPath = auditPath; c.SIEM = sink })
+
+	req := httptest.NewRequest(http.MethodGet, "/api/customer/1", nil)
+	req.RemoteAddr = "10.0.0.5:1111"
+	rec := httptest.NewRecorder()
+	gw.ServeHTTP(rec, req)
+	res := rec.Result()
+	body, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+
+	for _, raw := range []string{"4111111111111111", "4111 1111 1111 1111", "51234567890123"} {
+		if strings.Contains(string(body), raw) {
+			t.Fatalf("raw value %q left the gateway: %s", raw, body)
+		}
+	}
+	if !strings.Contains(string(body), "4111 **** **** 1111") || !strings.Contains(string(body), "[PINFL REDACTED]") {
+		t.Fatalf("body was not redacted: %s", body)
+	}
+	if got := res.Header.Get("X-Sift-DLP"); got != "redacted" {
+		t.Fatalf("X-Sift-DLP = %q", got)
+	}
+	if c := gw.Counters(); c.DLPRedactions != 1 {
+		t.Fatalf("dlp_redactions = %d", c.DLPRedactions)
+	}
+	if _, err := authz.Verify(auditPath); err != nil {
+		t.Fatalf("audit chain: %v", err)
+	}
+	events := sink.snapshot()
+	if len(events) != 1 {
+		t.Fatalf("siem events = %d", len(events))
+	}
+	if kinds := events[0].Fields["kinds"]; kinds == "" || strings.Contains(kinds, "4111") {
+		t.Fatalf("siem kinds = %q", kinds)
+	}
+
+	// A masked card in the response is not a leak: nothing is rewritten.
+	up2 := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"card":"4111 **** **** 1111"}`))
+	})
+	gw2, _ := newTestGateway(t, up2, nil)
+	rec2 := httptest.NewRecorder()
+	gw2.ServeHTTP(rec2, httptest.NewRequest(http.MethodGet, "/c", nil))
+	if rec2.Result().Header.Get("X-Sift-DLP") != "" {
+		t.Fatal("a masked card was treated as a leak")
+	}
+	if rec2.Body.String() != `{"card":"4111 **** **** 1111"}` {
+		t.Fatalf("masked body was rewritten: %q", rec2.Body.String())
 	}
 }

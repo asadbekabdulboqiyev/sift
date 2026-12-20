@@ -232,6 +232,35 @@
     </div>
   </section>
 
+  <!-- Bank Microservice Fleet: per-service posture from real evidence. -->
+  <section class="card fleet-card" aria-labelledby="fleetTitle">
+    <div class="fleet-head">
+      <div>
+        <p class="page-kicker">Banking fleet</p>
+        <h2 class="fleet-title" id="fleetTitle">Bank Microservice Fleet</h2>
+        <p class="fleet-sub">Per-service posture from sealed certificates, the shield snapshot and the last read-only audit. Unknown values render as <span class="ciso-em">&mdash;</span>, never as a pass.</p>
+      </div>
+      <button class="btn btn-primary btn-sm" id="btnFleetAudit" type="button">Audit Entire Bank Fleet</button>
+    </div>
+    <div class="fleet-table-wrap">
+      <table class="fleet-table">
+        <thead>
+          <tr>
+            <th scope="col">Service</th>
+            <th scope="col">Assurance</th>
+            <th scope="col">Shield policy</th>
+            <th scope="col">DLP</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody id="fleetRows">
+          <tr><td colspan="5" class="fleet-empty">Loading fleet registry&hellip;</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="fleet-out" id="fleetOut" role="status" aria-live="polite"></div>
+  </section>
+
   <section class="card diagnostics-card" aria-labelledby="diagnosticsTitle">
     <div class="card-head">
       <div>
