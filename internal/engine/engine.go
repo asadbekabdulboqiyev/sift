@@ -16,6 +16,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
+	"github.com/asadbekabdulboqiyev/sift/internal/fastclient"
 	"github.com/asadbekabdulboqiyev/sift/internal/fingerprint"
 	sifthttp3 "github.com/asadbekabdulboqiyev/sift/internal/http3"
 	"github.com/asadbekabdulboqiyev/sift/internal/httpclient"
@@ -156,6 +157,11 @@ type Engine struct {
 	stageObserver func(StageMeasurement) bool
 	client        *http.Client
 	transport     *http.Transport
+	// fast is the stdlib-only HTTP/1.1 fast path used for plaintext GETs
+	// when nothing above the socket is customised (see NewWithTransport).
+	// It is nil otherwise and every request stays on net/http.
+	fast          *fastclient.Transport
+	fastExchanges atomic.Int64
 	// http3Transport pools QUIC connections for http3 steps. Built with the
 	// same dial control as every other socket this engine opens.
 	http3Transport http.RoundTripper
@@ -287,6 +293,22 @@ func NewWithTransport(scenario *config.Scenario, control func(network, address s
 	if err := httpclient.ApplyTransport(transport, hc); err != nil {
 		return nil, err
 	}
+	// The fast path owns nothing above the socket: it is only used when the
+	// transport is plain (no proxy), the OAuth2 token lifecycle and the
+	// user-agent override are absent, and keep-alive is on. Anything else
+	// keeps net/http, so no configured behaviour can be bypassed.
+	var fast *fastclient.Transport
+	if keepAlive && hc.OAuth2 == nil && hc.UserAgent == "" {
+		fast = &fastclient.Transport{
+			DialContext: (&net.Dialer{
+				Timeout:   10 * time.Second,
+				KeepAlive: 30 * time.Second,
+				Control:   control,
+			}).DialContext,
+			MaxIdlePerHost:  maxConns,
+			MaxConnsPerHost: maxConns,
+		}
+	}
 	clientRT, err := httpclient.Wrap(transport, hc)
 	if err != nil {
 		return nil, err
@@ -317,6 +339,7 @@ func NewWithTransport(scenario *config.Scenario, control func(network, address s
 			CheckRedirect: checkRedirect,
 		},
 		transport:      transport,
+		fast:           fast,
 		http3Transport: h3Transport,
 		timeout:        time.Duration(scenario.Profile.Timeout) * time.Second,
 		keepAlive:      keepAlive,

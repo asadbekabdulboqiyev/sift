@@ -212,6 +212,7 @@ github.com/asadbekabdulboqiyev/sift/internal/dist/coordinator -> github.com/asad
 github.com/asadbekabdulboqiyev/sift/internal/dist/coordinator -> github.com/asadbekabdulboqiyev/sift/internal/report
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/config
+github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/fastclient
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/fingerprint
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/guardproxy
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/http3

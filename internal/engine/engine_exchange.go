@@ -142,6 +142,11 @@ func (e *Engine) httpExchangeForUser(userIndex int, ctx context.Context, fullURL
 	}
 
 	start := time.Now()
+	// Plaintext bodyless requests go through the fast client when it is
+	// installed; everything else stays on net/http.
+	if e.fastEligible(req) {
+		return e.fastExchange(hx, req, step, vars, userIndex, reqCtx, timeout, start)
+	}
 	client := e.clientForJar(userIndex)
 	if h3 {
 		// HTTP/3 runs over QUIC/UDP: pre-warmed TCP clients cannot serve it.
@@ -173,8 +178,6 @@ func (e *Engine) httpExchangeForUser(userIndex int, ctx context.Context, fullURL
 	// assertions, no capture) the body is drained into a pooled buffer and
 	// discarded, which keeps the keep-alive connection reusable without a
 	// single heap allocation.
-	needBody := e.capture != nil || len(step.Assertions) > 0
-
 	hint := 0
 	if resp.ContentLength > 0 && resp.ContentLength < int64(bodyReadLimit) {
 		hint = int(resp.ContentLength)
@@ -186,19 +189,26 @@ func (e *Engine) httpExchangeForUser(userIndex int, ctx context.Context, fullURL
 		return res, nil
 	}
 
+	return e.finishExchange(step, vars, resp.StatusCode, resp.Header.Get, pooled.Bytes(), start, func() { ReleaseBuffer(pooled) })
+}
+
+// finishExchange runs the post-response bookkeeping shared by the net/http
+// and fastclient paths: sampled response DLP, status classification, variable
+// extracts, and the body-copy rule (assertions/capture need the exact bytes).
+// release hands the body buffer back.
+func (e *Engine) finishExchange(step config.Step, vars map[string]string, status int, getHeader func(string) string, body []byte, start time.Time, release func()) (stepResult, []byte) {
 	// Sampled response DLP (see RunOptions.ResponseDLP): one in every
-	// dlpSampleEvery responses hands a bounded 8KB prefix of the pooled body
-	// to the inspector, without a copy. Disabled costs one nil check;
-	// enabled costs one atomic increment on the unsampled path.
+	// dlpSampleEvery responses hands a bounded 8KB prefix of the body to the
+	// inspector, without a copy. Disabled costs one nil check; enabled costs
+	// one atomic increment on the unsampled path.
 	if e.responseDLP != nil && e.dlpSeen.Add(1)%dlpSampleEvery == 0 {
-		sample := pooled.Bytes()
+		sample := body
 		if len(sample) > dlpSampleLimit {
 			sample = sample[:dlpSampleLimit]
 		}
 		e.responseDLP(sample)
 	}
 
-	status := resp.StatusCode
 	var errName string
 	switch {
 	case status >= 500:
@@ -208,7 +218,7 @@ func (e *Engine) httpExchangeForUser(userIndex int, ctx context.Context, fullURL
 	}
 	if errName == "" {
 		for _, ex := range step.Extract {
-			value, exErr := extractValue(ex.From, ex.Path, pooled.Bytes(), resp.Header.Get(ex.Path))
+			value, exErr := extractValue(ex.From, ex.Path, body, getHeader(ex.Path))
 			if exErr != nil {
 				errName = errExtract
 				break
@@ -218,17 +228,15 @@ func (e *Engine) httpExchangeForUser(userIndex int, ctx context.Context, fullURL
 	}
 	latency := time.Since(start)
 
+	needBody := e.capture != nil || len(step.Assertions) > 0
+	var bodyCopy []byte
 	if needBody {
-		// Copy before returning the buffer to the pool: assertions/capture
-		// run in the caller and must see the exact body bytes.
-		bodyCopy := append([]byte(nil), pooled.Bytes()...)
-		ReleaseBuffer(pooled)
-		return stepResult{latency: latency, status: status, errName: errName, nonce: resp.Header.Get("X-Sift-Nonce")}, bodyCopy
+		// Copy before the buffer is released: assertions/capture run in the
+		// caller and must see the exact body bytes.
+		bodyCopy = append([]byte(nil), body...)
 	}
-	// No consumer — release the pooled buffer. Returning a nil body here is
-	// safe: with no assertions and no capture the caller never touches it.
-	ReleaseBuffer(pooled)
-	return stepResult{latency: latency, status: status, errName: errName, nonce: resp.Header.Get("X-Sift-Nonce")}, nil
+	release()
+	return stepResult{latency: latency, status: status, errName: errName, nonce: getHeader("X-Sift-Nonce")}, bodyCopy
 }
 
 func classifyError(err error, elapsed time.Duration) stepResult {

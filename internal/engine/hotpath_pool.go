@@ -26,6 +26,7 @@ import (
 	"sync/atomic"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
+	"github.com/asadbekabdulboqiyev/sift/internal/fastclient"
 )
 
 // requestHeaderPool recycles outbound http.Header maps. The map is cleared on
@@ -49,6 +50,13 @@ type hotExchange struct {
 	req  http.Request
 	url  url.URL
 	body stringBody
+	// fast path state (see fast_exchange.go): reused across requests so the
+	// serialization buffer, the response arena and the body buffer never
+	// allocate again once warm.
+	fastReq     fastclient.Request
+	fastResp    fastclient.Response
+	fastHeaders []fastclient.RequestField
+	fastBuf     []byte
 }
 
 // stringBody is a pooled io.ReadCloser over a rendered request body. Close is
@@ -90,6 +98,16 @@ func releaseHotExchange(hx *hotExchange) {
 	hx.req = http.Request{}
 	hx.url = url.URL{}
 	hx.body = stringBody{}
+	hx.fastReq = fastclient.Request{}
+	hx.fastResp = fastclient.Response{}
+	hx.fastHeaders = nil
+	// Keep a small body buffer for reuse; drop a large one so a single huge
+	// response is not pinned in the pool forever.
+	if cap(hx.fastBuf) <= 64<<10 {
+		hx.fastBuf = hx.fastBuf[:0]
+	} else {
+		hx.fastBuf = nil
+	}
 	requestPuts.Add(1)
 	hotExchangePool.Put(hx)
 }
