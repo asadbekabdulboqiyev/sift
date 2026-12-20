@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-P/U+6wQc+hLO6xRsfl/Kzhbc+o3Kj4XbBSTQSGuh92U='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-F7C0iqObk3ngP7SlZjRhTw5LIDWlbPa6pWlZnJPJaoE='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
 <meta http-equiv="Referrer-Policy" content="no-referrer">
 <title>Sift Trust Portal — Cryptographic Verifier</title>
 <meta name="description" content="A zero-backend, offline verifier for Sift VPMP v1 certificates: canonical SHA-256 digest, Ed25519 signature, RFC 6962 Merkle proofs and trust pinning, entirely in your browser.">
@@ -826,7 +826,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     </div>
     <div class="colophon-hashes">
       <span><span data-i18n="footer.module">Verifier module SHA-256</span>: <code>a98008be0aa72fa05e16cda1bf6b25d2272658df00a778cb1f4054c4c6dfca9f</code></span>
-      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>104b8e01df19ea06906a02f7cecc8af32600017863bf5eb81e2843099f8817f3</code></span>
+      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>faf20969b10747f52961112daa9b702365b90204ae59158f5763efe80493e5af</code></span>
     </div>
   </footer>
 
@@ -18506,7 +18506,7 @@ function renderCertificate() {
   fillMeta([
     [t(state.lang, 'meta.issuer'), s.trustLabel || a.issuer || ''],
     [t(state.lang, 'meta.target'), a.target || ''],
-    [t(state.lang, 'cert.risk'), `${a.risk_score ?? '—'}/100 · ${a.grade || '—'} ${a.verdict || ''}`.trim()],
+    [t(state.lang, 'cert.risk'), `${a.risk_score ?? '—'}/100 · ${cert.institutional?.assurance_grade || a.grade || '—'} ${a.verdict || ''}`.trim()],
     [t(state.lang, 'meta.timestamp'), cert.signed_at || ''],
     [t(state.lang, 'cert.id'), cert.certificate_id || ''],
   ]);
@@ -18655,7 +18655,7 @@ function renderCertFacts({ cert, pinned, trustLabel }) {
     [t(state.lang, 'meta.fingerprint'), keyFingerprint(cert.public_key) || ''],
     [t(state.lang, 'meta.target'), a.target || ''],
     [t(state.lang, 'cert.risk'), `${a.risk_score ?? '—'}/100`],
-    [t(state.lang, 'cert.grade'), `${a.grade || '—'} · ${a.verdict || '—'}`],
+    [t(state.lang, 'cert.grade'), `${cert.institutional?.assurance_grade || a.grade || '—'} · ${a.verdict || '—'}`],
     [t(state.lang, 'cert.counts'), `C${c.critical || 0} H${c.high || 0} M${c.medium || 0} L${c.low || 0} I${c.info || 0}`],
     [t(state.lang, 'meta.timestamp'), cert.signed_at || ''],
     [t(state.lang, 'cert.validity'), validityText],

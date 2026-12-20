@@ -158,3 +158,22 @@ func TestBuildEvidenceBundleMembers(t *testing.T) {
 		t.Fatal("a bundle without a certificate was accepted")
 	}
 }
+
+// TestDisplayGradePrefersTheInstitutionalGrade pins the one-grade rule every
+// console surface follows: v6 shows the signed assurance grade, not the raw
+// report grade.
+func TestDisplayGradePrefersTheInstitutionalGrade(t *testing.T) {
+	c := bundleCert(t)
+	want := c.Assessment.Grade
+	if got := c.DisplayGrade(); got != want {
+		t.Fatalf("v3 DisplayGrade = %q, want the assessment grade %q", got, want)
+	}
+	c.Institutional = &Institutional{AssuranceGrade: "D"}
+	if got := c.DisplayGrade(); got != "D" {
+		t.Fatalf("v6 DisplayGrade = %q, want the institutional grade D", got)
+	}
+	c.Institutional.AssuranceGrade = " "
+	if got := c.DisplayGrade(); got != want {
+		t.Fatalf("empty institutional grade: DisplayGrade = %q, want %q", got, want)
+	}
+}

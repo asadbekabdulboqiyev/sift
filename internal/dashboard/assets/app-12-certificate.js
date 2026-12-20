@@ -141,7 +141,8 @@ function certShowResult(kind, cert, rawText) {
 
   if (a) {
     facts.appendChild(certFact('Target', a.target));
-    facts.appendChild(certFact('Grade', a.grade));
+    var shownGrade = (cert.institutional && cert.institutional.assurance_grade) || a.grade;
+    facts.appendChild(certFact('Grade', shownGrade + (a.grade && a.grade !== shownGrade ? ' (report ' + a.grade + ')' : '')));
     facts.appendChild(certFact('Verdict', a.verdict));
     facts.appendChild(certFact('Risk', (a.risk_score === 0 || a.risk_score ? a.risk_score : '—') + '/100'));
     var c = a.counts || {};
@@ -660,8 +661,17 @@ function certIssueApi(raw, issuer, experimentRef) {
     certStatus('Certificate issued.', 'ok');
     certShowResult('issued', res.body);
     toast('Certificate issued', 'ok');
-    // The latest-pentest card may now have a certificate to show.
-    certLoadLatest();
+    // The latest-pentest card must now point at the certificate just issued:
+    // reloading /api/pentest/latest would bring back the old id it remembers,
+    // so "View certificate" opened a different certificate than the one shown.
+    if (certLatest) {
+      certLatest.certificate_id = res.body.certificate_id;
+      certLatest.revoked = false;
+      certLatest.certificate_note = '';
+      certRenderLatest(certLatest);
+    } else {
+      certLoadLatest();
+    }
     var actions = document.getElementById('certActions');
     if (actions) actions.classList.remove('hidden');
 

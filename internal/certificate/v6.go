@@ -165,6 +165,19 @@ func AssuranceGradeFor(a Assessment) string {
 	return g
 }
 
+// DisplayGrade is the grade a reader should see for this certificate: the
+// signed institutional assurance grade for ss-cert/v6 (it is what the printed
+// sheet and `sift verify` report), the assessment grade otherwise. Every
+// console surface uses it so one certificate never shows two grades.
+func (c Certificate) DisplayGrade() string {
+	if c.Institutional != nil {
+		if g := strings.TrimSpace(c.Institutional.AssuranceGrade); g != "" {
+			return g
+		}
+	}
+	return strings.TrimSpace(c.Assessment.Grade)
+}
+
 // AssuranceLabel is the institutional wording under a grade letter.
 func AssuranceLabel(grade string) string {
 	switch strings.ToUpper(strings.TrimSpace(grade)) {

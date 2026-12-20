@@ -528,7 +528,7 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 		"revocation_proof_verified": revStatus.ProofVerified,
 		"certificate_id":            cert.CertificateID,
 		"target":                    cert.Assessment.Target,
-		"grade":                     cert.Assessment.Grade,
+		"grade":                     cert.DisplayGrade(),
 		"verdict":                   cert.Assessment.Verdict,
 		"risk_score":                cert.Assessment.RiskScore,
 		"signed_at":                 cert.SignedAt,

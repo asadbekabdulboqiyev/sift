@@ -13,6 +13,15 @@ fleet probes, the self-verifying evidence bundle and the expiry watchdog.
 
 ### Fixed
 
+- One certificate, one grade: the registry, the dashboard verify panel and
+  the Trust Portal facts showed the raw report grade while the printed
+  sheet, `sift verify` and the institutional card showed the signed
+  assurance grade (a certificate could read "A" in one place and "D" in
+  another). Every surface now uses the institutional grade for v6, with
+  the report grade shown beside it when they differ.
+- "View certificate" on the Certificate page now follows the certificate
+  just issued from the latest-pentest card instead of reloading the older
+  id remembered in `last-pentest.json`.
 - The ss-cert/v6 printed certificate is A4 landscape, the same sheet as
   its HTML renderer (it was portrait and half empty - neither a proper
   landscape nor a proper portrait page). The severity legend no longer

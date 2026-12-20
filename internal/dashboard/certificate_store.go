@@ -587,7 +587,7 @@ func certStoreSummaries() []CertificateSummary {
 		out[i] = CertificateSummary{
 			CertificateID:           c.CertificateID,
 			Target:                  c.Assessment.Target,
-			Grade:                   c.Assessment.Grade,
+			Grade:                   c.DisplayGrade(),
 			Verdict:                 c.Assessment.Verdict,
 			RiskScore:               c.Assessment.RiskScore,
 			SignedAt:                c.SignedAt,

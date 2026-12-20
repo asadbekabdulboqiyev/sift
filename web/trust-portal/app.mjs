@@ -783,7 +783,7 @@ function renderCertificate() {
   fillMeta([
     [t(state.lang, 'meta.issuer'), s.trustLabel || a.issuer || ''],
     [t(state.lang, 'meta.target'), a.target || ''],
-    [t(state.lang, 'cert.risk'), `${a.risk_score ?? '—'}/100 · ${a.grade || '—'} ${a.verdict || ''}`.trim()],
+    [t(state.lang, 'cert.risk'), `${a.risk_score ?? '—'}/100 · ${cert.institutional?.assurance_grade || a.grade || '—'} ${a.verdict || ''}`.trim()],
     [t(state.lang, 'meta.timestamp'), cert.signed_at || ''],
     [t(state.lang, 'cert.id'), cert.certificate_id || ''],
   ]);
@@ -932,7 +932,7 @@ function renderCertFacts({ cert, pinned, trustLabel }) {
     [t(state.lang, 'meta.fingerprint'), keyFingerprint(cert.public_key) || ''],
     [t(state.lang, 'meta.target'), a.target || ''],
     [t(state.lang, 'cert.risk'), `${a.risk_score ?? '—'}/100`],
-    [t(state.lang, 'cert.grade'), `${a.grade || '—'} · ${a.verdict || '—'}`],
+    [t(state.lang, 'cert.grade'), `${cert.institutional?.assurance_grade || a.grade || '—'} · ${a.verdict || '—'}`],
     [t(state.lang, 'cert.counts'), `C${c.critical || 0} H${c.high || 0} M${c.medium || 0} L${c.low || 0} I${c.info || 0}`],
     [t(state.lang, 'meta.timestamp'), cert.signed_at || ''],
     [t(state.lang, 'cert.validity'), validityText],
