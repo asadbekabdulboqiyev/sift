@@ -177,26 +177,51 @@ minimal C client), ~18% ahead of k6, and ~30x ahead of Locust.
 
 `scripts/bench-compare.sh` with `BENCH_USERS=100 BENCH_SECONDS=5 BENCH_REPS=3`,
 demo-store `/health`, loopback, Apple M2, go1.26.12, Sift
-`2.3.0-sovereign-shield`, commit `baed70a` (hey and ab legs added to the
-harness in this run; ab has no duration mode, so it ran a fixed 200,000
-requests with keep-alive):
+`2.3.0-sovereign-shield`, commit `02f8aed` (hey and ab legs added to the
+harness; ab has no duration mode, so it ran a fixed 200,000 requests with
+keep-alive):
 
 | Tool | Median req/s | Errors |
 |---|---|---|
-| wrk2 | 177,030 | 0 |
-| ab (ApacheBench) | 144,868 | 0 |
-| hey | 128,929 | 0 |
-| Sift | 108,679 | 0 |
-| k6 | 96,454 | 0 |
-| Locust | 3,853 | 0 |
+| wrk2 | 177,318 | 0 |
+| ab (ApacheBench) | 142,619 | 0 |
+| hey | 127,916 | 0 |
+| Sift | 118,433 | 0 |
+| k6 | 97,935 | 0 |
+| Locust | 3,827 | 0 |
 
 Same caveats as every entry here (shared machine, per-tool pacing): quote
-direction only. Sift is ~1.6x behind wrk2, ~1.3x behind ab, ~1.2x behind hey,
-~13% ahead of k6 and ~28x ahead of Locust. The run's own manifest line is in
+direction only. Sift is ~1.5x behind wrk2, ~1.2x behind ab, ~8% behind hey,
+~21% ahead of k6 and ~31x ahead of Locust. The run's own manifest line is in
 the README screenshot. Go hot-path microbenchmarks from the same machine:
 ShieldHotPath 65,798 ns/op (143 allocs), EngineHotPathAlloc 40,449 ns/op (78
 allocs), HistogramAdd 8.64 ns/op (0 allocs), StepStatsRecord 13.08 ns/op (0
 allocs), BankDLPScan 119 MB/s.
+
+### 2026-12-20 - what the ceiling is made of
+
+Sift's runs measured 118-122k across three harness runs (the table above is
+one of them). The optimisation pass that got there and the knobs that were
+measured and rejected:
+
+- GC tuning for load runs (kept): 116,501 req/s at GOGC=100 vs 121,757 at
+  GOGC=400 vs 125,388 with GC off (median of 3, 100 users).
+- One fewer read syscall per response when Content-Length is satisfied
+  (kept, within run noise).
+- Transport knobs (measured on a raw net/http A/B): `DisableCompression`
+  -2.8%, read/write buffer sizes and disabling the HTTP/2 attempt: no
+  change. Compression was rejected: real clients send Accept-Encoding.
+- `http.Client.Timeout` removal: -3% and 10 fewer allocs, rejected - it
+  would weaken the stalled-target protection.
+- GOMAXPROCS 4/6/8: 110k / 119k / 121k - the default is best.
+- Concurrency scaling: 100/200/400/800 users give ~121k / ~121k / ~119k /
+  ~114k. Throughput plateaus, so this is per-request cost, not a
+  concurrency limit.
+
+That is the ceiling of the pure-Go stdlib HTTP client on one shared
+machine: 150k+ would require replacing net/http with a dedicated HTTP/1.1
+client (a new subsystem with its own TLS, redirect, cookie and error
+semantics), which is a project of its own, not an optimisation.
 
 ## 2026-12-12 — vpmp/v1 JavaScript verifier at scale
 

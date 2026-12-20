@@ -11,6 +11,16 @@ The shield release. Five gaps from the adversarial audit are closed:
 HTTPS/WebSocket upstreams, active ban dispatch in mirror mode, live bank
 fleet probes, the self-verifying evidence bundle and the expiry watchdog.
 
+### Changed
+
+- Load runs execute with `GOGC=400` (restored afterwards; an explicit
+  `GOGC`/`GOMEMLIMIT` is never overridden) - less collector work while the
+  generator allocates, ~+5% loopback throughput in an A/B. Response bodies
+  stop at their declared Content-Length, saving one read syscall per
+  request.
+- `scripts/bench-compare.sh` also drives hey and ApacheBench, and the
+  README numbers are a fresh run of all six tools.
+
 ### Fixed
 
 - One certificate, one grade: the registry, the dashboard verify panel and
