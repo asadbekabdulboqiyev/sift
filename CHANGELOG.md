@@ -11,6 +11,14 @@ The shield release. Five gaps from the adversarial audit are closed:
 HTTPS/WebSocket upstreams, active ban dispatch in mirror mode, live bank
 fleet probes, the self-verifying evidence bundle and the expiry watchdog.
 
+### Fixed
+
+- The ss-cert/v6 printed certificate is A4 landscape, the same sheet as
+  its HTML renderer (it was portrait and half empty - neither a proper
+  landscape nor a proper portrait page). The severity legend no longer
+  collides with the assurance-score label, and content flows across pages
+  instead of being pushed by a forced break.
+
 ### Added
 
 - **HTTPS upstreams and WebSocket passthrough in `sift shield`**: `--upstream`

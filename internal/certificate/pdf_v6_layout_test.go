@@ -129,8 +129,8 @@ func TestV6PDFLayoutStaysInsideTheFrame(t *testing.T) {
 			if y < 25 {
 				t.Errorf("page %d: baseline %.2f is below the frame: %q", pi+1, y, text)
 			}
-			if right := x + v6TextWidth(text, size); right > pdfPageWidth-25 {
-				t.Errorf("page %d: text reaches x=%.2f, past the frame (%.2f): %q", pi+1, right, pdfPageWidth-25, text)
+			if right := x + v6TextWidth(text, size); right > v6PageW-25 {
+				t.Errorf("page %d: text reaches x=%.2f, past the frame (%.2f): %q", pi+1, right, v6PageW-25, text)
 			}
 			if x < 20 {
 				t.Errorf("page %d: text starts at x=%.2f, left of the frame: %q", pi+1, x, text)

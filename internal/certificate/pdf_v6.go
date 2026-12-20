@@ -26,6 +26,14 @@ import (
 // is drawn below it, above the inner frame.
 const v6PDFBottom = 54.0
 
+// The institutional sheet is A4 landscape, matching its HTML renderer (the
+// v4 stylesheet's @page is landscape) and giving the wide compliance matrix
+// the room it was designed for.
+const (
+	v6PageW = pdfPageHeight // 841.89 pt
+	v6PageH = pdfPageWidth  // 595.28 pt
+)
+
 // v6PDF is a flowing A4 writer on top of the styled PDF. One instance draws
 // one document; y is the next baseline.
 type v6PDF struct {
@@ -48,8 +56,8 @@ type v6PDF struct {
 func newV6PDF(p *PDF) *v6PDF {
 	v := &v6PDF{
 		p:      p,
-		W:      pdfPageWidth,
-		H:      pdfPageHeight,
+		W:      v6PageW,
+		H:      v6PageH,
 		M:      40,
 		navy:   [3]float64{0.043, 0.231, 0.400},
 		gold:   [3]float64{0.702, 0.537, 0.231},
@@ -222,14 +230,15 @@ func buildStyledCertV6PDF(c *Certificate, seal []byte) (*PDF, error) {
 	if c == nil {
 		return nil, fmt.Errorf("certificate: no certificate to render")
 	}
-	p := NewPDF().EnableStyled()
+	p := NewPDF().SetPageSize(pdfPageHeight, pdfPageWidth).EnableStyled()
 	if seal != nil {
 		p.Seal(seal)
 	}
 	v := newV6PDF(p)
 
 	v.attestation(c)
-	v.newPage()
+	// Flow, do not force a break: a half-empty first sheet is neither a
+	// proper portrait nor a proper landscape page.
 	v.assessmentRecord(c)
 	v.provenanceSeal(c)
 	v.findingsAnnex(c)
@@ -418,6 +427,9 @@ func (v *v6PDF) postureChart(c *Certificate) {
 	}
 
 	// Assurance gauge: a green/amber/red track with a needle at the score.
+	// It sits clear of the legend row above it: both used to share one
+	// baseline, so "CRIT 0 HIGH 0 ..." and "ASSURANCE SCORE ..." printed on
+	// top of each other.
 	score := 100 - a.RiskScore
 	if score < 0 {
 		score = 0
@@ -425,7 +437,7 @@ func (v *v6PDF) postureChart(c *Certificate) {
 	if score > 100 {
 		score = 100
 	}
-	gy := top - barH - 20
+	gy := top - barH - 26
 	gw := barW
 	third := gw / 3
 	v.p.SetFillRGB(0.94, 0.94, 0.95).FillRect(v.M, gy, gw, 6)
@@ -435,8 +447,10 @@ func (v *v6PDF) postureChart(c *Certificate) {
 	nx := v.M + gw*float64(score)/100
 	v.p.SetStrokeRGB(v.navy[0], v.navy[1], v.navy[2]).Line(nx, gy-3, nx, gy+9, 1.2)
 	v.inkOf(v.muted)
-	v.text("F1", 5.4, v.M, gy+12, fmt.Sprintf("ASSURANCE SCORE %d/100  (RISK %d, GRADE %s)", score, a.RiskScore, v.gradeLabelOnly(c)))
-	v.y = gy - 8
+	v.text("F1", 5.4, v.M, gy-10, fmt.Sprintf("ASSURANCE SCORE %d/100  (RISK %d, GRADE %s)", score, a.RiskScore, v.gradeLabelOnly(c)))
+	// Leave room for the next 9.5 pt heading: its baseline is v.y, and an
+	// 8 pt gap put it on top of the score label.
+	v.y = gy - 26
 }
 
 // gradeLabelOnly returns the signed grade without the descriptive label.

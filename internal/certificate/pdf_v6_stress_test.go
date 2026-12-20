@@ -147,7 +147,7 @@ func TestV6Stress150FindingsLayout(t *testing.T) {
 			if x < 20 {
 				t.Errorf("page %d: text starts at x=%.2f left of the frame: %q", pi+1, x, text)
 			}
-			if right := x + v6TextWidth(text, size); right > pdfPageWidth-25 {
+			if right := x + v6TextWidth(text, size); right > v6PageW-25 {
 				t.Errorf("page %d: text reaches x=%.2f past the frame: %q", pi+1, right, text)
 			}
 		}
@@ -203,7 +203,7 @@ func TestV6StressExpiredAndFutureWindows(t *testing.T) {
 				x := draw[0].(float64)
 				text := draw[2].([2]any)[0].(string)
 				size := draw[2].([2]any)[1].(float64)
-				if right := x + v6TextWidth(text, size); right > pdfPageWidth-25 {
+				if right := x + v6TextWidth(text, size); right > v6PageW-25 {
 					t.Errorf("text past the frame: %q", text)
 				}
 			}
@@ -303,7 +303,7 @@ func TestV6CoSignedPDFRendersAttestations(t *testing.T) {
 			if y < 25 {
 				t.Errorf("page %d: baseline %.2f below the frame: %q", pi+1, y, text)
 			}
-			if right := x + v6TextWidth(text, size); right > pdfPageWidth-25 {
+			if right := x + v6TextWidth(text, size); right > v6PageW-25 {
 				t.Errorf("page %d: text past the frame: %q", pi+1, text)
 			}
 		}

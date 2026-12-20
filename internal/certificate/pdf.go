@@ -74,11 +74,25 @@ type PDF struct {
 	// signCert, when set, embeds a PKCS#7 detached signature over the final
 	// file's /ByteRange (see pdf_signature.go).
 	signCert *Certificate
+
+	// pageW/pageH are the /MediaBox of every page in this document. They are
+	// per-document (not global) because the v6 institutional sheet is A4
+	// landscape - the same sheet its HTML renderer prints - while the legacy
+	// v1-v5 sheets stay A4 portrait.
+	pageW, pageH float64
+}
+
+// SetPageSize overrides the A4 portrait default for this document.
+func (p *PDF) SetPageSize(w, h float64) *PDF {
+	if w > 0 && h > 0 {
+		p.pageW, p.pageH = w, h
+	}
+	return p
 }
 
 // NewPDF starts a PDF document with one blank page.
 func NewPDF() *PDF {
-	return &PDF{pages: [][]string{{}}}
+	return &PDF{pages: [][]string{{}}, pageW: pdfPageWidth, pageH: pdfPageHeight}
 }
 
 // Page starts a new page.
@@ -240,7 +254,7 @@ func (p *PDF) Bytes() ([]byte, error) {
 		fmt.Fprintf(&kids, "%d 0 R ", 3+3*i)
 	}
 	writeObj(2, fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d /MediaBox [0 0 %.2f %.2f] >>\n",
-		strings.TrimSpace(kids.String()), nPages, pdfPageWidth, pdfPageHeight))
+		strings.TrimSpace(kids.String()), nPages, p.pageW, p.pageH))
 
 	for i := 0; i < nPages; i++ {
 		pageObj, fontObj, contentObj := 3+3*i, 4+3*i, 5+3*i
