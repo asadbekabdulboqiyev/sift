@@ -25,6 +25,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -192,6 +193,11 @@ type Transport struct {
 	MaxConnsPerHost int
 	// IdleTimeout closes a connection idle for longer than this.
 	IdleTimeout time.Duration
+	// TLSConfig enables https:// requests. The caller supplies it with ALPN
+	// pinned to HTTP/1.1 (the engine passes its own transport config, so
+	// mTLS material and verification settings are honoured). Plain http
+	// never uses it.
+	TLSConfig *tls.Config
 
 	mu    sync.Mutex
 	hosts map[string]*hostPool
@@ -207,6 +213,7 @@ type persistConn struct {
 	br       *bufio.Reader
 	host     string
 	lastUsed time.Time
+	tls      bool
 }
 
 func (t *Transport) host(host string) *hostPool {
@@ -241,12 +248,12 @@ func (t *Transport) idleTimeout() time.Duration {
 // getConn returns a connection: an idle pooled one (reused = true), or a
 // fresh dial while the per-host budget allows, or the next idle one when it
 // does not.
-func (t *Transport) getConn(ctx context.Context, host string) (pc *persistConn, hp *hostPool, reused bool, err error) {
+func (t *Transport) getConn(ctx context.Context, host string, useTLS bool) (pc *persistConn, hp *hostPool, reused bool, err error) {
 	hp = t.host(host)
 	for {
 		select {
 		case pc = <-hp.idle:
-			if time.Since(pc.lastUsed) <= t.idleTimeout() {
+			if pc.tls == useTLS && time.Since(pc.lastUsed) <= t.idleTimeout() {
 				return pc, hp, true, nil
 			}
 			t.discard(hp, pc)
@@ -260,11 +267,39 @@ func (t *Transport) getConn(ctx context.Context, host string) (pc *persistConn, 
 				<-hp.sem
 				return nil, hp, false, derr
 			}
-			return &persistConn{conn: conn, br: bufio.NewReaderSize(conn, 4<<10), host: host}, hp, false, nil
+			if useTLS {
+				// The handshake must be bounded even when the caller's
+				// context has no deadline; Exchange sets the request
+				// deadline right after.
+				if dl, ok := ctx.Deadline(); ok {
+					_ = conn.SetDeadline(dl)
+				} else {
+					_ = conn.SetDeadline(time.Now().Add(DefaultTimeout))
+				}
+				cfg := t.TLSConfig
+				if cfg.ServerName == "" {
+					// Like net/http: the URL authority names the server.
+					clone := cfg.Clone()
+					if h, _, err := net.SplitHostPort(host); err == nil {
+						clone.ServerName = h
+					} else {
+						clone.ServerName = host
+					}
+					cfg = clone
+				}
+				tlsConn := tls.Client(conn, cfg)
+				if herr := tlsConn.HandshakeContext(ctx); herr != nil {
+					_ = conn.Close()
+					<-hp.sem
+					return nil, hp, false, herr
+				}
+				conn = tlsConn
+			}
+			return &persistConn{conn: conn, br: bufio.NewReaderSize(conn, 4<<10), host: host, tls: useTLS}, hp, false, nil
 		default:
 			select {
 			case pc = <-hp.idle:
-				if time.Since(pc.lastUsed) <= t.idleTimeout() {
+				if pc.tls == useTLS && time.Since(pc.lastUsed) <= t.idleTimeout() {
 					return pc, hp, true, nil
 				}
 				t.discard(hp, pc)
@@ -327,8 +362,12 @@ func (t *Transport) Exchange(ctx context.Context, req *Request, resp *Response, 
 	if req == nil || req.URL == nil {
 		return nil, false, errors.New("fastclient: request with no URL")
 	}
-	if req.URL.Scheme != "http" {
+	useTLS := req.URL.Scheme == "https"
+	if req.URL.Scheme != "http" && !useTLS {
 		return nil, false, fmt.Errorf("fastclient: unsupported scheme %q", req.URL.Scheme)
+	}
+	if useTLS && t.TLSConfig == nil {
+		return nil, false, errors.New("fastclient: https requires a TLS config")
 	}
 	if t.DialContext == nil {
 		return nil, false, errors.New("fastclient: DialContext is required")
@@ -350,7 +389,7 @@ func (t *Transport) Exchange(ctx context.Context, req *Request, resp *Response, 
 		maxBody = 1 << 20
 	}
 
-	pc, hp, reused, err := t.getConn(ctx, req.URL.Host)
+	pc, hp, reused, err := t.getConn(ctx, req.URL.Host, useTLS)
 	if err != nil {
 		return nil, false, err
 	}
@@ -363,7 +402,7 @@ func (t *Transport) Exchange(ctx context.Context, req *Request, resp *Response, 
 		if _, err = pc.conn.Write(req.scratch); err != nil {
 			t.discard(hp, pc)
 			if attempt == 0 && reused && replayable(req) {
-				if pc, hp, _, err = t.getConn(ctx, req.URL.Host); err != nil {
+				if pc, hp, _, err = t.getConn(ctx, req.URL.Host, useTLS); err != nil {
 					return nil, false, err
 				}
 				continue
@@ -377,7 +416,7 @@ func (t *Transport) Exchange(ctx context.Context, req *Request, resp *Response, 
 			// A reused keep-alive connection the server closed under us:
 			// nothing was parsed, so replaying is safe for idempotent work.
 			if attempt == 0 && reused && replayable(req) && resp.StatusCode == 0 && errors.Is(err, io.EOF) {
-				if pc, hp, _, err = t.getConn(ctx, req.URL.Host); err != nil {
+				if pc, hp, _, err = t.getConn(ctx, req.URL.Host, useTLS); err != nil {
 					return nil, false, err
 				}
 				continue

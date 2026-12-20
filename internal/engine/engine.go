@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net"
@@ -299,6 +300,19 @@ func NewWithTransport(scenario *config.Scenario, control func(network, address s
 	// keeps net/http, so no configured behaviour can be bypassed.
 	var fast *fastclient.Transport
 	if keepAlive && hc.OAuth2 == nil && hc.UserAgent == "" {
+		// https is served only when the transport's own TLS policy can be
+		// reused verbatim. A TLS fingerprint is a different ClientHello than
+		// crypto/tls produces, so that path stays on net/http; ALPN is pinned
+		// to HTTP/1.1 so the fast path never negotiates h2.
+		var fastTLS *tls.Config
+		if scenario.Profile.TLSFingerprint == "" {
+			if transport.TLSClientConfig != nil {
+				fastTLS = transport.TLSClientConfig.Clone()
+			} else {
+				fastTLS = &tls.Config{MinVersion: tls.VersionTLS12}
+			}
+			fastTLS.NextProtos = []string{"http/1.1"}
+		}
 		fast = &fastclient.Transport{
 			DialContext: (&net.Dialer{
 				Timeout:   10 * time.Second,
@@ -307,6 +321,7 @@ func NewWithTransport(scenario *config.Scenario, control func(network, address s
 			}).DialContext,
 			MaxIdlePerHost:  maxConns,
 			MaxConnsPerHost: maxConns,
+			TLSConfig:       fastTLS,
 		}
 	}
 	clientRT, err := httpclient.Wrap(transport, hc)

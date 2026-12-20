@@ -8,6 +8,8 @@ package fastclient
 import (
 	"bufio"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"io"
 	"net"
@@ -316,5 +318,36 @@ func TestIdleTimeoutDropsConnections(t *testing.T) {
 	_, _ = do(t, tr, u, http.MethodGet, make([]byte, 8))
 	if got := dials.Load(); got != 2 {
 		t.Fatalf("dials = %d, want 2 (the idle connection expired)", got)
+	}
+}
+
+func TestExchangeHTTPSWithTLSConfig(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "secure")
+	}))
+	defer srv.Close()
+	pool := x509.NewCertPool()
+	pool.AddCert(srv.Certificate())
+	tr := newTransport(nil)
+	tr.TLSConfig = &tls.Config{RootCAs: pool, NextProtos: []string{"http/1.1"}}
+	u := mustURL(t, srv.URL) // https://127.0.0.1:port
+	body, truncated := do(t, tr, u, http.MethodGet, make([]byte, 64))
+	if truncated || string(body) != "secure" {
+		t.Fatalf("body=%q truncated=%v", body, truncated)
+	}
+	// One connection serves the next request too.
+	_, _ = do(t, tr, u, http.MethodGet, make([]byte, 64))
+	if got := tr.TLSConfig.RootCAs; got == nil {
+		t.Fatal("TLS config was consumed")
+	}
+}
+
+func TestExchangeHTTPSNeedsTLSConfig(t *testing.T) {
+	tr := newTransport(nil)
+	u := mustURL(t, "https://127.0.0.1:1/")
+	var resp Response
+	req := &Request{Method: http.MethodGet, URL: u}
+	if _, _, err := tr.Exchange(context.Background(), req, &resp, make([]byte, 8)); err == nil {
+		t.Fatal("https without a TLS config was accepted")
 	}
 }

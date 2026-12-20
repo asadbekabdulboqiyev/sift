@@ -25,7 +25,16 @@ import (
 // environment proxy (or any configured one) disqualifies it: the fast client
 // dials the target directly and must never bypass a proxy.
 func (e *Engine) fastEligible(req *http.Request) bool {
-	if e.fast == nil || req == nil || req.URL == nil || req.URL.Scheme != "http" {
+	if e.fast == nil || req == nil || req.URL == nil {
+		return false
+	}
+	switch req.URL.Scheme {
+	case "http":
+	case "https":
+		if e.fast.TLSConfig == nil {
+			return false // fingerprinting or no reusable TLS policy
+		}
+	default:
 		return false
 	}
 	// net/http turns URL userinfo into a Basic Authorization header; the

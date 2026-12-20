@@ -17,9 +17,10 @@ fleet probes, the self-verifying evidence bundle and the expiry watchdog.
   plaintext requests - pooled keep-alive connections, reused request and
   response buffers, 20 allocations per exchange instead of net/http's 78
   (1.46x faster in a like-for-like benchmark). The engine uses it for
-  bodyless plaintext requests when no proxy applies and no OAuth2 or
-  user-agent override is configured; TLS, HTTP/2/3, proxies, redirects,
-  bodies and upgrades stay on net/http. Bounded parser, no redirect
+  requests when no proxy applies and no OAuth2 or user-agent override is
+  configured; https is covered when the engine's own TLS policy can be
+  reused (no TLS fingerprint, ALPN pinned to HTTP/1.1). HTTP/2/3, proxies,
+  redirects and upgrades stay on net/http. Bounded parser, no redirect
   following, no caller-supplied Content-Length/Transfer-Encoding. The
   loopback benchmark went from 108,679 to 161,120 req/s.
 

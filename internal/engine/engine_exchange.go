@@ -142,9 +142,10 @@ func (e *Engine) httpExchangeForUser(userIndex int, ctx context.Context, fullURL
 	}
 
 	start := time.Now()
-	// Plaintext bodyless requests go through the fast client when it is
-	// installed; everything else stays on net/http.
-	if e.fastEligible(req) {
+	// Plain HTTP/1.1 requests go through the fast client when it is
+	// installed; everything else (HTTP/3, bodies it cannot carry, proxies)
+	// stays on net/http or the h3 transport.
+	if !h3 && e.fastEligible(req) {
 		return e.fastExchange(hx, req, step, vars, userIndex, reqCtx, timeout, start)
 	}
 	client := e.clientForJar(userIndex)

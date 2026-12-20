@@ -77,3 +77,36 @@ func TestFastEligibleRejectsUserinfo(t *testing.T) {
 		t.Fatal("a plain http GET was not routed to the fast path")
 	}
 }
+
+// TestFastClientServesHTTPSGet: https joins the fast path when the engine's
+// own TLS policy can be reused (no fingerprint). The test target is a
+// self-signed httptest server, so the scenario opts into skip-verify.
+func TestFastClientServesHTTPSGet(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer srv.Close()
+	sc := &config.Scenario{
+		Name: "fast-tls",
+		Profile: config.Profile{
+			Type: config.ProfileSteady, Users: 4, Duration: 1, Timeout: 5,
+			InsecureSkipVerify: true,
+		},
+		Steps: []config.Step{{Name: "get", Method: http.MethodGet, URL: srv.URL}},
+	}
+	eng, err := New(sc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = eng.Close() }()
+	tel, err := eng.Run(context.Background(), RunOptions{Quiet: true})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if eng.fastExchanges.Load() == 0 {
+		t.Fatal("an https GET did not use the fast client")
+	}
+	if tel.TotalRequests() == 0 || tel.TotalErrors() != 0 {
+		t.Fatalf("requests=%d errors=%d", tel.TotalRequests(), tel.TotalErrors())
+	}
+}
