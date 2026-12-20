@@ -59,6 +59,11 @@ func cmdRun() {
 	requireProductionQuorum(opts)
 	baseline := loadRunBaseline(opts)
 
+	// Less frequent collection while the generator is the workload that
+	// allocates: the operator's own GOGC/GOMEMLIMIT always wins.
+	restoreGC := tuneGCForLoadRun()
+	defer restoreGC()
+
 	// Dashboard mode: open the real-time WebSocket dashboard and drive the
 	// real load engine from the browser. No terminal report is printed.
 	if opts.mode == "dashboard" {
