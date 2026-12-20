@@ -77,7 +77,8 @@ func strictServer(genuine string) *httptest.Server {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		w.WriteHeader(http.StatusOK)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"account":"acct-strict","balance":100}`))
 	})
 	mux.HandleFunc("/authorize", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -103,8 +104,12 @@ func laxServer(genuine string) *httptest.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/protected", func(w http.ResponseWriter, r *http.Request) {
 		auth := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		accept := func() {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"account":"acct-lax","balance":100}`))
+		}
 		if auth == genuine {
-			w.WriteHeader(http.StatusOK)
+			accept()
 			return
 		}
 		// Decode the header and accept anything that names a kid, is alg:none,
@@ -118,7 +123,7 @@ func laxServer(genuine string) *httptest.Server {
 		var h map[string]any
 		_ = json.Unmarshal(raw, &h)
 		if h["alg"] == "none" || h["kid"] != nil {
-			w.WriteHeader(http.StatusOK)
+			accept()
 			return
 		}
 		if h["jku"] != nil {
@@ -188,7 +193,8 @@ func TestScanWeakSecretForgeries(t *testing.T) {
 		}
 		raw, _ := b64.DecodeString(sig)
 		if hmacEqual(raw, hmacSHA256(h+"."+p, "secret")) {
-			w.WriteHeader(http.StatusOK)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"account":"acct-weak","balance":100}`))
 			return
 		}
 		http.Error(w, "unauthorized", http.StatusUnauthorized)

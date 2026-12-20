@@ -110,7 +110,7 @@ func Scan(ctx context.Context, cfg Config) (*Report, error) {
 	}
 	rep.Probes++
 	data, _ := baseline.data()
-	if _, ok := data["__typename"]; !ok {
+	if tn, ok := data["__typename"]; !ok || tn == nil {
 		rep.Notes = append(rep.Notes, fmt.Sprintf("the endpoint did not answer a GraphQL query with __typename (HTTP %d)", baseline.status))
 		return rep, nil
 	}
@@ -122,7 +122,7 @@ func Scan(ctx context.Context, cfg Config) (*Report, error) {
 		return nil, err
 	}
 	rep.Probes++
-	if sch, ok := schema.schema(); ok {
+	if sch, ok := schema.schema(); ok && introspectionExposed(sch) {
 		rep.Findings = append(rep.Findings, Finding{
 			Kind:        "introspection",
 			Severity:    "medium",
@@ -176,12 +176,7 @@ func Scan(ctx context.Context, cfg Config) (*Report, error) {
 	}
 	rep.Probes++
 	if bd, ok := batch.data(); ok {
-		resolved := 0
-		for i := 0; i < maxAliases; i++ {
-			if _, ok := bd[fmt.Sprintf("q%d", i)]; ok {
-				resolved++
-			}
-		}
+		resolved := aliasResultsResolved(bd, maxAliases)
 		if resolved == maxAliases {
 			rep.Findings = append(rep.Findings, Finding{
 				Kind:        "batch-alias",
@@ -234,6 +229,36 @@ func sensitiveBankingField(name string) bool {
 		}
 	}
 	return false
+}
+
+// introspectionExposed reports whether a __schema response carries real schema
+// metadata: a named queryType or a non-empty types list. An HTTP 200 whose body
+// is a generic error JSON (or an empty __schema object) is not introspection.
+func introspectionExposed(sch map[string]any) bool {
+	if qt, ok := sch["queryType"].(map[string]any); ok {
+		if name, _ := qt["name"].(string); strings.TrimSpace(name) != "" {
+			return true
+		}
+	}
+	if types, ok := sch["types"].([]any); ok && len(types) > 0 {
+		return true
+	}
+	return false
+}
+
+// aliasResultsResolved counts how many of q0..qN-1 came back as separate,
+// non-nil entries. GraphQL merges fields by response key, so N distinct keys
+// proves N independent executions (their scalar values may legitimately be
+// equal, e.g. __typename). A server that collapses the aliases into one entry
+// scores 1 and is not reported as batchable.
+func aliasResultsResolved(data map[string]any, n int) int {
+	resolved := 0
+	for i := 0; i < n; i++ {
+		if v, ok := data[fmt.Sprintf("q%d", i)]; ok && v != nil {
+			resolved++
+		}
+	}
+	return resolved
 }
 
 type scanner struct {

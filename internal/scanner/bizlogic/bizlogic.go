@@ -11,6 +11,7 @@ package bizlogic
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -113,18 +114,127 @@ func (c Config) do(ctx context.Context, method, url string, headers map[string]s
 func ok(r response) bool { return r.status >= 200 && r.status < 300 }
 
 // accepted reports whether a 2xx response shows the mutation was taken as a
-// real operation: a success marker, or the mutated amount echoed back.
+// real operation: an explicit success marker, or the mutated amount echoed
+// next to a transaction/receipt marker. A 2xx rejection body that merely
+// repeats the amount ("invalid amount -100.00") is never an acceptance.
 func accepted(r response, mutated string) bool {
 	if !ok(r) {
 		return false
 	}
+	if looksLikeRejection(r.body) {
+		return false
+	}
+	if explicitAcceptance(r) {
+		return true
+	}
+	if mutated != "" && strings.Contains(string(r.body), mutated) && hasAcceptanceCompanion(r) {
+		return true
+	}
+	return false
+}
+
+// explicitAcceptance looks for a success marker that is unambiguous.
+func explicitAcceptance(r response) bool {
 	low := strings.ToLower(string(r.body))
-	for _, marker := range []string{`"success":true`, `"status":"ok"`, `"status":"success"`, `"status":"completed"`, `"result":"ok`} {
+	for _, marker := range []string{
+		`"success":true`, `"status":"ok"`, `"status":"success"`,
+		`"status":"completed"`, `"status":"accepted"`, `"status":"processed"`,
+		`"result":"ok`,
+	} {
 		if strings.Contains(low, marker) {
 			return true
 		}
 	}
-	return mutated != "" && strings.Contains(string(r.body), mutated)
+	return false
+}
+
+// hasAcceptanceCompanion reports a transaction/receipt marker (or a 201/202)
+// that turns an echoed amount into evidence the operation was accepted.
+func hasAcceptanceCompanion(r response) bool {
+	if r.status == http.StatusCreated || r.status == http.StatusAccepted {
+		return true
+	}
+	low := strings.ToLower(string(r.body))
+	for _, m := range []string{
+		"transaction_id", "transactionid", `"txn"`, "tx_id", "receipt",
+		"payment_id", "paymentid", "order_id", "orderid",
+		`"accepted":true`, `"processed":true`, `"approved":true`,
+	} {
+		if strings.Contains(low, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// looksLikeRejection reports whether a body says the operation was refused,
+// whatever the HTTP status. It is what keeps a 200-with-error from counting as
+// an accepted mutation.
+func looksLikeRejection(body []byte) bool {
+	trimmed := bytes.TrimSpace(body)
+	if len(trimmed) == 0 {
+		return false
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(trimmed, &obj); err == nil {
+		if v, ok := obj["error"]; ok && truthy(v) {
+			return true
+		}
+		for _, k := range []string{"status", "result", "state"} {
+			if s, ok := obj[k].(string); ok {
+				switch strings.ToLower(strings.TrimSpace(s)) {
+				case "error", "failed", "failure", "rejected", "declined", "denied", "invalid", "refused":
+					return true
+				}
+			}
+		}
+		for _, k := range []string{"success", "accepted", "approved"} {
+			if v, ok := obj[k].(bool); ok && !v {
+				return true
+			}
+		}
+		for _, k := range []string{"message", "detail", "reason", "error_description"} {
+			if s, ok := obj[k].(string); ok && rejectionText(s) {
+				return true
+			}
+		}
+		return false
+	}
+	return rejectionText(string(trimmed))
+}
+
+// rejectionText is the textual half of looksLikeRejection.
+func rejectionText(s string) bool {
+	low := strings.ToLower(s)
+	for _, m := range []string{
+		"invalid", "rejected", "declined", "denied", "not allowed", "must be",
+		"cannot", "can not", "insufficient", "negative amount", "failed",
+		"forbidden", "unauthorized", "out of range", "exceeds",
+	} {
+		if strings.Contains(low, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// truthy interprets a JSON value as a boolean-ish error flag.
+func truthy(v any) bool {
+	switch t := v.(type) {
+	case bool:
+		return t
+	case string:
+		s := strings.ToLower(strings.TrimSpace(t))
+		return s != "" && s != "false" && s != "0" && s != "null"
+	case float64:
+		return t != 0
+	case json.Number:
+		return t.String() != "0"
+	case nil:
+		return false
+	default:
+		return true
+	}
 }
 
 // --- amount and currency manipulation ---
@@ -279,7 +389,7 @@ func RunFlowProbes(ctx context.Context, cfg Config, flow *Flow) (*Report, error)
 
 	for i := 1; i < len(flow.Steps); i++ {
 		st := flow.Steps[i]
-		if ok(skips[i]) && sensitiveStep(st.Name) {
+		if ok(skips[i]) && !looksLikeRejection(skips[i].body) && sensitiveStep(st.Name) {
 			rep.Findings = append(rep.Findings, Finding{
 				Probe:       "workflow-step-skip",
 				Severity:    "high",
@@ -290,7 +400,9 @@ func RunFlowProbes(ctx context.Context, cfg Config, flow *Flow) (*Report, error)
 		}
 	}
 
-	// 3. State replay on mutating steps.
+	// 3. State replay on mutating steps. Volatile fields (timestamps, request
+	// ids) are masked: only a meaningful body difference - or an observable
+	// balance/state delta - is a finding.
 	for _, st := range flow.Steps {
 		if !mutating(st.Method) {
 			continue
@@ -304,18 +416,118 @@ func RunFlowProbes(ctx context.Context, cfg Config, flow *Flow) (*Report, error)
 			return nil, fmt.Errorf("bizlogic: flow %s step %s: %w", flow.Name, st.Name, err)
 		}
 		rep.Probes += 2
-		if ok(first) && ok(second) && !bytes.Equal(first.body, second.body) {
-			rep.Findings = append(rep.Findings, Finding{
-				Probe:       "workflow-state-replay",
-				Severity:    "high",
-				Title:       fmt.Sprintf("Step %q accepted a replay with a different result", st.Name),
-				Evidence:    fmt.Sprintf("first HTTP %d, replay HTTP %d; bodies differ (first: %s / replay: %s)", first.status, second.status, excerpt(first.body), excerpt(second.body)),
-				Remediation: "Make each step idempotent and single-use: a nonce consumed on first success, and a repeated call must return the same result or 409.",
-			})
+		if !ok(first) || !ok(second) || looksLikeRejection(first.body) || looksLikeRejection(second.body) {
+			continue
 		}
+		if !bodiesDifferMeaningfully(first.body, second.body) {
+			continue
+		}
+		delta := stateDelta(first.body, second.body)
+		evidence := fmt.Sprintf("first HTTP %d, replay HTTP %d; bodies differ (first: %s / replay: %s)", first.status, second.status, excerpt(first.body), excerpt(second.body))
+		if delta != "" {
+			evidence = fmt.Sprintf("first HTTP %d, replay HTTP %d; state changed on replay (%s)", first.status, second.status, delta)
+		}
+		rep.Findings = append(rep.Findings, Finding{
+			Probe:       "workflow-state-replay",
+			Severity:    "high",
+			Title:       fmt.Sprintf("Step %q accepted a replay with a different result", st.Name),
+			Evidence:    evidence,
+			Remediation: "Make each step idempotent and single-use: a nonce consumed on first success, and a repeated call must return the same result or 409.",
+		})
 	}
 	sortedFindings(rep)
 	return rep, nil
+}
+
+// replayVolatileKeys are JSON keys ignored when comparing two responses to the
+// same request: they change on every call without any state change.
+var replayVolatileKeys = map[string]struct{}{
+	"timestamp": {}, "time": {}, "ts": {}, "date": {}, "now": {},
+	"created_at": {}, "updated_at": {}, "request_id": {}, "requestid": {},
+	"trace_id": {}, "traceid": {}, "span_id": {}, "spanid": {},
+	"correlation_id": {}, "nonce": {}, "latency": {}, "duration": {},
+	"elapsed": {}, "server_time": {},
+}
+
+// bodiesDifferMeaningfully compares two JSON bodies with volatile keys masked,
+// falling back to trimmed bytes for non-JSON.
+func bodiesDifferMeaningfully(a, b []byte) bool {
+	va, oka := parseJSONBody(a)
+	vb, okb := parseJSONBody(b)
+	if oka && okb {
+		return !valuesEqual(maskReplayVolatile(va), maskReplayVolatile(vb))
+	}
+	return !bytes.Equal(bytes.TrimSpace(a), bytes.TrimSpace(b))
+}
+
+// parseJSONBody decodes a JSON object/array preserving number text.
+func parseJSONBody(b []byte) (any, bool) {
+	trimmed := bytes.TrimSpace(b)
+	if len(trimmed) == 0 || (trimmed[0] != '{' && trimmed[0] != '[') {
+		return nil, false
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, false
+	}
+	return v, true
+}
+
+func maskReplayVolatile(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, val := range t {
+			if _, ok := replayVolatileKeys[strings.ToLower(k)]; ok {
+				continue
+			}
+			out[k] = maskReplayVolatile(val)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, val := range t {
+			out[i] = maskReplayVolatile(val)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+func valuesEqual(a, b any) bool {
+	ja, _ := json.Marshal(a)
+	jb, _ := json.Marshal(b)
+	return bytes.Equal(ja, jb)
+}
+
+// stateDelta names the balance/state fields that changed between two
+// responses: a second balance decrease proves the replay executed twice.
+func stateDelta(first, second []byte) string {
+	ma, oka := parseJSONBody(first)
+	mb, okb := parseJSONBody(second)
+	if !oka || !okb {
+		return ""
+	}
+	fa, ok1 := ma.(map[string]any)
+	fb, ok2 := mb.(map[string]any)
+	if !ok1 || !ok2 {
+		return ""
+	}
+	var parts []string
+	for _, k := range []string{"balance", "amount", "status", "txn", "transaction_id", "id"} {
+		av, aok := fa[k]
+		bv, bok := fb[k]
+		if !aok || !bok {
+			continue
+		}
+		if !valuesEqual(av, bv) {
+			parts = append(parts, fmt.Sprintf("%s: %v -> %v", k, av, bv))
+		}
+	}
+	return strings.Join(parts, ", ")
 }
 
 // mutating reports whether a method changes server state.
@@ -363,7 +575,7 @@ func RunOTPProbes(ctx context.Context, cfg Config, ep Endpoint) (*Report, error)
 			Remediation: "Validate the OTP server-side (single use, expiry, attempt limit) before any state change.",
 		})
 	}
-	baselineRejected := !ok(base)
+	baselineRejected := !accepted(base, "")
 
 	for _, h := range spoofHeaders {
 		headers := map[string]string{}
@@ -388,23 +600,33 @@ func RunOTPProbes(ctx context.Context, cfg Config, ep Endpoint) (*Report, error)
 	}
 
 	// Parameter pollution: the OTP appears twice, and a case variant is added.
-	polluted := strings.ReplaceAll(ep.BodyTemplate, "{{otp}}", invalid+`","otp":"`+invalid+`","Otp":"`+invalid)
-	resp, err := cfg.do(ctx, ep.Method, ep.URL, ep.Headers, polluted)
-	if err != nil {
-		return nil, fmt.Errorf("bizlogic: %s: %w", ep.Name, err)
-	}
-	rep.Probes++
-	if baselineRejected && accepted(resp, "") {
-		rep.Findings = append(rep.Findings, Finding{
-			Probe:       "otp-parameter-pollution",
-			Severity:    "high",
-			Title:       "Invalid OTP accepted with duplicated/case-variant parameters",
-			Evidence:    fmt.Sprintf("duplicated otp/otp/Otp -> HTTP %d, body: %s", resp.status, excerpt(resp.body)),
-			Remediation: "Reject duplicated parameters and canonicalize names before parsing; take exactly one OTP value.",
-		})
+	// It only makes sense for a JSON object template; anything else would be
+	// a malformed body rather than a pollution probe.
+	if isJSONTemplate(ep.BodyTemplate) {
+		polluted := strings.ReplaceAll(ep.BodyTemplate, "{{otp}}", invalid+`","otp":"`+invalid+`","Otp":"`+invalid)
+		resp, err := cfg.do(ctx, ep.Method, ep.URL, ep.Headers, polluted)
+		if err != nil {
+			return nil, fmt.Errorf("bizlogic: %s: %w", ep.Name, err)
+		}
+		rep.Probes++
+		if baselineRejected && accepted(resp, "") {
+			rep.Findings = append(rep.Findings, Finding{
+				Probe:       "otp-parameter-pollution",
+				Severity:    "high",
+				Title:       "Invalid OTP accepted with duplicated/case-variant parameters",
+				Evidence:    fmt.Sprintf("duplicated otp/otp/Otp -> HTTP %d, body: %s", resp.status, excerpt(resp.body)),
+				Remediation: "Reject duplicated parameters and canonicalize names before parsing; take exactly one OTP value.",
+			})
+		}
 	}
 	sortedFindings(rep)
 	return rep, nil
+}
+
+// isJSONTemplate reports whether a body template is a JSON object/array.
+func isJSONTemplate(tpl string) bool {
+	t := strings.TrimSpace(tpl)
+	return strings.HasPrefix(t, "{") || strings.HasPrefix(t, "[")
 }
 
 func fallback(v, def string) string {

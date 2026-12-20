@@ -26,6 +26,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Kind is the class of leaked data.
@@ -147,16 +148,82 @@ func isDigit(b byte) bool { return b >= '0' && b <= '9' }
 // separator reports whether b may sit inside a printed card number.
 func separator(b byte) bool { return b == ' ' || b == '-' }
 
-// contextLabel reports whether a card-context word appears in the window
-// before off.
-func contextLabel(data []byte, off int) bool {
-	start := off - 32
+// containsLabel reports whether label appears in window as a whole token: the
+// bytes on either side must not be word characters. That is what keeps "pan"
+// out of "company" and "inn" out of "beginning".
+func containsLabel(window, label string) bool {
+	for off := 0; ; {
+		i := strings.Index(window[off:], label)
+		if i < 0 {
+			return false
+		}
+		i += off
+		var before, after byte = ' ', ' '
+		if i > 0 {
+			before = window[i-1]
+		}
+		if i+len(label) < len(window) {
+			after = window[i+len(label)]
+		}
+		if !isWordByte(before) && !isWordByte(after) {
+			return true
+		}
+		off = i + len(label)
+	}
+}
+
+func isWordByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_'
+}
+
+// contextWindow is the lowercased window before off used for label matching.
+// Underscores and dashes become spaces so "trace_id", "trace-id" and
+// "x-request-id" expose their words as whole tokens.
+func contextWindow(data []byte, off, size int) string {
+	start := off - size
 	if start < 0 {
 		start = 0
 	}
-	window := strings.ToLower(string(data[start:off]))
-	for _, label := range []string{"card", "pan", "cvv", "cvc", "credit", "debit", "payment"} {
-		if strings.Contains(window, label) {
+	w := strings.ToLower(string(data[start:off]))
+	w = strings.NewReplacer("_", " ", "-", " ").Replace(w)
+	return w
+}
+
+// cardContextLabels are the field labels that make a Luhn-valid run a card
+// number even when its BIN is unknown.
+var cardContextLabels = []string{
+	"card", "card_number", "cardnumber", "pan", "credit card", "debit card",
+	"payment card", "cvv", "cvc", "номер карты", "карта", "счет", "счёт",
+}
+
+// identifierLabels mark a value as an identifier, not a card: a Luhn-valid
+// run next to one of them (and with no card label) is not reported.
+var identifierLabels = []string{
+	"trace", "traceid", "span", "spanid", "request", "requestid",
+	"correlation", "correlationid", "timestamp", "epoch", "nonce",
+	"order", "orderid", "invoice", "invoiceid", "txn", "txnid",
+	"transaction", "transactionid", "uuid", "guid", "session", "sessionid",
+	"job", "jobid", "batch", "batchid", "sequence", "shipment", "tracking",
+	"ticket", "ticketid", "id", "counter", "count", "seq",
+}
+
+// contextLabel reports whether a card-context word appears in the window
+// before off.
+func contextLabel(data []byte, off int) bool {
+	window := contextWindow(data, off, 48)
+	for _, label := range cardContextLabels {
+		if containsLabel(window, label) {
+			return true
+		}
+	}
+	return false
+}
+
+// identifierContext reports whether an identifier-style label sits before off.
+func identifierContext(data []byte, off int) bool {
+	window := contextWindow(data, off, 48)
+	for _, label := range identifierLabels {
+		if containsLabel(window, label) {
 			return true
 		}
 	}
@@ -205,6 +272,64 @@ func digitRun(data []byte, i int) (digits string, end int, ok bool) {
 	return digits, j, true
 }
 
+// brandLengthOK reports whether a digit string has a length its issuer brand
+// actually uses. A 16-digit timestamp that happens to start with 4 is Luhn- and
+// prefix-plausible, but a Visa number is 13, 16 or 19 digits and the Uzbek
+// schemes are exactly 16 - length is part of the BIN check.
+func brandLengthOK(brand, digits string) bool {
+	switch brand {
+	case "visa":
+		return len(digits) == 13 || len(digits) == 16 || len(digits) == 19
+	case "mastercard":
+		return len(digits) == 16
+	case "uzcard", "humo":
+		return len(digits) == 16
+	}
+	return false
+}
+
+// isHexByte reports whether b can appear in a UUID/hex token.
+func isHexByte(b byte) bool {
+	return isDigit(b) || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+}
+
+// insideUUID reports whether data[start:end] is a fragment of a longer
+// UUID/hex token: a UUID fragment can be Luhn-valid and brand-prefixed, but it
+// is an identifier, never a card. A real card run ("4111-1111-1111-1111") is
+// all digits, so the presence of hex letters is what separates the two.
+func insideUUID(data []byte, start, end int) bool {
+	l := start
+	for l > 0 && (isHexByte(data[l-1]) || data[l-1] == '-') && start-l < 40 {
+		l--
+	}
+	r := end
+	for r < len(data) && (isHexByte(data[r]) || data[r] == '-') && r-end < 40 {
+		r++
+	}
+	tok := string(data[l:r])
+	if len(tok) < 16 || len(tok) > 40 || strings.Count(tok, "-") < 2 {
+		return false
+	}
+	for _, c := range tok {
+		if (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') {
+			return true
+		}
+	}
+	return false
+}
+
+// standaloneToken reports whether data[start:end] is delimited by
+// non-alphanumeric bytes: a card number is a token, not a slice of a hex id.
+func standaloneToken(data []byte, start, end int) bool {
+	if start > 0 && isWordByte(data[start-1]) {
+		return false
+	}
+	if end < len(data) && isWordByte(data[end]) {
+		return false
+	}
+	return true
+}
+
 // scanPAN detects Luhn-valid card numbers with a known brand, or with a card
 // label next to them.
 func scanPAN(data []byte) []Match {
@@ -224,8 +349,20 @@ func scanPAN(data []byte) []Match {
 		if !luhn(digits) {
 			continue
 		}
+		if !standaloneToken(data, i, end) || insideUUID(data, i, end) {
+			continue
+		}
 		brand := cardBrand(digits)
-		if brand == "" && !contextLabel(data, i) {
+		if brand != "" && !brandLengthOK(brand, digits) {
+			brand = ""
+		}
+		labeled := contextLabel(data, i)
+		if brand == "" && !labeled {
+			continue
+		}
+		// An identifier label ("trace_id", "order", ...) with no card label
+		// means the run is an id that happens to pass Luhn.
+		if !labeled && identifierContext(data, i) {
 			continue
 		}
 		comp := []string{RefPCI34}
@@ -335,37 +472,51 @@ func scanContextValues(data []byte) []Match {
 
 // pinflContext reports whether a PINFL label sits near off.
 func pinflContext(data []byte, off int) bool {
-	start := off - 24
-	if start < 0 {
-		start = 0
-	}
-	w := strings.ToLower(string(data[start:off]))
-	for _, label := range []string{"pinfl", "jshshir", "jshshir", "жшшир", "пинфл", "inn"} {
-		if strings.Contains(w, label) {
+	window := contextWindow(data, off, 32)
+	for _, label := range []string{"pinfl", "jshshir", "жшшир", "пинфл", "passport", "inn", "tin"} {
+		if containsLabel(window, label) {
 			return true
 		}
 	}
 	return false
 }
 
-// validPINFLDate checks the DDMMYY digits of a PINFL (positions 1..7) as a
-// real calendar date.
+// validPINFLDate checks that the DDMMYY digits of a PINFL (positions 1..7) are
+// a real calendar date. The century comes from the leading gender/century
+// digit when the caller knows it; year is accepted in either century here and
+// the caller's prefix rule narrows it.
 func validPINFLDate(s string) bool {
 	if len(s) < 7 {
 		return false
 	}
 	day, err1 := strconv.Atoi(s[1:3])
 	month, err2 := strconv.Atoi(s[3:5])
-	year, err3 := strconv.Atoi(s[5:7])
+	yy, err3 := strconv.Atoi(s[5:7])
 	if err1 != nil || err2 != nil || err3 != nil {
 		return false
 	}
-	return day >= 1 && day <= 31 && month >= 1 && month <= 12 && year >= 0 && year <= 99
+	if day < 1 || day > 31 || month < 1 || month > 12 {
+		return false
+	}
+	for _, century := range []int{1900, 2000} {
+		year := century + yy
+		t := time.Date(year, time.Month(month), day, 0, 0, 0, 0, time.UTC)
+		// time.Date normalizes an impossible date (Feb 30 -> Mar 2); a match
+		// means the date was real.
+		if t.Year() == year && int(t.Month()) == month && t.Day() == day {
+			return true
+		}
+	}
+	return false
 }
 
 // scanPINFL detects 14-digit Uzbek PINFL values: labeled ones always, unlabeled
 // ones only when the century/gender digit and the embedded birth date are
 // plausible (that structure is what keeps a random 14-digit counter out).
+//
+// The leading digit encodes gender and century: 3/4 for the 20th century,
+// 5/6 for the 21st. Unlabeled runs are limited to those four digits; a run
+// starting 1/2 is only reported when a PINFL field label names it.
 func scanPINFL(data []byte) []Match {
 	var out []Match
 	for i := 0; i+14 <= len(data); i++ {
@@ -387,9 +538,8 @@ func scanPINFL(data []byte) []Match {
 		}
 		v := string(data[i:j])
 		labeled := pinflContext(data, i)
-		// PINFL starts 3-6 (gender + century: 3/4 = 1900s, 5/6 = 2000s).
 		plausible := (v[0] == '3' || v[0] == '4' || v[0] == '5' || v[0] == '6') && validPINFLDate(v)
-		if !labeled && !plausible {
+		if !labeled && (!plausible || identifierContext(data, i)) {
 			i = j - 1
 			continue
 		}

@@ -299,16 +299,20 @@ func is2xx(status int) bool { return status >= 200 && status <= 299 }
 
 func evaluate(method, path string, reqBody []byte, a, b, u exchange) []Finding {
 	var out []Finding
+	public := isPublicPath(path)
 
-	// Unauthenticated access: flag only when unauth is 2xx AND structurally equal to A's.
-	if is2xx(u.Status) && is2xx(a.Status) && structurallyEqual(a, u) {
+	// Unauthenticated access: flag only when the path is not a public/static
+	// endpoint, unauth is 2xx, and the response carries user-specific data that
+	// is structurally equal to A's. A public /health or /rates body is not a
+	// finding, and neither is a generic body without identity/PII.
+	if !public && is2xx(u.Status) && is2xx(a.Status) && hasUserData(a) && structurallyEqual(a, u) {
 		out = append(out, Finding{
 			Kind:        kindUnauth,
 			Severity:    sevHigh,
 			Method:      method,
 			Path:        path,
 			Title:       "Endpoint accessible without authentication",
-			Evidence:    fmt.Sprintf("unauthenticated request returned %d with body structurally equal to authorized baseline (%d)", u.Status, a.Status),
+			Evidence:    fmt.Sprintf("unauthenticated request returned %d with user-specific data structurally equal to authorized baseline (%d)", u.Status, a.Status),
 			Remediation: "Require authentication and return 401/403 for missing or invalid credentials.",
 		})
 	}
@@ -332,9 +336,13 @@ func evaluate(method, path string, reqBody []byte, a, b, u exchange) []Finding {
 	}
 
 	// BOLA: B gets 2xx AND (B's normalized body equals A's OR shares A's sensitive
-	// values with the same structural path). A 401/403 for B is never a finding.
+	// values with the same structural path), while the unauthenticated request
+	// does NOT already see the same object. The second condition is the
+	// differential: if an anonymous caller sees exactly A's data, that is an
+	// authentication finding, not a broken object-level authorization one.
+	// A 401/403 for B is never a finding.
 	// Suppress BOLA when BFLA already explains the same admin-function exposure.
-	if !bflaFound && is2xx(b.Status) && is2xx(a.Status) {
+	if !public && !bflaFound && is2xx(b.Status) && is2xx(a.Status) && hasUserData(a) && protectedFromUnauth(a, u) {
 		same, reason := bodiesMatchForBOLA(a, b)
 		if same {
 			out = append(out, Finding{
@@ -350,6 +358,104 @@ func evaluate(method, path string, reqBody []byte, a, b, u exchange) []Finding {
 	}
 
 	return out
+}
+
+// protectedFromUnauth reports whether A's object is actually protected: the
+// unauthenticated exchange either failed or returned something structurally
+// different from A's response. When anonymous traffic already sees A's data,
+// a B==A match is not evidence of BOLA.
+func protectedFromUnauth(a, u exchange) bool {
+	if !is2xx(u.Status) {
+		return true
+	}
+	return !structurallyEqual(a, u)
+}
+
+// hasUserData reports whether an exchange carries user-specific identifiers or
+// PII, the signal that makes an access-control finding meaningful. For JSON
+// responses the identity/sensitive key lists decide; for other bodies a small
+// set of textual markers is used.
+func hasUserData(ex exchange) bool {
+	if ex.jsonOK {
+		return hasIdentitySignal(ex.parsed) || hasSensitiveSignal(ex.parsed)
+	}
+	return textHasUserData(ex.Body)
+}
+
+// textHasUserData is the non-JSON fallback: an email-like value, a run of six
+// or more digits (account, card, phone), or an explicit banking word.
+func textHasUserData(body []byte) bool {
+	s := strings.ToLower(strings.TrimSpace(string(body)))
+	if s == "" {
+		return false
+	}
+	if strings.Contains(s, "@") && strings.Contains(s, ".") {
+		return true
+	}
+	for _, w := range []string{"account", "balance", "customer", "iban", "passport", "pinfl", "card", "owner"} {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	run := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] >= '0' && s[i] <= '9' {
+			run++
+			if run >= 6 {
+				return true
+			}
+			continue
+		}
+		run = 0
+	}
+	return false
+}
+
+// isPublicPath reports whether path targets a public or static resource where
+// identical responses for every principal are expected and never evidence of a
+// BOLA/unauth flaw. Matching is on normalized path segments, so
+// "/api/health?x=1" and "/public/fx/rates.json" both qualify.
+func isPublicPath(path string) bool {
+	p := strings.ToLower(strings.TrimSpace(path))
+	if p == "" {
+		return false
+	}
+	if u, err := url.Parse(p); err == nil && u.Path != "" {
+		p = u.Path
+	}
+	p = strings.ReplaceAll(p, "\\", "/")
+	if i := strings.LastIndexByte(p, '.'); i >= 0 {
+		if _, ok := staticExtensions[p[i:]]; ok {
+			return true
+		}
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "" {
+			continue
+		}
+		if _, ok := publicSegments[seg]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// publicSegments are path segments served identically to every caller:
+// liveness/status probes, market rates, public data trees and static roots.
+var publicSegments = map[string]struct{}{
+	"health": {}, "healthz": {}, "livez": {}, "readyz": {}, "status": {},
+	"metrics": {}, "version": {}, "ping": {}, "rates": {}, "rate": {},
+	"currencies": {}, "public": {}, "static": {}, "assets": {},
+	"favicon.ico": {}, "robots.txt": {}, "sitemap.xml": {}, "manifest.json": {},
+}
+
+// staticExtensions are file suffixes that are always public assets.
+var staticExtensions = map[string]struct{}{
+	".css": {}, ".js": {}, ".mjs": {}, ".map": {}, ".png": {}, ".jpg": {},
+	".jpeg": {}, ".gif": {}, ".svg": {}, ".ico": {}, ".webp": {}, ".avif": {},
+	".woff": {}, ".woff2": {}, ".ttf": {}, ".otf": {}, ".eot": {}, ".mp4": {},
+	".webm": {}, ".mp3": {}, ".pdf": {}, ".txt": {}, ".xml": {}, ".html": {},
+	".htm": {},
 }
 
 // bodiesMatchForBOLA returns true when B's response indicates access to A's

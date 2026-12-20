@@ -223,7 +223,10 @@ func TestRun_UnauthenticatedOpenEndpoint_FlaggedUnauth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	// Expect unauth (and BOLA as well because B also gets A's data) - both valid.
+	// Expect unauth. BOLA is deliberately NOT reported here: the anonymous
+	// caller already sees the same object, so this is an authentication
+	// exposure, not a broken object-level authorization one (BOLA requires the
+	// unauthenticated response to differ).
 	var hasUnauth, hasBOLA bool
 	for _, f := range report.Findings {
 		switch f.Kind {
@@ -236,8 +239,8 @@ func TestRun_UnauthenticatedOpenEndpoint_FlaggedUnauth(t *testing.T) {
 	if !hasUnauth {
 		t.Fatalf("expected unauth finding, got %+v", report.Findings)
 	}
-	if !hasBOLA {
-		t.Fatalf("expected bola finding too (B gets A's object), got %+v", report.Findings)
+	if hasBOLA {
+		t.Fatalf("BOLA must be suppressed when unauthenticated traffic sees the same object, got %+v", report.Findings)
 	}
 }
 

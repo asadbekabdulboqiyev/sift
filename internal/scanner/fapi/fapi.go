@@ -12,6 +12,7 @@
 package fapi
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -285,16 +286,27 @@ func Scan(ctx context.Context, cfg Config) (*Report, error) {
 		rep.WeakSecret = weakSecret(token)
 	}
 
-	// Forged-token acceptance against a protected endpoint.
+	// Forged-token acceptance against a protected endpoint. A forged token is
+	// only reported as accepted when the response actually carries resource
+	// data: 2xx alone can be a login page, an error rendered with 200, or an
+	// endpoint that never required auth in the first place.
 	if token != "" && strings.TrimSpace(cfg.ProtectedURL) != "" {
-		base, err := s.status(ctx, http.MethodGet, cfg.ProtectedURL, token, nil)
+		baseStatus, baseBody, err := s.probe(ctx, http.MethodGet, cfg.ProtectedURL, token, nil)
 		if err != nil {
 			return nil, err
 		}
 		rep.Probes++
-		if base < 200 || base >= 300 {
-			rep.Notes = append(rep.Notes, fmt.Sprintf("the protected URL answered HTTP %d to the genuine token: forged-token probes would be inconclusive", base))
+		if baseStatus < 200 || baseStatus >= 300 {
+			rep.Notes = append(rep.Notes, fmt.Sprintf("the protected URL answered HTTP %d to the genuine token: forged-token probes would be inconclusive", baseStatus))
+		} else if !meaningfulBody(baseBody) {
+			rep.Notes = append(rep.Notes, fmt.Sprintf("the protected URL answered HTTP %d with an empty body to the genuine token: forged-token probes would be inconclusive", baseStatus))
+		} else if anonStatus, anonBody, aerr := s.probe(ctx, http.MethodGet, cfg.ProtectedURL, "", nil); aerr != nil {
+			return nil, aerr
+		} else if acceptedAsResource(anonStatus, anonBody, nil) {
+			rep.Probes++
+			rep.Notes = append(rep.Notes, fmt.Sprintf("the protected URL answered HTTP %d to an unauthenticated caller with a body: it is not protected, so forged-token acceptance would be inconclusive", anonStatus))
 		} else {
+			rep.Probes++
 			type probe struct {
 				kind, title, cwe, remediation string
 				tok                           string
@@ -308,13 +320,13 @@ func Scan(ctx context.Context, cfg Config) (*Report, error) {
 				if pr.tok == "" {
 					continue
 				}
-				st, err := s.status(ctx, http.MethodGet, cfg.ProtectedURL, pr.tok, nil)
+				st, body, err := s.probe(ctx, http.MethodGet, cfg.ProtectedURL, pr.tok, nil)
 				if err != nil {
 					return nil, err
 				}
 				rep.Probes++
-				if st >= 200 && st < 300 {
-					rep.Findings = append(rep.Findings, Finding{Kind: pr.kind, Severity: "critical", Title: pr.title, Evidence: fmt.Sprintf("HTTP %d from %s", st, cfg.ProtectedURL), CWE: pr.cwe, Remediation: pr.remediation})
+				if acceptedAsResource(st, body, anonBody) {
+					rep.Findings = append(rep.Findings, Finding{Kind: pr.kind, Severity: "critical", Title: pr.title, Evidence: fmt.Sprintf("HTTP %d from %s with a %d-byte resource body", st, cfg.ProtectedURL, len(bytes.TrimSpace(body))), CWE: pr.cwe, Remediation: pr.remediation})
 				} else if st >= 500 {
 					rep.Notes = append(rep.Notes, fmt.Sprintf("%s: server error HTTP %d (the forged token reached a broken verification path)", pr.kind, st))
 				}
@@ -322,24 +334,24 @@ func Scan(ctx context.Context, cfg Config) (*Report, error) {
 			// jku spoofing: point at an unroutable local port. A server that
 			// tries to fetch it errors; one that ignores jku rejects the token.
 			jkuTok := forgeHeader(token, map[string]any{"jku": "http://127.0.0.1:1/jwks.json"})
-			if st, err := s.status(ctx, http.MethodGet, cfg.ProtectedURL, jkuTok, nil); err == nil {
+			if st, body, err := s.probe(ctx, http.MethodGet, cfg.ProtectedURL, jkuTok, nil); err == nil {
 				rep.Probes++
-				if st >= 500 {
-					rep.Findings = append(rep.Findings, Finding{Kind: "jku-fetched", Severity: "high", Title: "The server fetches jku from an attacker URL", Evidence: fmt.Sprintf("HTTP %d after jku pointed at 127.0.0.1:1 (connection refused): the verifier tried to fetch it", st), CWE: "CWE-918", Remediation: "ignore jku/x5u or allowlist the host; use a pinned JWKS"})
+				if st >= 500 && mentionsKeyFetch(body) {
+					rep.Findings = append(rep.Findings, Finding{Kind: "jku-fetched", Severity: "high", Title: "The server fetches jku from an attacker URL", Evidence: fmt.Sprintf("HTTP %d after jku pointed at 127.0.0.1:1: the verifier tried to fetch it (%s)", st, excerpt(body)), CWE: "CWE-918", Remediation: "ignore jku/x5u or allowlist the host; use a pinned JWKS"})
 				}
 			}
 			if rep.WeakSecret != "" {
 				expiredTok := resign(token, rep.WeakSecret, func(p map[string]any) { p["exp"] = time.Now().Add(-time.Hour).Unix() })
-				if st, err := s.status(ctx, http.MethodGet, cfg.ProtectedURL, expiredTok, nil); err == nil {
+				if st, body, err := s.probe(ctx, http.MethodGet, cfg.ProtectedURL, expiredTok, nil); err == nil {
 					rep.Probes++
-					if st >= 200 && st < 300 {
+					if acceptedAsResource(st, body, anonBody) {
 						rep.Findings = append(rep.Findings, Finding{Kind: "expired-accepted", Severity: "high", Title: "An expired token is accepted", Evidence: fmt.Sprintf("HTTP %d with exp one hour in the past (re-signed with the recovered weak secret)", st), CWE: "CWE-613", Remediation: "validate exp/nbf with a small clock skew and reject expired tokens"})
 					}
 				}
 				adminTok := resign(token, rep.WeakSecret, func(p map[string]any) { p["sub"] = "admin"; p["role"] = "admin"; p["isAdmin"] = true })
-				if st, err := s.status(ctx, http.MethodGet, cfg.ProtectedURL, adminTok, nil); err == nil {
+				if st, body, err := s.probe(ctx, http.MethodGet, cfg.ProtectedURL, adminTok, nil); err == nil {
 					rep.Probes++
-					if st >= 200 && st < 300 {
+					if acceptedAsResource(st, body, anonBody) {
 						rep.Findings = append(rep.Findings, Finding{Kind: "weak-secret-forgery", Severity: "critical", Title: "Any identity can be forged with the weak HMAC secret", Evidence: fmt.Sprintf("HTTP %d for a re-signed token claiming sub=admin, role=admin", st), CWE: "CWE-521", Remediation: "rotate to a 256-bit secret or an asymmetric key"})
 					}
 				}
@@ -417,7 +429,7 @@ func Scan(ctx context.Context, cfg Config) (*Report, error) {
 			rep.Findings = append(rep.Findings, Finding{Kind: "dpop-not-advertised", Severity: "low", Title: "The mutation endpoint advertises neither DPoP nor Idempotency-Key", Evidence: "OPTIONS " + me + " allow-headers=" + strings.TrimSpace(allow), CWE: "CWE-345", Remediation: "require DPoP (RFC 9449) on financial mutations and honour Idempotency-Key for retries"})
 		}
 		if len(cfg.ProbeMutationBody) > 0 {
-			st, err := s.status(ctx, http.MethodPost, me, token, cfg.ProbeMutationBody)
+			st, _, err := s.probe(ctx, http.MethodPost, me, token, cfg.ProbeMutationBody)
 			if err != nil {
 				return nil, err
 			}
@@ -452,16 +464,20 @@ type live struct {
 	headers map[string]string
 }
 
-// status sends one request with an optional bearer token and body, and
-// returns the HTTP status.
-func (l *live) status(ctx context.Context, method, endpoint, token string, body []byte) (int, error) {
+// maxProbeBody bounds how much of a probe response is kept: enough to judge
+// whether resource data came back, never the whole resource.
+const maxProbeBody = 64 << 10
+
+// probe sends one request with an optional bearer token and body, and returns
+// the status plus a bounded body.
+func (l *live) probe(ctx context.Context, method, endpoint, token string, body []byte) (int, []byte, error) {
 	var rdr io.Reader
 	if body != nil {
 		rdr = strings.NewReader(string(body))
 	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, rdr)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -474,11 +490,81 @@ func (l *live) status(ctx context.Context, method, endpoint, token string, body 
 	}
 	resp, err := l.client.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("fapi: request: %w", err)
+		return 0, nil, fmt.Errorf("fapi: request: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-	return resp.StatusCode, nil
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxProbeBody))
+	if err != nil {
+		return 0, nil, fmt.Errorf("fapi: read response: %w", err)
+	}
+	return resp.StatusCode, raw, nil
+}
+
+// meaningfulBody reports whether a response carries actual content: non-empty,
+// not JSON null, not an empty object/array.
+func meaningfulBody(body []byte) bool {
+	t := bytes.TrimSpace(body)
+	if len(t) == 0 {
+		return false
+	}
+	switch string(t) {
+	case "null", "{}", "[]", `""`:
+		return false
+	}
+	return true
+}
+
+// looksLikeAuthError reports whether a response is an authentication or
+// authorization refusal, whatever the status code.
+func looksLikeAuthError(status int, body []byte) bool {
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+		return true
+	}
+	low := strings.ToLower(string(body))
+	for _, m := range []string{"unauthorized", "unauthenticated", "forbidden", "access denied", "invalid token", "token expired", "login required", "not authorized", "permission denied", "missing token", "invalid signature"} {
+		if strings.Contains(low, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// acceptedAsResource is the forged-token acceptance rule: the server answered
+// 2xx with a real resource body, did not answer with an auth error rendered as
+// 200, and did not return the same body an unauthenticated caller gets. HTTP
+// status alone is never enough.
+func acceptedAsResource(status int, body, anonBody []byte) bool {
+	if status < 200 || status >= 300 {
+		return false
+	}
+	if looksLikeAuthError(status, body) || !meaningfulBody(body) {
+		return false
+	}
+	if anon := bytes.TrimSpace(anonBody); len(anon) > 0 && bytes.Equal(bytes.TrimSpace(body), anon) {
+		return false
+	}
+	return true
+}
+
+// mentionsKeyFetch reports whether an error body names a key/JWKS fetch: a
+// generic 500 is not evidence that jku was dereferenced.
+func mentionsKeyFetch(body []byte) bool {
+	low := strings.ToLower(string(body))
+	for _, m := range []string{"jku", "jwks", "key", "fetch", "dial", "refused", "x5u"} {
+		if strings.Contains(low, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// excerpt is a bounded single-line form of a response body for evidence.
+func excerpt(body []byte) string {
+	s := strings.Join(strings.Fields(string(body)), " ")
+	if len(s) > 120 {
+		s = s[:120] + "..."
+	}
+	return s
 }
 
 // redirect follows no redirects (the Location is the OAuth2 answer) and

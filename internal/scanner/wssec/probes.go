@@ -9,8 +9,222 @@ import (
 	"time"
 )
 
-func probeFrameAccess(ctx context.Context, ws *wsConn, cfg Config) []Finding {
+// dataClass is what a WebSocket frame response reveals.
+type dataClass int
+
+const (
+	dataNone      dataClass = iota // ack, error or empty
+	dataPublic                     // public market data (FX ticker, rates)
+	dataSensitive                  // account, balance, role, PII
+)
+
+// observedData accumulates the classes seen across frame probes. CSWSH is only
+// data leakage when something sensitive was served: a public FX ticker that
+// any browser may read is a benign broadcast, not a vulnerability.
+type observedData struct {
+	sensitive bool
+	public    bool
+}
+
+func (o *observedData) add(c dataClass) {
+	switch c {
+	case dataSensitive:
+		o.sensitive = true
+	case dataPublic:
+		o.public = true
+	}
+}
+
+func (o *observedData) merge(other observedData) {
+	o.sensitive = o.sensitive || other.sensitive
+	o.public = o.public || other.public
+}
+
+// sensitiveDataKeys are response keys that mean protected banking data.
+var sensitiveDataKeys = map[string]struct{}{
+	"account": {}, "accounts": {}, "account_id": {}, "balance": {}, "iban": {},
+	"pan": {}, "card": {}, "card_number": {}, "admin": {}, "role": {}, "roles": {},
+	"is_admin": {}, "permissions": {}, "token": {}, "secret": {}, "email": {},
+	"phone": {}, "pinfl": {}, "passport": {}, "otp": {}, "transactions": {},
+	"holder": {}, "customer": {}, "customer_id": {}, "owner": {},
+}
+
+// publicDataKeys are response keys of a public market-data feed.
+var publicDataKeys = map[string]struct{}{
+	"symbol": {}, "pair": {}, "price": {}, "rate": {}, "bid": {}, "ask": {},
+	"high": {}, "low": {}, "open": {}, "close": {}, "volume": {}, "change": {},
+	"ticker": {}, "quote": {}, "base": {}, "quote_currency": {}, "currency": {},
+	"timestamp": {}, "ts": {}, "time": {},
+}
+
+// classifyData sorts one frame payload into none/public/sensitive. Errors and
+// acks are none; protected banking fields are sensitive; a market-data feed
+// with no protected field is public.
+func classifyData(payload []byte) dataClass {
+	trim := strings.TrimSpace(string(payload))
+	if trim == "" {
+		return dataNone
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(payload, &obj); err == nil {
+		if isErrorObject(obj) {
+			return dataNone
+		}
+		cls := dataNone
+		for k, v := range obj {
+			kn := strings.ToLower(strings.TrimSpace(k))
+			if _, ok := sensitiveDataKeys[kn]; ok {
+				return dataSensitive
+			}
+			if _, ok := publicDataKeys[kn]; ok && cls == dataNone {
+				cls = dataPublic
+			}
+			switch classifyValue(v) {
+			case dataSensitive:
+				return dataSensitive
+			case dataPublic:
+				if cls == dataNone {
+					cls = dataPublic
+				}
+			}
+		}
+		return cls
+	}
+	low := strings.ToLower(trim)
+	for _, bad := range []string{"error", "unauthor", "forbidden", "denied", "invalid", "bad request"} {
+		if strings.Contains(low, bad) {
+			return dataNone
+		}
+	}
+	for _, s := range []string{"balance", "account", "admin", "role", "iban", "pinfl", "card", "passport", "token"} {
+		if strings.Contains(low, s) {
+			return dataSensitive
+		}
+	}
+	for _, s := range []string{"rate", "price", "ticker", "quote", "symbol"} {
+		if strings.Contains(low, s) {
+			return dataPublic
+		}
+	}
+	return dataNone
+}
+
+// classifyValue classifies nested JSON values by their keys.
+func classifyValue(v any) dataClass {
+	switch t := v.(type) {
+	case map[string]any:
+		raw, err := json.Marshal(t)
+		if err != nil {
+			return dataNone
+		}
+		return classifyData(raw)
+	case []any:
+		cls := dataNone
+		for _, item := range t {
+			switch classifyValue(item) {
+			case dataSensitive:
+				return dataSensitive
+			case dataPublic:
+				cls = dataPublic
+			}
+		}
+		return cls
+	}
+	return dataNone
+}
+
+// isErrorObject reports whether a JSON object is an error/denial envelope.
+func isErrorObject(obj map[string]any) bool {
+	if e, ok := obj["error"]; ok {
+		switch v := e.(type) {
+		case bool:
+			if v {
+				return true
+			}
+		case string:
+			if strings.TrimSpace(v) != "" {
+				return true
+			}
+		case nil:
+		default:
+			return true
+		}
+	}
+	if st, ok := obj["status"].(string); ok {
+		switch strings.ToLower(st) {
+		case "error", "denied", "unauthorized", "forbidden", "failed":
+			return true
+		}
+	}
+	if msg, ok := obj["message"].(string); ok {
+		m := strings.ToLower(msg)
+		if strings.Contains(m, "unauthor") || strings.Contains(m, "forbidden") || strings.Contains(m, "denied") {
+			return true
+		}
+	}
+	return false
+}
+
+// indicatesAdmin reports whether a response grants an administrative role.
+func indicatesAdmin(payload []byte) bool {
+	var v any
+	if err := json.Unmarshal(payload, &v); err != nil {
+		low := strings.ToLower(string(payload))
+		return strings.Contains(low, `"role":"admin"`) || strings.Contains(low, `"is_admin":true`)
+	}
+	return adminValue(v)
+}
+
+func adminValue(v any) bool {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, val := range t {
+			switch strings.ToLower(k) {
+			case "role", "roles", "scope", "is_admin", "isadmin", "admin", "privileged", "permissions":
+				if adminishValue(val) {
+					return true
+				}
+			}
+			if adminValue(val) {
+				return true
+			}
+		}
+	case []any:
+		for _, item := range t {
+			if adminValue(item) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func adminishValue(v any) bool {
+	switch t := v.(type) {
+	case string:
+		s := strings.ToLower(strings.TrimSpace(t))
+		return s == "admin" || s == "administrator" || s == "superuser" || s == "root" || s == "all" || s == "*" || strings.Contains(s, "admin")
+	case bool:
+		return t
+	case []any:
+		for _, item := range t {
+			if adminishValue(item) {
+				return true
+			}
+		}
+	case map[string]any:
+		for _, item := range t {
+			if adminishValue(item) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func probeFrameAccess(ctx context.Context, ws *wsConn, cfg Config) ([]Finding, observedData) {
 	var findings []Finding
+	var obs observedData
 	payloads := []string{
 		`{"action":"subscribe","account":"balance"}`,
 		`{"action":"subscribe","account":"admin"}`,
@@ -19,13 +233,13 @@ func probeFrameAccess(ctx context.Context, ws *wsConn, cfg Config) []Finding {
 	}
 	for i, p := range payloads {
 		if ctx.Err() != nil {
-			return findings
+			return findings, obs
 		}
 		if i >= cfg.MaxFrames {
 			break
 		}
 		if err := ws.writeText(p); err != nil {
-			return findings
+			return findings, obs
 		}
 		op, resp, err := ws.readMessage(minDuration(cfg.Timeout, 750*time.Millisecond))
 		if err != nil {
@@ -34,42 +248,46 @@ func probeFrameAccess(ctx context.Context, ws *wsConn, cfg Config) []Finding {
 				continue
 			}
 			// protocol error: we closed, stop probing
-			return findings
+			return findings, obs
 		}
 		if op != opText && op != opBinary {
 			continue
 		}
-		if isDataAnswer(resp) {
-			ev := evidenceFromResponse(resp, cfg)
+		cls := classifyData(resp)
+		obs.add(cls)
+		// Only protected data counts. A public ticker served on any
+		// subscription is a broadcast, not an authorization failure.
+		if cls != dataSensitive {
+			continue
+		}
+		ev := evidenceFromResponse(resp, cfg)
+		findings = appendIfMissing(findings, Finding{
+			ID:       "unauth-frame-access",
+			Severity: "high",
+			Title:    "WebSocket frame accepted without proper authorization",
+			Evidence: "server returned protected data for privileged subscription/action: " + ev,
+			CWE:      "CWE-284",
+		})
+		// Privilege escalation needs the response itself to grant an admin
+		// role - the payload merely naming "admin" is not evidence.
+		if indicatesAdmin(resp) {
 			findings = appendIfMissing(findings, Finding{
-				ID:       "unauth-frame-access",
-				Severity: "high",
-				Title:    "WebSocket frame accepted without proper authorization",
-				Evidence: "server returned data for privileged subscription/action: " + ev,
-				CWE:      "CWE-284",
+				ID:       "privilege-escalation-frame",
+				Severity: "medium",
+				Title:    "WebSocket privileged frame accepted (possible role escalation)",
+				Evidence: "privileged/admin frame returned an administrative role: " + ev,
+				CWE:      "CWE-269",
 			})
-			// privilege escalation if role/admin payload got data or response indicates admin role
-			lp := strings.ToLower(p)
-			lr := strings.ToLower(string(resp))
-			if strings.Contains(lp, "\"role\":\"admin\"") || strings.Contains(lp, "\"account\":\"admin\"") || strings.Contains(lr, "admin") || strings.Contains(lr, "role") {
-				findings = appendIfMissing(findings, Finding{
-					ID:       "privilege-escalation-frame",
-					Severity: "medium",
-					Title:    "WebSocket privileged frame accepted (possible role escalation)",
-					Evidence: "privileged/admin frame returned data: " + ev,
-					CWE:      "CWE-269",
-				})
-			}
 		}
 	}
-	return findings
+	return findings, obs
 }
 
 func probeInjection(ctx context.Context, ws *wsConn, cfg Config) []Finding {
 	var findings []Finding
 	payloads := []string{
 		`' OR 1=1--`,
-		`{{7*7}}`,
+		`{{7*191}}`,
 		`<x/>`,
 		`{"broken":`,
 	}
@@ -91,10 +309,12 @@ func probeInjection(ctx context.Context, ws *wsConn, cfg Config) []Finding {
 			return findings
 		}
 		lr := strings.ToLower(string(resp))
-		lp := strings.ToLower(p)
-		echoed := strings.Contains(lr, lp) || strings.Contains(string(resp), p)
+		echoed := strings.Contains(lr, strings.ToLower(p)) || strings.Contains(string(resp), p)
 		sqlErr := strings.Contains(lr, "sql") || strings.Contains(lr, "syntax error") || strings.Contains(lr, "sqlite") || strings.Contains(lr, "postgres") || strings.Contains(lr, "mysql") || strings.Contains(lr, "ora-")
-		evaluated := strings.Contains(string(resp), "49")
+		// Template evaluation: {{7*191}} renders to 1337. The result is only
+		// evidence as a standalone token - a price like 1337.50 or an id
+		// containing 1337 must not trigger.
+		evaluated := !strings.Contains(string(resp), "{{7*191}}") && containsStandaloneToken(string(resp), "1337")
 		if echoed || sqlErr || evaluated {
 			findings = appendIfMissing(findings, Finding{
 				ID:       "frame-injection-echo",
@@ -107,6 +327,36 @@ func probeInjection(ctx context.Context, ws *wsConn, cfg Config) []Finding {
 		}
 	}
 	return findings
+}
+
+// containsStandaloneToken reports whether num appears in s as a standalone
+// value: not glued to digits, letters, a decimal point, a dash or a slash.
+func containsStandaloneToken(s, num string) bool {
+	glue := func(b byte) bool {
+		return isWordByte(b) || b == '.' || b == '-' || b == '/'
+	}
+	for off := 0; ; {
+		i := strings.Index(s[off:], num)
+		if i < 0 {
+			return false
+		}
+		i += off
+		var before, after byte = ' ', ' '
+		if i > 0 {
+			before = s[i-1]
+		}
+		if i+len(num) < len(s) {
+			after = s[i+len(num)]
+		}
+		if !glue(before) && !glue(after) {
+			return true
+		}
+		off = i + len(num)
+	}
+}
+
+func isWordByte(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_'
 }
 
 func probeBurst(ctx context.Context, ws *wsConn, cfg Config) Finding {
@@ -162,69 +412,6 @@ func probeBurst(ctx context.Context, ws *wsConn, cfg Config) Finding {
 		Title:    "No WebSocket frame rate limiting observed",
 		Evidence: fmt.Sprintf("burst sent=%d maxBurst=%d; no refusal/close observed", sent, cfg.MaxBurst),
 	}
-}
-
-func isDataAnswer(payload []byte) bool {
-	trim := strings.TrimSpace(string(payload))
-	if trim == "" {
-		return false
-	}
-	// JSON error object is not data access
-	var obj map[string]any
-	if err := json.Unmarshal(payload, &obj); err == nil {
-		// error-shaped
-		if _, hasErr := obj["error"]; hasErr {
-			// if error is explicitly false/null maybe data; but be conservative
-			switch v := obj["error"].(type) {
-			case bool:
-				if v {
-					return false
-				}
-			case string:
-				if strings.TrimSpace(v) != "" {
-					return false
-				}
-			case map[string]any:
-				return false
-			default:
-				// non-empty error field
-				return false
-			}
-		}
-		if status, ok := obj["status"].(string); ok {
-			s := strings.ToLower(status)
-			if s == "error" || s == "denied" || s == "unauthorized" || s == "forbidden" {
-				return false
-			}
-		}
-		// looks like data (e.g. balance/account/result)
-		for _, k := range []string{"balance", "account", "accounts", "data", "result", "amount", "ok", "subscribed", "role", "admin"} {
-			if _, ok := obj[k]; ok {
-				return true
-			}
-		}
-		// a non-error JSON object with any other keys can still be data; accept if not explicitly denied
-		if len(obj) > 0 {
-			// avoid counting {"message":"unauthorized"}
-			if msg, ok := obj["message"].(string); ok {
-				m := strings.ToLower(msg)
-				if strings.Contains(m, "unauthor") || strings.Contains(m, "forbidden") || strings.Contains(m, "denied") || strings.Contains(m, "auth") {
-					return false
-				}
-			}
-			return true
-		}
-		return false
-	}
-	// non-JSON: treat as data only if it doesn't look like an error
-	lower := strings.ToLower(trim)
-	for _, bad := range []string{"error", "unauthor", "forbidden", "denied", "invalid", "bad request"} {
-		if strings.Contains(lower, bad) {
-			return false
-		}
-	}
-	// small bounded textual response could be data
-	return true
 }
 
 func evidenceFromResponse(resp []byte, cfg Config) string {

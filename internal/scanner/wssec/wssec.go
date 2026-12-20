@@ -50,6 +50,7 @@ type Report struct {
 	Reachable bool      `json:"reachable"`
 	Checks    int       `json:"checks"`
 	Findings  []Finding `json:"findings"`
+	Notes     []string  `json:"notes,omitempty"`
 }
 
 // Scan runs the bounded, read-only WebSocket security probes against cfg.TargetURL.
@@ -97,8 +98,32 @@ func Scan(ctx context.Context, cfg Config) (Report, error) {
 	report.Reachable = true
 	report.Checks++
 
-	// CSWSH classification.
-	if !hasAuthHeaders(cfg.Headers) {
+	ws := newWSConn(conn, cfg.MaxFrames)
+	// set deadline for probes
+	_ = conn.SetDeadline(deadlineFromContext(ctx, cfg.Timeout))
+
+	// 1) Unauth/privileged frame probes. The observations feed the CSWSH
+	// classification below: a cross-origin handshake that only serves a
+	// public market-data feed is a broadcast, not data leakage.
+	report.Checks++
+	var obs observedData
+	{
+		findings, o := probeFrameAccess(ctx, ws, cfg)
+		report.Findings = append(report.Findings, findings...)
+		obs.merge(o)
+	}
+	if err := ctx.Err(); err != nil {
+		return report, err
+	}
+
+	// CSWSH classification. Without auth headers the forged Origin was
+	// accepted outright; with them it was accepted but the token is still
+	// required. Public-only data downgrades it to a note.
+	authSupplied := hasAuthHeaders(cfg.Headers)
+	switch {
+	case obs.public && !obs.sensitive:
+		report.Notes = append(report.Notes, fmt.Sprintf("cross-origin WebSocket handshake accepted but only public market-data frames were served (benign public feed, not CSWSH data leakage); origin=%s", redactText(cfg.Origin, cfg)))
+	case !authSupplied:
 		report.Findings = append(report.Findings, Finding{
 			ID:       "cswsh-origin-accepted",
 			Severity: "high",
@@ -106,7 +131,7 @@ func Scan(ctx context.Context, cfg Config) (Report, error) {
 			Evidence: fmt.Sprintf("forged Origin accepted (status=101) with no caller auth headers; origin=%s", redactText(cfg.Origin, cfg)),
 			CWE:      "CWE-346",
 		})
-	} else {
+	default:
 		report.Findings = append(report.Findings, Finding{
 			ID:       "cswsh-origin-accepted-auth",
 			Severity: "medium",
@@ -114,17 +139,6 @@ func Scan(ctx context.Context, cfg Config) (Report, error) {
 			Evidence: fmt.Sprintf("forged Origin accepted (status=101) while auth headers were supplied; origin=%s", redactText(cfg.Origin, cfg)),
 			CWE:      "CWE-346",
 		})
-	}
-
-	ws := newWSConn(conn, cfg.MaxFrames)
-	// set deadline for probes
-	_ = conn.SetDeadline(deadlineFromContext(ctx, cfg.Timeout))
-
-	// 1) Unauth/privileged frame probes.
-	report.Checks++
-	report.Findings = append(report.Findings, probeFrameAccess(ctx, ws, cfg)...)
-	if err := ctx.Err(); err != nil {
-		return report, err
 	}
 
 	// 2) Injection probes.

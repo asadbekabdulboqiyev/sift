@@ -320,11 +320,31 @@ func TestScan_InjectionEchoDetected(t *testing.T) {
 			if err != nil {
 				return
 			}
-			msg := string(payload)
 			// echo back payload naively (vulnerable)
-			resp := fmt.Sprintf(`{"result":"ok","echo":%q}`, msg)
-			if strings.Contains(msg, "{{7*7}}") {
-				resp = `{"result":"49"}`
+			_ = writeServerFrame(rw, 0x1, []byte(fmt.Sprintf(`{"result":"ok","echo":%q}`, string(payload))), false, true)
+			_ = rw.Flush()
+		}
+	})
+	report, err := Scan(context.Background(), Config{TargetURL: srv.URL, Timeout: 2 * time.Second, MaxBurst: 2, MaxFrames: 16})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if _, ok := hasFinding(report, "frame-injection-echo"); !ok {
+		t.Fatalf("expected frame-injection-echo, got %+v", report.Findings)
+	}
+}
+
+func TestScan_InjectionEvaluatedDetected(t *testing.T) {
+	srv := startWSServer(t, func(conn net.Conn, rw *bufio.ReadWriter, req *http.Request) {
+		for {
+			_, payload, err := readClientFrame(rw.Reader)
+			if err != nil {
+				return
+			}
+			resp := `{"ok":true}`
+			if strings.Contains(string(payload), "{{7*191}}") {
+				// The template engine evaluated 7*191 grammar-free: no echo.
+				resp = `{"result":"1337"}`
 			}
 			_ = writeServerFrame(rw, 0x1, []byte(resp), false, true)
 			_ = rw.Flush()
@@ -335,7 +355,29 @@ func TestScan_InjectionEchoDetected(t *testing.T) {
 		t.Fatalf("Scan: %v", err)
 	}
 	if _, ok := hasFinding(report, "frame-injection-echo"); !ok {
-		t.Fatalf("expected frame-injection-echo, got %+v", report.Findings)
+		t.Fatalf("expected frame-injection-echo from evaluated template, got %+v", report.Findings)
+	}
+}
+
+func TestScan_InjectionBenignNumbersNoFalsePositive(t *testing.T) {
+	srv := startWSServer(t, func(conn net.Conn, rw *bufio.ReadWriter, req *http.Request) {
+		for {
+			_, _, err := readClientFrame(rw.Reader)
+			if err != nil {
+				return
+			}
+			// Ordinary market data that contains the old magic numbers 49 and
+			// 1337 as substrings of prices/ids.
+			_ = writeServerFrame(rw, 0x1, []byte(`{"symbol":"USD/UZS","price":49.99,"ticket":"TX-1337-42"}`), false, true)
+			_ = rw.Flush()
+		}
+	})
+	report, err := Scan(context.Background(), Config{TargetURL: srv.URL, Timeout: 2 * time.Second, MaxBurst: 2, MaxFrames: 16})
+	if err != nil {
+		t.Fatalf("Scan: %v", err)
+	}
+	if _, ok := hasFinding(report, "frame-injection-echo"); ok {
+		t.Fatalf("benign numeric data was flagged as injection: %+v", report.Findings)
 	}
 }
 
