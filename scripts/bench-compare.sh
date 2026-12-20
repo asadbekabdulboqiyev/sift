@@ -2,8 +2,8 @@
 # bench-compare.sh — independent load-test comparison harness (rewritten
 # 2026-12-08 for measurement integrity).
 #
-# Runs Sift, k6, wrk2, Gatling, and Locust against the same local demo
-# target and prints a compact req/s + error-rate table.
+# Runs Sift, k6, wrk2/wrk, hey, ab, Gatling, and Locust against the same
+# local demo target and prints a compact req/s + error-rate table.
 #
 # Integrity rules (the previous version violated most of these):
 #   * Fresh demo server for every repetition (BENCH_FRESH_SERVER=1), so
@@ -17,7 +17,10 @@
 #     is printed and written to results.jsonl so numbers stay checkable.
 #   * Pacing differs by tool culture and is NOT hidden: k6 runs with no
 #     think time, Locust keeps a 0-10ms wait between tasks, Gatling pauses
-#     10ms per request. Read the per-leg comments before comparing.
+#     10ms per request. hey is open-loop for a fixed duration like wrk2; ab
+#     is request-count based (BENCH_AB_REQUESTS) with keep-alive, so its
+#     elapsed time is whatever that count takes. Read the per-leg comments
+#     before comparing.
 #   * Error semantics differ by tool: Sift's report counts non-2xx
 #     responses as errors; k6's failed metric counts transport/check
 #     failures only (a clean 404 is a k6 "pass"). The default target is
@@ -30,7 +33,8 @@
 #   BENCH_USERS=100 BENCH_SECONDS=5 BENCH_REPS=1 ./scripts/bench-compare.sh
 #
 # Prerequisites (optional — missing tools are skipped with a warning):
-#   k6, wrk2, gatling, locust, plus jq or python3 for JSON parsing.
+#   k6, wrk2 (or wrk), hey, ab, gatling, locust, plus jq or python3 for JSON
+#   parsing.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -233,6 +237,34 @@ run_wrk() {
   echo "$reqs ${errors:-0} ${rps:-0}"
 }
 
+# hey: Go's answer to ab. -z runs open-loop for a fixed duration, the same
+# shape as the wrk2 and k6 legs.
+run_hey() {
+  local rep="$1"
+  local out
+  out="$(hey -z "${BENCH_SECONDS}s" -c "$BENCH_USERS" "$BENCH_URL" 2>&1)" || out=""
+  local rps reqs errors
+  rps="$(echo "$out" | grep -oE 'Requests/sec:[[:space:]]*[0-9.]+' | grep -oE '[0-9.]+$' || echo 0)"
+  # Status code distribution sums the answered requests.
+  reqs="$(echo "$out" | grep -E '^[[:space:]]*\[[0-9]+\].*responses$' | grep -oE '[0-9]+ responses' | grep -oE '^[0-9]+' | awk '{s+=$1} END{print s+0}')"
+  # Error distribution lists transport failures as "[n]  <message>".
+  errors="$(echo "$out" | awk '/Error distribution/{f=1;next} f && /^[[:space:]]*$/{f=0} f' | grep -oE '^[[:space:]]*\[[0-9]+\]' | grep -oE '[0-9]+' | awk '{s+=$1} END{print s+0}')"
+  echo "${reqs:-0} ${errors:-0} ${rps:-0}"
+}
+
+# ab: the classic ApacheBench. It has no duration mode, so it runs a fixed
+# request count with keep-alive (-k); the count is documented in the manifest.
+run_ab() {
+  local rep="$1" n="${BENCH_AB_REQUESTS:-200000}"
+  local out
+  out="$(ab -k -n "$n" -c "$BENCH_USERS" -s 10 "$BENCH_URL" 2>&1)" || out=""
+  local rps reqs errors
+  rps="$(echo "$out" | grep -oE 'Requests per second:[[:space:]]*[0-9.]+' | grep -oE '[0-9.]+$' || echo 0)"
+  reqs="$(echo "$out" | grep -oE 'Complete requests:[[:space:]]*[0-9]+' | grep -oE '[0-9]+$' || echo 0)"
+  errors="$(echo "$out" | grep -E 'Failed requests:|Non-2xx responses:' | grep -oE '[0-9]+' | awk '{s+=$1} END{print s+0}')"
+  echo "${reqs:-0} ${errors:-0} ${rps:-0}"
+}
+
 run_gatling() {
   local rep="$1" dir="$REPORT_DIR/gatling-rep$rep"
   mkdir -p "$dir"
@@ -307,6 +339,18 @@ if command -v wrk2 >/dev/null 2>&1 || command -v wrk >/dev/null 2>&1; then
   run_reps wrk2 run_wrk2
 else
   log "SKIP: wrk2/wrk not installed"
+fi
+
+if command -v hey >/dev/null 2>&1; then
+  run_reps hey run_hey
+else
+  log "SKIP: hey not installed"
+fi
+
+if command -v ab >/dev/null 2>&1; then
+  run_reps ab run_ab
+else
+  log "SKIP: ab not installed"
 fi
 
 if command -v gatling >/dev/null 2>&1; then
