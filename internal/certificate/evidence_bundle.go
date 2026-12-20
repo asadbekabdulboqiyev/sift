@@ -144,7 +144,19 @@ type CRLSnapshot struct {
 // file does); revokedAt and reason come from the registry's revocation store.
 func CRLSnapshotAt(c *Certificate, now time.Time, status, revokedAt, reason string) CRLSnapshot {
 	lc := c.LifecycleAt(now)
-	if strings.TrimSpace(status) != "" {
+	// The registry speaks lowercase ("expiring"); the bundle speaks the badge
+	// vocabulary. Normalize so the snapshot never says a bare "EXPIRING".
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "":
+	case "expiring", "expiring_soon", "expiring soon":
+		lc.Badge = LifecycleExpiringSoon
+	case "revoked":
+		lc.Badge = LifecycleRevoked
+	case "expired":
+		lc.Badge = LifecycleExpired
+	case "active", "valid":
+		lc.Badge = LifecycleValid
+	default:
 		lc.Badge = strings.ToUpper(strings.TrimSpace(status))
 	}
 	if c.Revocation != nil {

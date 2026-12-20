@@ -581,16 +581,28 @@
   if (issueBtn) issueBtn.addEventListener('click', issueCertificate);
   var bundleBtn = byId('bankBundleCert');
   if (bundleBtn) bundleBtn.addEventListener('click', function () {
-    if (!lastCert) { certLine('Generate a certificate first, then download its evidence bundle.'); return; }
-    var id = lastCert.certificate_id;
-    var a = document.createElement('a');
-    a.href = API + '/api/certificate/download/' + encodeURIComponent(id) + '?format=bundle';
-    a.download = id + '-evidence.zip';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    certLine('Evidence bundle downloaded: PDF + JSON + W3C VC + X.509 PEM.');
-    addLive('CERTIFICATE', 'Evidence bundle · ' + id, 'EXPORTED', 'ok');
+    function downloadBundle(id) {
+      var a = document.createElement('a');
+      a.href = API + '/api/certificate/download/' + encodeURIComponent(id) + '?format=bundle';
+      a.download = id + '-evidence.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      certLine('Evidence bundle downloaded: PDF + JSON + W3C VC + X.509 PEM.');
+      addLive('CERTIFICATE', 'Evidence bundle · ' + id, 'EXPORTED', 'ok');
+    }
+    if (lastCert) { downloadBundle(lastCert.certificate_id); return; }
+    // This session has not issued a certificate, but one may already exist
+    // (issued from the Certificates page, earlier session or another tab):
+    // ask the store instead of claiming there is nothing to download.
+    fetch(API + '/api/certificate/history', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        var certs = (j && j.certificates) || [];
+        if (!certs.length) { certLine('Generate a certificate first, then download its evidence bundle.'); return; }
+        downloadBundle(certs[0].certificate_id);
+      })
+      .catch(function () { certLine('Could not load the certificate history.'); });
   });
   var verifyBtn = byId('bankVerifyCert');
   if (verifyBtn) verifyBtn.addEventListener('click', verifyCertificate);

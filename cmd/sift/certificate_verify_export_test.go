@@ -188,3 +188,48 @@ func TestCertificateExportEvidenceBundle(t *testing.T) {
 		t.Fatal("--format bundle without --out was accepted")
 	}
 }
+
+// TestEvidenceBundleVerifyScriptCommandsSucceed runs the exact commands
+// verify.sh prints against a freshly exported bundle: the script is the
+// product, so a single failing line would make the "self-verifying" claim
+// false.
+func TestEvidenceBundleVerifyScriptCommandsSucceed(t *testing.T) {
+	t.Setenv("SIFT_HOME", t.TempDir())
+	dir := t.TempDir()
+	certPath := issueTestCertificate(t, dir) + ".json"
+	out := filepath.Join(dir, "evidence.zip")
+	if res := runCommandFn(t, cmdCertificate, "certificate", "export", certPath, "--format", "bundle", "--out", out); res.code != 0 {
+		t.Fatalf("export bundle exit = %d, stderr = %s", res.code, res.stderr)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, f.Name), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"cert.json", "cert-vc.json", "cert-x509.pem", "cert.pdf"} {
+		res := runCommandFn(t, cmdVerify, "verify", filepath.Join(dir, name))
+		if res.code != 0 {
+			t.Fatalf("verify.sh's `sift verify %s` failed: exit=%d stdout=%q stderr=%q", name, res.code, res.stdout, res.stderr)
+		}
+		if !strings.Contains(res.stdout, "VALID") {
+			t.Fatalf("`sift verify %s` did not report VALID: %q", name, res.stdout)
+		}
+	}
+}

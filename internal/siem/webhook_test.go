@@ -521,3 +521,25 @@ func splitLines(s string) []string {
 	}
 	return out
 }
+
+// TestTrySendDoesNotFollowRedirects proves a 307 cannot re-POST the event to
+// another host.
+func TestTrySendDoesNotFollowRedirects(t *testing.T) {
+	var reached int32
+	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		atomic.AddInt32(&reached, 1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer second.Close()
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, second.URL, http.StatusTemporaryRedirect)
+	}))
+	defer first.Close()
+	notifier := New(Config{URL: first.URL, MaxRetries: 0, BaseBackoff: time.Millisecond, MaxBackoff: time.Millisecond})
+	if err := notifier.TrySend(context.Background(), Event{Message: "secret-field"}); err == nil {
+		t.Fatal("a 307 was treated as a delivery")
+	}
+	if atomic.LoadInt32(&reached) != 0 {
+		t.Fatal("the event was re-POSTed to the redirect target")
+	}
+}

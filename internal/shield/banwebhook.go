@@ -62,12 +62,13 @@ func (p BanPayload) sign(kp *attest.Keypair) (body []byte, signature string, err
 
 // banWebhook is the bounded, asynchronous ban dispatcher.
 type banWebhook struct {
-	url    string
-	key    *attest.Keypair
-	client *http.Client
-	ch     chan BanPayload
-	stop   chan struct{}
-	wg     sync.WaitGroup
+	url      string
+	key      *attest.Keypair
+	client   *http.Client
+	ch       chan BanPayload
+	stop     chan struct{}
+	stopOnce sync.Once
+	wg       sync.WaitGroup
 
 	delivered atomic.Int64
 	failed    atomic.Int64
@@ -79,11 +80,15 @@ func newBanWebhook(url string, key *attest.Keypair, queue int) *banWebhook {
 		queue = defaultBanWebhookQueue
 	}
 	b := &banWebhook{
-		url:    url,
-		key:    key,
-		client: &http.Client{Timeout: banWebhookTimeout},
-		ch:     make(chan BanPayload, queue),
-		stop:   make(chan struct{}),
+		url: url,
+		key: key,
+		// No redirects: a 307/308 would re-POST the signed payload (and its
+		// ban decision) to a host the operator never configured.
+		client: &http.Client{Timeout: banWebhookTimeout, CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}},
+		ch:   make(chan BanPayload, queue),
+		stop: make(chan struct{}),
 	}
 	b.wg.Add(1)
 	go b.worker()
@@ -142,12 +147,9 @@ func (b *banWebhook) post(p BanPayload) error {
 }
 
 func (b *banWebhook) close() {
-	select {
-	case <-b.stop:
-		return
-	default:
-		close(b.stop)
-	}
+	// Idempotent and concurrent-safe: Gateway.Close may race with another
+	// Close (test cleanup, shutdown paths), and a double close would panic.
+	b.stopOnce.Do(func() { close(b.stop) })
 	done := make(chan struct{})
 	go func() {
 		b.wg.Wait()

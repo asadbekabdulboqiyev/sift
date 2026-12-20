@@ -43,6 +43,14 @@ func cmdUI() {
 			openBrowser(url)
 		}()
 	}
-	os.Args = []string{"dashboard", "--listen", addr}
+	os.Args = uiDashboardArgv(addr)
 	cmdDashboard()
+}
+
+// uiDashboardArgv is the dashboard invocation `sift ui` hands to the
+// sub-binary dispatcher. os.Args[2:] must be exactly the dashboard flags:
+// with a two-element slice the "--listen" flag was silently dropped and the
+// dashboard always bound its default port.
+func uiDashboardArgv(addr string) []string {
+	return []string{"sift", "dashboard", "--listen", addr}
 }

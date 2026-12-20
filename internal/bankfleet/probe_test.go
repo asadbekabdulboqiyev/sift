@@ -112,3 +112,27 @@ func TestProbeAllRunsConcurrentlyInRegistryOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestProbeDoesNotFollowRedirects(t *testing.T) {
+	var reached int32
+	spend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		atomic.AddInt32(&reached, 1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer spend.Close()
+	entry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, spend.URL+"/transfer", http.StatusTemporaryRedirect)
+	}))
+	defer entry.Close()
+
+	res := ProbeAll(context.Background(), nil, []Service{{ID: "redirecting", Name: "R", Endpoint: entry.URL}})[0]
+	if !res.Reachable || res.HTTPStatus != http.StatusTemporaryRedirect {
+		t.Fatalf("result = %+v, want the 307 itself", res)
+	}
+	if atomic.LoadInt32(&reached) != 0 {
+		t.Fatalf("the probe followed the redirect to %s", spend.URL)
+	}
+	if res.Grade != "" {
+		t.Fatalf("a redirect body produced grade %q", res.Grade)
+	}
+}

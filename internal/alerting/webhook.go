@@ -68,7 +68,11 @@ func NewWebhookNotifier(cfg WebhookConfig) (*WebhookNotifier, error) {
 	}
 	client := cfg.Client
 	if client == nil {
-		client = &http.Client{Timeout: timeout}
+		// No redirects: a 307/308 would re-POST the signed alert to a host
+		// the operator never configured.
+		client = &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}}
 	}
 	return &WebhookNotifier{
 		url:     u.String(),

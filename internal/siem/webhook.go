@@ -153,7 +153,9 @@ func New(cfg Config) *Notifier {
 
 	client := cfg.Client
 	if client == nil {
-		client = &http.Client{Timeout: cfg.Timeout}
+		// No redirects: a 307/308 would re-POST the event (and its fields)
+		// to a host the operator never configured.
+		client = &http.Client{Timeout: cfg.Timeout, CheckRedirect: noRedirect}
 	}
 
 	return &Notifier{
@@ -498,3 +500,6 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 		return nil
 	}
 }
+
+// noRedirect returns the redirect response itself instead of following it.
+func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

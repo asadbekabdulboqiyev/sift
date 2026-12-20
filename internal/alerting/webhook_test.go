@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -230,5 +231,29 @@ func TestWebhookConfigValidation(t *testing.T) {
 				t.Fatalf("error %q is not prefixed with alerting:", err)
 			}
 		})
+	}
+}
+
+// TestWebhookDoesNotFollowRedirects proves a 307 cannot re-POST the alert.
+func TestWebhookDoesNotFollowRedirects(t *testing.T) {
+	var reached int32
+	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		atomic.AddInt32(&reached, 1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer second.Close()
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, second.URL, http.StatusTemporaryRedirect)
+	}))
+	defer first.Close()
+	n, err := NewWebhookNotifier(WebhookConfig{URL: first.URL, Secret: []byte("s3cret")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := n.Notify(context.Background(), Event{Kind: KindShield, Title: "t", Message: "m"}); err == nil {
+		t.Fatal("a 307 was treated as a delivery")
+	}
+	if atomic.LoadInt32(&reached) != 0 {
+		t.Fatal("the alert was re-POSTed to the redirect target")
 	}
 }

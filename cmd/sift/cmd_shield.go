@@ -49,7 +49,7 @@ func cmdShield() {
 			shieldUsage(os.Stdout)
 			return
 		}
-		fmt.Fprintln(os.Stderr, "shield:", err)
+		shieldErr(err)
 		shieldUsage(os.Stderr)
 		exitProcess(2)
 	}
@@ -83,12 +83,12 @@ func cmdShield() {
 		ExpectContinueTimeout: 1 * time.Second,
 	}
 	if err := shield.ConfigureUpstreamTLS(baseTransport, *upstreamCA, *upstreamInsecure); err != nil {
-		fmt.Fprintln(os.Stderr, "shield:", err)
+		shieldErr(err)
 		exitProcess(1)
 	}
 	guardedTransport, guardCloser, err := guardproxy.WrapTransport(baseTransport, nil)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "shield:", err)
+		shieldErr(err)
 		exitProcess(1)
 	}
 	defer func() { _ = guardCloser.Close() }()
@@ -167,7 +167,7 @@ func cmdShield() {
 
 	gw, err := shield.New(cfg)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "shield:", err)
+		shieldErr(err)
 		exitProcess(1)
 	}
 	defer func() { _ = gw.Close() }()
@@ -229,7 +229,7 @@ func cmdShield() {
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
 			close(stopStatus)
 			writeStatus(false)
-			fmt.Fprintln(os.Stderr, "shield:", err)
+			shieldErr(err)
 			exitProcess(1)
 		}
 	}
@@ -269,4 +269,15 @@ Options:
   --max-body          Max request body bytes to inspect (default 1048576)
 
 Shield inspects inbound requests and blocks common exploit/race patterns before proxying to upstream.`)
+}
+
+// shieldErr prints an error once: library errors already start with
+// "shield: ", so the CLI prefix is added only when it is missing (the old
+// print produced "shield: shield: open audit log: ...").
+func shieldErr(err error) {
+	msg := err.Error()
+	if !strings.HasPrefix(msg, "shield: ") {
+		msg = "shield: " + msg
+	}
+	fmt.Fprintln(os.Stderr, msg)
 }

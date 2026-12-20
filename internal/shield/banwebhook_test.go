@@ -11,6 +11,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -162,4 +164,53 @@ func TestMirrorBanEnqueuesSOCAlert(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the SOC alerting dispatcher never received the ban event")
 	}
+}
+
+// TestBanWebhookDoesNotFollowRedirects proves a 307 from the configured
+// endpoint cannot re-POST the signed ban payload to another host.
+func TestBanWebhookDoesNotFollowRedirects(t *testing.T) {
+	var redirected atomic.Int64
+	second := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		redirected.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer second.Close()
+	first := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, second.URL, http.StatusTemporaryRedirect)
+	}))
+	defer first.Close()
+
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newBanWebhook(first.URL, kp, 1)
+	defer b.close()
+	b.enqueue(BanPayload{Version: banPayloadVersion, Action: banActionBlockClient, Client: "192.0.2.7", Rule: "sqli"})
+
+	deadline := time.Now().Add(5 * time.Second)
+	for b.failed.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if b.failed.Load() != 1 {
+		t.Fatalf("failed = %d, want 1 (the 307 is not a delivery)", b.failed.Load())
+	}
+	if redirected.Load() != 0 {
+		t.Fatalf("the payload was re-POSTed to the redirect target %d times", redirected.Load())
+	}
+}
+
+// TestBanWebhookCloseIsIdempotent: concurrent Close calls must not panic.
+func TestBanWebhookCloseIsIdempotent(t *testing.T) {
+	kp, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newBanWebhook("http://127.0.0.1:1", kp, 1)
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); b.close() }()
+	}
+	wg.Wait()
 }

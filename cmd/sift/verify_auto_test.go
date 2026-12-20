@@ -246,3 +246,19 @@ func TestVerifyLifecycleBadge(t *testing.T) {
 		t.Fatalf("lifecycle = %q, want no badge for a valid certificate", s.lifecycle)
 	}
 }
+
+// TestUIDashboardArgvKeepsListenFlag pins the `sift ui --port` dispatch: the
+// sub-binary receives the flag, not a bare address.
+func TestUIDashboardArgvKeepsListenFlag(t *testing.T) {
+	argv := uiDashboardArgv("127.0.0.1:18899")
+	args := argv[2:]
+	want := []string{"--listen", "127.0.0.1:18899"}
+	if len(args) != len(want) {
+		t.Fatalf("dashboard args = %v, want %v", args, want)
+	}
+	for i := range want {
+		if args[i] != want[i] {
+			t.Fatalf("dashboard args = %v, want %v", args, want)
+		}
+	}
+}

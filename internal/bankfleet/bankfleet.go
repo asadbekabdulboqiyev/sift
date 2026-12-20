@@ -339,6 +339,14 @@ func ProbeAll(ctx context.Context, client *http.Client, reg []Service) []AuditRe
 	if client == nil {
 		client = &http.Client{Timeout: probeTimeout}
 	}
+	// The documented contract is that the audit never follows a redirect:
+	// a 3xx from a fleet endpoint could point the probe at a spend path or a
+	// different host. Keep the caller's transport and timeout, drop redirects.
+	if client.CheckRedirect == nil {
+		cp := *client
+		cp.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client = &cp
+	}
 	var todo []Service
 	for _, svc := range reg {
 		if strings.TrimSpace(svc.Endpoint) != "" {
@@ -415,7 +423,12 @@ func probeOne(ctx context.Context, client *http.Client, svc Service) AuditResult
 		res.DLPKinds = append(res.DLPKinds, string(k))
 	}
 	sort.Strings(res.DLPKinds)
-	res.Grade = GradeFor(res.DLPKinds)
+	// A grade is a statement about a service's answer, so only a 2xx answer
+	// can produce one: an error or redirect page without PII must not read
+	// as an "A" assurance.
+	if res.HTTPStatus >= 200 && res.HTTPStatus < 300 {
+		res.Grade = GradeFor(res.DLPKinds)
+	}
 	return res
 }
 
