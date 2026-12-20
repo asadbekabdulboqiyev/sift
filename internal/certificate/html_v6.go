@@ -21,6 +21,10 @@ const v6Style = `
    off the page) is worse than flowing onto a second printed page. */
 .sheet.v6 { position: relative; overflow: hidden; height: auto; min-height: 210mm;
   display: flex; flex-direction: column; }
+/* The v4 gold frame (::after) is inset for a sheet with an 88mm navy rail:
+   on v6 it drew a stray vertical line at 93mm and a top rule across the
+   masthead. v6 has its own guilloche frame. */
+.sheet.v6::after { display: none; }
 .v6-guilloche { position:absolute; inset:3mm; pointer-events:none; border:0.35mm solid rgba(15,23,42,.55);
   border-radius:2mm;
   background:

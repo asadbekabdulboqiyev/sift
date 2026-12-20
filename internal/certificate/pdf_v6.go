@@ -399,7 +399,9 @@ func (v *v6PDF) postureChart(c *Certificate) {
 		total += seg.n
 	}
 
-	v.need(52)
+	// The block ends at gy-26 = top-61; reserving 52 let the score label
+	// spill into the footer band when the page was nearly full.
+	v.need(62)
 	top := v.y
 	barW := v.W - 2*v.M
 	const barH = 9.0
@@ -450,7 +452,7 @@ func (v *v6PDF) postureChart(c *Certificate) {
 	v.text("F1", 5.4, v.M, gy-10, fmt.Sprintf("ASSURANCE SCORE %d/100  (RISK %d, GRADE %s)", score, a.RiskScore, v.gradeLabelOnly(c)))
 	// Leave room for the next 9.5 pt heading: its baseline is v.y, and an
 	// 8 pt gap put it on top of the score label.
-	v.y = gy - 26
+	v.y = gy - 30
 }
 
 // gradeLabelOnly returns the signed grade without the descriptive label.
@@ -526,8 +528,16 @@ func (v *v6PDF) complianceMatrix(c *Certificate) {
 	v.text("F1", 6.6, v.M, v.y, fmt.Sprintf("%d controls · PASS %d · FAIL %d · NOT TESTED %d", len(rows), pass, fail, other))
 	v.y -= 12
 
-	colX := []float64{v.M, v.M + 112, v.M + 188, v.M + 463}
-	colW := []float64{112, 76, 275, 52}
+	// Columns scale with the sheet. They used to be portrait constants
+	// (40+463+52 = 555 of a 595 pt page), which on the landscape sheet left
+	// the right third of every row empty and squeezed the title column.
+	avail := v.W - 2*v.M
+	w0 := avail * 0.217
+	w1 := avail * 0.147
+	w2 := avail * 0.535
+	w3 := avail - w0 - w1 - w2
+	colX := []float64{v.M, v.M + w0, v.M + w0 + w1, v.M + w0 + w1 + w2}
+	colW := []float64{w0, w1, w2, w3}
 	v.need(24)
 	v.matrixHeader(colX)
 
@@ -768,8 +778,17 @@ func (v *v6PDF) coSigners(c *Certificate) {
 	v.need(22)
 	v.heading("CO-SIGNING OFFICER ATTESTATIONS")
 
-	colX := []float64{v.M, v.M + 120, v.M + 290, v.M + 420}
-	colW := []float64{112, 162, 122, v.W - v.M - colX[3]}
+	// Same proportional layout as the compliance matrix: the STATUS column
+	// used to absorb all of the landscape width.
+	avail := v.W - 2*v.M
+	const gap = 8.0
+	inner := avail - 3*gap
+	w0 := inner * 0.28
+	w1 := inner * 0.32
+	w2 := inner * 0.22
+	w3 := inner - w0 - w1 - w2
+	colX := []float64{v.M, v.M + w0 + gap, v.M + w0 + w1 + 2*gap, v.M + w0 + w1 + w2 + 3*gap}
+	colW := []float64{w0, w1, w2, w3}
 	v.inkOf(v.muted)
 	for i, label := range []string{"OFFICER", "KEY FINGERPRINT", "TIMESTAMP", "STATUS"} {
 		v.text("F1", 5.8, colX[i], v.y, label)
