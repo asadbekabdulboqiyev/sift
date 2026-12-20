@@ -64,7 +64,9 @@ func cmdShield() {
 
 	// Guarded upstream transport. nil control => direct behavior per WrapTransport contract.
 	baseTransport := &http.Transport{
-		MaxIdleConnsPerHost:   64,
+		MaxIdleConnsPerHost:   shield.DefaultMaxIdleConnsPerHost,
+		MaxConnsPerHost:       shield.DefaultMaxConnsPerHost,
+		ResponseHeaderTimeout: shield.DefaultResponseHeaderTimeout,
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
@@ -171,12 +173,7 @@ func cmdShield() {
 		}
 	}
 
-	srv := &http.Server{
-		Addr:              *listen,
-		Handler:           gw,
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
+	srv := shield.NewHTTPServer(*listen, gw, shield.ServerOptions{})
 
 	// Status ticker
 	stopStatus := make(chan struct{})

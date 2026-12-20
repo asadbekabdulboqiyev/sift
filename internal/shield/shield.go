@@ -18,7 +18,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,7 +40,15 @@ const (
 	defaultMirrorQueue       = 1024
 	defaultMaxForensicEvents = 4096
 	defaultBanCapacity       = 1024
-	defaultBanTTL            = 15 * time.Minute
+	// maxBanCapacity is the hard ceiling for the ban LRU: a flood of unique
+	// spoofed clients can never grow it past this, whatever the config says.
+	maxBanCapacity = 4096
+	// maxMirrorWorkers and maxMirrorQueue are the hard ceilings for the
+	// mirror inspection pool: a config can never turn a flood into unbounded
+	// goroutines or unbounded queued bodies.
+	maxMirrorWorkers = 256
+	maxMirrorQueue   = 1 << 16
+	defaultBanTTL    = 15 * time.Minute
 
 	receiptVersion = "sift.shield.receipt/v1"
 )
@@ -84,6 +91,10 @@ type Counters struct {
 	UpstreamProtectedPct float64 `json:"upstream_protected_pct"`
 	ActivePolicies       int64   `json:"active_policies"`
 	DLPRedactions        int64   `json:"dlp_redactions"`
+	// MirrorShed counts mirrored requests shed because the bounded
+	// inspection pool was saturated. Shedding is O(1) and never blocks the
+	// 202 response.
+	MirrorShed int64 `json:"mirror_shed"`
 }
 
 // Status is the published gateway snapshot: counters plus where the gateway
@@ -139,10 +150,15 @@ type Gateway struct {
 	raceBurstsBlocked  atomic.Int64
 	attacksSwallowed   atomic.Int64
 	maliciousForwarded atomic.Int64 // must remain 0; invariant for tests
-	mirrorDropped      atomic.Int64
+	mirrorShed         atomic.Int64
 
 	burstMu sync.Mutex
-	bursts  map[string]*burstState
+	// bursts is hard-bounded at maxBurstKeys. The ring records insertion
+	// order so eviction is an O(1) FIFO pop, not a sort of every key.
+	bursts    map[burstKey]*burstState
+	burstRing []burstKey
+	burstHead int
+	burstTail int
 
 	// dlpRedactions counts response bodies whose cardholder/PII values were
 	// masked before leaving the gateway.
@@ -160,15 +176,21 @@ type Gateway struct {
 	banCapacity int
 	banTTL      time.Duration
 
-	mirrorCh    chan mirrorReq
+	mirrorCh chan mirrorReq
+	// mirrorSlots is the bounded inspection semaphore: one token per queued
+	// or in-flight mirror request, capacity == queue size. A producer only
+	// copies the request after it holds a token, so a saturated pool sheds in
+	// O(1) without allocating.
+	mirrorSlots chan struct{}
 	stopMirror  chan struct{}
 	mirrorWG    sync.WaitGroup
 	workers     int
 	queueSize   int
 	maxReceipts int
 
-	dropLogMu   sync.Mutex
-	lastDropLog time.Time
+	// lastShedLog is the unix-nano time of the last shed log line; the shed
+	// path rate-limits logging with a CAS instead of a mutex.
+	lastShedLog atomic.Int64
 }
 
 type mirrorReq struct {
@@ -201,6 +223,14 @@ type banLRU struct {
 type burstState struct {
 	times    []time.Time
 	lastSeen time.Time
+}
+
+// burstKey is the sliding-window bucket identity. A struct key avoids the
+// per-request string concatenation the old string key needed.
+type burstKey struct {
+	ip     string
+	method string
+	path   string
 }
 
 var (
@@ -261,12 +291,14 @@ func New(cfg Config) (*Gateway, error) {
 		maxReceipts:    cfg.MaxForensicEvents,
 		banCapacity:    cfg.BanCapacity,
 		banTTL:         cfg.BanTTL,
-		bursts:         make(map[string]*burstState),
+		bursts:         make(map[burstKey]*burstState),
 		banEntries:     make(map[string]*banEntry),
 		banOrder:       &banLRU{},
 	}
 	if g.client == nil {
-		g.client = http.DefaultClient
+		// Bounded upstream timeouts and connections by default: a stalled
+		// upstream must not pin handler goroutines forever.
+		g.client = &http.Client{Transport: HardenedTransport()}
 	}
 	if g.maxBodyBytes <= 0 {
 		g.maxBodyBytes = defaultMaxBodyBytes
@@ -287,14 +319,23 @@ func New(cfg Config) (*Gateway, error) {
 	if g.workers <= 0 {
 		g.workers = defaultWorkers
 	}
+	if g.workers > maxMirrorWorkers {
+		g.workers = maxMirrorWorkers
+	}
 	if g.queueSize <= 0 {
 		g.queueSize = defaultMirrorQueue
+	}
+	if g.queueSize > maxMirrorQueue {
+		g.queueSize = maxMirrorQueue
 	}
 	if g.maxReceipts <= 0 {
 		g.maxReceipts = defaultMaxForensicEvents
 	}
 	if g.banCapacity <= 0 {
 		g.banCapacity = defaultBanCapacity
+	}
+	if g.banCapacity > maxBanCapacity {
+		g.banCapacity = maxBanCapacity
 	}
 	if g.banTTL <= 0 {
 		g.banTTL = defaultBanTTL
@@ -308,8 +349,10 @@ func New(cfg Config) (*Gateway, error) {
 	}
 	// Ensure client does not follow redirects (pass through).
 	g.client = cloneClientNoRedirect(g.client)
+	g.burstRing = make([]burstKey, maxBurstKeys)
 	if g.mode == "mirror" {
 		g.mirrorCh = make(chan mirrorReq, g.queueSize)
+		g.mirrorSlots = make(chan struct{}, g.queueSize)
 		g.stopMirror = make(chan struct{})
 		for i := 0; i < g.workers; i++ {
 			g.mirrorWG.Add(1)
@@ -352,6 +395,7 @@ func (g *Gateway) Counters() Counters {
 		UpstreamProtectedPct: pct,
 		ActivePolicies:       8,
 		DLPRedactions:        g.dlpRedactions.Load(),
+		MirrorShed:           g.mirrorShed.Load(),
 	}
 }
 
@@ -368,7 +412,9 @@ func (g *Gateway) MaliciousForwarded() int64 { return g.maliciousForwarded.Load(
 func (g *Gateway) Mode() string { return g.mode }
 
 // Close releases the resources the gateway owns (mirror workers, audit log).
-// It is safe to call once.
+// It is safe to call once, and safe while requests are still being served:
+// workers stop on the stop signal and the mirror channel is never closed, so
+// a concurrent producer can never send on a closed channel.
 func (g *Gateway) Close() error {
 	if g.stopMirror != nil {
 		select {
@@ -377,16 +423,6 @@ func (g *Gateway) Close() error {
 		default:
 			close(g.stopMirror)
 		}
-		// drain workers by closing the queue after signaling stop; workers also
-		// watch stopMirror.
-	}
-	if g.mirrorCh != nil {
-		// Ensure channel is closed exactly once by recovering if double-closed is impossible here.
-		// We own it; Close is not concurrent by contract but be defensive.
-		func() {
-			defer func() { _ = recover() }()
-			close(g.mirrorCh)
-		}()
 	}
 	done := make(chan struct{})
 	go func() {
@@ -396,7 +432,7 @@ func (g *Gateway) Close() error {
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
-		// bounded wait: workers should exit on stop/closed channel
+		// bounded wait: workers exit as soon as they observe the stop signal
 	}
 	if g.audit != nil {
 		return g.audit.Close()
@@ -782,6 +818,25 @@ func (g *Gateway) serveMirror(w http.ResponseWriter, r *http.Request, clientIP, 
 		return
 	}
 
+	if tooLarge {
+		// Oversized bodies are treated as a detection in mirror path too.
+		// The cheap inline seal keeps the 202 fast.
+		g.handleMirrorDetection(mirrorReq{method: r.Method, path: path, client: clientIP, host: r.Host, body: nil}, "oversized-body", "request body exceeds limit")
+		g.writeMirrorAccepted(w, id)
+		return
+	}
+
+	// Reserve a bounded inspection slot before copying anything. When the
+	// pool is saturated the request is shed in O(1): no header clone, no body
+	// copy, no heap growth, and the 202 is never delayed.
+	select {
+	case g.mirrorSlots <- struct{}{}:
+	default:
+		g.mirrorShed.Add(1)
+		g.logMirrorShed()
+		g.writeMirrorAccepted(w, id)
+		return
+	}
 	req := mirrorReq{
 		method:  r.Method,
 		path:    path,
@@ -791,23 +846,14 @@ func (g *Gateway) serveMirror(w http.ResponseWriter, r *http.Request, clientIP, 
 		body:    append([]byte(nil), body...),
 		host:    r.Host,
 	}
-	if tooLarge {
-		// Oversized bodies are treated as a detection in mirror path too.
-		req.body = nil
-		req.headers = cloneHeaderSubset(r.Header)
-		// Mark via special sentinel in path? easier handle here by enqueuing a synthetic marker.
-		// Instead: seal directly? but need to keep 202 fast; sealing is cheap (hash+mutex) so do it inline.
-		g.handleMirrorDetection(mirrorReq{method: r.Method, path: path, client: clientIP, host: r.Host, body: nil}, "oversized-body", "request body exceeds limit")
-		g.writeMirrorAccepted(w, id)
-		return
-	}
-
 	select {
 	case g.mirrorCh <- req:
-		// enqueued
 	default:
-		g.mirrorDropped.Add(1)
-		g.logMirrorDrop()
+		// Unreachable while slots == queue capacity, but a 202 must never
+		// block: give the slot back and shed.
+		<-g.mirrorSlots
+		g.mirrorShed.Add(1)
+		g.logMirrorShed()
 	}
 	g.writeMirrorAccepted(w, id)
 }
@@ -818,11 +864,9 @@ func (g *Gateway) mirrorWorker() {
 		select {
 		case <-g.stopMirror:
 			return
-		case req, ok := <-g.mirrorCh:
-			if !ok {
-				return
-			}
+		case req := <-g.mirrorCh:
 			g.inspectMirrorReq(req)
+			<-g.mirrorSlots
 		}
 	}
 }
@@ -895,14 +939,18 @@ func (g *Gateway) writeMirrorAccepted(w http.ResponseWriter, id string) {
 	})
 }
 
-func (g *Gateway) logMirrorDrop() {
-	g.dropLogMu.Lock()
-	defer g.dropLogMu.Unlock()
-	if time.Since(g.lastDropLog) < time.Second {
+// logMirrorShed writes at most one shed log line per second. It uses a CAS on
+// an atomic timestamp so the shed path stays lock-free under a flood.
+func (g *Gateway) logMirrorShed() {
+	now := time.Now().UnixNano()
+	last := g.lastShedLog.Load()
+	if last != 0 && now-last < int64(time.Second) {
 		return
 	}
-	g.lastDropLog = time.Now()
-	log.Printf("sift shield: mirror queue full, dropping inspection (total dropped=%d)", g.mirrorDropped.Load())
+	if !g.lastShedLog.CompareAndSwap(last, now) {
+		return
+	}
+	log.Printf("sift shield: mirror inspection pool saturated, shedding (total shed=%d)", g.mirrorShed.Load())
 }
 
 func (g *Gateway) isBanned(client string) bool {
@@ -1149,8 +1197,14 @@ func (g *Gateway) isSpendPath(path string) bool {
 	return false
 }
 
+// checkBurst records one request in its sliding window and reports whether the
+// window now exceeds the threshold. The per-key map is hard-bounded: inserting
+// a new key when full evicts the oldest ring entry (FIFO, O(1), deterministic),
+// so 100k spoofed client keys cannot bloat memory or make one request O(n).
 func (g *Gateway) checkBurst(clientIP, method, path string) bool {
-	key := clientIP + "\x00" + strings.ToUpper(method) + "\x00" + path
+	// strings.ToUpper returns the input unchanged for already-uppercase HTTP
+	// methods, so this does not allocate in practice.
+	key := burstKey{ip: clientIP, method: strings.ToUpper(method), path: path}
 	now := time.Now()
 
 	g.burstMu.Lock()
@@ -1158,8 +1212,19 @@ func (g *Gateway) checkBurst(clientIP, method, path string) bool {
 
 	st := g.bursts[key]
 	if st == nil {
+		// Evict in insertion order until there is room. Stale ring entries
+		// (already evicted keys) are skipped without any extra work.
+		for len(g.bursts) >= maxBurstKeys {
+			old := g.burstRing[g.burstTail]
+			g.burstTail = (g.burstTail + 1) % len(g.burstRing)
+			if old != (burstKey{}) {
+				delete(g.bursts, old)
+			}
+		}
 		st = &burstState{}
 		g.bursts[key] = st
+		g.burstRing[g.burstHead] = key
+		g.burstHead = (g.burstHead + 1) % len(g.burstRing)
 	}
 	st.lastSeen = now
 	// prune old timestamps
@@ -1172,39 +1237,7 @@ func (g *Gateway) checkBurst(clientIP, method, path string) bool {
 	}
 	kept = append(kept, now)
 	st.times = kept
-
-	// bound map size
-	if len(g.bursts) > maxBurstKeys {
-		g.pruneBurstLocked(now)
-	}
-
 	return len(st.times) > g.burstThreshold
-}
-
-func (g *Gateway) pruneBurstLocked(now time.Time) {
-	cutoff := now.Add(-2 * g.burstWindow)
-	// first pass: drop stale
-	for k, st := range g.bursts {
-		if st.lastSeen.Before(cutoff) {
-			delete(g.bursts, k)
-		}
-	}
-	if len(g.bursts) <= maxBurstKeys {
-		return
-	}
-	// second pass: evict oldest-seen until within cap
-	type kv struct {
-		k string
-		t time.Time
-	}
-	all := make([]kv, 0, len(g.bursts))
-	for k, st := range g.bursts {
-		all = append(all, kv{k: k, t: st.lastSeen})
-	}
-	sort.Slice(all, func(i, j int) bool { return all[i].t.Before(all[j].t) })
-	for i := 0; len(g.bursts) > maxBurstKeys && i < len(all); i++ {
-		delete(g.bursts, all[i].k)
-	}
 }
 
 func readBodyLimited(rc io.ReadCloser, max int64) ([]byte, bool, error) {
