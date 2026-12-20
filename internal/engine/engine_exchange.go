@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"net"
-	"net/http"
 	"net/url"
 	"strings"
 	"syscall"
@@ -84,27 +83,55 @@ func (e *Engine) httpExchangeForUser(userIndex int, ctx context.Context, fullURL
 	}
 	defer cancel()
 
-	var body io.Reader
-	if step.Body != "" {
-		body = strings.NewReader(renderBody(step.Body, vars))
-	}
+	// The request struct, its URL and the body reader are pooled: at 100k RPS
+	// the net/http Request/URL/context machinery was the largest client-side
+	// garbage source. Release happens after resp.Body.Close() (defer order),
+	// which is the point after which net/http promises not to read the request.
+	hx := acquireHotExchange()
+	defer releaseHotExchange(hx)
+	req := &hx.req
 
-	req, err := http.NewRequestWithContext(reqCtx, step.Method, fullURL, body)
+	u, err := e.urlFor(fullURL, &hx.url)
 	if err != nil {
 		return stepResult{errName: errOther}, nil
 	}
+	req.Method = step.Method
+	req.URL = u
+	req.Host = u.Host
+	req.Proto = "HTTP/1.1"
+	req.ProtoMajor = 1
+	req.ProtoMinor = 1
+
 	// Recycle the outbound header map: at 100k RPS a fresh map per request is
 	// the largest remaining per-request allocation. It is returned once Do
 	// completes, when the transport no longer reads the request.
 	hdr := acquireRequestHeader()
-	req.Header = hdr
 	defer releaseRequestHeader(hdr)
-	req.Header.Set("User-Agent", defaultUserAgent)
+	req.Header = hdr
+	// Direct map writes (instead of Header.Set, which always allocates a new
+	// []string) reuse the pooled value slices.
+	hdr[userAgentKey] = append(hdr[userAgentKey][:0], defaultUserAgent)
 	for k, v := range step.Headers {
-		req.Header.Set(k, render(v, vars))
+		ck := canonicalHeaderKey(k)
+		// A direct map write skips Header.Set's per-call canonicalization.
+		hdr[ck] = append(hdr[ck][:0], render(v, vars))
 	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+	if step.Body != "" {
+		hx.body.s = renderBody(step.Body, vars)
+		hx.body.i = 0
+		req.Body = &hx.body
+		req.ContentLength = int64(len(hx.body.s))
+		bodyStr := hx.body.s
+		// Only needed when a redirect has to replay the body; the closure
+		// costs one allocation on body-carrying requests, never on GETs.
+		req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader(bodyStr)), nil }
+		hdr[contentTypeKey] = append(hdr[contentTypeKey][:0], "application/json")
+	}
+	// Attach the per-request context without net/http's Request allocation:
+	// WithContext's result is copied into the pooled struct and the copy does
+	// not escape (verified by BenchmarkEngineHotPathAlloc).
+	if reqCtx != nil {
+		*req = *req.WithContext(reqCtx)
 	}
 
 	start := time.Now()
@@ -129,6 +156,9 @@ func (e *Engine) httpExchangeForUser(userIndex int, ctx context.Context, fullURL
 	if err != nil {
 		return classifyError(err, time.Since(start)), nil
 	}
+	// The response holds a pointer to the request; drop it before the request
+	// goes back to the pool (nothing in this function reads it afterwards).
+	resp.Request = nil
 	defer func() { _ = resp.Body.Close() }()
 
 	// The body only needs to outlive this function when the caller will run

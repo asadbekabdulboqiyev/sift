@@ -22,9 +22,9 @@
 package bankdlp
 
 import (
+	"bytes"
 	"encoding/json"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -111,18 +111,31 @@ var cardPrefixes = []struct {
 	{"9860", "humo", 4},
 }
 
+// hasPrefixBytes reports whether digits starts with prefix without allocating.
+func hasPrefixBytes(digits []byte, prefix string) bool {
+	if len(digits) < len(prefix) {
+		return false
+	}
+	for i := 0; i < len(prefix); i++ {
+		if digits[i] != prefix[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // cardBrand returns the brand of a digit string, or "".
-func cardBrand(digits string) string {
+func cardBrand(digits []byte) string {
 	for _, c := range cardPrefixes {
-		if len(digits) >= c.digits && strings.HasPrefix(digits, c.prefix) {
+		if hasPrefixBytes(digits, c.prefix) {
 			return c.brand
 		}
 	}
 	return ""
 }
 
-// luhn reports whether a digit string passes the Luhn mod-10 checksum.
-func luhn(digits string) bool {
+// luhnBytes reports whether a digit string passes the Luhn mod-10 checksum.
+func luhnBytes(digits []byte) bool {
 	sum := 0
 	double := false
 	for i := len(digits) - 1; i >= 0; i-- {
@@ -148,45 +161,65 @@ func isDigit(b byte) bool { return b >= '0' && b <= '9' }
 // separator reports whether b may sit inside a printed card number.
 func separator(b byte) bool { return b == ' ' || b == '-' }
 
-// containsLabel reports whether label appears in window as a whole token: the
-// bytes on either side must not be word characters. That is what keeps "pan"
-// out of "company" and "inn" out of "beginning".
-func containsLabel(window, label string) bool {
-	for off := 0; ; {
-		i := strings.Index(window[off:], label)
-		if i < 0 {
-			return false
+// isAlnum reports whether b is an ASCII letter or digit.
+func isAlnum(b byte) bool {
+	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9'
+}
+
+// isWordByte reports whether b can be part of an identifier token.
+func isWordByte(b byte) bool { return isAlnum(b) || b == '_' }
+
+// lowerASCII folds one ASCII letter; non-ASCII bytes (a Cyrillic label is
+// matched in its lowercase UTF-8 form) pass through unchanged.
+func lowerASCII(b byte) byte {
+	if b >= 'A' && b <= 'Z' {
+		return b + ('a' - 'A')
+	}
+	return b
+}
+
+// windowHasLabel reports whether label appears in data[start:end] as a whole
+// token, ASCII-case-insensitively. Underscores and dashes are separators, so
+// "trace_id" exposes "trace" and "id". It inspects the bytes in place: no
+// lowercased window string is ever built.
+func windowHasLabel(data []byte, start, end int, label string) bool {
+	n := len(label)
+	if n == 0 || end-start < n {
+		return false
+	}
+	for i := start; i+n <= end; i++ {
+		match := true
+		for j := 0; j < n; j++ {
+			if lowerASCII(data[i+j]) != label[j] {
+				match = false
+				break
+			}
 		}
-		i += off
-		var before, after byte = ' ', ' '
+		if !match {
+			continue
+		}
+		before, after := byte(' '), byte(' ')
 		if i > 0 {
-			before = window[i-1]
+			before = data[i-1]
 		}
-		if i+len(label) < len(window) {
-			after = window[i+len(label)]
+		if i+n < len(data) {
+			after = data[i+n]
 		}
-		if !isWordByte(before) && !isWordByte(after) {
+		if !isAlnum(before) && !isAlnum(after) {
 			return true
 		}
-		off = i + len(label)
 	}
+	return false
 }
 
-func isWordByte(b byte) bool {
-	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_'
-}
-
-// contextWindow is the lowercased window before off used for label matching.
-// Underscores and dashes become spaces so "trace_id", "trace-id" and
-// "x-request-id" expose their words as whole tokens.
-func contextWindow(data []byte, off, size int) string {
-	start := off - size
-	if start < 0 {
-		start = 0
+// windowHasAnyLabel is windowHasLabel over a label list.
+func windowHasAnyLabel(data []byte, start, end int, labels []string) bool {
+	for _, label := range labels {
+		if windowHasLabel(data, start, end, label) {
+			return true
+		}
 	}
-	w := strings.ToLower(string(data[start:off]))
-	w = strings.NewReplacer("_", " ", "-", " ").Replace(w)
-	return w
+	return false
 }
 
 // cardContextLabels are the field labels that make a Luhn-valid run a card
@@ -210,43 +243,45 @@ var identifierLabels = []string{
 // contextLabel reports whether a card-context word appears in the window
 // before off.
 func contextLabel(data []byte, off int) bool {
-	window := contextWindow(data, off, 48)
-	for _, label := range cardContextLabels {
-		if containsLabel(window, label) {
-			return true
-		}
+	start := off - 48
+	if start < 0 {
+		start = 0
 	}
-	return false
+	return windowHasAnyLabel(data, start, off, cardContextLabels)
 }
 
 // identifierContext reports whether an identifier-style label sits before off.
 func identifierContext(data []byte, off int) bool {
-	window := contextWindow(data, off, 48)
-	for _, label := range identifierLabels {
-		if containsLabel(window, label) {
-			return true
-		}
+	start := off - 48
+	if start < 0 {
+		start = 0
 	}
-	return false
+	return windowHasAnyLabel(data, start, off, identifierLabels)
 }
 
-// digitRun reads a card-shaped digit run starting at i: digits with spaces and
-// dashes between them. It stops at any other byte. It returns the digits, the
-// end offset (exclusive) and whether the run was terminated by a non-digit
-// boundary rather than the start of another digit sequence.
-func digitRun(data []byte, i int) (digits string, end int, ok bool) {
-	var b strings.Builder
+// maxPANLen is the longest card number (Visa 19).
+const maxPANLen = 19
+
+// digitRunInto reads a card-shaped digit run starting at i into dst (which
+// must hold at least maxPANLen bytes) and returns the digit count, the end
+// offset (exclusive) and whether it is a standalone 13-19 digit token. It
+// never allocates: the caller's stack array holds the digits, so a run that
+// fails Luhn costs nothing.
+func digitRunInto(data []byte, i int, dst []byte) (n, end int, ok bool) {
 	j := i
-	lastDigit := -1
+	lastWasDigit := false
 	for j < len(data) {
 		c := data[j]
 		if isDigit(c) {
-			lastDigit = b.Len()
-			b.WriteByte(c)
+			if n < len(dst) {
+				dst[n] = c
+			}
+			n++
+			lastWasDigit = true
 			j++
 			continue
 		}
-		if separator(c) && b.Len() > 0 {
+		if separator(c) && lastWasDigit {
 			// Look ahead: a separator only belongs to the run when a digit
 			// follows it.
 			k := j
@@ -260,30 +295,28 @@ func digitRun(data []byte, i int) (digits string, end int, ok bool) {
 		}
 		break
 	}
-	digits = b.String()
-	if len(digits) < 13 || len(digits) > 19 {
-		return "", i, false
+	if n < 13 || n > maxPANLen || n > len(dst) {
+		return 0, i, false
 	}
 	// A run glued to another digit group (e.g. a 20-digit id) is not a card.
 	if j < len(data) && isDigit(data[j]) {
-		return "", i, false
+		return 0, i, false
 	}
-	_ = lastDigit
-	return digits, j, true
+	return n, j, true
 }
 
-// brandLengthOK reports whether a digit string has a length its issuer brand
+// brandLengthOK reports whether a digit count is a length its issuer brand
 // actually uses. A 16-digit timestamp that happens to start with 4 is Luhn- and
 // prefix-plausible, but a Visa number is 13, 16 or 19 digits and the Uzbek
 // schemes are exactly 16 - length is part of the BIN check.
-func brandLengthOK(brand, digits string) bool {
+func brandLengthOK(brand string, n int) bool {
 	switch brand {
 	case "visa":
-		return len(digits) == 13 || len(digits) == 16 || len(digits) == 19
+		return n == 13 || n == 16 || n == 19
 	case "mastercard":
-		return len(digits) == 16
+		return n == 16
 	case "uzcard", "humo":
-		return len(digits) == 16
+		return n == 16
 	}
 	return false
 }
@@ -331,9 +364,11 @@ func standaloneToken(data []byte, start, end int) bool {
 }
 
 // scanPAN detects Luhn-valid card numbers with a known brand, or with a card
-// label next to them.
+// label next to them. The digit buffer is a stack array: the scanner allocates
+// only when a real match is recorded.
 func scanPAN(data []byte) []Match {
 	var out []Match
+	var scratch [maxPANLen]byte
 	for i := 0; i < len(data); i++ {
 		if !isDigit(data[i]) {
 			continue
@@ -342,18 +377,19 @@ func scanPAN(data []byte) []Match {
 		if i > 0 && (isDigit(data[i-1]) || data[i-1] == '-') {
 			continue
 		}
-		digits, end, ok := digitRun(data, i)
+		n, end, ok := digitRunInto(data, i, scratch[:])
 		if !ok {
 			continue
 		}
-		if !luhn(digits) {
+		digits := scratch[:n]
+		if !luhnBytes(digits) {
 			continue
 		}
 		if !standaloneToken(data, i, end) || insideUUID(data, i, end) {
 			continue
 		}
 		brand := cardBrand(digits)
-		if brand != "" && !brandLengthOK(brand, digits) {
+		if brand != "" && !brandLengthOK(brand, n) {
 			brand = ""
 		}
 		labeled := contextLabel(data, i)
@@ -369,14 +405,15 @@ func scanPAN(data []byte) []Match {
 		if brand == "uzcard" || brand == "humo" {
 			comp = append(comp, RefORQ)
 		}
+		masked := maskPAN(digits)
 		out = append(out, Match{
 			Kind:       KindPAN,
 			Brand:      brand,
 			Start:      i,
 			End:        end,
 			Value:      string(data[i:end]),
-			Masked:     maskPAN(digits),
-			Redacted:   maskPAN(digits),
+			Masked:     masked,
+			Redacted:   masked,
 			Compliance: comp,
 		})
 		i = end - 1
@@ -385,30 +422,105 @@ func scanPAN(data []byte) []Match {
 }
 
 // maskPAN is the PCI display form: the first four digits (the issuer prefix)
-// and the last four, everything between replaced.
-func maskPAN(digits string) string {
-	if len(digits) <= 8 {
-		return strings.Repeat("*", len(digits))
+// and the last four, everything between replaced. It only runs on a match.
+func maskPAN(digits []byte) string {
+	n := len(digits)
+	if n <= 8 {
+		return strings.Repeat("*", n)
 	}
-	middle := strings.Repeat("*", len(digits)-8)
-	var groups []string
-	for len(middle) > 4 {
-		groups = append(groups, middle[:4])
-		middle = middle[4:]
+	var b strings.Builder
+	b.Grow(n + n/4)
+	b.Write(digits[:4])
+	middle := n - 8
+	for middle > 0 {
+		b.WriteByte(' ')
+		group := 4
+		if middle < group {
+			group = middle
+		}
+		for k := 0; k < group; k++ {
+			b.WriteByte('*')
+		}
+		middle -= group
 	}
-	if middle != "" {
-		groups = append(groups, middle)
-	}
-	return digits[:4] + " " + strings.Join(groups, " ") + " " + digits[len(digits)-4:]
+	b.WriteByte(' ')
+	b.Write(digits[n-4:])
+	return b.String()
 }
 
-// scanContextValues finds labeled CVV and track-data leaks.
+// foldTable maps every byte to its ASCII-lowercase form.
+var foldTable = func() [256]byte {
+	var t [256]byte
+	for i := range t {
+		t[i] = byte(i)
+		if t[i] >= 'A' && t[i] <= 'Z' {
+			t[i] += 'a' - 'A'
+		}
+	}
+	return t
+}()
+
+// indexFoldASCII finds needle (lowercase ASCII) in data, ASCII-case-
+// insensitively and without building a lowercased copy.
+//
+// It anchors on the needle's numerically largest byte (the rarest in ordinary
+// text), locates candidates with the SIMD-optimized bytes.IndexByte in both
+// cases, and only verifies the full needle at those positions. A naive
+// byte-by-byte fold was 25% of the scan's CPU.
+func indexFoldASCII(data []byte, needle string) int {
+	n := len(needle)
+	if n == 0 || len(data) < n {
+		return -1
+	}
+	anchor := 0
+	for i := 1; i < n; i++ {
+		if needle[i] > needle[anchor] {
+			anchor = i
+		}
+	}
+	lo := needle[anchor]
+	hi := lo
+	if lo >= 'a' && lo <= 'z' {
+		hi = lo - ('a' - 'A')
+	}
+	for off := 0; off+n-anchor <= len(data); {
+		rel := -1
+		if idx := bytes.IndexByte(data[off:], lo); idx >= 0 {
+			rel = idx
+		}
+		if hi != lo {
+			if idx := bytes.IndexByte(data[off:], hi); idx >= 0 && (rel < 0 || idx < rel) {
+				rel = idx
+			}
+		}
+		if rel < 0 {
+			return -1
+		}
+		pos := off + rel
+		if startPos := pos - anchor; startPos >= 0 {
+			match := true
+			for j := 0; j < n; j++ {
+				if foldTable[data[startPos+j]] != needle[j] {
+					match = false
+					break
+				}
+			}
+			if match {
+				return startPos
+			}
+		}
+		off = pos + 1
+	}
+	return -1
+}
+
+// scanContextValues finds labeled CVV and track-data leaks. It inspects the
+// bytes in place; no lowercased copy of the body is made.
 func scanContextValues(data []byte) []Match {
 	var out []Match
-	lower := strings.ToLower(string(data))
 	for _, key := range []string{`"cvv"`, `"cvc"`, `"cvv2"`, `"cvc2"`, `"security_code"`, `"card_verification"`, "cvv:", "cvc:"} {
 		for off := 0; ; {
-			k := strings.Index(lower[off:], key)
+			k := indexFoldASCII(data[off:], key)
 			if k < 0 {
 				break
 			}
@@ -423,20 +535,16 @@ func scanContextValues(data []byte) []Match {
 				j++
 			}
 			n := j - start
-			if n == 3 || n == 4 {
-				// The value must end at a boundary, not inside a longer number.
-				if j >= len(data) || !isDigit(data[j]) {
-					v := string(data[start:j])
-					out = append(out, Match{
-						Kind:       KindCVV,
-						Start:      start,
-						End:        j,
-						Value:      v,
-						Masked:     strings.Repeat("*", len(v)),
-						Redacted:   "[CVV REDACTED]",
-						Compliance: []string{RefPCI32, RefPCI34},
-					})
-				}
+			if (n == 3 || n == 4) && (j >= len(data) || !isDigit(data[j])) {
+				out = append(out, Match{
+					Kind:       KindCVV,
+					Start:      start,
+					End:        j,
+					Value:      string(data[start:j]),
+					Masked:     strings.Repeat("*", n),
+					Redacted:   "[CVV REDACTED]",
+					Compliance: []string{RefPCI32, RefPCI34},
+				})
 			}
 			off = k + len(key)
 		}
@@ -453,13 +561,12 @@ func scanContextValues(data []byte) []Match {
 		for j < len(data) && data[j] != '\n' && data[j] != '\r' && data[j] != '"' && j-i < 128 {
 			j++
 		}
-		seg := string(data[i:j])
-		if strings.ContainsAny(seg, "^=") {
+		if bytes.ContainsAny(data[i:j], "^=") {
 			out = append(out, Match{
 				Kind:       KindTrack,
 				Start:      i,
 				End:        j,
-				Value:      seg,
+				Value:      string(data[i:j]),
 				Masked:     "[track data]",
 				Redacted:   "[TRACK DATA REDACTED]",
 				Compliance: []string{RefPCI34},
@@ -472,29 +579,29 @@ func scanContextValues(data []byte) []Match {
 
 // pinflContext reports whether a PINFL label sits near off.
 func pinflContext(data []byte, off int) bool {
-	window := contextWindow(data, off, 32)
-	for _, label := range []string{"pinfl", "jshshir", "жшшир", "пинфл", "passport", "inn", "tin"} {
-		if containsLabel(window, label) {
-			return true
-		}
+	start := off - 32
+	if start < 0 {
+		start = 0
 	}
-	return false
+	return windowHasAnyLabel(data, start, off, []string{"pinfl", "jshshir", "жшшир", "пинфл", "passport", "inn", "tin"})
 }
 
 // validPINFLDate checks that the DDMMYY digits of a PINFL (positions 1..7) are
 // a real calendar date. The century comes from the leading gender/century
 // digit when the caller knows it; year is accepted in either century here and
 // the caller's prefix rule narrows it.
-func validPINFLDate(s string) bool {
+func validPINFLDate(s []byte) bool {
 	if len(s) < 7 {
 		return false
 	}
-	day, err1 := strconv.Atoi(s[1:3])
-	month, err2 := strconv.Atoi(s[3:5])
-	yy, err3 := strconv.Atoi(s[5:7])
-	if err1 != nil || err2 != nil || err3 != nil {
-		return false
+	for k := 1; k < 7; k++ {
+		if !isDigit(s[k]) {
+			return false
+		}
 	}
+	day := int(s[1]-'0')*10 + int(s[2]-'0')
+	month := int(s[3]-'0')*10 + int(s[4]-'0')
+	yy := int(s[5]-'0')*10 + int(s[6]-'0')
 	if day < 1 || day > 31 || month < 1 || month > 12 {
 		return false
 	}
@@ -536,13 +643,14 @@ func scanPINFL(data []byte) []Match {
 			i = j - 1
 			continue
 		}
-		v := string(data[i:j])
+		first := data[i]
+		plausible := (first == '3' || first == '4' || first == '5' || first == '6') && validPINFLDate(data[i:j])
 		labeled := pinflContext(data, i)
-		plausible := (v[0] == '3' || v[0] == '4' || v[0] == '5' || v[0] == '6') && validPINFLDate(v)
 		if !labeled && (!plausible || identifierContext(data, i)) {
 			i = j - 1
 			continue
 		}
+		v := string(data[i:j])
 		out = append(out, Match{
 			Kind:       KindPINFL,
 			Start:      i,
@@ -557,29 +665,38 @@ func scanPINFL(data []byte) []Match {
 	return out
 }
 
-// ibanMod97 validates the ISO 13616 check digits.
-func ibanMod97(s string) bool {
+// ibanMod97 validates the ISO 13616 check digits in place (no rearranged copy).
+func ibanMod97(s []byte) bool {
 	if len(s) < 15 || len(s) > 34 {
 		return false
 	}
-	rearranged := s[4:] + s[:4]
 	rem := 0
-	for i := 0; i < len(rearranged); i++ {
-		c := rearranged[i]
+	feed := func(c byte) bool {
 		switch {
 		case c >= '0' && c <= '9':
 			rem = (rem*10 + int(c-'0')) % 97
 		case c >= 'A' && c <= 'Z':
-			n := int(c-'A') + 10
-			rem = (rem*100 + n) % 97
+			rem = (rem*100 + int(c-'A') + 10) % 97
 		default:
+			return false
+		}
+		return true
+	}
+	for _, c := range s[4:] {
+		if !feed(c) {
+			return false
+		}
+	}
+	for _, c := range s[:4] {
+		if !feed(c) {
 			return false
 		}
 	}
 	return rem == 1
 }
 
-// scanIBAN detects check-valid IBANs.
+// scanIBAN detects check-valid IBANs, validating the check digits before any
+// string is built.
 func scanIBAN(data []byte) []Match {
 	var out []Match
 	for i := 0; i+15 <= len(data); i++ {
@@ -603,8 +720,8 @@ func scanIBAN(data []byte) []Match {
 			}
 			break
 		}
-		cand := string(data[i:j])
-		if len(cand) >= 15 && ibanMod97(cand) {
+		if j-i >= 15 && ibanMod97(data[i:j]) {
+			cand := string(data[i:j])
 			out = append(out, Match{
 				Kind:       KindIBAN,
 				Start:      i,

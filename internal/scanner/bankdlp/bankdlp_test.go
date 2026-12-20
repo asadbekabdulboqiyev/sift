@@ -57,7 +57,7 @@ func TestScanIgnoresMaskedPANs(t *testing.T) {
 func TestScanPANNeedsBrandOrContext(t *testing.T) {
 	// Luhn-valid, no known issuer prefix, no label: not a finding.
 	generic := "7000000000000001"
-	if luhn(generic) != true {
+	if luhnBytes([]byte(generic)) != true {
 		t.Skip("fixture is not Luhn-valid")
 	}
 	if rep := Scan([]byte("order " + generic)); !rep.Empty() {

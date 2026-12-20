@@ -453,8 +453,9 @@ func (g *Gateway) detect(r *http.Request, clientIP, path, rawQuery string, body 
 	}
 
 	decodedQuery := decodeQueryOnce(rawQuery)
-	headers := pickHeaders(r.Header)
-	bodyText := bodyInspectionText(r.Header.Get("Content-Type"), body)
+	// Form bodies are decoded into key/value text; JSON (and everything else)
+	// is inspected as raw bytes, so no string copy of the body is made here.
+	formText := formBodyText(r.Header.Get("Content-Type"), body)
 
 	// graphql-alias-burst: one HTTP request carrying many aliases of the same
 	// field is the shape that brute-forces an OTP/2FA mutation past an
@@ -463,7 +464,7 @@ func (g *Gateway) detect(r *http.Request, clientIP, path, rawQuery string, body 
 		return rule, reason, http.StatusTooManyRequests, true
 	}
 	// jwt-none (inspect headers, especially Authorization; also query/body just in case)
-	if rr, reason, ok2 := g.checkJWTNone(headers, decodedQuery, bodyText); ok2 {
+	if rr, reason, ok2 := g.checkJWTNone(r.Header, decodedQuery, body); ok2 {
 		return rr, reason, http.StatusForbidden, true
 	}
 	// path traversal
@@ -475,11 +476,11 @@ func (g *Gateway) detect(r *http.Request, clientIP, path, rawQuery string, body 
 		return "xxe", "XML external entity pattern detected", http.StatusForbidden, true
 	}
 	// sqli
-	if sqliRe.MatchString(decodedQuery) || sqliRe.MatchString(path) || sqliRe.MatchString(bodyText) || headerSliceHasMatch(headers, sqliRe) {
+	if sqliRe.MatchString(decodedQuery) || sqliRe.MatchString(path) || sqliRe.Match(body) || sqliRe.MatchString(formText) || headerHasMatch(r.Header, sqliRe) {
 		return "sqli", "SQL injection pattern detected", http.StatusForbidden, true
 	}
 	// ssti
-	if sstiRe.MatchString(decodedQuery) || sstiRe.MatchString(bodyText) || headerSliceHasMatch(headers, sstiRe) {
+	if sstiRe.MatchString(decodedQuery) || sstiRe.Match(body) || sstiRe.MatchString(formText) || headerHasMatch(r.Header, sstiRe) {
 		return "ssti", "template injection pattern detected", http.StatusForbidden, true
 	}
 	// mass assignment (top-level JSON object keys)
@@ -522,33 +523,43 @@ func (g *Gateway) handleDetection(w http.ResponseWriter, r *http.Request, client
 }
 
 func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, body []byte) {
-	outURL := g.upstream.ResolveReference(&url.URL{Path: singleJoiningSlash(g.upstream.Path, r.URL.Path), RawQuery: r.URL.RawQuery})
-	outReq, err := http.NewRequestWithContext(r.Context(), r.Method, outURL.String(), bytes.NewReader(body))
-	if err != nil {
-		g.writeUpstreamError(w)
-		return
+	// Build the upstream URL by copying the configured base instead of
+	// formatting it to a string and letting net/http parse it again.
+	outURL := *g.upstream
+	outURL.Path = singleJoiningSlash(g.upstream.Path, r.URL.Path)
+	outURL.RawQuery = r.URL.RawQuery
+
+	req := http.Request{
+		Method:        r.Method,
+		URL:           &outURL,
+		Header:        make(http.Header, len(r.Header)+8),
+		Host:          g.upstream.Host,
+		Proto:         "HTTP/1.1",
+		ProtoMajor:    1,
+		ProtoMinor:    1,
+		ContentLength: int64(len(body)),
+		Body:          io.NopCloser(bytes.NewReader(body)),
 	}
-	copyHeaders(outReq.Header, r.Header)
-	stripHopByHop(outReq.Header)
-	// Host should be upstream host
-	outReq.Host = g.upstream.Host
+	req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
+	// WithContext's result is copied into the stack request: no Request alloc.
+	req = *req.WithContext(r.Context())
+
+	copyHeaders(req.Header, r.Header)
+	stripHopByHop(req.Header)
 	// X-Forwarded headers
 	clientIP := remoteIP(r.RemoteAddr)
-	appendXFF(outReq.Header, clientIP)
+	appendXFF(req.Header, clientIP)
 	if prior := r.Host; prior != "" {
-		outReq.Header.Set("X-Forwarded-Host", prior)
+		req.Header.Set("X-Forwarded-Host", prior)
 	}
 	if r.TLS != nil {
-		outReq.Header.Set("X-Forwarded-Proto", "https")
+		req.Header.Set("X-Forwarded-Proto", "https")
 	} else {
-		outReq.Header.Set("X-Forwarded-Proto", "http")
+		req.Header.Set("X-Forwarded-Proto", "http")
 	}
-	outReq.ContentLength = int64(len(body))
-	outReq.Body = io.NopCloser(bytes.NewReader(body))
-	outReq.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
 
 	// #nosec G704 -- the upstream is operator-configured (CLI flag), not request input.
-	resp, err := g.client.Do(outReq)
+	resp, err := g.client.Do(&req)
 	if err != nil {
 		g.writeUpstreamError(w)
 		return
@@ -573,11 +584,27 @@ func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, body []byte) {
 		}
 		w.WriteHeader(resp.StatusCode)
 		_, _ = w.Write(clean)
-		_, _ = io.Copy(w, resp.Body)
+		copyPooled(w, resp.Body)
 		return
 	}
 	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
+	copyPooled(w, resp.Body)
+}
+
+// copyBufPool recycles the 32 KiB buffers io.Copy would otherwise allocate on
+// every proxied response (58% of the gateway's allocation volume).
+var copyBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, 32<<10)
+		return &b
+	},
+}
+
+// copyPooled is io.Copy with a pooled buffer.
+func copyPooled(dst io.Writer, src io.Reader) {
+	bp := copyBufPool.Get().(*[]byte)
+	_, _ = io.CopyBuffer(dst, src, *bp)
+	copyBufPool.Put(bp)
 }
 
 // dlpEnabled is the response-DLP switch. It is on by default; a deployment
@@ -658,7 +685,12 @@ const gqlAliasBurstLimit = 15
 // graphqlAliasBurst inspects a GraphQL JSON envelope and reports the field
 // with too many aliases. It never reads a non-JSON body and never keeps it.
 func graphqlAliasBurst(contentType string, body []byte) (rule, reason string, ok bool) {
-	if len(body) == 0 || len(body) > 1<<20 || !strings.Contains(strings.ToLower(contentType), "json") {
+	if len(body) == 0 || len(body) > 1<<20 || !containsFold(contentType, "json") {
+		return "", "", false
+	}
+	// Fast reject: a GraphQL envelope has a "query" key. This keeps ordinary
+	// JSON banking bodies out of the unmarshal and the alias regex.
+	if !bytes.Contains(body, []byte(`"query"`)) {
 		return "", "", false
 	}
 	var payload struct {
@@ -1191,19 +1223,17 @@ func readBodyLimited(rc io.ReadCloser, max int64) ([]byte, bool, error) {
 	return b, false, nil
 }
 
-func pickHeaders(h http.Header) []string {
-	keys := []string{"Authorization", "Cookie", "X-Api-Key", "Referer"}
-	out := make([]string, 0, len(keys))
-	for _, k := range keys {
-		out = append(out, h.Values(k)...)
-	}
-	return out
-}
+// inspectedHeaderKeys are the request headers whose values are inspected for
+// injection and JWT abuse. Iterating them in place avoids a per-request slice.
+var inspectedHeaderKeys = [...]string{"Authorization", "Cookie", "X-Api-Key", "Referer"}
 
-func headerSliceHasMatch(headers []string, re *regexp.Regexp) bool {
-	for _, v := range headers {
-		if re.MatchString(v) {
-			return true
+// headerHasMatch reports whether any inspected header value matches re.
+func headerHasMatch(h http.Header, re *regexp.Regexp) bool {
+	for _, k := range inspectedHeaderKeys {
+		for _, v := range h.Values(k) {
+			if re.MatchString(v) {
+				return true
+			}
 		}
 	}
 	return false
@@ -1218,71 +1248,49 @@ func decodeQueryOnce(q string) string {
 	return dec
 }
 
-func bodyInspectionText(contentType string, body []byte) string {
-	if len(body) == 0 {
+// formBodyText decodes a urlencoded form body into "key\nvalue..." text for
+// the regex checks. JSON and other bodies are inspected as raw bytes instead,
+// so no copy of the body is made on the hot path.
+func formBodyText(contentType string, body []byte) string {
+	if len(body) == 0 || !containsFold(contentType, "application/x-www-form-urlencoded") {
 		return ""
 	}
-	ct := strings.ToLower(contentType)
-	// For JSON, extract keys and string values.
-	if strings.Contains(ct, "application/json") || looksLikeJSON(body) {
-		if s := extractJSONStrings(body); s != "" {
-			return s
-		}
-	}
-	// For form bodies or others, parse form values when possible.
-	if strings.Contains(ct, "application/x-www-form-urlencoded") {
-		if vals, err := url.ParseQuery(string(body)); err == nil {
-			var parts []string
-			for k, vs := range vals {
-				parts = append(parts, k)
-				parts = append(parts, vs...)
-			}
-			return strings.Join(parts, "\n")
-		}
-	}
-	// Fallback: return as string (bounded by max body already).
-	return string(body)
-}
-
-func looksLikeJSON(body []byte) bool {
-	trim := bytes.TrimSpace(body)
-	return len(trim) > 0 && (trim[0] == '{' || trim[0] == '[')
-}
-
-func extractJSONStrings(body []byte) string {
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber()
-	var v any
-	if err := dec.Decode(&v); err != nil {
-		return string(body)
+	vals, err := url.ParseQuery(string(body))
+	if err != nil {
+		return ""
 	}
 	var parts []string
-	collectStrings(v, &parts)
+	for k, vs := range vals {
+		parts = append(parts, k)
+		parts = append(parts, vs...)
+	}
 	return strings.Join(parts, "\n")
 }
 
-func collectStrings(v any, parts *[]string) {
-	switch t := v.(type) {
-	case map[string]any:
-		for k, val := range t {
-			*parts = append(*parts, k)
-			collectStrings(val, parts)
+// containsFold reports whether s contains sub, ASCII-case-insensitively, with
+// no allocation (strings.ToLower would copy s).
+func containsFold(s, sub string) bool {
+	n := len(sub)
+	if n == 0 {
+		return true
+	}
+	for i := 0; i+n <= len(s); i++ {
+		match := true
+		for j := 0; j < n; j++ {
+			c := s[i+j]
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != sub[j] {
+				match = false
+				break
+			}
 		}
-	case []any:
-		for _, it := range t {
-			collectStrings(it, parts)
-		}
-	case string:
-		*parts = append(*parts, t)
-	case json.Number:
-		*parts = append(*parts, t.String())
-	case bool:
-		if t {
-			*parts = append(*parts, "true")
-		} else {
-			*parts = append(*parts, "false")
+		if match {
+			return true
 		}
 	}
+	return false
 }
 
 func hasTraversal(s string) bool {
@@ -1303,38 +1311,53 @@ func hasTraversal(s string) bool {
 	return false
 }
 
-func (g *Gateway) checkJWTNone(headers []string, decodedQuery, bodyText string) (string, string, bool) {
-	// Inspect headers (especially Authorization), query and body text.
-	candidates := make([]string, 0, len(headers)+2)
-	candidates = append(candidates, headers...)
-	candidates = append(candidates, decodedQuery, bodyText)
-	for _, s := range candidates {
-		matches := jwtRe.FindAllStringSubmatch(s, -1)
-		for _, m := range matches {
-			if len(m) < 2 {
-				continue
-			}
-			headerSeg := m[1]
-			// decode base64url header
-			decoded, err := base64.RawURLEncoding.DecodeString(headerSeg)
-			if err != nil {
-				// try padded
-				decoded, err = base64.URLEncoding.DecodeString(padBase64(headerSeg))
-				if err != nil {
-					continue
-				}
-			}
-			var hdr map[string]any
-			if err := json.Unmarshal(decoded, &hdr); err != nil {
-				continue
-			}
-			alg, _ := hdr["alg"].(string)
-			if strings.EqualFold(strings.TrimSpace(alg), "none") {
+func (g *Gateway) checkJWTNone(h http.Header, decodedQuery string, body []byte) (string, string, bool) {
+	// Inspect headers (especially Authorization), query and body. Header and
+	// query values are short strings; the body is matched as bytes so it is
+	// never copied.
+	for _, k := range inspectedHeaderKeys {
+		for _, v := range h.Values(k) {
+			if jwtHeaderIsNone(v) {
 				return "jwt-none", "JWT alg:none token detected", true
 			}
 		}
 	}
+	if jwtHeaderIsNone(decodedQuery) {
+		return "jwt-none", "JWT alg:none token detected", true
+	}
+	for _, m := range jwtRe.FindAllSubmatch(body, -1) {
+		if len(m) >= 2 && jwtSegmentIsNone(string(m[1])) {
+			return "jwt-none", "JWT alg:none token detected", true
+		}
+	}
 	return "", "", false
+}
+
+// jwtHeaderIsNone reports whether s contains a JWT whose header is alg:none.
+func jwtHeaderIsNone(s string) bool {
+	for _, m := range jwtRe.FindAllStringSubmatch(s, -1) {
+		if len(m) >= 2 && jwtSegmentIsNone(m[1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// jwtSegmentIsNone decodes one base64url JOSE header and reports alg:none.
+func jwtSegmentIsNone(seg string) bool {
+	decoded, err := base64.RawURLEncoding.DecodeString(seg)
+	if err != nil {
+		decoded, err = base64.URLEncoding.DecodeString(padBase64(seg))
+		if err != nil {
+			return false
+		}
+	}
+	var hdr map[string]any
+	if err := json.Unmarshal(decoded, &hdr); err != nil {
+		return false
+	}
+	alg, _ := hdr["alg"].(string)
+	return strings.EqualFold(strings.TrimSpace(alg), "none")
 }
 
 func padBase64(s string) string {

@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"math/bits"
+	"math/rand/v2"
 	"sync/atomic"
 	"time"
 )
@@ -32,12 +33,77 @@ import (
 // lock and never allocates; the engine's hot path is unaffected.
 type Histogram struct {
 	buckets [histogramBuckets]atomic.Uint64
-	count   atomic.Uint64
-	// sum is the running total in nanoseconds (uint64 wraps after ~584 years).
-	sum     atomic.Uint64
-	min     atomic.Uint64
-	max     atomic.Uint64
+	// shards stripe the hot scalar counters across cache lines. One Add
+	// touches count, sum, min and max; on a single shared line every core
+	// invalidated the same line four times (false sharing), which is why a
+	// 9 ns operation cost 95 ns with 256 workers.
+	shards  [histShards]histShard
 	clamped atomic.Uint64
+}
+
+// histShards is the number of striped counter sets in a Histogram. Each shard
+// occupies one cache line, so workers on different cores never invalidate
+// each other's counters, and 8 stripes turn one contended line into 8.
+const histShards = 8
+
+// histShard is one cache-line-sized stripe: four counters plus padding to 64
+// bytes.
+type histShard struct {
+	count atomic.Uint64
+	// sum is the running total in nanoseconds (uint64 wraps after ~584 years).
+	sum atomic.Uint64
+	min atomic.Uint64
+	max atomic.Uint64
+	_   [32]byte
+}
+
+// shard picks the stripe for one observation. math/rand/v2's global source is
+// per-M state with no lock, so the pick costs less than the contended atomic
+// it avoids.
+func (h *Histogram) shard() *histShard {
+	// #nosec G404 -- shard selection only spreads counter contention; it is
+	// not a security decision and carries no secret.
+	return &h.shards[rand.Uint32()&(histShards-1)]
+}
+
+// countTotal sums the striped sample counters.
+func (h *Histogram) countTotal() uint64 {
+	var n uint64
+	for i := range h.shards {
+		n += h.shards[i].count.Load()
+	}
+	return n
+}
+
+// sumTotal sums the striped nanosecond totals.
+func (h *Histogram) sumTotal() uint64 {
+	var n uint64
+	for i := range h.shards {
+		n += h.shards[i].sum.Load()
+	}
+	return n
+}
+
+// minNanos is the smallest non-zero shard minimum.
+func (h *Histogram) minNanos() uint64 {
+	var m uint64
+	for i := range h.shards {
+		if v := h.shards[i].min.Load(); v != 0 && (m == 0 || v < m) {
+			m = v
+		}
+	}
+	return m
+}
+
+// maxNanos is the largest shard maximum.
+func (h *Histogram) maxNanos() uint64 {
+	var m uint64
+	for i := range h.shards {
+		if v := h.shards[i].max.Load(); v > m {
+			m = v
+		}
+	}
+	return m
 }
 
 const (
@@ -95,36 +161,37 @@ func (h *Histogram) Add(d time.Duration) {
 		h.clamped.Add(1)
 	}
 	h.buckets[bucketIndexOf(ns)].Add(1)
-	h.count.Add(1)
-	h.sum.Add(trueNs)
+	sh := h.shard()
+	sh.count.Add(1)
+	sh.sum.Add(trueNs)
 
 	// Zero is not tracked as the minimum (see TestHistogramNegativeDurations),
 	// but it must not reset an already tracked minimum either: [100µs, 0,
 	// 50µs] must stay 50µs, not jump to a later, larger sample.
 	if trueNs > 0 {
 		for {
-			cur := h.min.Load()
+			cur := sh.min.Load()
 			if cur != 0 && cur <= trueNs {
 				break
 			}
-			if h.min.CompareAndSwap(cur, trueNs) {
+			if sh.min.CompareAndSwap(cur, trueNs) {
 				break
 			}
 		}
 	}
 	for {
-		cur := h.max.Load()
+		cur := sh.max.Load()
 		if trueNs <= cur {
 			break
 		}
-		if h.max.CompareAndSwap(cur, trueNs) {
+		if sh.max.CompareAndSwap(cur, trueNs) {
 			break
 		}
 	}
 }
 
 // Count returns the number of observations recorded so far.
-func (h *Histogram) Count() uint64 { return h.count.Load() }
+func (h *Histogram) Count() uint64 { return h.countTotal() }
 
 // Clamped reports how many observations exceeded the top bucket and were
 // counted there verbatim. Callers that archive a report should surface it.
@@ -135,10 +202,10 @@ func (h *Histogram) Clamped() uint64 { return h.clamped.Load() }
 // Percentile/Count/Avg/MinLatency/MaxLatency read the atomics in place.
 func (h *Histogram) Snapshot() HistogramSnapshot {
 	s := HistogramSnapshot{
-		Count:   h.count.Load(),
-		Sum:     h.sum.Load(),
-		Min:     time.Duration(h.min.Load()), // #nosec G115 -- latency/duration values are bounded in practice
-		Max:     time.Duration(h.max.Load()), // #nosec G115 -- latency/duration values are bounded in practice
+		Count:   h.countTotal(),
+		Sum:     h.sumTotal(),
+		Min:     time.Duration(h.minNanos()), // #nosec G115 -- latency/duration values are bounded in practice
+		Max:     time.Duration(h.maxNanos()), // #nosec G115 -- latency/duration values are bounded in practice
 		Clamped: h.clamped.Load(),
 		Buckets: make([]uint64, histogramBuckets),
 	}
@@ -188,15 +255,15 @@ func (s *HistogramSnapshot) Percentile(p float64) time.Duration {
 // call this several times a second and must not copy 254 KB each time. Use
 // Snapshot for anything archived or compared.
 func (h *Histogram) Percentile(p float64) time.Duration {
-	count := h.count.Load()
+	count := h.countTotal()
 	if count == 0 {
 		return 0
 	}
 	if p <= 0 {
-		return time.Duration(h.min.Load()) // #nosec G115 -- latency/duration values are bounded in practice
+		return time.Duration(h.minNanos()) // #nosec G115 -- latency/duration values are bounded in practice
 	}
 	if p >= 1 {
-		return time.Duration(h.max.Load()) // #nosec G115 -- latency/duration values are bounded in practice
+		return time.Duration(h.maxNanos()) // #nosec G115 -- latency/duration values are bounded in practice
 	}
 	rank := uint64(float64(count)*p + 0.999999)
 	if rank == 0 {
@@ -209,32 +276,32 @@ func (h *Histogram) Percentile(p float64) time.Duration {
 			return bucketUpperBound(i)
 		}
 	}
-	return time.Duration(h.max.Load()) // #nosec G115 -- latency/duration values are bounded in practice
+	return time.Duration(h.maxNanos()) // #nosec G115 -- latency/duration values are bounded in practice
 }
 
 // Avg returns the exact mean without copying any buckets.
 func (h *Histogram) Avg() time.Duration {
-	count := h.count.Load()
+	count := h.countTotal()
 	if count == 0 {
 		return 0
 	}
-	return time.Duration(h.sum.Load() / count) // #nosec G115 -- latency/duration values are bounded in practice
+	return time.Duration(h.sumTotal() / count) // #nosec G115 -- latency/duration values are bounded in practice
 }
 
 // MinLatency and MaxLatency expose the observed extremes directly.
 func (h *Histogram) MinLatency() time.Duration {
-	if h.count.Load() == 0 {
+	if h.countTotal() == 0 {
 		return 0
 	}
-	return time.Duration(h.min.Load()) // #nosec G115 -- latency/duration values are bounded in practice
+	return time.Duration(h.minNanos()) // #nosec G115 -- latency/duration values are bounded in practice
 }
 
 // MaxLatency returns the largest recorded latency, or zero if empty.
 func (h *Histogram) MaxLatency() time.Duration {
-	if h.count.Load() == 0 {
+	if h.countTotal() == 0 {
 		return 0
 	}
-	return time.Duration(h.max.Load()) // #nosec G115 -- latency/duration values are bounded in practice
+	return time.Duration(h.maxNanos()) // #nosec G115 -- latency/duration values are bounded in practice
 }
 
 // CumulativeBuckets returns the non-cumulative snapshot folded into

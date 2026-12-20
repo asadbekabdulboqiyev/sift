@@ -81,6 +81,35 @@ func BenchmarkStepStatsRecord(b *testing.B) {
 	}
 }
 
+// BenchmarkStepStatsRecordParallel is the contention proof: 256 concurrent
+// workers recording into one wired step (the engine's real shape). Linear
+// scaling means the per-op cost stays close to the single-threaded number.
+func BenchmarkStepStatsRecordParallel(b *testing.B) {
+	s := NewStepStats("bench")
+	tel := NewTelemetry()
+	tel.AddStep(s)
+	b.SetParallelism(32) // 32 x GOMAXPROCS goroutines
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			s.Record(time.Millisecond, 200, "")
+		}
+	})
+}
+
+// BenchmarkHistogramAddParallel measures the histogram's own atomic counters
+// under the same 256-worker load.
+func BenchmarkHistogramAddParallel(b *testing.B) {
+	h := &Histogram{}
+	b.SetParallelism(32)
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			h.Add(time.Millisecond)
+		}
+	})
+}
+
 func BenchmarkStepStatsRecordWithErrors(b *testing.B) {
 	s := NewStepStats("bench")
 	b.ResetTimer()

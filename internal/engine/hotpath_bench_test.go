@@ -19,13 +19,13 @@ import (
 )
 
 // maxAllocsPerHotPathRequest is a catastrophic-regression ceiling for one
-// pooled HTTP exchange. Almost all of the measured budget (83 plain, 89 under
-// -race, darwin/arm64 on the pinned Go 1.26.12 toolchain) belongs to net/http
-// itself: the client's Request/URL/context machinery and the test server's
-// per-request MIME header parsing and clones. Our own share is now the
-// response-buffer upgrade path only: the outbound header map, the Sample and
-// the ReusableBuffer wrapper are all recycled. The exact budget is proven by
-// the growth check below (cost must not scale with request count) and by
+// pooled HTTP exchange. Almost all of the measured budget (79 plain, darwin/
+// arm64 on the pinned Go 1.26.12 toolchain) belongs to net/http itself: the
+// client's send/transport/context machinery and the test server's per-request
+// MIME header parsing and clones. Our own share is at the floor: the Request
+// struct, its URL and body reader, the outbound header map, the Sample and the
+// ReusableBuffer wrapper are all recycled. The exact budget is proven by the
+// growth check below (cost must not scale with request count) and by
 // BenchmarkEngineHotPathAlloc; this ceiling just fails fast if pooling is
 // removed entirely.
 const maxAllocsPerHotPathRequest = 128
@@ -119,8 +119,11 @@ func TestEngineHotPathAllocsBounded(t *testing.T) {
 	if st.HeaderGets != st.HeaderPuts {
 		t.Fatalf("header pool leak: gets=%d puts=%d", st.HeaderGets, st.HeaderPuts)
 	}
-	if st.HeaderGets < runs {
-		t.Fatalf("header pool not exercised: gets=%d for %d requests", st.HeaderGets, runs)
+	if st.RequestGets != st.RequestPuts {
+		t.Fatalf("request pool leak: gets=%d puts=%d", st.RequestGets, st.RequestPuts)
 	}
-	t.Logf("allocs/request=%.1f headerGets=%d headerPuts=%d", allocs, st.HeaderGets, st.HeaderPuts)
+	if st.HeaderGets < runs || st.RequestGets < runs {
+		t.Fatalf("pools not exercised: headerGets=%d requestGets=%d for %d requests", st.HeaderGets, st.RequestGets, runs)
+	}
+	t.Logf("allocs/request=%.1f headerGets=%d headerPuts=%d requestGets=%d requestPuts=%d", allocs, st.HeaderGets, st.HeaderPuts, st.RequestGets, st.RequestPuts)
 }

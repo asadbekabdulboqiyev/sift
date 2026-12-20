@@ -190,6 +190,10 @@ type Engine struct {
 	targetRPS atomic.Int64
 	progress  *ProgressTracker
 
+	// urls caches parsed target URLs (bounded, lock-free lookups) so the hot
+	// path does not call url.Parse on every request.
+	urls urlCache
+
 	// Pre-warmed connections: round-robin ring of HTTP clients with
 	// established TCP+TLS connections, populated before the test starts.
 	prewarmed  prewarmRing
@@ -323,6 +327,7 @@ func NewWithTransport(scenario *config.Scenario, control func(network, address s
 		startGate:      make(chan struct{}),
 		gate:           scenario.Profile.Gate,
 	}
+	e.urls.max = maxCachedURLs
 	e.stepStats = make([]*metrics.StepStats, len(scenario.Steps))
 	for i, step := range scenario.Steps {
 		e.stepStats[i] = metrics.NewStepStats(step.Name)
@@ -347,6 +352,8 @@ func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, 
 	runSpan.SetInt("engine.max_users", int64(e.profile.MaxConcurrency()))
 	runSpan.SetInt("engine.duration_s", int64(e.profile.Duration()/time.Second))
 	runSpan.SetInt("engine.steps", int64(len(e.scenario.Steps)))
+	// Parse static step URLs once, before any worker starts.
+	e.prewarmURLs()
 
 	reqBase, reqCancel := context.WithCancel(ctx)
 	defer reqCancel()

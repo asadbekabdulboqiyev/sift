@@ -27,11 +27,10 @@ type StepStats struct {
 	errCount atomic.Uint64
 	errors   map[string]*atomic.Uint64
 	mu       sync.Mutex
-	// aggMu serializes wiring a step to a Telemetry with Record, so a sample
-	// is counted exactly once: either in AddStep's snapshot or by the direct
-	// aggregate increment after the pointer is installed.
-	aggMu     sync.RWMutex
-	aggregate *Telemetry
+	// owner is the Telemetry this step was registered with (nil until
+	// AddStep). AddStep is a compare-and-swap, so registering a step twice is
+	// a no-op and a step never belongs to two telemetries.
+	owner atomic.Pointer[Telemetry]
 }
 
 // NewStepStats creates an empty StepStats with the given name.
@@ -44,12 +43,10 @@ func NewStepStats(name string) *StepStats {
 	}
 }
 
-// Record adds one observation: its latency, status code and optional error name.
+// Record adds one observation: its latency, status code and optional error
+// name. It is lock-free: every counter it touches is atomic and step-local, so
+// 256 workers recording into the same step never serialize on a shared lock.
 func (s *StepStats) Record(latency time.Duration, status int, errName string) {
-	// Hold the read lock for the whole sample: AddStep takes the write lock
-	// while it snapshots the counts and installs the aggregate pointer.
-	s.aggMu.RLock()
-	agg := s.aggregate
 	s.Latency.Add(latency)
 	if status > 0 {
 		if status < statusArraySize {
@@ -79,13 +76,6 @@ func (s *StepStats) Record(latency time.Duration, status int, errName string) {
 		s.mu.Unlock()
 		c.Add(1)
 	}
-	if agg != nil {
-		agg.requestsTotal.Add(1)
-		if errName != "" {
-			agg.errorsTotal.Add(1)
-		}
-	}
-	s.aggMu.RUnlock()
 }
 
 // StatusCodes returns a copy of the per-status-code counts.
@@ -139,10 +129,6 @@ type Telemetry struct {
 	Timeline    Timeline
 	mu          sync.Mutex // guards Steps (read by StepsSnapshot/StatusCodes/Errors while AddStep appends)
 	warmupUntil atomic.Int64
-	// requestsTotal/errorsTotal are maintained directly by wired StepStats
-	// records, so TotalRequests/TotalErrors and RPS are O(1) atomic reads.
-	requestsTotal atomic.Uint64
-	errorsTotal   atomic.Uint64
 	// finished/elapsedNanos let Elapsed() read a finished run's duration
 	// without a lock, so it stays safe to call concurrently with Finish().
 	//
@@ -183,23 +169,27 @@ func (t *Telemetry) Recording() bool {
 	return time.Now().UnixNano() >= until
 }
 
-// AddStep appends a step's statistics to the run. It is safe to call while
-// readers are taking snapshots.
+// AddStep registers a step's statistics with the run. It is safe to call while
+// readers are taking snapshots, and registering the same step twice is a
+// no-op: the run totals are the sum over the registered steps, so a step is
+// never counted twice.
 func (t *Telemetry) AddStep(stats *StepStats) {
-	// Snapshot samples recorded before this call while blocking new Record
-	// calls, then install the aggregate pointer. Samples recorded afterwards
-	// update the aggregate directly and are not added twice.
-	stats.aggMu.Lock()
-	if stats.aggregate == nil {
-		t.requestsTotal.Add(stats.Requests())
-		t.errorsTotal.Add(stats.ErrorCount())
-		stats.aggregate = t
+	if stats == nil {
+		return
 	}
-	stats.aggMu.Unlock()
-
+	if !stats.owner.CompareAndSwap(nil, t) {
+		return
+	}
 	t.mu.Lock()
 	t.Steps = append(t.Steps, stats)
 	t.mu.Unlock()
+}
+
+// stepsSnapshotLocked is the step list under the telemetry lock.
+func (t *Telemetry) stepsList() []*StepStats {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.Steps
 }
 
 // StepsSnapshot returns a copy of the step list so readers can iterate it
@@ -230,17 +220,25 @@ func (t *Telemetry) Elapsed() time.Duration {
 	return time.Since(t.Start)
 }
 
-// TotalRequests returns the sum of requests across all recorded steps. It is
-// a single atomic read; AddStep snapshots pre-existing samples and later
-// Record calls update the same counter directly.
+// TotalRequests returns the sum of requests across all registered steps. Each
+// step counter is a single atomic load, so a read is O(steps) with no lock held
+// while summing - and Record never touches a shared aggregate.
 func (t *Telemetry) TotalRequests() uint64 {
-	return t.requestsTotal.Load()
+	var n uint64
+	for _, s := range t.stepsList() {
+		n += s.Requests()
+	}
+	return n
 }
 
-// TotalErrors returns the sum of errored requests across all steps. It is a
-// single atomic read maintained the same way as TotalRequests.
+// TotalErrors returns the sum of errored requests across all steps, maintained
+// the same way as TotalRequests.
 func (t *Telemetry) TotalErrors() uint64 {
-	return t.errorsTotal.Load()
+	var n uint64
+	for _, s := range t.stepsList() {
+		n += s.ErrorCount()
+	}
+	return n
 }
 
 // RPS returns the average requests per second over the run's elapsed time.
