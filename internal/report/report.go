@@ -27,8 +27,13 @@ type StepReport struct {
 	Avg        time.Duration     `json:"avg"`
 	Max        time.Duration     `json:"max"`
 	P50        time.Duration     `json:"p50"`
+	P90        time.Duration     `json:"p90"`
 	P95        time.Duration     `json:"p95"`
 	P99        time.Duration     `json:"p99"`
+	P999       time.Duration     `json:"p99_9"`
+	// Jitter is the estimated standard deviation of the latency distribution:
+	// a tail can look identical at p99 while feeling completely different.
+	Jitter time.Duration `json:"jitter"`
 }
 
 // Report is the complete result of a load-test run.
@@ -79,8 +84,10 @@ func renderLatencyBars(o StepReport) []string {
 		value time.Duration
 	}{
 		{"p50", o.P50},
+		{"p90", o.P90},
 		{"p95", o.P95},
 		{"p99", o.P99},
+		{"p99.9", o.P999},
 	}
 	maxV := float64(o.P99)
 	if maxV <= 0 {
@@ -115,8 +122,11 @@ func fromStepStats(name string, s *metrics.StepStats) StepReport {
 		Avg:        snap.Average,
 		Max:        snap.Max,
 		P50:        snap.Percentile(0.50),
+		P90:        snap.Percentile(0.90),
 		P95:        snap.Percentile(0.95),
 		P99:        snap.Percentile(0.99),
+		P999:       snap.Percentile(0.999),
+		Jitter:     snap.StdDev(),
 	}
 }
 
@@ -255,8 +265,8 @@ func (r Report) Render(w io.Writer) {
 		formatRPS(r.RPS))
 	_, _ = fmt.Fprintf(w, "  │  %-58s │\n", reqLine)
 
-	latLine := fmt.Sprintf("  Latency:  avg=%s  p50=%s  p95=%s  p99=%s  max=%s",
-		overall.Avg, overall.P50, overall.P95, overall.P99, overall.Max)
+	latLine := fmt.Sprintf("  Latency:  avg=%s  p50=%s  p90=%s  p95=%s  p99=%s  p99.9=%s  max=%s  jitter=%s",
+		overall.Avg, overall.P50, overall.P90, overall.P95, overall.P99, overall.P999, overall.Max, overall.Jitter)
 	_, _ = fmt.Fprintf(w, "  │  %-58s │\n", latLine)
 
 	healthLine := fmt.Sprintf("  Server health: %s", colorize(hColor, c, health))
@@ -280,7 +290,7 @@ func (r Report) Render(w io.Writer) {
 		_, _ = fmt.Fprintln(w, colorize(colorBold, c, "  ──────────────────────────────────────────────────────────────"))
 
 		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-		header := colorize(colorBold, c, "STEP\tREQUESTS\tERRORS\tAVG\tP50\tP95\tP99\tMAX")
+		header := colorize(colorBold, c, "STEP\tREQUESTS\tERRORS\tAVG\tP50\tP90\tP95\tP99\tP99.9\tMAX\tJITTER")
 		_, _ = fmt.Fprintln(tw, header)
 		for _, s := range r.Steps {
 			stepErrPct := 0.0
@@ -289,8 +299,8 @@ func (r Report) Render(w io.Writer) {
 			}
 			stepRC := rateColor(stepErrPct)
 			errDisplay := colorize(stepRC, c, fmt.Sprintf("%d", s.Errors))
-			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-				s.Name, formatCount(s.Requests), errDisplay, s.Avg, s.P50, s.P95, s.P99, s.Max)
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+				s.Name, formatCount(s.Requests), errDisplay, s.Avg, s.P50, s.P90, s.P95, s.P99, s.P999, s.Max, s.Jitter)
 		}
 		_ = tw.Flush()
 		_, _ = fmt.Fprintln(w)

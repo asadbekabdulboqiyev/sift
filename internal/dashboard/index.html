@@ -136,6 +136,11 @@
     </div>
 
     <div class="bank-launch bank-only">
+      <div class="preset-chips" id="bankPresets" role="group" aria-label="Quick-fill assessment presets">
+        <button type="button" class="preset-chip" data-preset="gql-dlp" aria-pressed="false">Mobile Banking GraphQL+DLP</button>
+        <button type="button" class="preset-chip" data-preset="race-fapi" aria-pressed="false">Payment Gateway Race+FAPI</button>
+        <button type="button" class="preset-chip" data-preset="full360" aria-pressed="false">Full 360&deg; Sovereign Audit</button>
+      </div>
       <div class="bank-launch-row">
         <label class="sr-only" for="bankTarget">Target endpoint URL</label>
         <input id="bankTarget" class="form-input bank-target" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://bank.example">
@@ -175,6 +180,7 @@
           <div class="card-title" id="bankCertTitle">Certificate controls</div>
           <div class="bank-cert-actions">
             <button type="button" class="btn btn-primary btn-sm" id="bankIssueCert">Generate ss-cert/v6 PDF</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="bankBundleCert">Download Evidence Bundle (.zip)</button>
             <button type="button" class="btn btn-ghost btn-sm" id="bankVerifyCert">Verify Certificate</button>
           </div>
           <div class="bank-op-foot" id="bankCertStatus">Run an assessment to have something to certify.</div>
@@ -785,6 +791,11 @@
          CLI command and direct report export. Hidden in the institutional
          posture (.op-only); the Fleet/Quorum cards are hidden here instead. -->
     <div class="runner-tools op-only" id="runnerTools">
+      <div class="preset-chips runner-presets" id="runnerPresets" role="group" aria-label="Quick-fill runner presets">
+        <button type="button" class="preset-chip" data-preset="latency50" aria-pressed="false">Quick Latency Check 50 VU</button>
+        <button type="button" class="preset-chip" data-preset="stress500" aria-pressed="false">Stress 500 VU</button>
+        <button type="button" class="preset-chip" data-preset="readonly" aria-pressed="false">Read-Only Probe</button>
+      </div>
       <div class="runner-cli">
         <div class="runner-cli-head">
           <span class="runner-label">Equivalent CLI command</span>

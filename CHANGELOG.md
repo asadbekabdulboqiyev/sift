@@ -5,6 +5,51 @@ All notable changes to Sift are documented here. This file follows
 versioning. Entries are taken from git tags and commit history; nothing here is
 a promise of future work.
 
+## [2.1.0-apex-gold] - 2026-12-20
+
+The ergonomics and core-engine upgrade. Backward compatible: every existing
+flag, ss-cert/v1..v6 format and API contract is unchanged.
+
+### Added
+
+- **`sift ui [--port] [--mode banking|standalone] [--open]`** starts the CISO
+  Web Console and can open the default browser at the chosen workspace.
+- **`sift verify <file>`** auto-detects an ss-cert certificate JSON, a printed
+  certificate PDF, a W3C Verifiable Credential, an X.509 PEM attestation or a
+  hash-chained audit log and prints a VALID / INVALID / TAMPERED summary with
+  serial, grade, signer and compliance status. `--bundle` keeps its exact
+  behavior.
+- **Guided five-option menu** on a bare `sift`: zero-config audit, CISO
+  console, Gluttony Shield, universal verify, pre-flight doctor (the
+  load-test CLI stays reachable by typing `cli`).
+- **Open-loop arrival-rate scheduler (`sift run --arrival-rate <rps>`):** a
+  fixed arrival schedule independent of responses, with coordinated-omission
+  correction on by definition.
+- **Tail percentiles and jitter:** p90, p99.9 and Jitter (latency standard
+  deviation) in the CLI report, the JSON report and dashboard telemetry,
+  alongside p50/p95/p99/max.
+- **Autonomous surface discovery** in `sift pentest` and `sift audit`: probes
+  `/.well-known/openid-configuration`, `/openapi.json`, `/swagger.json`,
+  `/v3/api-docs`, `/sitemap.xml` and `/robots.txt` within strict same-host
+  bounds, feeds the routes into the GraphQL/DLP/deep scans, audits
+  `Set-Cookie` flags and probes URL-bearing parameters with a non-routable
+  SSRF canary.
+- **Dual-officer co-signing:** `sift certificate cosign <cert.json> --key
+  <officer.pem> --officer <name>` appends a second officer's Ed25519 approval,
+  verified by the Go verifier and the JS Trust Portal; the primary seal and
+  signed payload are untouched.
+- **Pure-vector severity bar and assurance gauge** in the ss-cert/v6 A4 sheet,
+  deterministic and inside the page frame.
+- **UI quick-fill preset chips** in both workspaces and a one-click
+  **Download Evidence Bundle (.zip)** (PDF + JSON + W3C VC + X.509 PEM)
+  beside the ss-cert/v6 PDF action.
+
+### Fixed
+
+- The Go verifier now checks the institutional Merkle root against the
+  attested evidence, matching the JS verifier (the stress fixtures exposed
+  the divergence in the previous cycle).
+
 ## [2.0.0-sovereign-gold] - 2026-12-20
 
 The gold release: the ten-cycle hardening program on top of

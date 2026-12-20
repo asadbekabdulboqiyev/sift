@@ -311,8 +311,9 @@ func TestInprocInteractivePickerQuit(t *testing.T) {
 
 func TestInprocInteractiveCLIEmptyURL(t *testing.T) {
 	scanCLIHome(t)
-	// "1" routes the picker to the CLI, the blank line leaves the URL empty.
-	res := driveCommand(t, "1\n\n", interactivePicker)
+	// "cli" routes the guided menu to the load-test CLI (the five numbered
+	// options are the guided workflows), the blank line leaves the URL empty.
+	res := driveCommand(t, "cli\n\n", interactivePicker)
 	if res.code != 1 {
 		t.Fatalf("exit = %d, want 1 (stderr: %s)", res.code, res.stderr)
 	}

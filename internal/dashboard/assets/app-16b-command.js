@@ -138,6 +138,13 @@
     savedMode = localStorage.getItem(MODE_KEY) || '';
     savedVibe = localStorage.getItem(VIBE_KEY) || '';
   } catch (e) {}
+  // `sift ui --mode ...` opens http://host/#mode=banking: the fragment is a
+  // one-shot seat hint that wins over a stored choice.
+  var hashMatch = /(?:^|[#&])mode=(banking|standalone)(?:&|$)/.exec(location.hash || '');
+  if (hashMatch) {
+    savedMode = hashMatch[1];
+    try { localStorage.setItem(MODE_KEY, savedMode); } catch (e) {}
+  }
   if (savedMode) applyMode(savedMode, false);
   fetch(API + '/api/version', { cache: 'no-store' })
     .then(function (r) { return r.json(); })
@@ -437,6 +444,41 @@
     if (input.scrollIntoView) input.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
+  /* ------------------------------ quick presets --------------------------- */
+  var presetChips = document.querySelectorAll('[data-preset]');
+  Array.prototype.forEach.call(presetChips, function (chip) {
+    chip.addEventListener('click', function () {
+      var p = chip.getAttribute('data-preset');
+      Array.prototype.forEach.call(presetChips, function (x) {
+        var on = x === chip;
+        x.classList.toggle('active', on);
+        x.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      if (p === 'gql-dlp' || p === 'race-fapi' || p === 'full360') {
+        var prof = p === 'full360' ? 'full360' : 'pentest';
+        var pb = document.querySelector('.bank-profile[data-profile="' + prof + '"]');
+        if (pb) pb.click();
+        var target = byId('bankTarget');
+        if (target) {
+          target.placeholder = p === 'gql-dlp' ? 'https://bank.example/graphql'
+            : p === 'race-fapi' ? 'https://bank.example/api/v1/transfer'
+            : 'https://bank.example';
+        }
+        note(p === 'gql-dlp' ? 'Preset: mobile-banking GraphQL attack + response DLP.'
+          : p === 'race-fapi' ? 'Preset: payment-gateway race-spend + FAPI/JWT audit.'
+          : 'Preset: full 360° sovereign audit (read-only BAS, headers, TLS, WAF, load).');
+        return;
+      }
+      var cmd = {
+        latency50: 'sift run --url http://localhost:8080/health --users 50 --duration 30 --profile steady',
+        stress500: 'sift run --url http://localhost:8080/health --users 500 --duration 60 --profile linear-ramp',
+        readonly: 'sift scan --url http://localhost:8080 --passive'
+      }[p];
+      var preview = byId('cliPreview');
+      if (cmd && preview) preview.textContent = cmd;
+    });
+  });
+
   var launchBtn = byId('bankLaunchBtn');
   if (launchBtn) launchBtn.addEventListener('click', function () {
     var target = targetValue();
@@ -537,6 +579,19 @@
 
   var issueBtn = byId('bankIssueCert');
   if (issueBtn) issueBtn.addEventListener('click', issueCertificate);
+  var bundleBtn = byId('bankBundleCert');
+  if (bundleBtn) bundleBtn.addEventListener('click', function () {
+    if (!lastCert) { certLine('Generate a certificate first, then download its evidence bundle.'); return; }
+    var id = lastCert.certificate_id;
+    var a = document.createElement('a');
+    a.href = API + '/api/certificate/download/' + encodeURIComponent(id) + '?format=bundle';
+    a.download = id + '-evidence.zip';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    certLine('Evidence bundle downloaded: PDF + JSON + W3C VC + X.509 PEM.');
+    addLive('CERTIFICATE', 'Evidence bundle · ' + id, 'EXPORTED', 'ok');
+  });
   var verifyBtn = byId('bankVerifyCert');
   if (verifyBtn) verifyBtn.addEventListener('click', verifyCertificate);
 })();

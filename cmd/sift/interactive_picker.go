@@ -56,107 +56,74 @@ func openBrowser(u string) {
 	_ = cmd.Start()
 }
 
-// interactivePicker presents the workspace selection menu when the binary is
-// run with no arguments from a terminal.
+// interactivePicker presents the guided menu when the binary is run with no
+// arguments from a terminal.
 //
-// Three doors, nothing else: run a load test here (CLI), drive it from a
-// browser (WEB), or manage the trust paperwork (AUTH). Everything the tool can
-// do is still one `Sift <command>` away, but the first screen stays
-// short enough to read.
+// Five doors: the zero-config audit, the CISO console, the deception gateway,
+// the universal verifier and the pre-flight doctor. Everything else stays one
+// `Sift <command>` away (the old load-test CLI remains reachable by typing
+// "cli").
 func interactivePicker() {
 	r := bufio.NewReader(os.Stdin)
 
 	banner()
 	fmt.Println()
-	fmt.Println("Choose a workspace:")
+	fmt.Println("Guided menu:")
 	fmt.Println()
-	fmt.Println("  1) CLI   — run a load test and print the report here")
-	fmt.Println("  2) WEB   — open the real-time dashboard in your browser")
-	fmt.Println("  3) AUTH  — certificate, authorization, audit trail, verify")
-	fmt.Println("  4) TOOLS   — GitOps, AI fuzzing, SIEM webhooks")
+	fmt.Println("  1) Zero-Config Audit        - audit a target with safe defaults")
+	fmt.Println("  2) Launch CISO Web Console  - real-time dashboard in your browser")
+	fmt.Println("  3) Start Gluttony Shield    - inline deception gateway")
+	fmt.Println("  4) Verify Certificate/Audit - certificate, PDF, VC, PEM or audit log")
+	fmt.Println("  5) Run Pre-Flight Doctor    - check the environment")
 	fmt.Println("  0) Quit")
 	fmt.Println()
 
-	choice := strings.TrimSpace(readLine(r, "Select [1-4/0]"))
-
-	switch choice {
-	case "1", "cli":
-		interactiveCLI(r)
-	case "2", "web", "server", "dashboard":
+	switch strings.TrimSpace(readLine(r, "Select [1-5/0]")) {
+	case "1", "audit":
+		interactiveZeroConfigAudit(r)
+	case "2", "web", "server", "dashboard", "ui":
 		interactiveDashboard(r)
-	case "3", "auth", "certificate", "cert", "authorize", "audit", "verify":
-		interactiveAuth(r)
-	case "4", "tools", "enhance":
-		interactiveTools(r)
+	case "3", "shield":
+		interactiveGluttonyShield(r)
+	case "4", "verify", "auth", "certificate", "cert":
+		interactiveVerify(r)
+	case "5", "doctor":
+		runNamed("doctor")
+	case "cli", "run", "wizard":
+		interactiveCLI(r)
 	case "0", "q", "quit", "exit":
 		fmt.Println("Bye.")
 		exitProcess(0)
 	default:
-		fmt.Println("unknown choice; falling back to CLI mode")
-		interactiveCLI(r)
+		fmt.Println("unknown choice; enter 1-5 or 0")
 	}
 }
 
-// interactiveAuth is the AUTH submenu: the small set of commands that deal
-// with trust — who allowed the work, what was measured, and what proves it
-// afterwards. It is a submenu so the first screen can stay at three options
-// without hiding any of this.
-func interactiveAuth(r *bufio.Reader) {
-	for {
-		fmt.Println()
-		fmt.Println("AUTH — trust and paperwork:")
-		fmt.Println()
-		fmt.Println("  1) Certificate — issue a signed certificate, or verify one")
-		fmt.Println("  2) Authorize   — register the approval the target owner gave you")
-		fmt.Println("  3) Audit       — show the authorization audit trail")
-		fmt.Println("  4) Verify      — check an evidence bundle or certificate file")
-		fmt.Println("  0) Back")
-		fmt.Println()
-
-		switch strings.TrimSpace(readLine(r, "Select [1-4/0]")) {
-		case "1", "certificate", "cert":
-			interactiveCertificate(r)
-			return
-		case "2", "authorize":
-			interactiveAuthorize(r)
-			return
-		case "3", "audit":
-			interactiveAudit(r)
-			return
-		case "4", "verify":
-			interactiveVerify(r)
-			return
-		case "0", "back", "q", "quit", "exit", "":
-			interactivePicker()
-			return
-		default:
-			fmt.Println("    unknown choice, try again")
-		}
+// interactiveZeroConfigAudit asks at most one question and runs the audit
+// autopilot with safe defaults.
+func interactiveZeroConfigAudit(r *bufio.Reader) {
+	fmt.Print("Target URL [http://127.0.0.1:8080]: ")
+	target := strings.TrimSpace(readLine(r, ""))
+	if target == "" {
+		target = "http://127.0.0.1:8080"
 	}
+	runNamed("audit", target)
 }
 
-// interactiveTools provides access to CI/CD enhancement features:
-func interactiveTools(r *bufio.Reader) {
-	for {
-		fmt.Println()
-		fmt.Println("TOOLS - enhancement features:")
-		fmt.Println()
-		fmt.Println("  1) GitOps Rich-Markdown  - post assessment reports to PR/issue comments")
-		fmt.Println("  0) Back")
-		fmt.Println()
-
-		choice := strings.TrimSpace(readLine(r, "Select [1-4/0]"))
-		switch choice {
-		case "1", "github":
-			fmt.Println("    GitOps: requires GITHUB_TOKEN env var set in GitHub Actions")
-			fmt.Println("    Will post RichReport to PR/issue comments automatically")
-		case "0", "back":
-			interactivePicker()
-			return
-		default:
-			fmt.Println("    unknown choice, try again")
-		}
+// interactiveGluttonyShield starts the inline gateway in deception mode.
+func interactiveGluttonyShield(r *bufio.Reader) {
+	fmt.Print("Upstream URL [http://127.0.0.1:8080]: ")
+	upstream := strings.TrimSpace(readLine(r, ""))
+	if upstream == "" {
+		upstream = "http://127.0.0.1:8080"
 	}
+	fmt.Print("Listen address [127.0.0.1:8443]: ")
+	listen := strings.TrimSpace(readLine(r, ""))
+	if listen == "" {
+		listen = "127.0.0.1:8443"
+	}
+	os.Args = []string{"shield", "--upstream", upstream, "--listen", listen, "--gluttony"}
+	cmdShield()
 }
 
 func runNamed(name string, args ...string) {
@@ -198,64 +165,15 @@ func runNamed(name string, args ...string) {
 }
 
 func interactiveVerify(r *bufio.Reader) {
-	fmt.Print("Bundle or certificate JSON path: ")
-	p := readLine(r, "")
+	fmt.Print("Certificate, PDF, VC, PEM, audit log or bundle path: ")
+	p := strings.TrimSpace(readLine(r, ""))
 	if p == "" {
 		fmt.Println("error: path is required.")
 		exitProcess(1)
 	}
-	runNamed("verify", "--bundle", p)
+	runNamed("verify", p)
 }
 
-func interactiveCertificate(r *bufio.Reader) {
-	fmt.Println()
-	fmt.Println("Certificate — one file in, one answer out.")
-	fmt.Println("  1) Issue  — turn a pentest report (JSON) into a signed certificate")
-	fmt.Println("  2) Verify — check that a certificate was not edited after signing")
-	fmt.Println()
-
-	switch strings.TrimSpace(readLine(r, "Select [1/2]")) {
-	case "2", "verify", "v":
-		fmt.Print("Certificate JSON path: ")
-		p := readLine(r, "")
-		if p == "" {
-			fmt.Println("error: path is required.")
-			exitProcess(1)
-		}
-		runNamed("certificate", p)
-	default:
-		fmt.Print("Pentest report JSON path: ")
-		from := readLine(r, "")
-		if from == "" {
-			fmt.Println("error: report path is required.")
-			exitProcess(1)
-		}
-		fmt.Println("Writing cert.json, cert.html and cert.pdf next to the report.")
-		runNamed("certificate", from)
-	}
-}
-
-func interactiveAuthorize(r *bufio.Reader) {
-	fmt.Print("Host or CIDR pattern: ")
-	pattern := readLine(r, "")
-	if pattern == "" {
-		fmt.Println("error: pattern is required.")
-		exitProcess(1)
-	}
-	fmt.Print("Approver name: ")
-	approver := readLine(r, "operator")
-	fmt.Print("Ticket id: ")
-	ticket := readLine(r, "TICKET-001")
-	runNamed("authorize", "--add", "--pattern", pattern, "--approver", approver, "--ticket", ticket)
-}
-
-func interactiveAudit(r *bufio.Reader) {
-	runNamed("audit")
-}
-
-// interactiveDashboard starts the real-time Web Server dashboard. It builds a
-// default scenario from the answered settings, launches the dashboard server
-// and the real engine; the user drives it from the browser.
 func interactiveDashboard(r *bufio.Reader) {
 	last := loadLastRun()
 	url := strings.TrimSpace(last.URL)

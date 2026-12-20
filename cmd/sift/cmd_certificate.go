@@ -52,6 +52,10 @@ func cmdCertificate() {
 		cmdCertificateExport()
 		return
 	}
+	if len(os.Args) > 2 && os.Args[2] == "cosign" {
+		cmdCertificateCosign()
+		return
+	}
 	var (
 		from           string
 		out            string

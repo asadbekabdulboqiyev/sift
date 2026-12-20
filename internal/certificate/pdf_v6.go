@@ -345,6 +345,7 @@ func (v *v6PDF) attestation(c *Certificate) {
 	// Posture gauges (signed facts, presented).
 	v.gauges(c)
 	v.countsStrip(c)
+	v.postureChart(c)
 	v.complianceMatrix(c)
 }
 
@@ -364,6 +365,84 @@ func (v *v6PDF) gauges(c *Certificate) {
 		v.p.SetFillRGB(v.navy[0], v.navy[1], v.navy[2]).FillRect(x, v.y-8, w*float64(vals[i])/100, 4)
 	}
 	v.y -= 20
+}
+
+// postureChart draws the deterministic pure-vector severity breakdown bar and
+// the assurance-score gauge. Every coordinate and colour is derived from the
+// signed counts and risk score, so two renderings of one certificate produce
+// byte-identical vector commands (no timestamps, no map iteration).
+func (v *v6PDF) postureChart(c *Certificate) {
+	a := c.Assessment
+	type segment struct {
+		n     int
+		label string
+		col   [3]float64
+	}
+	segments := []segment{
+		{a.Counts.Critical, "CRIT", v.red},
+		{a.Counts.High, "HIGH", [3]float64{0.800, 0.200, 0.100}},
+		{a.Counts.Medium, "MED", v.amber},
+		{a.Counts.Low, "LOW", v.green},
+		{a.Counts.Info, "INFO", [3]float64{0.280, 0.330, 0.410}},
+	}
+	total := 0
+	for _, seg := range segments {
+		total += seg.n
+	}
+
+	v.need(52)
+	top := v.y
+	barW := v.W - 2*v.M
+	const barH = 9.0
+
+	// Severity breakdown: a stacked bar, one segment per severity.
+	v.p.SetFillRGB(0.94, 0.94, 0.95).FillRect(v.M, top-barH, barW, barH)
+	x := v.M
+	if total > 0 {
+		for _, seg := range segments {
+			if seg.n == 0 {
+				continue
+			}
+			w := barW * float64(seg.n) / float64(total)
+			v.p.SetFillRGB(seg.col[0], seg.col[1], seg.col[2]).FillRect(x, top-barH, w, barH)
+			x += w
+		}
+	}
+	// Legend: a colour chip and a short label per severity.
+	lx := v.M
+	for _, seg := range segments {
+		v.p.SetFillRGB(seg.col[0], seg.col[1], seg.col[2]).FillRect(lx, top-barH-8, 4, 4)
+		v.inkOf(v.muted)
+		v.text("F1", 5.4, lx+6, top-barH-8, fmt.Sprintf("%s %d", seg.label, seg.n))
+		lx += 44
+	}
+
+	// Assurance gauge: a green/amber/red track with a needle at the score.
+	score := 100 - a.RiskScore
+	if score < 0 {
+		score = 0
+	}
+	if score > 100 {
+		score = 100
+	}
+	gy := top - barH - 20
+	gw := barW
+	third := gw / 3
+	v.p.SetFillRGB(0.94, 0.94, 0.95).FillRect(v.M, gy, gw, 6)
+	v.p.SetFillRGB(v.red[0], v.red[1], v.red[2]).FillRect(v.M, gy, third, 6)
+	v.p.SetFillRGB(v.amber[0], v.amber[1], v.amber[2]).FillRect(v.M+third, gy, third, 6)
+	v.p.SetFillRGB(v.green[0], v.green[1], v.green[2]).FillRect(v.M+2*third, gy, third, 6)
+	nx := v.M + gw*float64(score)/100
+	v.p.SetStrokeRGB(v.navy[0], v.navy[1], v.navy[2]).Line(nx, gy-3, nx, gy+9, 1.2)
+	v.inkOf(v.muted)
+	v.text("F1", 5.4, v.M, gy+12, fmt.Sprintf("ASSURANCE SCORE %d/100  (RISK %d, GRADE %s)", score, a.RiskScore, v.gradeLabelOnly(c)))
+	v.y = gy - 8
+}
+
+// gradeLabelOnly returns the signed grade without the descriptive label.
+func (v *v6PDF) gradeLabelOnly(c *Certificate) string {
+	g, _ := v.gradeAndLabel(c)
+	return g
 }
 
 func (v *v6PDF) countsStrip(c *Certificate) {

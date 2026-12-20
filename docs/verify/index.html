@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-4gNl75wmXqUjQNdMdYR0gIgTzxEcgbpQCgjmYVIfPL8='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-SUD7WD+O+yvEvbR7xEYct1N5ObZVQ/dnciWXUx/JFmI='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
 <meta http-equiv="Referrer-Policy" content="no-referrer">
 <title>Sift Trust Portal — Cryptographic Verifier</title>
 <meta name="description" content="A zero-backend, offline verifier for Sift VPMP v1 certificates: canonical SHA-256 digest, Ed25519 signature, RFC 6962 Merkle proofs and trust pinning, entirely in your browser.">
@@ -825,7 +825,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     </div>
     <div class="colophon-hashes">
       <span><span data-i18n="footer.module">Verifier module SHA-256</span>: <code>a98008be0aa72fa05e16cda1bf6b25d2272658df00a778cb1f4054c4c6dfca9f</code></span>
-      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>a41bdc5701434eaf6d27c0ace8f9def3e7bfc2f117dfc0ae8de798395df1ce1d</code></span>
+      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>ad317e79d3d18b0ee3182fab3b354843410cd8ce08270e200eefd12086b88384</code></span>
     </div>
   </footer>
 
@@ -16052,6 +16052,59 @@ export async function verifyCertificate(cert) {
         else fail('signature', 'signature invalid — assessment, envelope or signature was altered');
       } catch (e) {
         fail('signature', `Ed25519 unavailable: ${e?.message || e}`);
+      }
+    }
+
+    // Co-signatures: optional second-officer approvals outside the primary
+    // payload (the Go verifier's cosign.go). Each must verify over the same
+    // canonical payload with a distinct key that is not the primary signer's.
+    const cosignatures = Array.isArray(cert.cosignatures) ? cert.cosignatures : [];
+    if (cosignatures.length > 0) {
+      if (payload === null) {
+        fail('cosignatures', 'the primary payload could not be built');
+      } else {
+        const seen = new Set();
+        let clean = true;
+        for (let i = 0; i < cosignatures.length; i++) {
+          const cs = cosignatures[i] || {};
+          const label = `${i} (${cs.officer || 'unnamed'})`;
+          const cpub = String(cs.public_key || '');
+          const csig = String(cs.signature || '');
+          if (!String(cs.officer || '').trim()) {
+            clean = false;
+            fail('cosignatures', `cosignature ${label}: officer is empty`);
+            continue;
+          }
+          if (!/^[0-9a-f]{64}$/i.test(cpub) || !/^[0-9a-f]{128}$/i.test(csig)) {
+            clean = false;
+            fail('cosignatures', `cosignature ${label}: malformed key or signature`);
+            continue;
+          }
+          if (cpub.toLowerCase() === pub.toLowerCase()) {
+            clean = false;
+            fail('cosignatures', `cosignature ${label}: the primary signer cannot co-sign its own certificate`);
+            continue;
+          }
+          if (seen.has(cpub.toLowerCase())) {
+            clean = false;
+            fail('cosignatures', `cosignature ${label}: the key already co-signed`);
+            continue;
+          }
+          seen.add(cpub.toLowerCase());
+          let ok = false;
+          try {
+            ok = await ed25519VerifyHex(cpub, utf8(payload), csig);
+          } catch (e) {
+            clean = false;
+            fail('cosignatures', `cosignature ${label}: Ed25519 unavailable: ${e?.message || e}`);
+            continue;
+          }
+          if (!ok) {
+            clean = false;
+            fail('cosignatures', `cosignature ${label}: invalid signature over this certificate`);
+          }
+        }
+        if (clean) pass('cosignatures', `${cosignatures.length} officer co-signature(s) verify`);
       }
     }
 

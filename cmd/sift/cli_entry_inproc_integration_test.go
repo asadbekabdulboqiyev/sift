@@ -123,7 +123,7 @@ func TestInprocInteractiveCLIRun(t *testing.T) {
 	srv := okServer(t)
 	authorizeLoopbackTarget(t, srv.URL)
 
-	stdin := "1\n" + srv.URL + "\n1\n1\n"
+	stdin := "cli\n" + srv.URL + "\n1\n1\n"
 	res := driveCommand(t, stdin, interactivePicker)
 	if res.code != 0 {
 		t.Fatalf("exit = %d, want 0 (stderr tail: %s)", res.code, tail(res.stderr, 1200))

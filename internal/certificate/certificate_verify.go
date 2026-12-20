@@ -39,22 +39,29 @@ func Verify(c *Certificate) error {
 		return err
 	}
 
+	var verr error
 	switch c.Version {
 	case Version:
-		return verifyV1(c, pub, sig)
+		verr = verifyV1(c, pub, sig)
 	case VersionV2:
-		return verifyV2(c, pub, sig)
+		verr = verifyV2(c, pub, sig)
 	case VersionV3:
-		return verifyV3(c, pub, sig)
+		verr = verifyV3(c, pub, sig)
 	case VersionV4:
-		return verifyV4(c, pub, sig)
+		verr = verifyV4(c, pub, sig)
 	case VersionV5:
-		return verifyV5(c, pub, sig)
+		verr = verifyV5(c, pub, sig)
 	case VersionV6:
-		return verifyV6(c, pub, sig)
+		verr = verifyV6(c, pub, sig)
 	default:
 		return fmt.Errorf("certificate: unsupported version %q", c.Version)
 	}
+	if verr != nil {
+		return verr
+	}
+	// Co-signatures are optional and outside the primary payload; when
+	// present every one must verify against this exact certificate.
+	return verifyCosignatures(c)
 }
 
 // decodeSignature decodes the public key and signature an envelope carries.

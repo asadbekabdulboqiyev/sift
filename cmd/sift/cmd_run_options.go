@@ -43,6 +43,7 @@ type runOptions struct {
 	findLimit          bool
 	stopOnCrash        bool
 	rps                int
+	arrivalRate        int
 	timeout            int
 	keepAlive          bool
 	quiet              bool
@@ -134,6 +135,7 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.IntVar(&o.wavePeriod, "wave-period", 0, "oscillation period in seconds (wave)")
 	fs.IntVar(&o.rps, "rps", 0, "global pacing cap (requests per second)")
 	fs.IntVar(&o.targetRPS, "target-rps", 0, "target requests per second (constant-rps mode)")
+	fs.IntVar(&o.arrivalRate, "arrival-rate", 0, "open-loop arrival rate (requests per second): schedules arrivals independently of responses and applies coordinated-omission correction")
 	fs.IntVar(&o.timeout, "timeout", 5, "per-request timeout in seconds")
 	fs.BoolVar(&o.keepAlive, "keep-alive", true, "reuse TCP connections")
 	fs.StringVar(&o.tlsFP, "tls-fingerprint", "", "TLS ClientHello fingerprint (chrome, firefox, safari, edge, ios, android_okhttp, randomized, golang, ...)")
@@ -327,6 +329,18 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 	} else {
 		if o.url == "" {
 			fatal(fmt.Errorf("either --config or --url is required\n\nExample: Sift run --url https://api.example.com --users 10 --duration 10"))
+		}
+		// --arrival-rate is the explicit open-loop scheduler: a fixed arrival
+		// schedule (token-bucket paced) with enough workers to absorb
+		// backpressure, and coordinated-omission correction on by definition
+		// (a late response must not hide the queue time it caused).
+		if o.arrivalRate > 0 {
+			if o.targetRPS > 0 {
+				fatal(fmt.Errorf("--arrival-rate and --target-rps are the same scheduler; set only one"))
+			}
+			o.targetRPS = o.arrivalRate
+			o.profile = "constant-rps"
+			o.coordOmission = true
 		}
 		// When --target-rps is set, automatically use constant-rps profile.
 		if o.targetRPS > 0 && o.profile == "steady" {

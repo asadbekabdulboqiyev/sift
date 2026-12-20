@@ -120,6 +120,12 @@ func cmdVerify() {
 		}
 		exitProcess(1)
 	}
+	// `sift verify <file>`: auto-detect and verify a certificate, PDF, VC,
+	// X.509 PEM or audit log. The --bundle path keeps its exact behavior.
+	if strings.TrimSpace(*bundlePath) == "" && fs.NArg() == 1 {
+		autoVerify(fs.Arg(0), *expectKey)
+		return
+	}
 	if strings.TrimSpace(*bundlePath) == "" || fs.NArg() > 0 {
 		if *asJSON {
 			emitVerifyCLIErrorJSON(fmt.Errorf("verify: --bundle is required"))
@@ -448,17 +454,25 @@ Example:
 }
 
 func verifyUsage() {
-	fmt.Fprint(os.Stderr, `Usage: Sift verify --bundle <bundle.json> [--samples <samples.jsonl>]
+	fmt.Fprint(os.Stderr, `Usage: Sift verify <file> [--expect-key <hex>]
+       Sift verify --bundle <bundle.json> [--samples <samples.jsonl>]
+
+With one positional file, detects and verifies its format:
+  ss-cert certificate JSON (v1..v6), printed certificate PDF, W3C
+  Verifiable Credential, X.509 PEM attestation or hash-chained audit log
+  (JSON lines). Prints a VALID / INVALID / TAMPERED summary with serial,
+  grade, signer and compliance status. A bare bundle.json is routed to the
+  evidence-pack verifier below.
 
 Verifies a Sift (vpmp/v1) evidence pack. It replays every check from
 scratch: the coordinator signature, each worker's commit signature, the
 Merkle root recomputed from the raw records, the aggregates, the run-wide
 percentiles and the confidence interval.
 
-Exit status: 0 if the bundle is valid, 1 otherwise.
+Exit status: 0 if the document is valid, 1 otherwise.
 
 Flags:
-  --bundle string                  path to bundle.json (required)
+  --bundle string                  path to bundle.json (evidence-pack mode)
   --samples string                 path to the sidecar samples.jsonl (optional)
   --json                           emit a machine-readable JSON report
   --expect-key string              pin the coordinator public key (hex) out of band

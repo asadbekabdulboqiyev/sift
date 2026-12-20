@@ -1,9 +1,13 @@
 package dashboard
 
 import (
+	"archive/zip"
 	"bytes"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -272,6 +276,75 @@ func TestCertificateDownloadFormats(t *testing.T) {
 	var got certificate.Certificate
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.CertificateID != cert.CertificateID {
 		t.Fatalf("json roundtrip: %v %s", err, w.Body.String())
+	}
+}
+
+// TestCertificateDownloadEvidenceBundle proves the one-click bundle carries
+// all four artifacts and that each one still verifies on its own.
+func TestCertificateDownloadEvidenceBundle(t *testing.T) {
+	resetCertStoreForTest(t)
+	t.Setenv("SIFT_HOME", t.TempDir())
+	w := issueCertificateRequest(t, pentestReportJSON())
+	if w.Code != http.StatusOK {
+		t.Fatalf("issue = %d: %s", w.Code, w.Body.String())
+	}
+	var cert certificate.Certificate
+	if err := json.Unmarshal(w.Body.Bytes(), &cert); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/certificate/download/"+cert.CertificateID+"?format=bundle", nil)
+	w = httptest.NewRecorder()
+	(&Server{}).handleCertificateDownload(w, req)
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/zip" {
+		t.Fatalf("bundle = %d %s: %s", w.Code, w.Header().Get("Content-Type"), w.Body.String())
+	}
+	raw := w.Body.Bytes()
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatalf("zip: %v", err)
+	}
+	files := map[string][]byte{}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[f.Name] = b
+	}
+	id := cert.CertificateID
+	for _, suffix := range []string{".json", ".pdf", ".vc.json", ".pem"} {
+		if len(files[id+suffix]) == 0 {
+			t.Fatalf("bundle is missing %s (has %v)", id+suffix, len(files))
+		}
+	}
+	if _, err := certificate.VerifyPDF(files[id+".pdf"], nil, false); err != nil {
+		t.Fatalf("bundled PDF does not verify: %v", err)
+	}
+	if _, err := certificate.VerifyBytes(files[id+".json"]); err != nil {
+		t.Fatalf("bundled JSON does not verify: %v", err)
+	}
+	var vc certificate.W3CVC
+	if err := json.Unmarshal(files[id+".vc.json"], &vc); err != nil {
+		t.Fatalf("bundled VC: %v", err)
+	}
+	pub, err := hex.DecodeString(cert.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := certificate.VerifyW3CVC(vc, pub); err != nil {
+		t.Fatalf("bundled VC does not verify: %v", err)
+	}
+	block, _ := pem.Decode(files[id+".pem"])
+	if block == nil {
+		t.Fatal("bundled PEM is not PEM")
+	}
+	if _, err := x509.ParseCertificate(block.Bytes); err != nil {
+		t.Fatalf("bundled X.509 does not parse: %v", err)
 	}
 }
 

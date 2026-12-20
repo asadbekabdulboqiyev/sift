@@ -18,7 +18,7 @@ var buildVersion = version.Version
 // knownCommands is the source of truth for command suggestions and the
 // "unknown command" listing. Keep in sync with the switch in main().
 var knownCommands = []string{
-	"run", "replay", "scan", "dashboard", "master", "worker",
+	"run", "replay", "scan", "dashboard", "ui", "master", "worker",
 	"pentest", "simulate", "xray",
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan",
@@ -96,6 +96,9 @@ func main() {
 			return
 		case "dashboard":
 			cmdDashboard()
+			return
+		case "ui":
+			cmdUI()
 			return
 		case "master":
 			cmdMaster()

@@ -261,6 +261,11 @@ type Certificate struct {
 	// Institutional is the ss-cert/v6 signed block. It is omitted for every
 	// older version, so their certificate JSON is unchanged.
 	Institutional *Institutional `json:"institutional,omitempty"`
+	// Cosignatures are additional officers' Ed25519 approvals of this
+	// certificate (see cosign.go). They are outside the primary signed
+	// payload, so attaching one after issuance never invalidates the seal,
+	// and an absent list marshals exactly like older certificates.
+	Cosignatures []Cosignature `json:"cosignatures,omitempty"`
 }
 
 // NewFromPentest builds an Assessment from a pentest report's summary fields.
@@ -995,6 +1000,7 @@ func (c *Certificate) MarshalJSON() ([]byte, error) {
 		Revocation              *revocation.Proof `json:"revocation,omitempty"`
 		IssuerStatement         *issuer.Statement `json:"issuer_statement,omitempty"`
 		Institutional           *Institutional    `json:"institutional,omitempty"`
+		Cosignatures            []Cosignature     `json:"cosignatures,omitempty"`
 	}{
 		Assessment:              c.Assessment,
 		Signature:               c.Signature,
@@ -1014,5 +1020,6 @@ func (c *Certificate) MarshalJSON() ([]byte, error) {
 		Revocation:              c.Revocation,
 		IssuerStatement:         c.IssuerStatement,
 		Institutional:           c.Institutional,
+		Cosignatures:            c.Cosignatures,
 	})
 }

@@ -5123,3 +5123,16 @@ body.role-open { overflow: hidden; }
 @media (max-width: 1100px) {
   .topo-body.inspecting { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Quick-fill preset chips (institution assessment bar + operator runner). */
+.preset-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.preset-chip {
+  border: 1px solid var(--border-subtle); border-radius: 999px;
+  background: var(--bg-elevated); color: var(--text-secondary);
+  font: inherit; font-size: 11px; font-weight: 600; padding: 5px 11px;
+  cursor: pointer; white-space: nowrap;
+}
+.preset-chip:hover { color: var(--text-primary); border-color: var(--border-strong); }
+.preset-chip.active { background: var(--tint-accent); color: var(--text-primary); border-color: var(--accent-primary); }
+.preset-chip:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
+.runner-presets { padding: 10px 10px 0; margin: 0; }

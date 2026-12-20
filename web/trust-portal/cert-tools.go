@@ -881,5 +881,31 @@ func writeStressFixtures(dir string) {
 		panic(err)
 	}
 	save(filepath.Join(dir, "stress-004.json"), *c4)
+
+	// stress-005 carries a second officer's co-signature; stress-006 is the
+	// same document with one nibble of that co-signature flipped, so both
+	// verifiers must reject it.
+	c5, err := certificate.IssueV6(kp1,
+		stressAssessment(150, "2026-12-23T15:00:00Z", "2026-12-23T16:02:03.5Z"),
+		"", "stress-5", stressInstitutional("2026-01-01T00:00:00Z", "2027-06-01T00:00:00Z", strings.Repeat("ab", 32)))
+	if err != nil {
+		panic(err)
+	}
+	if err := certificate.Cosign(kp2, c5, "Officer Bob", "2026-12-23T17:00:00Z"); err != nil {
+		panic(err)
+	}
+	save(filepath.Join(dir, "stress-005-cosigned.json"), *c5)
+
+	tampered := *c5
+	tampered.Cosignatures = append([]certificate.Cosignature(nil), c5.Cosignatures...)
+	sig := []byte(tampered.Cosignatures[0].Signature)
+	if sig[0] == '0' {
+		sig[0] = '1'
+	} else {
+		sig[0] = '0'
+	}
+	tampered.Cosignatures[0].Signature = string(sig)
+	save(filepath.Join(dir, "stress-006-cosigned-tampered.json"), tampered)
+
 	fmt.Println("wrote stress fixtures to", dir)
 }

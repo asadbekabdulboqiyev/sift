@@ -2215,6 +2215,59 @@ export async function verifyCertificate(cert) {
       }
     }
 
+    // Co-signatures: optional second-officer approvals outside the primary
+    // payload (the Go verifier's cosign.go). Each must verify over the same
+    // canonical payload with a distinct key that is not the primary signer's.
+    const cosignatures = Array.isArray(cert.cosignatures) ? cert.cosignatures : [];
+    if (cosignatures.length > 0) {
+      if (payload === null) {
+        fail('cosignatures', 'the primary payload could not be built');
+      } else {
+        const seen = new Set();
+        let clean = true;
+        for (let i = 0; i < cosignatures.length; i++) {
+          const cs = cosignatures[i] || {};
+          const label = `${i} (${cs.officer || 'unnamed'})`;
+          const cpub = String(cs.public_key || '');
+          const csig = String(cs.signature || '');
+          if (!String(cs.officer || '').trim()) {
+            clean = false;
+            fail('cosignatures', `cosignature ${label}: officer is empty`);
+            continue;
+          }
+          if (!/^[0-9a-f]{64}$/i.test(cpub) || !/^[0-9a-f]{128}$/i.test(csig)) {
+            clean = false;
+            fail('cosignatures', `cosignature ${label}: malformed key or signature`);
+            continue;
+          }
+          if (cpub.toLowerCase() === pub.toLowerCase()) {
+            clean = false;
+            fail('cosignatures', `cosignature ${label}: the primary signer cannot co-sign its own certificate`);
+            continue;
+          }
+          if (seen.has(cpub.toLowerCase())) {
+            clean = false;
+            fail('cosignatures', `cosignature ${label}: the key already co-signed`);
+            continue;
+          }
+          seen.add(cpub.toLowerCase());
+          let ok = false;
+          try {
+            ok = await ed25519VerifyHex(cpub, utf8(payload), csig);
+          } catch (e) {
+            clean = false;
+            fail('cosignatures', `cosignature ${label}: Ed25519 unavailable: ${e?.message || e}`);
+            continue;
+          }
+          if (!ok) {
+            clean = false;
+            fail('cosignatures', `cosignature ${label}: invalid signature over this certificate`);
+          }
+        }
+        if (clean) pass('cosignatures', `${cosignatures.length} officer co-signature(s) verify`);
+      }
+    }
+
     const got = documentSHA(cert.html || '');
     if (got !== cert.assessment?.document_sha) fail('document', 'document hash mismatch — rendered body was altered');
     else pass('document', 'the stored page body hashes to the signed document_sha');

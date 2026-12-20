@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"math"
 	"math/bits"
 	"math/rand/v2"
 	"sync/atomic"
@@ -277,6 +278,31 @@ func (h *Histogram) Percentile(p float64) time.Duration {
 		}
 	}
 	return time.Duration(h.maxNanos()) // #nosec G115 -- latency/duration values are bounded in practice
+}
+
+// StdDev estimates the standard deviation of the recorded latencies from the
+// bucket distribution (each bucket contributes its midpoint). It is the
+// "Jitter" figure: two runs with the same p99 but very different spread are
+// different experiences for users. The estimate is exact for the mean and
+// bounded by one bucket width for the deviation.
+func (s *HistogramSnapshot) StdDev() time.Duration {
+	if s.Count == 0 {
+		return 0
+	}
+	mean := float64(s.Sum) / float64(s.Count)
+	var sumSq float64
+	for i, n := range s.Buckets {
+		if n == 0 {
+			continue
+		}
+		lo := float64(bucketLowerBound(i))
+		hi := float64(bucketUpperBound(i))
+		mid := (lo + hi) / 2
+		d := mid - mean
+		sumSq += float64(n) * d * d
+	}
+	// #nosec G115 -- variance is non-negative and bounded by the histogram range.
+	return time.Duration(math.Sqrt(sumSq / float64(s.Count)))
 }
 
 // Avg returns the exact mean without copying any buckets.

@@ -96,8 +96,8 @@ func StartLive(t *metrics.Telemetry, total time.Duration, out io.Writer) func() 
 
 				// Line 3 — latency percentiles and active users.
 				_, _ = fmt.Fprint(out, "\r")
-				_, _ = fmt.Fprintf(out, "  p50=%s p95=%s p99=%s",
-					lat.Percentile(0.50), lat.Percentile(0.95), lat.Percentile(0.99))
+				_, _ = fmt.Fprintf(out, "  p50=%s p90=%s p95=%s p99=%s p99.9=%s",
+					lat.Percentile(0.50), lat.Percentile(0.90), lat.Percentile(0.95), lat.Percentile(0.99), lat.Percentile(0.999))
 				_, _ = fmt.Fprintln(out, colorize(colorCyan, true,
 					fmt.Sprintf(" │ active=%d", t.ActiveUsers.Load())))
 			}

@@ -13,6 +13,7 @@ package dashboard
 // removal or re-ordering is detectable during verification.
 
 import (
+	"archive/zip"
 	"bytes"
 	"crypto/ed25519"
 	"encoding/hex"
@@ -390,8 +391,70 @@ func (s *Server) handleCertificateDownload(w http.ResponseWriter, r *http.Reques
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+cert.CertificateID+`.json"`)
 		_ = json.NewEncoder(w).Encode(cert)
+	case "bundle":
+		// One-click evidence: the A4 PDF, the certificate JSON, the W3C
+		// credential and the X.509 attestation in a single zip.
+		pdf, err := certToPDF(&cert)
+		if err != nil {
+			log.Printf("dashboard: render certificate PDF: %v", err)
+			writeCertificateJSONError(w, http.StatusInternalServerError, "unable to render certificate PDF")
+			return
+		}
+		kp, _ := loadDashboardSigningKeyForPublicHex(cert.PublicKey)
+		if kp == nil {
+			writeCertificateJSONError(w, http.StatusConflict, "the issuer key for this certificate is not available: cannot export the W3C credential")
+			return
+		}
+		vc, err := certificate.ExportW3CVC(&cert, kp)
+		if err != nil {
+			writeCertificateJSONError(w, http.StatusInternalServerError, "unable to export the W3C credential: "+err.Error())
+			return
+		}
+		pemBytes, err := certificate.ExportX509PEM(&cert)
+		if err != nil {
+			writeCertificateJSONError(w, http.StatusInternalServerError, "unable to export the X.509 attestation")
+			return
+		}
+		certJSON, err := json.MarshalIndent(cert, "", "  ")
+		if err != nil {
+			writeCertificateJSONError(w, http.StatusInternalServerError, "unable to encode the certificate")
+			return
+		}
+		vcJSON, err := json.MarshalIndent(vc, "", "  ")
+		if err != nil {
+			writeCertificateJSONError(w, http.StatusInternalServerError, "unable to encode the credential")
+			return
+		}
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		for _, entry := range []struct {
+			name string
+			data []byte
+		}{
+			{cert.CertificateID + ".json", certJSON},
+			{cert.CertificateID + ".pdf", pdf},
+			{cert.CertificateID + ".vc.json", vcJSON},
+			{cert.CertificateID + ".pem", pemBytes},
+		} {
+			f, zerr := zw.Create(entry.name)
+			if zerr != nil {
+				writeCertificateJSONError(w, http.StatusInternalServerError, "unable to build the evidence bundle")
+				return
+			}
+			if _, zerr := f.Write(entry.data); zerr != nil {
+				writeCertificateJSONError(w, http.StatusInternalServerError, "unable to build the evidence bundle")
+				return
+			}
+		}
+		if err := zw.Close(); err != nil {
+			writeCertificateJSONError(w, http.StatusInternalServerError, "unable to build the evidence bundle")
+			return
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+cert.CertificateID+`-evidence.zip"`)
+		_, _ = w.Write(buf.Bytes())
 	default:
-		writeCertificateJSONError(w, http.StatusBadRequest, "format must be json, html, or pdf")
+		writeCertificateJSONError(w, http.StatusBadRequest, "format must be json, html, pdf, or bundle")
 	}
 }
 
