@@ -228,6 +228,14 @@ Result: **108,679 -> 161,120 req/s (+48%)** on the same harness, with 0
 errors, and no change to what is measured (the target still sees the same
 requests).
 
+HTTPS uses the same fast path when no TLS fingerprint is configured (a
+fingerprint is a different ClientHello than crypto/tls produces, so it stays
+on net/http). Like-for-like against one TLS server (GET plus full body, 2 s
+bench, Apple M2): fastclient **27,625 ns/op, 18 allocs/op** vs net/http
+**43,423 ns/op, 76 allocs/op** (~1.57x). The published harness number above is
+the plaintext run; this TLS figure is a client-side microbenchmark, not a
+harness table.
+
 ## 2026-12-12 — vpmp/v1 JavaScript verifier at scale
 
 CPU-bound, not network-bound: no server is involved, so loopback caveats do
