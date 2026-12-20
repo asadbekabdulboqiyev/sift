@@ -90,6 +90,8 @@
     lastRoleFocus = document.activeElement;
     rolePicker.hidden = false;
     document.body.classList.add('role-open');
+    // The first-run onboarding panel must not compete with the seat choice.
+    if (typeof syncOnboarding === 'function') syncOnboarding();
     var sel = rolePicker.querySelector('.role-card.selected') || roleCards[0];
     if (sel) sel.focus();
   }
@@ -98,6 +100,8 @@
     if (!rolePickerOpen()) return;
     rolePicker.hidden = true;
     document.body.classList.remove('role-open');
+    // A dismissed picker gives the onboarding panel its chance back.
+    if (typeof syncOnboarding === 'function') syncOnboarding();
     if (lastRoleFocus && lastRoleFocus.focus) lastRoleFocus.focus();
   }
 
@@ -133,10 +137,8 @@
   });
 
   var savedMode = '';
-  var savedVibe = '';
   try {
     savedMode = localStorage.getItem(MODE_KEY) || '';
-    savedVibe = localStorage.getItem(VIBE_KEY) || '';
   } catch (e) {}
   // `sift ui --mode ...` opens http://host/#mode=banking: the fragment is a
   // one-shot seat hint that wins over a stored choice.
@@ -145,13 +147,19 @@
     savedMode = hashMatch[1];
     try { localStorage.setItem(MODE_KEY, savedMode); } catch (e) {}
   }
-  if (savedMode) applyMode(savedMode, false);
+  if (savedMode) {
+    applyMode(savedMode, false);
+  } else {
+    // First open (or a dismissed picker): ask for the seat immediately,
+    // before any network round trip, so the role question is the first
+    // thing on screen and cannot be lost to a slow or failed /api/version.
+    openRolePicker();
+  }
   fetch(API + '/api/version', { cache: 'no-store' })
     .then(function (r) { return r.json(); })
     .then(function (d) {
+      // The server's -mode is only the default behind the picker.
       if (!savedMode && d && d.mode) applyMode(d.mode, false);
-      // First launch: no stored seat yet, so the cards introduce the two roles.
-      if (!savedMode && !savedVibe) openRolePicker();
     })
     .catch(function () {});
 

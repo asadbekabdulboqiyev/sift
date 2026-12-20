@@ -15,6 +15,9 @@
    ========================================================================== */
 function shouldShowOnboarding() {
   if (lsGet(OB_KEY) === '1') return false;
+  // The seat picker is the first thing a new operator answers: the
+  // onboarding panel waits behind it instead of competing with it.
+  if (document.body && document.body.classList && document.body.classList.contains('role-open')) return false;
   if (S.history && S.history.length > 0) return false;
   var st = S.run && S.run.status;
   if (st === 'running' || st === 'completed' || st === 'stopped' || st === 'failed') return false;

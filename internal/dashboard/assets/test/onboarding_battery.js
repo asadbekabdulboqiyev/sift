@@ -61,10 +61,12 @@ function el(id, props) {
 var storage = {};
 var matchMediaResult = false;
 
+var bodyClasses = {};
 var sandbox = {
   document: {
     getElementById: function (id) { return registry[id] || null; },
-    createElement: function (tag) { return makeEl(tag); }
+    createElement: function (tag) { return makeEl(tag); },
+    body: { classList: { contains: function (c) { return !!bodyClasses[c]; } } }
   },
   window: {
     matchMedia: function () { return { matches: matchMediaResult }; },
@@ -120,6 +122,11 @@ sandbox.S.history = [];
 });
 sandbox.S.run.status = 'idle';
 check(shouldShowOnboarding() === true, 'idle and empty shows it');
+// The seat picker owns the first screen: the onboarding panel waits.
+bodyClasses['role-open'] = true;
+check(shouldShowOnboarding() === false, 'an open role picker hides onboarding');
+delete bodyClasses['role-open'];
+check(shouldShowOnboarding() === true, 'closing the picker restores it');
 
 // Hint formatters.
 check(fmtUsersHint('5') === '5 users', 'users hint');
