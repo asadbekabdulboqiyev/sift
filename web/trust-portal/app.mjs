@@ -22,7 +22,7 @@ import {
   parseQrPart,
   joinQrParts,
 } from './core.mjs';
-import { verifyCertificate, signedPayload, parseRFC3339Nano, renderInstitutionalCardHTML } from './certificate.mjs';
+import { verifyCertificate, signedPayload, parseRFC3339Nano, renderInstitutionalCardHTML, certificateLifecycle } from './certificate.mjs';
 import { checkAttachedRevocation } from './revocation.mjs';
 import {
   parseIssuerStatement, validateIssuerStatement, verifyIssuerChain, pinDecision,
@@ -763,6 +763,10 @@ function renderCertificate() {
   $('verdictBadge').textContent = t(state.lang, revoked ? 'cert.revoked' : `cert.${stateName}`);
   $('verdictTitle').textContent = t(state.lang, revoked ? 'cert.revokedTitle' : `cert.${stateName}Title`);
   $('verdictSub').textContent = t(state.lang, revoked ? 'cert.revokedSub' : `cert.${stateName}Sub`);
+  const lifecycle = certificateLifecycle(cert);
+  if (lifecycle.badge === 'EXPIRING SOON') {
+    $('verdictSub').textContent += ` · ${t(state.lang, 'cert.expiring')} (${lifecycle.daysLeft} days left)`;
+  }
 
   const reason = $('verdictReason');
   if (!result.valid && result.errors.length) {
@@ -916,6 +920,10 @@ function renderCertFacts({ cert, pinned, trustLabel }) {
     const expired = BigInt(Date.now()) * 1_000_000n > expNs;
     const when = new Date(Number(expNs / 1_000_000n)).toISOString().replace(/\.\d{3}Z$/, 'Z');
     validityText += ` · ${expired ? t(state.lang, 'cert.expired') : t(state.lang, 'cert.inside')} · ${t(state.lang, 'cert.ends')} ${when}`;
+  }
+  const lifecycle = certificateLifecycle(cert);
+  if (lifecycle.badge === 'EXPIRING SOON') {
+    validityText += ` · ${t(state.lang, 'cert.expiring')} (${lifecycle.daysLeft} days left)`;
   }
   const rows = [
     [t(state.lang, 'cert.version'), cert.version || ''],

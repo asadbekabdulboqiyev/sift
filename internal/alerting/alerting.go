@@ -52,6 +52,7 @@ const (
 	KindDrift   = "drift"
 	KindCircuit = "circuit"
 	KindQuorum  = "quorum"
+	KindShield  = "shield"
 )
 
 // Alert severities carried in Event.Severity.

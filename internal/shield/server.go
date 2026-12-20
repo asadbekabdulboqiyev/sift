@@ -7,7 +7,14 @@
 package shield
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -88,4 +95,34 @@ func HardenedTransport() *http.Transport {
 	t.MaxConnsPerHost = DefaultMaxConnsPerHost
 	t.MaxIdleConnsPerHost = DefaultMaxIdleConnsPerHost
 	return t
+}
+
+// ConfigureUpstreamTLS installs the upstream TLS policy on tr: TLS 1.2 is the
+// floor, caPath is a PEM bundle for private bank CAs (added to the system
+// roots), and insecureSkipVerify is the explicit opt-out for self-signed lab
+// upstreams. Both are operator flags: nothing is relaxed by default.
+func ConfigureUpstreamTLS(tr *http.Transport, caPath string, insecureSkipVerify bool) error {
+	if tr == nil {
+		return errors.New("shield: nil upstream transport")
+	}
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if insecureSkipVerify {
+		cfg.InsecureSkipVerify = true // #nosec G402 -- explicit operator opt-out for lab upstreams, never the default
+	}
+	if strings.TrimSpace(caPath) != "" {
+		pemBytes, err := os.ReadFile(filepath.Clean(caPath)) // #nosec G304 -- operator-selected CA file
+		if err != nil {
+			return fmt.Errorf("shield: read upstream CA: %w", err)
+		}
+		pool, err := x509.SystemCertPool()
+		if err != nil || pool == nil {
+			pool = x509.NewCertPool()
+		}
+		if !pool.AppendCertsFromPEM(pemBytes) {
+			return fmt.Errorf("shield: upstream CA %s contains no certificate", caPath)
+		}
+		cfg.RootCAs = pool
+	}
+	tr.TLSClientConfig = cfg
+	return nil
 }

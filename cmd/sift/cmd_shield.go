@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/alerting"
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/guardproxy"
@@ -39,6 +40,9 @@ func cmdShield() {
 	forensicKeyPath := fs.String("forensic-key", filepath.Join(authz.ConfigHome(), "shield-forensic-key.pem"), "Ed25519 key for signing forensic receipts (created if missing)")
 	workers := fs.Int("workers", 4, "mirror inspection workers")
 	mirrorQueue := fs.Int("mirror-queue", 1024, "bounded mirror inspection queue")
+	banWebhook := fs.String("ban-webhook", "", "mirror mode: POST a signed BLOCK_CLIENT payload here when a client is banned")
+	upstreamCA := fs.String("upstream-ca", "", "PEM CA bundle to verify the upstream TLS certificate (private bank CA)")
+	upstreamInsecure := fs.Bool("upstream-insecure-skip-verify", false, "skip upstream TLS verification (self-signed lab upstreams only)")
 
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -48,6 +52,13 @@ func cmdShield() {
 		fmt.Fprintln(os.Stderr, "shield:", err)
 		shieldUsage(os.Stderr)
 		exitProcess(2)
+	}
+
+	// SOC alerting transports (SMTP/webhook) for ban and shield events: a
+	// no-op unless SIFT_SMTP_* / SIFT_ALERT_WEBHOOK_URL are configured.
+	if disp := alerting.FromEnv(); disp != nil {
+		alerting.Configure(disp)
+		disp.Start(context.Background())
 	}
 
 	rawUpstream := strings.TrimSpace(*upstream)
@@ -70,6 +81,10 @@ func cmdShield() {
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
+	}
+	if err := shield.ConfigureUpstreamTLS(baseTransport, *upstreamCA, *upstreamInsecure); err != nil {
+		fmt.Fprintln(os.Stderr, "shield:", err)
+		exitProcess(1)
 	}
 	guardedTransport, guardCloser, err := guardproxy.WrapTransport(baseTransport, nil)
 	if err != nil {
@@ -126,6 +141,8 @@ func cmdShield() {
 		Mode:              strings.TrimSpace(*mode),
 		Gluttony:          *gluttony,
 		ForensicKey:       forensicKey,
+		BanWebhook:        strings.TrimSpace(*banWebhook),
+		BanWebhookKey:     forensicKey,
 		Workers:           *workers,
 		MirrorQueue:       *mirrorQueue,
 		MaxForensicEvents: 4096,
@@ -241,6 +258,9 @@ Options:
   --forensic-key      Ed25519 PEM key for signing forensic receipts (default: ~/.Sift/shield-forensic-key.pem)
   --workers           Mirror inspection workers (default 4)
   --mirror-queue      Bounded mirror inspection queue (default 1024)
+  --ban-webhook       Mirror mode: signed BLOCK_CLIENT enforcement payload URL
+  --upstream-ca       PEM CA bundle for the upstream TLS certificate
+  --upstream-insecure-skip-verify  Skip upstream TLS verification (lab only)
   --audit             Hash-chained audit log path (default: ~/.Sift/audit.jsonl; empty disables)
   --siem-webhook      SIEM webhook URL (optional)
   --status            Status JSON path (default: ~/.Sift/shield-status.json)

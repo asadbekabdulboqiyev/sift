@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -113,5 +114,82 @@ func TestFleetMethodAndOriginGuards(t *testing.T) {
 	s.ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("cross-origin GET = %d, want 403", rec.Code)
+	}
+}
+
+// TestFleetAuditPersistsAcrossRestart proves the audit history survives a
+// dashboard restart: a fresh Server hydrates the grades from disk.
+func TestFleetAuditPersistsAcrossRestart(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SIFT_HOME", home)
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer target.Close()
+	reg := `[{"id":"transfers","endpoint":"` + target.URL + `"}]`
+	if err := os.WriteFile(filepath.Join(home, "fleet.json"), []byte(reg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	first := NewServer()
+	rec := httptest.NewRecorder()
+	first.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/fleet/audit", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("audit = %d: %s", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(home, "fleet-audit.json")); err != nil {
+		t.Fatalf("the audit was not persisted: %v", err)
+	}
+
+	// A brand-new server has no in-memory audit: the grade must come from the
+	// persisted history.
+	second := NewServer()
+	out := fleetGET(t, second)
+	if _, ok := out["audit"]; !ok {
+		t.Fatal("a restarted dashboard lost the audit history")
+	}
+	for _, raw := range out["services"].([]any) {
+		svc := raw.(map[string]any)
+		if svc["id"] == "transfers" && svc["grade"] != "A" {
+			t.Fatalf("transfers grade = %v, want A from persisted history", svc["grade"])
+		}
+	}
+}
+
+// TestFleetStatusLiveProbeFillsGrade proves GET /api/fleet/status itself
+// probes configured endpoints, so a never-audited service still shows
+// evidence-backed metrics instead of dead placeholders.
+func TestFleetStatusLiveProbeFillsGrade(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SIFT_HOME", home)
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	}))
+	defer target.Close()
+	reg := `[{"id":"transfers","endpoint":"` + target.URL + `"}]`
+	if err := os.WriteFile(filepath.Join(home, "fleet.json"), []byte(reg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out := fleetGET(t, NewServer())
+	found := false
+	for _, raw := range out["services"].([]any) {
+		svc := raw.(map[string]any)
+		if svc["id"] != "transfers" {
+			continue
+		}
+		found = true
+		if svc["grade"] != "A" {
+			t.Fatalf("grade = %v, want A from the live probe", svc["grade"])
+		}
+		ev, _ := svc["evidence"].(string)
+		if !strings.Contains(ev, "live probe") {
+			t.Fatalf("evidence = %q, want the live probe", ev)
+		}
+		if svc["headers"] == nil || svc["live"] != true {
+			t.Fatalf("live probe evidence missing: %v", svc)
+		}
+	}
+	if !found {
+		t.Fatal("transfers not in the matrix")
 	}
 }

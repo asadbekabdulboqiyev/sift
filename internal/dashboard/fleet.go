@@ -10,8 +10,11 @@ package dashboard
 // measured renders as "-" instead of an invented pass.
 
 import (
+	"context"
 	"encoding/json"
+	"log"
 	"net/http"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -25,8 +28,60 @@ func fleetRegistryPath() string {
 	return filepath.Join(authz.ConfigHome(), "fleet.json")
 }
 
-// fleetSignals collects what the console already knows.
-func (s *Server) fleetSignals() bankfleet.Signals {
+// fleetAuditPath is the persisted last audit: $SIFT_HOME/fleet-audit.json. It
+// is the audit history: a dashboard restart keeps the grades it produced.
+func fleetAuditPath() string {
+	return filepath.Join(authz.ConfigHome(), "fleet-audit.json")
+}
+
+// fleetProbeBudget bounds the live probes a status request may run: the
+// matrix stays interactive even when a bank service is dark.
+const fleetProbeBudget = 800 * time.Millisecond
+
+// loadPersistedFleetAudit reads the last audit from disk, or nil.
+func loadPersistedFleetAudit() *bankfleet.AuditSummary {
+	raw, err := os.ReadFile(fleetAuditPath()) // #nosec G304 -- fixed path under SIFT_HOME.
+	if err != nil {
+		return nil
+	}
+	var sum bankfleet.AuditSummary
+	if err := json.Unmarshal(raw, &sum); err != nil {
+		return nil
+	}
+	return &sum
+}
+
+// persistFleetAudit writes the audit atomically (temp file + rename) so a
+// crash never leaves a truncated history file.
+func persistFleetAudit(sum bankfleet.AuditSummary) error {
+	raw, err := json.MarshalIndent(sum, "", "  ")
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(fleetAuditPath())
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".fleet-audit-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer func() { _ = os.Remove(name) }()
+	if _, err := tmp.Write(raw); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, fleetAuditPath())
+}
+
+// fleetSignals collects what the console already knows: the shield snapshot,
+// certificate history, the last audit (in memory or persisted) and, when the
+// caller probed, the live posture of this request.
+func (s *Server) fleetSignals(live []bankfleet.AuditResult) bankfleet.Signals {
 	st, ok := shield.ReadStatus(shieldStatusPath())
 	if !ok {
 		st = shield.Status{}
@@ -47,15 +102,25 @@ func (s *Server) fleetSignals() bankfleet.Signals {
 		}
 	}
 	s.fleetMu.Lock()
-	if s.fleetAudit != nil {
+	audit := s.fleetAudit
+	s.fleetMu.Unlock()
+	if audit == nil {
+		audit = loadPersistedFleetAudit()
+	}
+	if audit != nil {
 		sig.AuditResults = map[string]bankfleet.AuditResult{}
 		sig.DLPMatches = map[string]int{}
-		for _, res := range s.fleetAudit.Results {
+		for _, res := range audit.Results {
 			sig.AuditResults[res.ServiceID] = res
 			sig.DLPMatches[res.ServiceID] = res.DLPMatches
 		}
 	}
-	s.fleetMu.Unlock()
+	if len(live) > 0 {
+		sig.Probes = make(map[string]bankfleet.AuditResult, len(live))
+		for _, res := range live {
+			sig.Probes[res.ServiceID] = res
+		}
+	}
 	return sig
 }
 
@@ -75,13 +140,23 @@ func (s *Server) handleFleetStatus(w http.ResponseWriter, r *http.Request) {
 		writeFleetJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "fleet registry: " + err.Error()})
 		return
 	}
-	rows := bankfleet.Evaluate(reg, s.fleetSignals())
+	// Fast live probes: TLS version/cipher, security headers and reachability
+	// per configured service. They are read-only, parallel and bounded by a
+	// short deadline; a dark service simply keeps its "-" evidence.
+	probeCtx, cancel := context.WithTimeout(r.Context(), fleetProbeBudget)
+	live := bankfleet.ProbeAll(probeCtx, &http.Client{Timeout: 2 * time.Second}, reg)
+	cancel()
+	rows := bankfleet.Evaluate(reg, s.fleetSignals(live))
 	out := map[string]any{"ok": true, "services": rows, "count": len(rows)}
 	s.fleetMu.Lock()
-	if s.fleetAudit != nil {
-		out["audit"] = s.fleetAudit
-	}
+	audit := s.fleetAudit
 	s.fleetMu.Unlock()
+	if audit == nil {
+		audit = loadPersistedFleetAudit()
+	}
+	if audit != nil {
+		out["audit"] = audit
+	}
 	writeFleetJSON(w, http.StatusOK, out)
 }
 
@@ -107,6 +182,9 @@ func (s *Server) handleFleetAudit(w http.ResponseWriter, r *http.Request) {
 	s.fleetMu.Lock()
 	s.fleetAudit = &sum
 	s.fleetMu.Unlock()
+	if err := persistFleetAudit(sum); err != nil {
+		log.Printf("fleet audit persist: %v", err)
+	}
 	writeFleetJSON(w, http.StatusOK, map[string]any{"ok": true, "audit": sum})
 }
 

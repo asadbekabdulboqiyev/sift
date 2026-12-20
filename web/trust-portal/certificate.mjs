@@ -425,6 +425,50 @@ function certificateID(c) {
 // no surrounding whitespace, uppercase T and Z, a 4-digit year, 2-digit
 // month/day/minute/second, a 1-2 digit hour, '.' or ',' before the fraction
 // (truncated to nanoseconds), and no leap second (60 is rejected).
+// periodEndsNs is validity_period ("90 days") applied to signed_at, in
+// nanoseconds. It mirrors the Go certificate.ValidityEndsAt.
+function periodEndsNs(period, signedAt) {
+  const fields = String(period || '').trim().toLowerCase().split(/\s+/);
+  if (fields.length !== 2) return null;
+  const n = Number(fields[0]);
+  if (!Number.isInteger(n) || n <= 0) return null;
+  const unit = { hour: 3600, day: 86400, week: 604800, month: 2592000, year: 31536000 }[fields[1].replace(/s$/, '')];
+  if (!unit) return null;
+  const at = parseRFC3339Nano(String(signedAt || '').trim());
+  if (at === null) return null;
+  return at + BigInt(n) * BigInt(unit) * 1_000_000_000n;
+}
+
+// certificateLifecycle mirrors the Go certificate.LifecycleAt badge: the
+// institutional window (ss-cert/v6) first, then the signed validity period.
+// REVOKED always wins; EXPIRING SOON is the <= 7 days window. Display only:
+// the verifier's verdict never depends on it.
+export function certificateLifecycle(cert, nowMs = Date.now()) {
+  const out = { badge: 'VALID', expiresAt: '', daysLeft: 0, revoked: false };
+  let endsNs = null;
+  const notAfter = String(cert?.institutional?.not_after || '').trim();
+  if (notAfter) endsNs = parseRFC3339Nano(notAfter);
+  if (endsNs === null) {
+    endsNs = periodEndsNs(cert?.validity_period, cert?.signed_at || cert?.assessment?.signed_at);
+  }
+  if (endsNs !== null) {
+    const endsMs = Number(endsNs / 1_000_000n);
+    out.expiresAt = new Date(endsMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const leftMs = endsMs - nowMs;
+    if (leftMs <= 0) {
+      out.badge = 'EXPIRED';
+    } else {
+      out.daysLeft = Math.ceil(leftMs / 86_400_000);
+      if (leftMs <= 7 * 86_400_000) out.badge = 'EXPIRING SOON';
+    }
+  }
+  if (cert?.revocation) {
+    out.badge = 'REVOKED';
+    out.revoked = true;
+  }
+  return out;
+}
+
 export function parseRFC3339Nano(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{1,2}):(\d{2}):(\d{2})(?:[.,](\d+))?(Z|[+-]\d{2}:\d{2})$/.exec(String(s ?? ''));
   if (!m) return null;

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-KgqTBfU+0PoixaaN/mcELLtfxZr5o5aLC5hdKJd0Rtk='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-P/U+6wQc+hLO6xRsfl/Kzhbc+o3Kj4XbBSTQSGuh92U='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
 <meta http-equiv="Referrer-Policy" content="no-referrer">
 <title>Sift Trust Portal — Cryptographic Verifier</title>
 <meta name="description" content="A zero-backend, offline verifier for Sift VPMP v1 certificates: canonical SHA-256 digest, Ed25519 signature, RFC 6962 Merkle proofs and trust pinning, entirely in your browser.">
@@ -825,7 +825,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     </div>
     <div class="colophon-hashes">
       <span><span data-i18n="footer.module">Verifier module SHA-256</span>: <code>a98008be0aa72fa05e16cda1bf6b25d2272658df00a778cb1f4054c4c6dfca9f</code></span>
-      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>ca089938a9c9e448f79d3db5393b8cdb8d589ef12ad776c8ce93405535313865</code></span>
+      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>104b8e01df19ea06906a02f7cecc8af32600017863bf5eb81e2843099f8817f3</code></span>
     </div>
   </footer>
 
@@ -14265,6 +14265,50 @@ function certificateID(c) {
 // no surrounding whitespace, uppercase T and Z, a 4-digit year, 2-digit
 // month/day/minute/second, a 1-2 digit hour, '.' or ',' before the fraction
 // (truncated to nanoseconds), and no leap second (60 is rejected).
+// periodEndsNs is validity_period ("90 days") applied to signed_at, in
+// nanoseconds. It mirrors the Go certificate.ValidityEndsAt.
+function periodEndsNs(period, signedAt) {
+  const fields = String(period || '').trim().toLowerCase().split(/\s+/);
+  if (fields.length !== 2) return null;
+  const n = Number(fields[0]);
+  if (!Number.isInteger(n) || n <= 0) return null;
+  const unit = { hour: 3600, day: 86400, week: 604800, month: 2592000, year: 31536000 }[fields[1].replace(/s$/, '')];
+  if (!unit) return null;
+  const at = parseRFC3339Nano(String(signedAt || '').trim());
+  if (at === null) return null;
+  return at + BigInt(n) * BigInt(unit) * 1_000_000_000n;
+}
+
+// certificateLifecycle mirrors the Go certificate.LifecycleAt badge: the
+// institutional window (ss-cert/v6) first, then the signed validity period.
+// REVOKED always wins; EXPIRING SOON is the <= 7 days window. Display only:
+// the verifier's verdict never depends on it.
+export function certificateLifecycle(cert, nowMs = Date.now()) {
+  const out = { badge: 'VALID', expiresAt: '', daysLeft: 0, revoked: false };
+  let endsNs = null;
+  const notAfter = String(cert?.institutional?.not_after || '').trim();
+  if (notAfter) endsNs = parseRFC3339Nano(notAfter);
+  if (endsNs === null) {
+    endsNs = periodEndsNs(cert?.validity_period, cert?.signed_at || cert?.assessment?.signed_at);
+  }
+  if (endsNs !== null) {
+    const endsMs = Number(endsNs / 1_000_000n);
+    out.expiresAt = new Date(endsMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const leftMs = endsMs - nowMs;
+    if (leftMs <= 0) {
+      out.badge = 'EXPIRED';
+    } else {
+      out.daysLeft = Math.ceil(leftMs / 86_400_000);
+      if (leftMs <= 7 * 86_400_000) out.badge = 'EXPIRING SOON';
+    }
+  }
+  if (cert?.revocation) {
+    out.badge = 'REVOKED';
+    out.revoked = true;
+  }
+  return out;
+}
+
 export function parseRFC3339Nano(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{1,2}):(\d{2}):(\d{2})(?:[.,](\d+))?(Z|[+-]\d{2}:\d{2})$/.exec(String(s ?? ''));
   if (!m) return null;
@@ -17511,6 +17555,7 @@ export const STRINGS = {
     'cert.validity': 'Validity',
     'cert.inside': 'inside the signed period',
     'cert.expired': 'EXPIRED',
+    'cert.expiring': 'EXPIRING SOON',
     'cert.ends': 'ends',
     'cert.revocation': 'Revocation',
     'cert.revAttached': 'proof attached',
@@ -18440,6 +18485,10 @@ function renderCertificate() {
   $('verdictBadge').textContent = t(state.lang, revoked ? 'cert.revoked' : `cert.${stateName}`);
   $('verdictTitle').textContent = t(state.lang, revoked ? 'cert.revokedTitle' : `cert.${stateName}Title`);
   $('verdictSub').textContent = t(state.lang, revoked ? 'cert.revokedSub' : `cert.${stateName}Sub`);
+  const lifecycle = certificateLifecycle(cert);
+  if (lifecycle.badge === 'EXPIRING SOON') {
+    $('verdictSub').textContent += ` · ${t(state.lang, 'cert.expiring')} (${lifecycle.daysLeft} days left)`;
+  }
 
   const reason = $('verdictReason');
   if (!result.valid && result.errors.length) {
@@ -18593,6 +18642,10 @@ function renderCertFacts({ cert, pinned, trustLabel }) {
     const expired = BigInt(Date.now()) * 1_000_000n > expNs;
     const when = new Date(Number(expNs / 1_000_000n)).toISOString().replace(/\.\d{3}Z$/, 'Z');
     validityText += ` · ${expired ? t(state.lang, 'cert.expired') : t(state.lang, 'cert.inside')} · ${t(state.lang, 'cert.ends')} ${when}`;
+  }
+  const lifecycle = certificateLifecycle(cert);
+  if (lifecycle.badge === 'EXPIRING SOON') {
+    validityText += ` · ${t(state.lang, 'cert.expiring')} (${lifecycle.daysLeft} days left)`;
   }
   const rows = [
     [t(state.lang, 'cert.version'), cert.version || ''],

@@ -45,6 +45,8 @@
     rows.innerHTML = svcs.map(function (s) {
       var kind = String(s.kind || '').toUpperCase();
       if (s.endpoint) kind += ' · ' + s.endpoint;
+      if (s.tls) kind += ' · ' + s.tls;
+      if (s.headers) kind += ' · ' + s.headers;
       return '<tr data-service="' + esc(s.id) + '">' +
         '<td><div class="fleet-svc"><span class="fleet-name">' + esc(s.name) + '</span>' +
           '<span class="fleet-kind">' + esc(kind) + '</span></div></td>' +

@@ -5,6 +5,52 @@ All notable changes to Sift are documented here. This file follows
 versioning. Entries are taken from git tags and commit history; nothing here is
 a promise of future work.
 
+## [2.3.0-sovereign-shield] - 2026-12-20
+
+The shield release. Five gaps from the adversarial audit are closed:
+HTTPS/WebSocket upstreams, active ban dispatch in mirror mode, live bank
+fleet probes, the self-verifying evidence bundle and the expiry watchdog.
+
+### Added
+
+- **HTTPS upstreams and WebSocket passthrough in `sift shield`**: `--upstream`
+  accepts `https://` with `--upstream-ca` (a PEM bundle for private bank CAs,
+  appended to the system roots) and the explicit
+  `--upstream-insecure-skip-verify` lab opt-out; TLS 1.2 is the floor. RFC
+  6455 upgrades (`Connection: Upgrade` + `Upgrade: websocket`) are tunneled
+  after a CSWSH Origin check (a browser Origin must name the request host or
+  the upstream host; a missing Origin is a non-browser client and is
+  allowed) and the existing burst window (`<path>:websocket`), so a
+  cross-site or flooding handshake is refused before the upstream is
+  dialed.
+- **Active ban dispatch in mirror mode**: `sift shield --mode mirror
+  --ban-webhook URL` posts a signed `BLOCK_CLIENT` enforcement payload
+  (`version`, `action`, `client`, `rule`, `ttl_seconds`, `receipt_id`,
+  `issued_at`, `X-Sift-Signature` Ed25519 over the exact body) for every
+  newly banned client, so Nginx/Envoy/WAF can enforce the block at the edge.
+  The same ban is enqueued to `internal/alerting` (new `shield` kind,
+  critical severity) for the SOC; delivery is asynchronous and bounded, a
+  dead webhook never slows the 202.
+- **Live fleet posture probes**: `GET /api/fleet/status` and
+  `POST /api/fleet/audit` now run bounded, parallel, read-only probes over
+  the configured fleet endpoints and record HTTP status, TLS version and
+  cipher, security headers (HSTS only over TLS), the shield header and DLP
+  results per service. The matrix hydrates grades from persisted history
+  (certificate store + `$SIFT_HOME/fleet-audit.json`, written atomically by
+  every audit), so a restarted console keeps its evidence and a never-audited
+  service shows live probe evidence instead of a dead `-` (an unreachable
+  service still shows `-`: nothing is fabricated).
+- **Self-verifying evidence bundle**: the CLI
+  (`sift certificate export <cert> --format bundle --out evidence.zip`) and
+  the dashboard download now produce the same zip with exactly `cert.pdf`,
+  `cert.json`, `cert-vc.json`, `cert-x509.pem`, `trust-anchor.pub`,
+  `crl-snapshot.json`, `VERIFY_INSTRUCTIONS.txt` and an executable
+  `verify.sh` (one command, offline, needs only the Sift CLI).
+- **Expiry watchdog**: `EXPIRING SOON` (`<= 7 days`) and `REVOKED` badges in
+  `sift verify` (a `lifecycle` line), the CISO certificate registry
+  (`expiring_soon` status) and the `/verify` Trust Portal. The badge is a
+  warning, never a verdict change: the seal check still decides validity.
+
 ## [2.2.0-complete] - 2026-12-20
 
 The zero-loose-ends release. No new experimental features: every remaining

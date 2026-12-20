@@ -3,6 +3,7 @@ package dashboard
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/ed25519"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -304,6 +306,7 @@ func TestCertificateDownloadEvidenceBundle(t *testing.T) {
 		t.Fatalf("zip: %v", err)
 	}
 	files := map[string][]byte{}
+	modes := map[string]os.FileMode{}
 	for _, f := range zr.File {
 		rc, err := f.Open()
 		if err != nil {
@@ -315,21 +318,29 @@ func TestCertificateDownloadEvidenceBundle(t *testing.T) {
 			t.Fatal(err)
 		}
 		files[f.Name] = b
+		modes[f.Name] = f.Mode()
 	}
-	id := cert.CertificateID
-	for _, suffix := range []string{".json", ".pdf", ".vc.json", ".pem"} {
-		if len(files[id+suffix]) == 0 {
-			t.Fatalf("bundle is missing %s (has %v)", id+suffix, len(files))
+	// The self-verifying contract: exactly these eight members, fixed names.
+	want := certificate.EvidenceMemberNames()
+	if len(files) != len(want) {
+		t.Fatalf("bundle has %d members (%v), want %d", len(files), files, len(want))
+	}
+	for _, name := range want {
+		if len(files[name]) == 0 {
+			t.Fatalf("bundle is missing %s (has %v)", name, len(files))
 		}
 	}
-	if _, err := certificate.VerifyPDF(files[id+".pdf"], nil, false); err != nil {
+	if modes["verify.sh"]&0o111 == 0 {
+		t.Fatalf("verify.sh is not executable: %v", modes["verify.sh"])
+	}
+	if _, err := certificate.VerifyPDF(files["cert.pdf"], nil, false); err != nil {
 		t.Fatalf("bundled PDF does not verify: %v", err)
 	}
-	if _, err := certificate.VerifyBytes(files[id+".json"]); err != nil {
+	if _, err := certificate.VerifyBytes(files["cert.json"]); err != nil {
 		t.Fatalf("bundled JSON does not verify: %v", err)
 	}
 	var vc certificate.W3CVC
-	if err := json.Unmarshal(files[id+".vc.json"], &vc); err != nil {
+	if err := json.Unmarshal(files["cert-vc.json"], &vc); err != nil {
 		t.Fatalf("bundled VC: %v", err)
 	}
 	pub, err := hex.DecodeString(cert.PublicKey)
@@ -339,12 +350,37 @@ func TestCertificateDownloadEvidenceBundle(t *testing.T) {
 	if err := certificate.VerifyW3CVC(vc, pub); err != nil {
 		t.Fatalf("bundled VC does not verify: %v", err)
 	}
-	block, _ := pem.Decode(files[id+".pem"])
+	block, _ := pem.Decode(files["cert-x509.pem"])
 	if block == nil {
 		t.Fatal("bundled PEM is not PEM")
 	}
 	if _, err := x509.ParseCertificate(block.Bytes); err != nil {
 		t.Fatalf("bundled X.509 does not parse: %v", err)
+	}
+	// The trust anchor must be the issuer key itself, not a lookalike.
+	anchor, _ := pem.Decode(files["trust-anchor.pub"])
+	if anchor == nil {
+		t.Fatal("trust-anchor.pub is not PEM")
+	}
+	apk, err := x509.ParsePKIXPublicKey(anchor.Bytes)
+	if err != nil {
+		t.Fatalf("trust anchor does not parse: %v", err)
+	}
+	if hex.EncodeToString(apk.(ed25519.PublicKey)) != strings.ToLower(cert.PublicKey) {
+		t.Fatal("trust-anchor.pub is not the certificate's issuer key")
+	}
+	var snap certificate.CRLSnapshot
+	if err := json.Unmarshal(files["crl-snapshot.json"], &snap); err != nil {
+		t.Fatalf("crl snapshot: %v", err)
+	}
+	if snap.CertificateID != cert.CertificateID || snap.Status == "" || len(snap.Entries) != 1 {
+		t.Fatalf("crl snapshot = %+v", snap)
+	}
+	if !strings.Contains(string(files["VERIFY_INSTRUCTIONS.txt"]), "verify.sh") {
+		t.Fatal("instructions do not mention the one-command verifier")
+	}
+	if !strings.Contains(string(files["verify.sh"]), "sift verify cert.json") {
+		t.Fatal("verify.sh does not verify the certificate")
 	}
 }
 

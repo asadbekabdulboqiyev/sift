@@ -5,11 +5,15 @@ package main
 // a single edited byte in every one of them.
 
 import (
+	"archive/zip"
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 )
 
 // issueTestCertificate issues a v6 certificate from a minimal pentest report
@@ -136,5 +140,51 @@ func TestCertificateVerifyPDFSignatureTamper(t *testing.T) {
 	}
 	if res := runCommandFn(t, cmdCertificate, "certificate", badPath, "--allow-unpinned"); res.code != 1 || !strings.Contains(res.stderr, "PDF signature") {
 		t.Fatalf("tampered PDF exit = %d, stdout = %s, stderr = %s", res.code, res.stdout, res.stderr)
+	}
+}
+
+// TestCertificateExportEvidenceBundle proves the CLI writes the same
+// self-verifying zip as the dashboard, with every member the contract names.
+func TestCertificateExportEvidenceBundle(t *testing.T) {
+	t.Setenv("SIFT_HOME", t.TempDir())
+	dir := t.TempDir()
+	certPath := issueTestCertificate(t, dir) + ".json"
+	out := filepath.Join(dir, "evidence.zip")
+	if res := runCommandFn(t, cmdCertificate, "certificate", "export", certPath, "--format", "bundle", "--out", out); res.code != 0 {
+		t.Fatalf("export bundle exit = %d, stderr = %s", res.code, res.stderr)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatalf("bundle is not a zip: %v", err)
+	}
+	files := map[string][]byte{}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[f.Name] = b
+	}
+	for _, name := range certificate.EvidenceMemberNames() {
+		if len(files[name]) == 0 {
+			t.Fatalf("bundle is missing %s (has %d members)", name, len(files))
+		}
+	}
+	if _, err := certificate.VerifyBytes(files["cert.json"]); err != nil {
+		t.Fatalf("bundled certificate does not verify: %v", err)
+	}
+
+	// Binary output to a terminal would corrupt it: --out is required.
+	if res := runCommandFn(t, cmdCertificate, "certificate", "export", certPath, "--format", "bundle"); res.code == 0 {
+		t.Fatal("--format bundle without --out was accepted")
 	}
 }

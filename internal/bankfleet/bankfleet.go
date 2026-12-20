@@ -21,6 +21,7 @@ package bankfleet
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -29,6 +30,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp"
@@ -113,6 +115,10 @@ type Signals struct {
 	AuditResults map[string]AuditResult
 	// DLPMatches is the last audit's DLP hit count per service id.
 	DLPMatches map[string]int
+	// Probes are the live read-only probe results of this request (never
+	// cached): they fill a grade only when no audit or certificate exists,
+	// and always contribute their transport/header evidence.
+	Probes map[string]AuditResult
 }
 
 // CertificateSignal is the slice of a sealed certificate the fleet needs.
@@ -132,6 +138,11 @@ type Posture struct {
 	Status string `json:"status"` // READY / DEGRADED / UNCONFIGURED
 	// Evidence names where the grade came from, so a reader can check it.
 	Evidence string `json:"evidence,omitempty"`
+	// TLS, Headers and Live are the live probe evidence for this row
+	// ("TLS 1.3 · TLS_AES_128_GCM_SHA256", "4/6 security headers").
+	TLS     string `json:"tls,omitempty"`
+	Headers string `json:"headers,omitempty"`
+	Live    bool   `json:"live,omitempty"`
 }
 
 // hostOf extracts a comparable host:port from a target URL.
@@ -209,6 +220,28 @@ func Evaluate(reg []Service, sig Signals) []Posture {
 				row.Status = "DEGRADED"
 			}
 		}
+		if probe, ok := sig.Probes[svc.ID]; ok {
+			if probe.TLSVersion != "" {
+				row.TLS = probe.TLSVersion
+				if probe.TLSCipher != "" {
+					row.TLS += " · " + probe.TLSCipher
+				}
+			}
+			if n := len(probe.SecurityHeaders) + len(probe.MissingHeaders); n > 0 {
+				row.Headers = fmt.Sprintf("%d/%d security headers", len(probe.SecurityHeaders), n)
+			}
+			row.Live = probe.Reachable
+			// A live probe is the last-resort evidence: it fills a grade only
+			// when neither a persisted audit nor a certificate assessed the
+			// service, and only when the probe actually reached it.
+			if row.Grade == "-" && probe.Reachable && probe.Grade != "" {
+				row.Grade = probe.Grade
+				row.Evidence = "live probe " + probe.Endpoint
+			}
+			if probe.Reachable && len(probe.MissingHeaders) >= 3 {
+				row.Status = "DEGRADED"
+			}
+		}
 		if strings.TrimSpace(svc.Endpoint) != "" && row.Status == "UNCONFIGURED" {
 			row.Status = "READY"
 		}
@@ -231,6 +264,13 @@ type AuditResult struct {
 	DLPMatches int      `json:"dlp_matches"`
 	DLPKinds   []string `json:"dlp_kinds,omitempty"`
 	Error      string   `json:"error,omitempty"`
+	// Transport and header posture, captured from the same read-only
+	// response. Empty when the service was never reached.
+	TLSVersion      string   `json:"tls_version,omitempty"`
+	TLSCipher       string   `json:"tls_cipher,omitempty"`
+	SecurityHeaders []string `json:"security_headers,omitempty"`
+	MissingHeaders  []string `json:"missing_headers,omitempty"`
+	ShieldHeader    string   `json:"shield_header,omitempty"`
 }
 
 // AuditSummary is the result of auditing the whole fleet.
@@ -257,51 +297,152 @@ func GradeFor(kinds []string) string {
 	return "C"
 }
 
-// Audit performs one bounded GET per configured service and scans the body.
-// maxServices <= 0 audits every configured service.
-func Audit(ctx context.Context, client *http.Client, reg []Service) AuditSummary {
+// postureHeaders are the response headers a bank-facing service is expected
+// to set. HSTS is only meaningful over TLS, so it is required only there.
+var postureHeaders = []string{
+	"X-Content-Type-Options",
+	"Content-Security-Policy",
+	"X-Frame-Options",
+	"Referrer-Policy",
+	"Permissions-Policy",
+}
+
+// securityHeaders splits the expected headers into present and missing.
+func securityHeaders(h http.Header, overTLS bool) (present, missing []string) {
+	want := postureHeaders
+	if overTLS {
+		want = append([]string{"Strict-Transport-Security"}, want...)
+	}
+	for _, k := range want {
+		if strings.TrimSpace(h.Get(k)) == "" {
+			missing = append(missing, k)
+			continue
+		}
+		present = append(present, k)
+	}
+	return present, missing
+}
+
+const (
+	// maxProbeWorkers bounds one fleet pass: at most this many concurrent
+	// read-only probes, whatever the registry size.
+	maxProbeWorkers = 8
+	// probeTimeout bounds one service probe.
+	probeTimeout = 3 * time.Second
+)
+
+// ProbeAll probes every configured service concurrently and returns the
+// results in registry order (unconfigured services are omitted). It is
+// read-only: one bounded GET per service (HEAD when the service refuses GET),
+// never a mutation, and the caller's client keeps its redirect policy.
+func ProbeAll(ctx context.Context, client *http.Client, reg []Service) []AuditResult {
 	if client == nil {
-		client = &http.Client{Timeout: 3 * time.Second}
+		client = &http.Client{Timeout: probeTimeout}
 	}
-	sum := AuditSummary{StartedAt: time.Now().UTC().Format(time.RFC3339)}
+	var todo []Service
 	for _, svc := range reg {
-		if strings.TrimSpace(svc.Endpoint) == "" {
-			sum.Skipped++
-			continue
+		if strings.TrimSpace(svc.Endpoint) != "" {
+			todo = append(todo, svc)
 		}
-		res := AuditResult{ServiceID: svc.ID, Name: svc.Name, Endpoint: svc.Endpoint}
-		reqCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-		req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, svc.Endpoint, nil)
-		if err != nil {
-			cancel()
-			res.Error = err.Error()
-			sum.Results = append(sum.Results, res)
-			continue
-		}
-		req.Header.Set("Accept", "application/json")
-		req.Header.Set("User-Agent", "Sift-fleet-audit/1.0")
-		resp, err := client.Do(req)
-		if err != nil {
-			cancel()
-			res.Error = "unreachable: " + err.Error()
-			sum.Results = append(sum.Results, res)
-			continue
-		}
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, bankdlp.MaxScanBytes))
-		_ = resp.Body.Close()
-		cancel()
-		res.Reachable = true
-		res.HTTPStatus = resp.StatusCode
-		rep := bankdlp.Scan(body)
-		res.DLPMatches = len(rep.Matches)
-		for _, k := range rep.Kinds() {
-			res.DLPKinds = append(res.DLPKinds, string(k))
-		}
-		sort.Strings(res.DLPKinds)
-		res.Grade = GradeFor(res.DLPKinds)
-		sum.Results = append(sum.Results, res)
-		sum.Audited++
 	}
+	results := make([]AuditResult, len(todo))
+	jobs := make(chan int)
+	workers := len(todo)
+	if workers > maxProbeWorkers {
+		workers = maxProbeWorkers
+	}
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobs {
+				results[j] = probeOne(ctx, client, todo[j])
+			}
+		}()
+	}
+	for j := range todo {
+		jobs <- j
+	}
+	close(jobs)
+	wg.Wait()
+	return results
+}
+
+// probeOne is one bounded, read-only posture probe.
+func probeOne(ctx context.Context, client *http.Client, svc Service) AuditResult {
+	res := AuditResult{ServiceID: svc.ID, Name: svc.Name, Endpoint: svc.Endpoint}
+	reqCtx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, svc.Endpoint, nil)
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "Sift-fleet-audit/1.0")
+	resp, err := client.Do(req) // #nosec G704 -- operator-configured fleet endpoint.
+	if err != nil {
+		res.Error = "unreachable: " + err.Error()
+		return res
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, bankdlp.MaxScanBytes))
+	_ = resp.Body.Close()
+
+	// A service that refuses GET still yields its status, TLS and header
+	// posture through HEAD; the grade stays empty because no body was read.
+	if resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotImplemented {
+		head, err := http.NewRequestWithContext(reqCtx, http.MethodHead, svc.Endpoint, nil)
+		if err == nil {
+			head.Header.Set("User-Agent", "Sift-fleet-audit/1.0")
+			if hresp, herr := client.Do(head); herr == nil { // #nosec G704 -- same endpoint.
+				_ = hresp.Body.Close()
+				res.Reachable = true
+				res.HTTPStatus = hresp.StatusCode
+				captureTransport(&res, hresp)
+				res.Error = fmt.Sprintf("GET refused (%d); HEAD probe only", resp.StatusCode)
+				return res
+			}
+		}
+	}
+
+	res.Reachable = true
+	res.HTTPStatus = resp.StatusCode
+	captureTransport(&res, resp)
+	rep := bankdlp.Scan(body)
+	res.DLPMatches = len(rep.Matches)
+	for _, k := range rep.Kinds() {
+		res.DLPKinds = append(res.DLPKinds, string(k))
+	}
+	sort.Strings(res.DLPKinds)
+	res.Grade = GradeFor(res.DLPKinds)
+	return res
+}
+
+// captureTransport records the TLS and header evidence of a response.
+func captureTransport(res *AuditResult, resp *http.Response) {
+	if resp.TLS != nil {
+		res.TLSVersion = tls.VersionName(resp.TLS.Version)
+		res.TLSCipher = tls.CipherSuiteName(resp.TLS.CipherSuite)
+	}
+	res.SecurityHeaders, res.MissingHeaders = securityHeaders(resp.Header, resp.TLS != nil)
+	res.ShieldHeader = strings.TrimSpace(resp.Header.Get("X-Sift-Shield-Id"))
+}
+
+// Audit performs one bounded read-only probe per configured service and scans
+// the bodies for cardholder and national-PII leakage.
+func Audit(ctx context.Context, client *http.Client, reg []Service) AuditSummary {
+	sum := AuditSummary{StartedAt: time.Now().UTC().Format(time.RFC3339)}
+	sum.Results = ProbeAll(ctx, client, reg)
+	// Audited counts services that actually answered; a configured but
+	// unreachable service stays in Results (with its error) and is neither
+	// audited nor skipped. Skipped is the unconfigured remainder.
+	for _, r := range sum.Results {
+		if r.Reachable {
+			sum.Audited++
+		}
+	}
+	sum.Skipped = len(reg) - len(sum.Results)
 	sum.FinishedAt = time.Now().UTC().Format(time.RFC3339)
 	return sum
 }

@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 # yaml-language-server schema uses PackageLocale; the version manifest uses DefaultLocale.
 PackageIdentifier: asadbekabdulboqiyev.Sift
-PackageVersion: 2.2.0-complete
+PackageVersion: 2.3.0-sovereign-shield
 PackageLocale: en-US
 Publisher: Asadbek Abdulboqiyev
 Author: Asadbek Abdulboqiyev and contributors
@@ -28,6 +28,6 @@ ReleaseNotes: |
   installable offline support, WCAG-clean accessibility and cross-browser
   (Chromium/Firefox/WebKit) coverage. The release includes SPDX SBOMs and
   cosign-signed bundles.
-ReleaseNotesUrl: https://github.com/asadbekabdulboqiyev/Sift/releases/tag/v2.2.0-complete
+ReleaseNotesUrl: https://github.com/asadbekabdulboqiyev/Sift/releases/tag/v2.3.0-sovereign-shield
 ManifestType: defaultLocale
 ManifestVersion: 1.28.0

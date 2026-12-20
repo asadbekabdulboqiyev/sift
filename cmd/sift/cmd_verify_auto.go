@@ -36,6 +36,7 @@ type verifySummary struct {
 	compliance  string
 	fingerprint string
 	detail      string
+	lifecycle   string
 }
 
 func (s verifySummary) print() {
@@ -63,6 +64,9 @@ func (s verifySummary) print() {
 	}
 	if s.detail != "" {
 		fmt.Printf("  detail      %s\n", s.detail)
+	}
+	if s.lifecycle != "" {
+		fmt.Printf("  lifecycle   %s\n", s.lifecycle)
 	}
 	if s.reason != "" {
 		fmt.Printf("  reason      %s\n", s.reason)
@@ -106,6 +110,12 @@ func certSummary(path string, format string, c *certificate.Certificate, err err
 			s.grade = c.Assessment.Grade
 		}
 		s.compliance = complianceLine(c)
+		// The lifecycle badge is a warning, never a verdict change: an
+		// expired or revoked certificate is still cryptographically valid
+		// evidence, and the seal check above decides validity.
+		if lc := c.LifecycleAt(time.Now()); lc.Badge != certificate.LifecycleValid {
+			s.lifecycle = lc.Describe()
+		}
 	}
 	if err != nil {
 		s.reason = err.Error()

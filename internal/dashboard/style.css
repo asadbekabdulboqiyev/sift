@@ -2336,6 +2336,10 @@ kbd {
   color: var(--red);
   font-weight: 700;
 }
+.history-status-warn {
+  color: var(--yellow);
+  font-weight: 700;
+}
 .history-revoked td {
   opacity: 0.85;
 }

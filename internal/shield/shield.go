@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/asadbekabdulboqiyev/sift/internal/alerting"
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp"
@@ -79,6 +80,13 @@ type Config struct {
 	BanCapacity       int             // bounded LRU of banned fingerprints, default 1024
 	BanTTL            time.Duration   // ban lifetime, default 15m
 	DisableDLP        bool            // turn off response DLP (bank traffic keeps it on)
+
+	// BanWebhook, when set (mirror mode), receives a signed BLOCK_CLIENT
+	// enforcement payload for every newly banned client, so the edge
+	// (Nginx/Envoy/WAF) can enforce the block. BanWebhookKey signs it and is
+	// required with BanWebhook.
+	BanWebhook    string
+	BanWebhookKey *attest.Keypair
 }
 
 // Counters is the telemetry snapshot served to the CISO console. It is a
@@ -175,6 +183,7 @@ type Gateway struct {
 	banOrder    *banLRU
 	banCapacity int
 	banTTL      time.Duration
+	banWebhook  *banWebhook
 
 	mirrorCh chan mirrorReq
 	// mirrorSlots is the bounded inspection semaphore: one token per queued
@@ -359,6 +368,14 @@ func New(cfg Config) (*Gateway, error) {
 			go g.mirrorWorker()
 		}
 	}
+	// Started last: nothing above can fail after this point, so the worker
+	// can never leak on an error return.
+	if strings.TrimSpace(cfg.BanWebhook) != "" {
+		if cfg.BanWebhookKey == nil {
+			return nil, errors.New("shield: ban webhook requires a signing key")
+		}
+		g.banWebhook = newBanWebhook(strings.TrimSpace(cfg.BanWebhook), cfg.BanWebhookKey, defaultBanWebhookQueue)
+	}
 	return g, nil
 }
 
@@ -433,6 +450,9 @@ func (g *Gateway) Close() error {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		// bounded wait: workers exit as soon as they observe the stop signal
+	}
+	if g.banWebhook != nil {
+		g.banWebhook.close()
 	}
 	if g.audit != nil {
 		return g.audit.Close()
@@ -559,6 +579,27 @@ func (g *Gateway) handleDetection(w http.ResponseWriter, r *http.Request, client
 }
 
 func (g *Gateway) proxy(w http.ResponseWriter, r *http.Request, body []byte) {
+	// WebSocket upgrades are tunneled (never buffered): the CSWSH Origin check
+	// and the burst window run before the 101 is relayed.
+	if isWebSocketUpgrade(r.Header) {
+		if err := g.checkWebSocketOrigin(r); err != nil {
+			g.threatsBlocked.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = fmt.Fprintf(w, `{"error":%q}`, "sift shield: "+err.Error())
+			return
+		}
+		if g.checkBurst(remoteIP(r.RemoteAddr), r.Method, r.URL.Path+":websocket") {
+			g.raceBurstsBlocked.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = fmt.Fprint(w, `{"error":"sift shield: websocket handshake burst exceeded"}`)
+			return
+		}
+		g.proxyWebSocket(w, r)
+		return
+	}
 	// Build the upstream URL by copying the configured base instead of
 	// formatting it to a string and letting net/http parse it again.
 	outURL := *g.upstream
@@ -885,9 +926,13 @@ func (g *Gateway) inspectMirrorReq(req mirrorReq) {
 }
 
 func (g *Gateway) handleMirrorDetection(req mirrorReq, rule, reason string) {
-	g.ban(req.client)
-	_ = reason
 	rec := g.sealReceipt(req.method, req.path, req.client, rule, req.body)
+	// ban reports whether this detection created a new ban window: only then
+	// is the enforcement payload dispatched (a client already banned would
+	// otherwise be re-announced on every concurrent detection).
+	if g.ban(req.client) {
+		g.dispatchBan(req.client, rule, rec.ReceiptID)
+	}
 	g.threatsBlocked.Add(1)
 	if rule == "race-burst" {
 		g.raceBurstsBlocked.Add(1)
@@ -973,9 +1018,11 @@ func (g *Gateway) isBanned(client string) bool {
 	return true
 }
 
-func (g *Gateway) ban(client string) {
+// ban records (or extends) a client ban. It reports true only when a new ban
+// window was created, so the enforcement dispatch happens once per ban.
+func (g *Gateway) ban(client string) bool {
 	if client == "" {
-		return
+		return false
 	}
 	now := time.Now()
 	g.banMu.Lock()
@@ -983,7 +1030,7 @@ func (g *Gateway) ban(client string) {
 	if e, ok := g.banEntries[client]; ok {
 		e.until = now.Add(g.banTTL)
 		g.banOrder.moveToFront(e.elem)
-		return
+		return false
 	}
 	// evict if at capacity
 	for g.banOrder.size >= g.banCapacity && g.banOrder.tail != nil {
@@ -997,6 +1044,39 @@ func (g *Gateway) ban(client string) {
 	n := &banNode{key: client}
 	g.banOrder.pushFront(n)
 	g.banEntries[client] = &banEntry{until: now.Add(g.banTTL), elem: n}
+	return true
+}
+
+// dispatchBan hands a new ban to the edge webhook (when configured) and to the
+// SOC alerting dispatcher. Both are non-blocking; without configuration the
+// alerting call is a no-op.
+func (g *Gateway) dispatchBan(client, rule, receiptID string) {
+	p := BanPayload{
+		Version:    banPayloadVersion,
+		Action:     banActionBlockClient,
+		Client:     client,
+		Rule:       rule,
+		TTLSeconds: int(g.banTTL.Seconds()),
+		ReceiptID:  receiptID,
+		IssuedAt:   time.Now().UTC(),
+	}
+	if g.banWebhook != nil {
+		g.banWebhook.enqueue(p)
+	}
+	alerting.Enqueue(alerting.Event{
+		Kind:     alerting.KindShield,
+		Severity: alerting.SeverityCritical,
+		Title:    "Sift Shield banned a client",
+		Message:  fmt.Sprintf("mirror mode banned %s after %s; edge enforcement: %s", client, rule, p.Action),
+		At:       p.IssuedAt,
+		Fields: map[string]string{
+			"client":      client,
+			"rule":        rule,
+			"receipt_id":  receiptID,
+			"ttl_seconds": fmt.Sprintf("%d", p.TTLSeconds),
+			"action":      p.Action,
+		},
+	})
 }
 
 func (g *Gateway) removeBanLocked(key string, e *banEntry) {

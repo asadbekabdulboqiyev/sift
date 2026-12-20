@@ -176,6 +176,7 @@ export const STRINGS = {
     'cert.validity': 'Validity',
     'cert.inside': 'inside the signed period',
     'cert.expired': 'EXPIRED',
+    'cert.expiring': 'EXPIRING SOON',
     'cert.ends': 'ends',
     'cert.revocation': 'Revocation',
     'cert.revAttached': 'proof attached',

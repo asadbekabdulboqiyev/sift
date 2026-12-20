@@ -13,7 +13,6 @@ package dashboard
 // removal or re-ordering is detectable during verification.
 
 import (
-	"archive/zip"
 	"bytes"
 	"crypto/ed25519"
 	"encoding/hex"
@@ -415,44 +414,29 @@ func (s *Server) handleCertificateDownload(w http.ResponseWriter, r *http.Reques
 			writeCertificateJSONError(w, http.StatusInternalServerError, "unable to export the X.509 attestation")
 			return
 		}
-		certJSON, err := json.MarshalIndent(cert, "", "  ")
-		if err != nil {
-			writeCertificateJSONError(w, http.StatusInternalServerError, "unable to encode the certificate")
-			return
-		}
 		vcJSON, err := json.MarshalIndent(vc, "", "  ")
 		if err != nil {
 			writeCertificateJSONError(w, http.StatusInternalServerError, "unable to encode the credential")
 			return
 		}
-		var buf bytes.Buffer
-		zw := zip.NewWriter(&buf)
-		for _, entry := range []struct {
-			name string
-			data []byte
-		}{
-			{cert.CertificateID + ".json", certJSON},
-			{cert.CertificateID + ".pdf", pdf},
-			{cert.CertificateID + ".vc.json", vcJSON},
-			{cert.CertificateID + ".pem", pemBytes},
-		} {
-			f, zerr := zw.Create(entry.name)
-			if zerr != nil {
-				writeCertificateJSONError(w, http.StatusInternalServerError, "unable to build the evidence bundle")
-				return
-			}
-			if _, zerr := f.Write(entry.data); zerr != nil {
-				writeCertificateJSONError(w, http.StatusInternalServerError, "unable to build the evidence bundle")
-				return
-			}
-		}
-		if err := zw.Close(); err != nil {
+		st := dashboardCertificateRevocationStatus(cert)
+		zipBytes, err := certificate.BuildEvidenceBundle(certificate.EvidenceBundleInput{
+			Certificate: &cert,
+			PDF:         pdf,
+			VCJSON:      vcJSON,
+			X509PEM:     pemBytes,
+			Status:      st.Status,
+			RevokedAt:   st.RevokedAt,
+			Reason:      st.Reason,
+		})
+		if err != nil {
+			log.Printf("dashboard: build evidence bundle: %v", err)
 			writeCertificateJSONError(w, http.StatusInternalServerError, "unable to build the evidence bundle")
 			return
 		}
 		w.Header().Set("Content-Type", "application/zip")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+cert.CertificateID+`-evidence.zip"`)
-		_, _ = w.Write(buf.Bytes())
+		_, _ = w.Write(zipBytes)
 	default:
 		writeCertificateJSONError(w, http.StatusBadRequest, "format must be json, html, pdf, or bundle")
 	}
@@ -848,8 +832,9 @@ func verifyCertificateRevocation(cert *certificate.Certificate, p *revocation.Pr
 // from the artifact alone.
 type certificateRevocationStatus struct {
 	Revoked       bool
-	Status        string // "active" | "revoked" | "expired"
+	Status        string // "active" | "revoked" | "expired" | "expiring"
 	Expired       bool
+	ExpiringSoon  bool
 	ExpiresAt     string
 	Reason        string
 	RevokedAt     string
@@ -917,6 +902,11 @@ func dashboardCertificateRevocationStatus(cert certificate.Certificate) certific
 		if !st.Revoked && time.Now().After(expires) {
 			st.Expired = true
 			st.Status = "expired"
+		} else if !st.Revoked && time.Until(expires) <= certificate.ExpiringSoonWindow {
+			// <= 7 days: the certificate is still valid but the registry
+			// must warn before it silently dies.
+			st.ExpiringSoon = true
+			st.Status = "expiring"
 		}
 	}
 	return st

@@ -723,7 +723,7 @@ func cmdCertificateExport() {
 		out     string
 		keyPath string
 	)
-	fs.StringVar(&format, "format", "w3c-vc", "export format: w3c-vc (W3C Verifiable Credential 2.0) | x509-pem (RFC 5280 with the Sift OID extension)")
+	fs.StringVar(&format, "format", "w3c-vc", "export format: w3c-vc (W3C Verifiable Credential 2.0) | x509-pem (RFC 5280 with the Sift OID extension) | bundle (self-verifying evidence zip)")
 	fs.StringVar(&out, "out", "", "output file (default: stdout)")
 	fs.StringVar(&keyPath, "key", "", "signing key for the credential proof (default: the persistent certificate key)")
 	args := parseFlags(fs, os.Args[3:])
@@ -759,8 +759,39 @@ func cmdCertificateExport() {
 		if err == nil {
 			data, err = json.MarshalIndent(vc, "", "  ")
 		}
+	case "bundle", "evidence-bundle", "zip":
+		if out == "" {
+			fatal(fmt.Errorf("certificate export: --format bundle writes binary output; pass --out FILE.zip"))
+		}
+		if keyPath == "" {
+			keyPath = defaultCertificateKeyPath()
+		}
+		kp, _, kerr := attest.LoadOrCreateKeypairPEM(keyPath)
+		if kerr != nil {
+			fatal(fmt.Errorf("load signing key: %w", kerr))
+		}
+		var pdf, pemBytes, vcJSON []byte
+		pdf, err = certificate.RenderPDF(&cert)
+		if err == nil {
+			pemBytes, err = certificate.ExportX509PEM(&cert)
+		}
+		if err == nil {
+			var vc certificate.W3CVC
+			vc, err = certificate.ExportW3CVC(&cert, kp)
+			if err == nil {
+				vcJSON, err = json.MarshalIndent(vc, "", "  ")
+			}
+		}
+		if err == nil {
+			data, err = certificate.BuildEvidenceBundle(certificate.EvidenceBundleInput{
+				Certificate: &cert,
+				PDF:         pdf,
+				VCJSON:      vcJSON,
+				X509PEM:     pemBytes,
+			})
+		}
 	default:
-		fatal(fmt.Errorf("unknown --format %q (use w3c-vc or x509-pem)", format))
+		fatal(fmt.Errorf("unknown --format %q (use w3c-vc, x509-pem or bundle)", format))
 	}
 	if err != nil {
 		fatal(err)

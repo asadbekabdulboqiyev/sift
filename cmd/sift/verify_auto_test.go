@@ -228,3 +228,21 @@ func mustJSON(t *testing.T, v any) []byte {
 	}
 	return raw
 }
+
+// TestVerifyLifecycleBadge proves the verify summary surfaces the expiry
+// watchdog: a certificate 6 days into a 7-day validity is EXPIRING SOON,
+// while a comfortable validity stays quiet (VALID is the default, unprinted).
+func TestVerifyLifecycleBadge(t *testing.T) {
+	c, _ := autoCert(t)
+	c.Institutional = nil
+	c.ValidityPeriod = "7 days"
+	c.Assessment.SignedAt = time.Now().Add(-6 * 24 * time.Hour).UTC().Format(time.RFC3339)
+	s := certSummary("cert.json", "ss-cert", c, nil)
+	if !strings.Contains(s.lifecycle, "EXPIRING SOON") {
+		t.Fatalf("lifecycle = %q, want EXPIRING SOON", s.lifecycle)
+	}
+	c.ValidityPeriod = "90 days"
+	if s := certSummary("cert.json", "ss-cert", c, nil); s.lifecycle != "" {
+		t.Fatalf("lifecycle = %q, want no badge for a valid certificate", s.lifecycle)
+	}
+}

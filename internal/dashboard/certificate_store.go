@@ -567,6 +567,7 @@ type CertificateSummary struct {
 	Revoked                 bool   `json:"revoked"`
 	Status                  string `json:"status"`
 	Expired                 bool   `json:"expired,omitempty"`
+	ExpiringSoon            bool   `json:"expiring_soon,omitempty"`
 	ExpiresAt               string `json:"expires_at,omitempty"`
 	RevocationReason        string `json:"revocation_reason,omitempty"`
 	RevokedAt               string `json:"revoked_at,omitempty"`
@@ -595,6 +596,7 @@ func certStoreSummaries() []CertificateSummary {
 			Revoked:                 st.Revoked,
 			Status:                  st.Status,
 			Expired:                 st.Expired,
+			ExpiringSoon:            st.ExpiringSoon,
 			ExpiresAt:               st.ExpiresAt,
 			RevocationReason:        st.Reason,
 			RevokedAt:               st.RevokedAt,

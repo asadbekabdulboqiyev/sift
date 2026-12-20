@@ -797,12 +797,16 @@ function certLoadHistory() {
         var tdRisk = document.createElement('td'); tdRisk.textContent = (c.risk_score != null ? c.risk_score : '—') + '/100';
         var tdSigned = document.createElement('td'); tdSigned.textContent = c.signed_at || '';
         var tdStatus = document.createElement('td');
-        tdStatus.textContent = c.revoked ? 'REVOKED' : 'ACTIVE';
+        tdStatus.textContent = c.revoked ? 'REVOKED'
+          : (c.expired ? 'EXPIRED' : (c.expiring_soon ? 'EXPIRING SOON' : 'ACTIVE'));
         if (c.revoked) {
           tdStatus.className = 'history-status-bad';
           tr.classList.add('history-revoked');
           var why = [c.revocation_reason, c.revoked_at].filter(function(x) { return !!x; }).join(' \u00b7 ');
           if (why) tdStatus.title = why;
+        } else if (c.expiring_soon || c.expired) {
+          tdStatus.className = 'history-status-warn';
+          if (c.expires_at) tdStatus.title = 'Expires ' + c.expires_at;
         }
         var tdDl = document.createElement('td');
         ['json', 'html', 'pdf'].forEach(function(fmt) {
