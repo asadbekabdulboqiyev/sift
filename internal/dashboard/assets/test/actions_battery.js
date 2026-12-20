@@ -12,9 +12,7 @@
      - clampSlider clamps to the slider's min/max, keeps the slider's own
        value for NaN and returns the input when the slider is absent;
      - selectHasOption matches by value or text, and is false without a
-       select;
-     - syncStageChips marks exactly the chip matching the stage count
-       (default 8) and keeps aria-pressed in step.
+       select.
 
    Run: node internal/dashboard/assets/test/actions_battery.js
    ========================================================================== */
@@ -48,10 +46,6 @@ function makeChip(stages) {
 }
 
 var registry = {};
-var stageInput = makeInput({ value: '' });
-var stageChips = { children: [4, 8, 12, 16].map(makeChip), addEventListener: function () {} };
-registry.inpStages = stageInput;
-registry.stageChips = stageChips;
 
 var storage = {};
 var sandbox = {
@@ -79,7 +73,6 @@ var saveLastConfig = sandbox.saveLastConfig;
 var restoreLastConfig = sandbox.restoreLastConfig;
 var clampSlider = sandbox.clampSlider;
 var selectHasOption = sandbox.selectHasOption;
-var syncStageChips = sandbox.syncStageChips;
 
 // ------------------------------------------------------------- helpers
 var failures = 0;
@@ -127,7 +120,6 @@ registry.inpDuration = makeInput({ value: '1' });
 registry.rngDuration = makeInput({ value: '1', min: '1', max: '300' });
 registry.inpMethod = makeInput({ value: 'GET', options: [{ value: 'GET', text: 'GET' }, { value: 'POST', text: 'POST' }] });
 registry.inpInsecureSkipVerify = makeInput({ checked: false });
-registry.inpStages = stageInput;
 
 storage['ss_last_config'] = JSON.stringify({
   target_url: 'not a url',
@@ -136,7 +128,6 @@ storage['ss_last_config'] = JSON.stringify({
   method: 'DELETE',
   protocol: 'http',
   steps: [],
-  stages: 0,
   insecure_skip_verify: true
 });
 restoreLastConfig();
@@ -145,7 +136,6 @@ check(registry.inpUsers.value === '1', 'a string users is not applied');
 check(registry.inpDuration.value === '1', 'a negative duration is not applied');
 check(registry.inpMethod.value === 'GET', 'an unknown option is not selected');
 check(registry.inpInsecureSkipVerify.checked === true, 'a boolean insecure flag is applied');
-check(registry.inpStages.value === '', 'stages 0 is not applied');
 
 storage['ss_last_config'] = JSON.stringify({
   target_url: 'http://127.0.0.1:8095', users: 5, duration_seconds: 10, method: 'POST'
@@ -171,23 +161,6 @@ check(selectHasOption('inpMethod', 'POST') === true, 'matches by value');
 check(selectHasOption('inpMethod', 'POST') === true, 'matches by text too');
 check(selectHasOption('inpMethod', 'PUT') === false, 'unknown option is false');
 check(selectHasOption('missing', 'GET') === false, 'no select is false');
-
-// syncStageChips: default 8, then the chip matching the input.
-function activeChips() {
-  return stageChips.children.filter(function (c) { return c.active; })
-    .map(function (c) { return c.getAttribute('data-stages'); });
-}
-stageInput.value = '';
-syncStageChips();
-check(JSON.stringify(activeChips()) === JSON.stringify(['8']), 'empty input selects 8, got ' + JSON.stringify(activeChips()));
-stageInput.value = '12';
-syncStageChips();
-check(JSON.stringify(activeChips()) === JSON.stringify(['12']), 'input 12 selects 12');
-check(stageChips.children[2].getAttribute('aria-pressed') === 'true', 'aria-pressed follows');
-check(stageChips.children[1].getAttribute('aria-pressed') === 'false', 'inactive chip aria-pressed false');
-stageInput.value = 'oops';
-syncStageChips();
-check(JSON.stringify(activeChips()) === JSON.stringify(['8']), 'non-numeric input falls back to 8');
 
 if (failures) {
   console.error(failures + ' actions cases failed');

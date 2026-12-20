@@ -120,8 +120,7 @@ func TestStateJSBattery(t *testing.T) {
 // The config round-trip reads localStorage, which the browser shares with
 // anything else on the origin: saveLastConfig must store only the whitelisted
 // keys, and restoreLastConfig must ignore corrupt JSON and wrongly typed or
-// out-of-range values. clampSlider, selectHasOption and syncStageChips are
-// pinned too.
+// out-of-range values. clampSlider and selectHasOption are pinned too.
 func TestActionsJSBattery(t *testing.T) {
 	runJSBattery(t, "actions_battery.js", "ok: actions cases")
 }

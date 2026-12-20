@@ -152,8 +152,6 @@ el('hintUsers');
 el('hintDuration');
 el('inpProfile', { value: 'steady' });
 el('inpProtocol', { value: 'http' });
-el('fieldSteps');
-el('fieldStepDuration');
 el('fieldFindLimit');
 el('fieldInsecure');
 
@@ -162,14 +160,11 @@ check(registry.hintUsers.textContent === '50 users', 'users hint = ' + registry.
 check(registry.hintDuration.textContent === '1m 30s', 'duration hint = ' + registry.hintDuration.textContent);
 check(registry.rngUsers.value === 50, 'users slider follows the input');
 check(registry.rngDuration.value === 90, 'duration slider follows the input');
-check(registry.fieldSteps.hidden === true, 'staircase fields hidden for steady');
 check(registry.fieldInsecure.hidden === true, 'insecure hidden for http');
 
 registry.inpProfile.value = 'step';
 registry.inpProtocol.value = 'http3';
 updateFieldHints();
-check(registry.fieldSteps.hidden === false, 'staircase fields shown for step');
-check(registry.fieldStepDuration.hidden === false, 'step duration shown for step');
 check(registry.fieldFindLimit.hidden === false, 'find limit shown for step');
 check(registry.fieldInsecure.hidden === false, 'insecure shown for http3');
 

@@ -736,30 +736,9 @@
           <option value="step">step (staircase)</option>
         </select>
       </div>
-      <div class="field field-sm" id="fieldSteps" hidden>
-        <label class="field-label" for="inpSteps">Steps</label>
-        <input id="inpSteps" type="text" value="5,10,20,40" placeholder="5,10,20,40" title="Concurrent users per staircase stage (comma-separated)" aria-describedby="hintSteps">
-        <span class="field-hint" id="hintSteps">users per stage</span>
-      </div>
-      <div class="field field-sm" id="fieldStepDuration" hidden>
-        <label class="field-label" for="inpStepDuration">Stage length</label>
-        <input id="inpStepDuration" type="number" value="10" min="1" max="86400" title="Seconds each staircase stage is held">
-        <span class="field-hint">seconds</span>
-      </div>
       <div class="field field-sm" id="fieldFindLimit" hidden>
         <label class="field-label" for="inpFindLimit"><input id="inpFindLimit" type="checkbox"> Find limit automatically</label>
         <span class="field-hint">double the users from the Users field and stop at the first crash</span>
-        <div class="stages-pick" id="stagesPick">
-          <label class="field-label" for="inpStages">Stages</label>
-          <input id="inpStages" type="number" value="8" min="1" max="20" title="How many doubling stages find-limit runs">
-          <div class="stage-chips" id="stageChips" role="group" aria-label="Quick stage counts">
-            <button class="stage-chip" type="button" data-stages="4">4</button>
-            <button class="stage-chip" type="button" data-stages="6">6</button>
-            <button class="stage-chip active" type="button" data-stages="8" aria-pressed="true">8</button>
-            <button class="stage-chip" type="button" data-stages="10">10</button>
-            <button class="stage-chip" type="button" data-stages="12">12</button>
-          </div>
-        </div>
       </div>
       <div class="field">
         <label class="field-label" for="inpFingerprint">TLS Fingerprint</label>

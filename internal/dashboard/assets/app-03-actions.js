@@ -21,9 +21,6 @@ function collectConfig() {
     method: elementValue('inpMethod', 'GET') || 'GET',
     rate_limit: parseInt(elementValue('inpRate', '0'), 10) || 0,
     profile: elementValue('inpProfile', 'steady') || 'steady',
-    steps: elementValue('inpSteps', '').split(',').map(function(v) { return parseInt(v, 10); }).filter(function(n) { return n > 0; }),
-    step_duration: parseInt(elementValue('inpStepDuration', '10'), 10) || 10,
-    stages: parseInt(elementValue('inpStages', '8'), 10) || 8,
     find_limit: !!(document.getElementById('inpFindLimit') && document.getElementById('inpFindLimit').checked),
     tls_fingerprint: elementValue('inpFingerprint'),
     protocol: elementValue('inpProtocol') || '',
@@ -195,16 +192,6 @@ function restoreLastConfig() {
   if (typeof c.profile === 'string' && selectHasOption('inpProfile', c.profile)) {
     setVal('inpProfile', c.profile);
   }
-  if (Array.isArray(c.steps) && c.steps.length) {
-    setVal('inpSteps', c.steps.join(','));
-  }
-  if (typeof c.step_duration === 'number' && c.step_duration > 0) {
-    setVal('inpStepDuration', c.step_duration);
-  }
-  if (typeof c.stages === 'number' && c.stages > 0) {
-    setVal('inpStages', c.stages);
-    syncStageChips();
-  }
   var fl = document.getElementById('inpFindLimit');
   if (fl) fl.checked = !!c.find_limit;
   if (typeof c.tls_fingerprint === 'string' && selectHasOption('inpFingerprint', c.tls_fingerprint)) {
@@ -231,35 +218,6 @@ function selectHasOption(id, val) {
   return false;
 }
 
-/* ---- find-limit stages: number input + quick-pick chips ----
-   The stage count is optional (8 by default); the chips are a checklist of
-   common counts that lift when selected, so the operator never has to type. */
-var _stagesInput = document.getElementById('inpStages');
-var _stageChips = document.getElementById('stageChips');
-
-function syncStageChips() {
-  if (!_stageChips || !_stagesInput) return;
-  var v = String(parseInt(_stagesInput.value, 10) || 8);
-  Array.prototype.forEach.call(_stageChips.children, function(chip) {
-    var on = chip.getAttribute('data-stages') === v;
-    chip.classList.toggle('active', on);
-    chip.setAttribute('aria-pressed', on ? 'true' : 'false');
-  });
-}
-if (_stageChips && _stagesInput) {
-  _stageChips.addEventListener('click', function(ev) {
-    var chip = ev.target;
-    while (chip && chip !== _stageChips && !chip.classList.contains('stage-chip')) {
-      chip = chip.parentNode;
-    }
-    if (!chip || chip === _stageChips) return;
-    _stagesInput.value = chip.getAttribute('data-stages');
-    syncStageChips();
-  });
-  _stagesInput.addEventListener('input', syncStageChips);
-  syncStageChips();
-}
-
 /* --------------------------------------------------------------------------
    Operator runner tools: CLI preview + direct report export.
    The preview is derived from the same collectConfig() the start button uses,
@@ -284,13 +242,8 @@ function cliCommand() {
   if (c.tls_fingerprint) parts.push('--tls-fingerprint', c.tls_fingerprint);
   if (c.protocol === 'http3') parts.push('--http3');
   if (c.insecure_skip_verify) parts.push('--insecure-skip-verify');
-  if (c.profile === 'step' && c.steps && c.steps.length) {
-    parts.push('--steps', c.steps.join(','));
-    parts.push('--step-duration', String(c.step_duration));
-  }
   if (c.find_limit) {
     parts.push('--find-limit');
-    parts.push('--stages', String(c.stages));
   }
   return parts.join(' ');
 }

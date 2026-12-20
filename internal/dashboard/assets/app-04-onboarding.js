@@ -218,10 +218,10 @@ function updateFieldHints() {
   setHint('hintDuration', fmtDurationHint(document.getElementById('inpDuration').value));
   syncSliderFromInput('inpUsers', 'rngUsers', null, fmtUsersHint);
   syncSliderFromInput('inpDuration', 'rngDuration', null, fmtDurationHint);
-  // The staircase plan only applies to the step profile.
+  // Find-limit only applies to the step profile.
   var prof = document.getElementById('inpProfile');
   var isStep = !!prof && prof.value === 'step';
-  ['fieldSteps', 'fieldStepDuration', 'fieldFindLimit'].forEach(function(id) {
+  ['fieldFindLimit'].forEach(function(id) {
     var el = document.getElementById(id);
     if (el) el.hidden = !isStep;
   });
