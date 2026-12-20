@@ -5,6 +5,58 @@ All notable changes to Sift are documented here. This file follows
 versioning. Entries are taken from git tags and commit history; nothing here is
 a promise of future work.
 
+## [2.0.0-sovereign-gold] - 2026-12-20
+
+The gold release: the ten-cycle hardening program on top of
+2.0.0-sovereign. No new product features - precision, throughput,
+resilience, fuzzing and traceability only.
+
+### Hardened
+
+- **Scanner precision (cycle 1).** bola ignores public/static endpoints and
+  requires the A-visible-to-B-but-not-unauthenticated differential; bankdlp
+  requires Luhn plus a brand-valid BIN/length or card context and rejects
+  identifier-labelled, UUID-fragment and glued digit runs, with real
+  calendar dates for PINFL; graphql confirms introspection metadata and
+  separate alias results; fapi only accepts forged tokens that return a real
+  resource body; wssec separates public FX broadcasts from CSWSH leakage;
+  bizlogic rejects 2xx rejection bodies and requires state deltas.
+- **Throughput and zero-copy (cycle 2).** Pooled engine requests with a
+  bounded URL cache, zero-copy shield/DLP inspection, and cache-line-sharded
+  metrics counters. Measured: bankdlp 106.6 -> 117.7 MB/s with 84% fewer
+  allocations, shield 55.5 KB -> 18.6 KB per request, metric recording
+  126 -> 64 ns under 256 workers.
+- **Shield flood hardening (cycle 3).** O(1) mirror load shedding with
+  `mirror_shed`, hard caps on the ban LRU and burst tracker (4096 entries,
+  deterministic FIFO eviction), hardened server/transport timeouts,
+  concurrent-safe Close, and a flood/chaos test suite.
+- **Parser fuzzing (cycles 4 and 8).** Native fuzz targets with hostile seed
+  corpora for iso8583, SOAP/WSDL, GraphQL responses, JWT segments, RFC 6455
+  frames, certificate JSON/PDF `/ByteRange` and LDAP BER; short fuzz
+  campaigns ran clean.
+- **Cryptographic edge cases (cycle 4/9).** The v6 sheet is stressed with
+  160 findings, long Unicode/URL strings, expired and future windows and a
+  rotated-key chain. The stress fixtures exposed a real Go/JS divergence:
+  the JS verifier checked the institutional Merkle root against the attested
+  evidence while Go did not. Go now performs the same check, and the
+  Go/JS/Python boundaries are gated in `scripts/verify-cert-parity.sh`.
+- **HA chaos (cycles 5 and 6).** SIEM disk-spool replay across mid-run and
+  mid-replay disconnects, shared-latch outage/propagation/coalescing tests,
+  S3 disconnect-and-recover storage tests, and adversary containment
+  (cyclic links, redirect loops, cancellation storms, determinism, no
+  destructive mutations).
+- **Traceability (cycle 9).** `docs/COMPLIANCE_TRACEABILITY.md` maps ISO/IEC
+  27001:2022, PCI DSS v4.0, OWASP ASVS 4.0, SOC 2 Type II and O'RQ-547
+  controls to packages and automated tests.
+- **UI micro-polish (cycles 7 and 10).** Full Playwright matrix re-run:
+  both roles x both themes x two viewports, including the topology
+  inspector, role picker, emergency stop/reset and the /verify portal.
+
+### Changed
+
+- Version `2.0.0-sovereign-gold` across `VERSION`, the README badge, the
+  winget manifests, the coordinator and the demo script.
+
 ## [2.0.0-sovereign] - 2026-12-20
 
 The sovereign release: Sift now turns every finding into protection and a fix.

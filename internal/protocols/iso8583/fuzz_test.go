@@ -57,6 +57,19 @@ func FuzzUnmarshal(f *testing.F) {
 		b, _ := Marshal(m, spec)
 		return append(b, 0x00)
 	}())
+	// Malformed bitmap: every bit set but only a handful of payload bytes.
+	f.Add(append([]byte("0200"), bytesRepeat(0xFF, 8)...))
+	// Truncated length prefix on an LLVAR field.
+	f.Add(func() []byte {
+		b := []byte("0200")
+		b = appendU64(b, 1<<uint(64-2)) // DE2 present
+		b = append(b, '9')              // only one length digit
+		return b
+	}())
+	// Invalid BCD nibble in a fixed field.
+	f.Add([]byte("0200\x00\x00\x00\x00\x00\x00\x00\x40\xfa\xfa\xfa"))
+	// Non-numeric MTI.
+	f.Add([]byte("ABCD\x00\x00\x00\x00\x00\x00\x00\x00"))
 
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		msg, err := Unmarshal(raw, spec)

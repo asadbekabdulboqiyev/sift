@@ -197,6 +197,46 @@ else
   sed 's/^/       /' "$work/fuzz.txt" | head -n 12
 fi
 
+# 6. Institutional-scale stress: 150+ findings, long Unicode/URL strings,
+#    expired/future validity windows, a rotated-key chain and one certificate
+#    whose Merkle root does not reproduce its evidence. Go and JS must agree
+#    case by case.
+expect_stress() {
+  local file="$1" want="$2" got
+  got=$(grep "^${file} " "$work/go-stress.txt" | awk '{print $2}')
+  if [[ "$got" == "$want" ]]; then ok "stress ${file}: ${want}"; else bad "stress ${file}: want ${want}, got ${got:-nothing}"; fi
+}
+stress_dir="$work/stress"
+if go run "$tool" stress "$stress_dir" >/dev/null 2>&1 && [[ -d "$stress_dir" ]]; then
+  go run "$tool" verify "$stress_dir"/*.json >"$work/go-stress.txt" 2>"$work/go-stress.err"
+  node "$cli" "$stress_dir"/*.json >"$work/js-stress.txt" 2>"$work/js-stress.err"
+  grep -E '^stress-[0-9]+\.json (PASS|FAIL)$' "$work/js-stress.txt" >"$work/js-stress-v.txt" || true
+  if diff -u "$work/go-stress.txt" "$work/js-stress-v.txt" >"$work/stress-diff.txt"; then
+    ok "stress: Go and JS agree on $(wc -l < "$work/go-stress.txt" | tr -d ' ') institutional-scale certificates"
+  else
+    bad "stress verdicts differ:"
+    sed 's/^/       /' "$work/stress-diff.txt"
+  fi
+  expect_stress stress-001.json PASS
+  expect_stress stress-002.json PASS
+  expect_stress stress-003.json PASS
+  expect_stress stress-004.json FAIL
+else
+  bad "stress fixture generation failed"
+fi
+
+# 6b. The Python standalone verifier speaks the evidence-bundle format, not
+#     ss-cert. Handed a certificate it must fail closed: never a false PASS.
+if command -v python3 >/dev/null 2>&1 && [[ -f "$stress_dir/stress-001.json" ]]; then
+  py_out=$(python3 verify/standalone/sift_verify.py --bundle "$stress_dir/stress-001.json" --json 2>/dev/null)
+  py_code=$?
+  if [[ "$py_code" -ne 0 && "$py_out" != *'"valid": true'* ]]; then
+    ok "python standalone: refuses an ss-cert certificate (exit $py_code, no false PASS)"
+  else
+    bad "python standalone accepted a certificate: exit=$py_code out=$py_out"
+  fi
+fi
+
 if [[ "$failed" -ne 0 ]]; then
   echo "verify-cert-parity: FAILED ($failed case(s))"
   exit 1

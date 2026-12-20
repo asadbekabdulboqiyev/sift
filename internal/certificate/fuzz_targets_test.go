@@ -94,6 +94,13 @@ func FuzzVerifyPDF(f *testing.F) {
 		[]byte(pdfCertMarkerPrefix + "e30=" + pdfCertMarkerSuffix), // base64("{}")
 		[]byte("%PDF-1.4\n" + pdfCertMarkerPrefix + "eyJzY2hlbWFfdmVyc2lvbiI6InNpZnQuY2VydGlmaWNhdGUvdjIifQ==" + pdfCertMarkerSuffix),
 		[]byte(pdfCertMarkerPrefix), // unterminated marker
+		// Corrupt /ByteRange: a PDF signature whose byte range points past the
+		// file, is negative, or overlaps.
+		[]byte("%PDF-1.4\n1 0 obj\n<< /Type /Sig /ByteRange [0 999999999 0 0] /Contents <00> >>\nendobj\n%%EOF"),
+		[]byte("%PDF-1.4\n1 0 obj\n<< /Type /Sig /ByteRange [-1 -2 -3 -4] /Contents <ff> >>\nendobj\n%%EOF"),
+		[]byte("%PDF-1.4\n1 0 obj\n<< /Type /Sig /ByteRange [0 10 5 10] /Contents <00ff> >>\nendobj\n%%EOF"),
+		// ASN.1 DER junk in the signature contents.
+		[]byte("%PDF-1.4\n" + pdfCertMarkerPrefix + "e30=" + pdfCertMarkerSuffix + "\n%\x30\x82\xff\xff\x02\x01"),
 	}
 	for _, s := range seeds {
 		f.Add(s)
@@ -106,5 +113,6 @@ func FuzzVerifyPDF(f *testing.F) {
 		// The result is irrelevant: the contract is "no panic".
 		_, _ = VerifyPDF(data, nil, false)
 		_, _ = VerifyPDF(data, nil, true)
+		_, _, _, _ = pdfSignatureByteRange(data)
 	})
 }

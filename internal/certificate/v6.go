@@ -394,6 +394,19 @@ func verifyV6(c *Certificate, pub ed25519.PublicKey, sig []byte) error {
 	if err := ValidateInstitutional(c.Institutional); err != nil {
 		return err
 	}
+	// The institutional Merkle root binds the attested evidence: it is part
+	// of the signed payload, so a root that does not reproduce assessment +
+	// findings means the certificate's evidence binding is broken. The JS
+	// verifier has always checked this; Go must agree.
+	if inst := c.Institutional; inst != nil && strings.TrimSpace(inst.MerkleRoot) != "" {
+		want, err := EvidenceMerkleRoot(c.Assessment)
+		if err != nil {
+			return fmt.Errorf("certificate: recompute the Merkle root: %w", err)
+		}
+		if !strings.EqualFold(strings.TrimSpace(inst.MerkleRoot), want) {
+			return fmt.Errorf("certificate: the institutional Merkle root does not reproduce the attested evidence")
+		}
+	}
 	if strings.TrimSpace(c.HTML) == "" {
 		return fmt.Errorf("certificate: a %s certificate must carry its rendered document", VersionV6)
 	}

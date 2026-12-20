@@ -181,6 +181,8 @@ func main() {
 		os.Exit(2)
 	}
 	switch os.Args[1] {
+	case "stress":
+		writeStressFixtures(os.Args[2])
 	case "gen":
 		dir := os.Args[2]
 		if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -743,4 +745,141 @@ func main() {
 		fmt.Fprintln(os.Stderr, "unknown subcommand", os.Args[1])
 		os.Exit(2)
 	}
+}
+
+// --- stress fixtures -------------------------------------------------------
+//
+// stress produces certificates at institutional scale: 150+ findings, long
+// Unicode/URL strings, expired and future validity windows, and a two-step key
+// rotation chain. scripts/verify-cert-parity.sh feeds them to both the Go and
+// the JavaScript verifier and requires identical verdicts.
+
+func stressFindings(n int) []certificate.Finding {
+	title := "Ҳисоб-китобдаги заифлик: 日本語のテスト 💳 Ünïcödé — O'zbekiston bank API"
+	out := make([]certificate.Finding, 0, n)
+	for i := 0; i < n; i++ {
+		sev := []string{"critical", "high", "medium", "low", "info"}[i%5]
+		out = append(out, certificate.Finding{
+			ID:          fmt.Sprintf("STRESS-%03d", i),
+			Severity:    sev,
+			Title:       fmt.Sprintf("[%s] %s #%d", strings.ToUpper(sev), title, i),
+			Evidence:    fmt.Sprintf("response contained %d bytes; header value %q", 1024+i, strings.Repeat("ev-", 30)),
+			URL:         fmt.Sprintf("https://bank.example/api/v1/accounts/%d/statements?from=2026-01-01&to=2026-12-31&currency=UZS&trace=%s", i, strings.Repeat("ab", 40)),
+			Category:    "stress",
+			Impact:      "long impact statement that must wrap: " + strings.Repeat("impact ", 10),
+			CWE:         fmt.Sprintf("CWE-%d", 20+i%80),
+			Confidence:  []string{"verified", "heuristic", "unchecked"}[i%3],
+			Remediation: "apply the documented fix: " + strings.Repeat("remediate ", 8),
+			References:  []string{"https://owasp.org/www-project-top-ten/", "https://cwe.mitre.org/data/definitions/89.html"},
+		})
+	}
+	return out
+}
+
+func stressAssessment(n int, started, ended string) certificate.Assessment {
+	f := stressFindings(n)
+	counts := certificate.Counts{}
+	for _, x := range f {
+		switch x.Severity {
+		case "critical":
+			counts.Critical++
+		case "high":
+			counts.High++
+		case "medium":
+			counts.Medium++
+		case "low":
+			counts.Low++
+		case "info":
+			counts.Info++
+		}
+	}
+	st, _ := time.Parse(time.RFC3339, started)
+	en, _ := time.Parse(time.RFC3339, ended)
+	return certificate.Assessment{
+		Target: "https://bank.example/" + strings.Repeat("segment/", 10), Scope: "all authenticated banking APIs",
+		Started: started, Ended: ended, Duration: en.Sub(st).String(),
+		RiskScore: 91, Grade: "F", Verdict: "CRITICAL RISK -- immediate remediation required",
+		Counts: counts, Findings: f, SignedAt: ended, Issuer: "Sift Security Lab -- Asadbek Abdulboqiyev",
+		Covered: []string{"tech", "ports", "subdomains", "crawl", "headers", "tls", "waf", "load_test", "vulns", "owasp", "compliance"},
+	}
+}
+
+func stressInstitutional(notBefore, notAfter, keyID string) certificate.Institutional {
+	return certificate.Institutional{
+		SerialNumber: "22927e63-cfae-5bc5-816f-a33cb5e142cc",
+		IssuerDN:     certificate.IssuerDN{CN: "Sift Security Lab", O: "Sift Evidence Protocol", OU: "Assurance", C: "UZ"},
+		SubjectURI:   "https://bank.example/" + strings.Repeat("segment/", 10),
+		ResolvedIP:   "203.0.113.7", TLSFingerprint: strings.Repeat("cd", 32),
+		NotBefore: notBefore, NotAfter: notAfter, Mode: certificate.ModeLoadPentest,
+		AssuranceGrade: "F",
+		ComplianceMatrix: []certificate.ControlStatus{
+			{Framework: "ISO/IEC 27001:2022", ID: "A.8.25", Title: "Secure development life cycle", Status: "PASS"},
+			{Framework: "PCI-DSS v4.0", ID: "6.2.4", Title: "Software engineering techniques", Status: "FAIL"},
+			{Framework: "OWASP ASVS 4.0", ID: "V1.2.3", Title: "Input validation", Status: "NOT_TESTED"},
+			{Framework: "SOC 2 Type II", ID: "CC7.1", Title: "Configuration change detection", Status: "PASS"},
+			{Framework: "O'RQ-547", ID: "3.4", Title: "Cardholder data protection", Status: "FAIL"},
+		},
+		QuorumSignoffs: []certificate.OfficerSignoff{
+			{Officer: "alice", KeyID: keyID, SignedAt: notBefore},
+			{Officer: "bob", KeyID: strings.Repeat("bd", 32), SignedAt: notBefore},
+		},
+	}
+}
+
+// writeStressFixtures writes stress-001..003.json: an expired-window report
+// with 160 findings, a future-window report with 155 findings, and the same
+// chain continued under a rotated key.
+func writeStressFixtures(dir string) {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		panic(err)
+	}
+	kp1 := fixedKeypair(0x21)
+	kp2 := fixedKeypair(0x22)
+
+	c1, err := certificate.IssueV6(kp1,
+		stressAssessment(160, "2026-12-19T15:00:00Z", "2026-12-19T16:02:03.5Z"),
+		"", "stress-1", stressInstitutional("2024-01-01T00:00:00Z", "2024-06-01T00:00:00Z", strings.Repeat("ab", 32)))
+	if err != nil {
+		panic(err)
+	}
+	save(filepath.Join(dir, "stress-001.json"), *c1)
+
+	h1, err := certificate.CertificateHash(c1)
+	if err != nil {
+		panic(err)
+	}
+	c2, err := certificate.IssueV6(kp2,
+		stressAssessment(155, "2026-12-20T15:00:00Z", "2026-12-20T16:02:03.5Z"),
+		h1, "stress-2", stressInstitutional("2030-01-01T00:00:00Z", "2030-06-01T00:00:00Z", strings.Repeat("ce", 32)))
+	if err != nil {
+		panic(err)
+	}
+	save(filepath.Join(dir, "stress-002.json"), *c2)
+
+	h2, err := certificate.CertificateHash(c2)
+	if err != nil {
+		panic(err)
+	}
+	c3, err := certificate.IssueV6(kp1,
+		stressAssessment(150, "2026-12-21T15:00:00Z", "2026-12-21T16:02:03.5Z"),
+		h2, "stress-3", stressInstitutional("2026-01-01T00:00:00Z", "2027-06-01T00:00:00Z", strings.Repeat("ab", 32)))
+	if err != nil {
+		panic(err)
+	}
+	save(filepath.Join(dir, "stress-003.json"), *c3)
+
+	// stress-004 is correctly signed but carries a Merkle root that does not
+	// reproduce its evidence: both verifiers must reject it.
+	c4, err := certificate.IssueV6(kp1,
+		stressAssessment(150, "2026-12-22T15:00:00Z", "2026-12-22T16:02:03.5Z"),
+		"", "stress-4", func() certificate.Institutional {
+			inst := stressInstitutional("2026-01-01T00:00:00Z", "2027-06-01T00:00:00Z", strings.Repeat("ab", 32))
+			inst.MerkleRoot = strings.Repeat("ef", 32)
+			return inst
+		}())
+	if err != nil {
+		panic(err)
+	}
+	save(filepath.Join(dir, "stress-004.json"), *c4)
+	fmt.Println("wrote stress fixtures to", dir)
 }
