@@ -52,6 +52,13 @@ func readBodyPooled(r io.Reader, hint int) (*ReusableBuffer, error) {
 		if total >= bodyReadLimit {
 			break
 		}
+		// Content-Length is known and satisfied: the next read would only
+		// return EOF. Skipping it removes one syscall per response (the
+		// body is bounded by its declared length, so nothing is left
+		// unread and the keep-alive connection stays reusable).
+		if hint > 0 && total >= hint {
+			break
+		}
 	}
 	rb.buf = buf
 	return rb, nil
