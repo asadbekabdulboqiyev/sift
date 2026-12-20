@@ -12,7 +12,7 @@
 
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
-import { verifyCertificate, signedPayload } from './certificate.mjs';
+import { verifyCertificate, signedPayload, checkStatusList } from './certificate.mjs';
 import { checkAttachedRevocation, marshalRevocationStatement, parseRevocationStatement } from './revocation.mjs';
 import { marshalIssuerStatement, issuerDigest } from './issuer.mjs';
 
@@ -24,6 +24,15 @@ import { parseRFC3339Nano } from './certificate.mjs';
 import { parseTranslogBundle, verifyTranslogBundle, parseConsistency, verifyConsistencyDocument } from './translog.mjs';
 
 const args = process.argv.slice(2);
+if (args[0] === '--status-list') {
+  // Prints the same line as `cert-tools.go status`: <name> REVOKED|ACTIVE|ERROR.
+  const cert = JSON.parse(readFileSync(args[1], 'utf8'));
+  const list = JSON.parse(readFileSync(args[2], 'utf8'));
+  const r = await checkStatusList(cert, list);
+  const verdict = r.error ? `ERROR ${r.error}` : `${r.revoked ? 'REVOKED' : 'ACTIVE'} ${r.issuedAt}`;
+  console.log(`${basename(args[1])} ${verdict}`);
+  process.exit(0);
+}
 if (args[0] === '--chain') {
   const chain = JSON.parse(readFileSync(args[1], 'utf8')).map(parseIssuerStatement);
   let verdict = 'VALID';

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# verify-cert-parity.sh — prove that the JavaScript certificate verifier and the
-# Go verifier agree, byte for byte and case by case.
+# verify-cert-parity.sh — prove that the JavaScript and Python certificate
+# verifiers and the Go verifier agree, byte for byte and case by case.
 #
 # The Go side is the reference (internal/certificate); the JavaScript side is
 # web/trust-portal/certificate.mjs, an independent re-implementation of the
@@ -227,16 +227,53 @@ else
   bad "stress fixture generation failed"
 fi
 
-# 6b. The Python standalone verifier speaks the evidence-bundle format, not
-#     ss-cert. Handed a certificate it must fail closed: never a false PASS.
-if command -v python3 >/dev/null 2>&1 && [[ -f "$stress_dir/stress-001.json" ]]; then
-  for cert in stress-001.json stress-005-cosigned.json; do
-    py_out=$(python3 verify/standalone/sift_verify.py --bundle "$stress_dir/$cert" --json 2>/dev/null)
-    py_code=$?
-    if [[ "$py_code" -ne 0 && "$py_out" != *'"valid": true'* ]]; then
-      ok "python standalone: refuses ${cert} (exit $py_code, no false PASS)"
+# 6a. Revocation status list (CRL): the Go and JS verifiers must agree on
+#     REVOKED and ACTIVE for a signed list, and on a non-matching issuer.
+if [[ -f "$stress_dir/stress-001.json" ]]; then
+  go run "$tool" crl "$stress_dir/stress-001.json" "$work/crl-revoked.json" revoked >/dev/null 2>&1
+  go run "$tool" crl "$stress_dir/stress-001.json" "$work/crl-active.json" active >/dev/null 2>&1
+  for crl in crl-revoked crl-active; do
+    go_s=$(go run "$tool" status "$stress_dir/stress-001.json" "$work/$crl.json" 2>/dev/null)
+    js_s=$(node "$cli" --status-list "$stress_dir/stress-001.json" "$work/$crl.json" 2>/dev/null)
+    if [[ -n "$go_s" && "$go_s" == "$js_s" ]]; then
+      ok "status list $crl: ${go_s#* }"
     else
-      bad "python standalone accepted ${cert}: exit=$py_code out=$py_out"
+      bad "status list $crl differs: go='$go_s' js='$js_s'"
+    fi
+  done
+  # A tampered list is refused by both.
+  python3 - "$work/crl-revoked.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p))
+d["revoked"] = list(reversed(d["revoked"])) if len(d["revoked"]) > 1 else ["ss-cert-injected"]
+json.dump(d, open(p.replace(".json", "-tampered.json"), "w"))
+PY
+  go_s=$(go run "$tool" status "$stress_dir/stress-001.json" "$work/crl-revoked-tampered.json" 2>/dev/null)
+  js_s=$(node "$cli" --status-list "$stress_dir/stress-001.json" "$work/crl-revoked-tampered.json" 2>/dev/null)
+  # Both must refuse; the exact error wording may differ per implementation.
+  if [[ "$go_s" == *" ERROR "* && "$js_s" == *" ERROR "* ]]; then
+    ok "tampered status list: both verifiers refuse"
+  else
+    bad "tampered status list differs: go='$go_s' js='$js_s'"
+  fi
+fi
+
+# 6b. Three-way parity: the Python standalone verifier must reach the same
+#     verdict as Go and JS on every stress certificate (expired windows are
+#     non-failing in all three, exactly like the Go verifier).
+if command -v python3 >/dev/null 2>&1 && [[ -f "$stress_dir/stress-001.json" ]]; then
+  for f in "$stress_dir"/*.json; do
+    cert=$(basename "$f")
+    want=$(grep "^${cert} " "$work/go-stress.txt" | awk '{print $2}')
+    python3 verify/standalone/sift_verify.py --certificate "$f" >/dev/null 2>&1
+    py_code=$?
+    got=PASS
+    [[ "$py_code" -ne 0 ]] && got=FAIL
+    if [[ -n "$want" && "$got" == "$want" ]]; then
+      ok "python ${cert}: ${got} (3-way parity)"
+    else
+      bad "python ${cert}: want ${want:-?}, got ${got} (exit $py_code)"
     fi
   done
 fi
@@ -245,5 +282,5 @@ if [[ "$failed" -ne 0 ]]; then
   echo "verify-cert-parity: FAILED ($failed case(s))"
   exit 1
 fi
-echo "verify-cert-parity: OK — the Go and JavaScript certificate verifiers agree"
+echo "verify-cert-parity: OK — the Go, JavaScript and Python verifiers agree"
 echo "                    on every case, including the HTML renderer."

@@ -268,3 +268,71 @@ func TestV6StressKeyRotationChain(t *testing.T) {
 		t.Fatal("a tampered ancestor still chained")
 	}
 }
+
+// TestV6CoSignedPDFRendersAttestations proves the dual-officer table is drawn
+// inside the frame with no truncation, and that the resulting signed PDF still
+// passes PKCS#7 /ByteRange verification.
+func TestV6CoSignedPDFRendersAttestations(t *testing.T) {
+	issuer, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	officer, err := attest.GenerateKeypair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := stressAssessment(150, "2026-12-20T15:00:00Z", "2026-12-20T16:00:00Z")
+	c, err := IssueV6(issuer, a, "", "cosign-pdf", stressInstitutional("2026-01-01T00:00:00Z", "2027-01-01T00:00:00Z", strings.Repeat("ab", 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Cosign(officer, c, "Officer Bob", "2026-12-20T17:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(c); err != nil {
+		t.Fatalf("Verify: %v", err)
+	}
+
+	pages, all := v6DrawnLines(t, c)
+	for pi, page := range pages {
+		for _, draw := range page {
+			x := draw[0].(float64)
+			y := draw[1].(float64)
+			text := draw[2].([2]any)[0].(string)
+			size := draw[2].([2]any)[1].(float64)
+			if y < 25 {
+				t.Errorf("page %d: baseline %.2f below the frame: %q", pi+1, y, text)
+			}
+			if right := x + v6TextWidth(text, size); right > pdfPageWidth-25 {
+				t.Errorf("page %d: text past the frame: %q", pi+1, text)
+			}
+		}
+	}
+	joined := strings.Join(all, "\n")
+	for _, want := range []string{"CO-SIGNING OFFICER ATTESTATIONS", "Officer Bob", "VERIFIED"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("co-signed sheet is missing %q", want)
+		}
+	}
+	for _, line := range all {
+		if strings.Contains(line, "…") || strings.Contains(line, "...") {
+			t.Errorf("a drawn line carries a truncation marker: %q", line)
+		}
+	}
+
+	// The signed PDF must still verify its /ByteRange after the layout grew.
+	raw, err := RenderPDF(c)
+	if err != nil {
+		t.Fatalf("RenderPDF: %v", err)
+	}
+	res, err := VerifyPDF(raw, nil, false)
+	if err != nil {
+		t.Fatalf("VerifyPDF: %v", err)
+	}
+	if !res.RenderedMatch || !res.ObjectsMatchCertificate {
+		t.Fatalf("signed PDF not bound: rendered=%v objects=%v", res.RenderedMatch, res.ObjectsMatchCertificate)
+	}
+	if res.Certificate == nil || len(res.Certificate.Cosignatures) != 1 {
+		t.Fatal("the embedded certificate lost its co-signature")
+	}
+}

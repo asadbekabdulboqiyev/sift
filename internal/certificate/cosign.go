@@ -98,3 +98,28 @@ func verifyCosignatures(c *Certificate) error {
 	}
 	return nil
 }
+
+// CosignatureVerified reports whether one attached co-signature is a valid
+// approval of this certificate: a well-formed Ed25519 signature by a key that
+// is not the primary signer's. The renderer prints this as the row status.
+func CosignatureVerified(c *Certificate, cs Cosignature) bool {
+	if c == nil {
+		return false
+	}
+	pub, err := hex.DecodeString(strings.TrimSpace(cs.PublicKey))
+	if err != nil || len(pub) != ed25519.PublicKeySize {
+		return false
+	}
+	sig, err := hex.DecodeString(strings.TrimSpace(cs.Signature))
+	if err != nil || len(sig) != ed25519.SignatureSize {
+		return false
+	}
+	if cs.PublicKey == c.PublicKey {
+		return false
+	}
+	payload, err := SignedPayload(c)
+	if err != nil {
+		return false
+	}
+	return ed25519.Verify(pub, payload, sig)
+}

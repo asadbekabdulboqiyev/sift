@@ -1286,6 +1286,61 @@ def verify_certificate_document(cert: Dict[str, Any]) -> "Report":
             report.fail("institutional", str(exc))
 
         inst = cert.get("institutional") or {}
+        not_before = _cert_rfc3339(inst.get("not_before"))
+        not_after = _cert_rfc3339(inst.get("not_after"))
+        if not_before is not None and not_after is not None:
+            now = datetime.datetime.now(datetime.timezone.utc)
+            if now < not_before:
+                report.skip("validity-window", f"not valid yet (not_before {inst.get('not_before')})")
+            elif now > not_after:
+                report.skip("validity-window", f"outside the validity window (expired {inst.get('not_after')})")
+            else:
+                report.ok("validity-window", "now is inside the institutional validity window")
+
+        # Dual-officer co-signatures: outside the primary payload, each one
+        # signs the same canonical bytes with a distinct key that is not the
+        # issuer's. The Go and JS verifiers apply exactly these rules.
+        cosignatures = cert.get("cosignatures") or []
+        if not isinstance(cosignatures, list):
+            report.fail("cosignatures", "cosignatures is not a list")
+        elif cosignatures:
+            seen_keys = set()
+            clean = True
+            for index, entry in enumerate(cosignatures):
+                entry = entry if isinstance(entry, dict) else {}
+                label = f"{index} ({entry.get('officer') or 'unnamed'})"
+                officer = str(entry.get("officer") or "").strip()
+                cosigner = str(entry.get("public_key") or "").strip().lower()
+                co_sig = str(entry.get("signature") or "").strip()
+                if not officer:
+                    clean = False
+                    report.fail("cosignatures", f"cosignature {label}: officer is empty")
+                    continue
+                try:
+                    co_pub = bytes.fromhex(cosigner)
+                    co_raw = bytes.fromhex(co_sig)
+                except ValueError:
+                    clean = False
+                    report.fail("cosignatures", f"cosignature {label}: malformed key or signature")
+                    continue
+                if len(co_pub) != 32 or len(co_raw) != 64:
+                    clean = False
+                    report.fail("cosignatures", f"cosignature {label}: malformed key or signature")
+                    continue
+                if cosigner == str(cert.get("public_key") or "").lower():
+                    clean = False
+                    report.fail("cosignatures", f"cosignature {label}: the primary signer cannot co-sign its own certificate")
+                    continue
+                if cosigner in seen_keys:
+                    clean = False
+                    report.fail("cosignatures", f"cosignature {label}: the key already co-signed")
+                    continue
+                seen_keys.add(cosigner)
+                if not ed25519_verify(co_pub, payload, co_raw):
+                    clean = False
+                    report.fail("cosignatures", f"cosignature {label}: invalid signature over this certificate")
+            if clean:
+                report.ok("cosignatures", f"{len(cosignatures)} officer co-signature(s) verify")
         want_root = str(inst.get("merkle_root") or "").lower()
         got_root = certificate_evidence_merkle_root(a)
         if want_root and want_root == got_root:

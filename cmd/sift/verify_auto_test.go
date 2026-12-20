@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 )
 
 // autoCert issues a genuine certificate and returns it with its keypair.
@@ -174,4 +176,55 @@ func TestUIRejectsBadMode(t *testing.T) {
 	if !strings.Contains(res.stderr, "banking or standalone") {
 		t.Fatalf("stderr = %s", res.stderr)
 	}
+}
+
+// TestVerifyAutoDetectsCRL proves `sift verify <cert> --crl <list>` reports
+// REVOKED for a listed certificate and accepts an unlisted one.
+func TestVerifyAutoDetectsCRL(t *testing.T) {
+	c, kp := autoCert(t)
+	certPath := writeTemp(t, "cert.json", mustJSON(t, c))
+	mkList := func(ids []string) string {
+		t.Helper()
+		list, err := revocation.SignStatusList(kp, ids, time.Date(2026, 12, 20, 18, 0, 0, 0, time.UTC))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return writeTemp(t, "crl.json", mustJSON(t, list))
+	}
+
+	revoked := mkList([]string{c.CertificateID})
+	res := driveCommand(t, "", cmdVerify, "verify", certPath, "--crl", revoked)
+	if res.code != 1 {
+		t.Fatalf("revoked certificate exit = %d, want 1 (stdout %s)", res.code, res.stdout)
+	}
+	if !strings.Contains(res.stdout, "REVOKED") {
+		t.Fatalf("stdout = %s", res.stdout)
+	}
+
+	active := mkList([]string{"ss-cert-not-this-one"})
+	res = driveCommand(t, "", cmdVerify, "verify", certPath, "--crl", active)
+	if res.code != 0 {
+		t.Fatalf("active certificate exit = %d, want 0 (stdout %s)", res.code, res.stdout)
+	}
+	if !strings.Contains(res.stdout, "not revoked") {
+		t.Fatalf("stdout = %s", res.stdout)
+	}
+
+	// An unverifiable list fails closed.
+	raw := []byte(`{"version":"sift-status/v1","issuer_key":"00","issued_at":"2026-12-20T18:00:00Z","revoked":[],"signature":"00"}`)
+	badPath := writeTemp(t, "crl-bad.json", raw)
+	res = driveCommand(t, "", cmdVerify, "verify", certPath, "--crl", badPath)
+	if res.code != 1 || !strings.Contains(res.stdout, "CRL unverified") {
+		t.Fatalf("bad CRL exit = %d stdout = %s", res.code, res.stdout)
+	}
+}
+
+// mustJSON marshals v or fails.
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }

@@ -107,6 +107,7 @@ func cmdVerify() {
 	// F-02: secure default. --allow-unpinned is the explicit, recorded opt-out.
 	requireAnchor := fs.Bool("require-anchor", true, "require a trust anchor (default); fail unless the signing key is in the trust store")
 	allowUnpinned := fs.Bool("allow-unpinned", false, "explicitly allow an unpinned signer (disables --require-anchor)")
+	crlPath := fs.String("crl", "", "issuer-signed status list (CRL) to check an auto-detected certificate against")
 
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		if err == flag.ErrHelp {
@@ -122,8 +123,33 @@ func cmdVerify() {
 	}
 	// `sift verify <file>`: auto-detect and verify a certificate, PDF, VC,
 	// X.509 PEM or audit log. The --bundle path keeps its exact behavior.
-	if strings.TrimSpace(*bundlePath) == "" && fs.NArg() == 1 {
-		autoVerify(fs.Arg(0), *expectKey)
+	//
+	// Go's flag package stops at the first positional, so flags written after
+	// the file (`verify cert.json --crl list.json`) are still in the argument
+	// list: lift them out and parse again, keeping the file.
+	autoPath := ""
+	if fs.NArg() > 0 {
+		autoPath = fs.Arg(0)
+		if fs.NArg() > 1 && strings.HasPrefix(fs.Arg(1), "-") {
+			if err := fs.Parse(fs.Args()[1:]); err != nil {
+				if verifyJSONRequested(os.Args[2:]) {
+					emitVerifyCLIErrorJSON(err)
+				} else {
+					verifyUsage()
+				}
+				exitProcess(1)
+			}
+			// A leftover operand after the flags means the invocation was
+			// ambiguous (verify <file> --json junk): keep the historical error.
+			if fs.NArg() > 0 {
+				autoPath = ""
+			}
+		} else if fs.NArg() > 1 {
+			autoPath = ""
+		}
+	}
+	if strings.TrimSpace(*bundlePath) == "" && autoPath != "" {
+		autoVerify(autoPath, *expectKey, *crlPath)
 		return
 	}
 	if strings.TrimSpace(*bundlePath) == "" || fs.NArg() > 0 {

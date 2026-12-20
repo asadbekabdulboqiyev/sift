@@ -5,6 +5,38 @@ All notable changes to Sift are documented here. This file follows
 versioning. Entries are taken from git tags and commit history; nothing here is
 a promise of future work.
 
+## [2.2.0-complete] - 2026-12-20
+
+The zero-loose-ends release. No new experimental features: every remaining
+half-wired path in the certificate subsystem, the standalone Python verifier,
+the open-loop load engine and the interactive launcher is finished.
+
+### Added
+
+- **Python verifies ss-cert/v6**: `verify/standalone/sift_verify.py` now
+  checks the Go-canonical v6 payload, the Ed25519 seal, the stored document
+  hash, the envelope identity, the institutional block (including the
+  validity window, reported but never a hard failure - matching Go and JS),
+  the Merkle root and dual-officer co-signatures. Go, the JS Trust Portal and
+  Python now agree on every stress fixture (including co-signed and tampered
+  variants).
+- **Co-Signing Officer Attestations in the A4 PDF**: an ss-cert/v6 sheet with
+  co-signatures prints a table (officer, full key fingerprint, timestamp,
+  VERIFIED/UNVERIFIED) inside the frame with zero truncation, and the
+  PKCS#7 /ByteRange seal still verifies.
+- **`--crl` revocation-list checks**: `sift verify <cert> --crl <list>` and
+  `sift certificate verify --crl` (alias of --status-list) report REVOKED and
+  exit 1 when the certificate id appears in an issuer-signed status list; the
+  JS Trust Portal verifies the same list (`--status-list`).
+- **Guided menu options execute**: option 5 now reaches the doctor (it had no
+  dispatch case), and every option prompts for its inputs and runs the
+  command. The shield option passes a correct argv.
+
+### Changed
+
+- `--arrival-rate` is proven to compose with `--test-dlp` and the
+  `--auto-abort-5xx-pct` circuit breaker (tests at the flag and engine level).
+
 ## [2.1.0-apex-gold] - 2026-12-20
 
 The ergonomics and core-engine upgrade. Backward compatible: every existing

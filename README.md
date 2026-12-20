@@ -1,9 +1,9 @@
-# Sift v2.1.0-apex-gold
+# Sift v2.2.0-complete
 
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-2.1.0-apex-gold-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v2.1.0-apex-gold)
+[![Version](https://img.shields.io/badge/Version-2.2.0-complete-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v2.2.0-complete)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -87,7 +87,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 
 ## Overview
 
-**Sift** is the **v2.1.0-apex-gold Banking & Sovereign Security Assurance Platform**: a self-hostable Go toolkit that measures a system under load, attacks it like an adversary, and seals every result into evidence a third party can verify offline.
+**Sift** is the **v2.2.0-complete Banking & Sovereign Security Assurance Platform**: a self-hostable Go toolkit that measures a system under load, attacks it like an adversary, and seals every result into evidence a third party can verify offline.
 
 It is built for bank security teams, SOC analysts, QA engineers and auditors who must prove *what was measured, on which target, with which authority, and that nobody edited it afterwards* - on air-gapped networks, with no SaaS dependency.
 
@@ -104,7 +104,7 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 
 ## Key Capabilities
 
-### Sift v2.1.0-apex-gold
+### Sift v2.2.0-complete
 
 #### 1. Unified high-throughput engine
 - **Zero-allocation hot path:** tiered `sync.Pool` response buffers, recycled request header maps, pooled metric samples and pooled buffer wrappers keep steady-state GC pressure flat at 100k+ RPS.
@@ -299,7 +299,7 @@ guard as well, and rebuilds the console around the institutional operator:
   pages.
 
 The per-change list is in [CHANGELOG.md](CHANGELOG.md) and the signed release
-is [v2.1.0-apex-gold](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v2.1.0-apex-gold).
+is [v2.2.0-complete](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v2.2.0-complete).
 
 ## What's Included in 1.0.0 (industrial)
 
@@ -1073,7 +1073,7 @@ sift pentest --target https://example.com --dry-run
 
 ## Web Dashboard
 
-### Institutional CISO console (v2.1.0-apex-gold)
+### Institutional CISO console (v2.2.0-complete)
 
 The dashboard is the operator console of the platform: a left navigation rail (240 px, collapsible to 64 px), a sticky command bar with the workspace role trigger, the live posture (AIR-GAP, SIGNER, QUORUM, CIRCUIT), the workspace pill, a Dark/Light segmented switch and the EMERGENCY STOP, and a 1440 px workspace grid of KPI cards, split forms and live telemetry.
 

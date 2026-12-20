@@ -117,7 +117,7 @@ func certSummary(path string, format string, c *certificate.Certificate, err err
 
 // autoVerify is the entry point: sniff the bytes, dispatch, and exit non-zero
 // on an invalid document.
-func autoVerify(path string, expectKey string) {
+func autoVerify(path string, expectKey, crlPath string) {
 	raw, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- operator-selected file
 	if err != nil {
 		fatal(fmt.Errorf("verify: read %s: %w", path, err))
@@ -126,13 +126,13 @@ func autoVerify(path string, expectKey string) {
 	var sum verifySummary
 	switch {
 	case bytes.HasPrefix(trim, []byte("%PDF")):
-		sum = autoVerifyPDF(path, raw)
+		sum = autoVerifyPDF(path, raw, crlPath)
 	case bytes.HasPrefix(trim, []byte("-----BEGIN")):
 		sum = autoVerifyPEM(path, raw)
 	case looksJSONLines(trim):
 		sum = autoVerifyAuditLog(path)
 	case json.Valid(trim):
-		sum = autoVerifyJSON(path, trim, expectKey)
+		sum = autoVerifyJSON(path, trim, expectKey, crlPath)
 		if sum.format == "" {
 			// A vpmp evidence bundle: hand off to the established verifier.
 			os.Args = []string{"verify", "--bundle", path}
@@ -165,7 +165,7 @@ func looksJSONLines(trim []byte) bool {
 	return n > 1
 }
 
-func autoVerifyPDF(path string, raw []byte) verifySummary {
+func autoVerifyPDF(path string, raw []byte, crlPath string) verifySummary {
 	res, err := certificate.VerifyPDF(raw, nil, false)
 	s := verifySummary{file: path, format: "ss-cert printed certificate (PDF)"}
 	if err != nil {
@@ -178,6 +178,7 @@ func autoVerifyPDF(path string, raw []byte) verifySummary {
 	}
 	inner := certSummary(path, s.format, res.Certificate, nil)
 	inner.detail = fmt.Sprintf("rendered page matches the seal: %v", res.RenderedMatch)
+	inner = applyCRL(inner, res.Certificate, crlPath)
 	return inner
 }
 
@@ -223,7 +224,7 @@ func autoVerifyAuditLog(path string) verifySummary {
 	return s
 }
 
-func autoVerifyJSON(path string, raw []byte, expectKey string) verifySummary {
+func autoVerifyJSON(path string, raw []byte, expectKey, crlPath string) verifySummary {
 	var probe map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &probe); err != nil {
 		return verifySummary{file: path, format: "JSON", reason: err.Error()}
@@ -236,7 +237,8 @@ func autoVerifyJSON(path string, raw []byte, expectKey string) verifySummary {
 			if c != nil && c.Version != "" {
 				format = "ss-cert certificate (" + c.Version + ")"
 			}
-			return certSummary(path, format, c, err)
+			sum := certSummary(path, format, c, err)
+			return applyCRL(sum, c, crlPath)
 		}
 	}
 	// W3C Verifiable Credential.
@@ -290,4 +292,34 @@ func autoVerifyVC(path string, raw []byte, expectKey string) verifySummary {
 	s.serial = vc.ID
 	s.detail = "issuer key was taken from the credential itself (self-asserted); pass --expect-key to pin it"
 	return s
+}
+
+// applyCRL checks a certificate against an issuer-signed status list. A listed
+// serial is REVOKED; an unreadable or unverifiable list fails closed because
+// the check was requested and cannot be satisfied.
+func applyCRL(sum verifySummary, c *certificate.Certificate, crlPath string) verifySummary {
+	if c == nil || strings.TrimSpace(crlPath) == "" {
+		return sum
+	}
+	verdict := checkCertificateStatusList(c, crlPath)
+	switch {
+	case verdict.Error != "":
+		sum.valid = false
+		sum.reason = "CRL unverified: " + verdict.Error
+	case verdict.Revoked:
+		sum.valid = false
+		sum.reason = "REVOKED: the certificate is listed in the issuer's revocation list" +
+			func() string {
+				if verdict.RevokedAt != "" {
+					return " (issued_at " + verdict.RevokedAt + ")"
+				}
+				return ""
+			}()
+	default:
+		if sum.detail != "" {
+			sum.detail += "; "
+		}
+		sum.detail += "not revoked as of " + verdict.StatusListIssuedAt
+	}
+	return sum
 }

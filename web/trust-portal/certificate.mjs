@@ -2363,6 +2363,63 @@ export async function verifyCertificate(cert) {
   return result;
 }
 
+/* ------------------------ revocation status list ------------------------ */
+
+// statusListSignedBytes is the canonical byte string an issuer signs for a
+// status list (the CRL snapshot), mirroring internal/revocation.
+export function statusListSignedBytes(list) {
+  const ids = Array.isArray(list?.revoked) ? list.revoked : [];
+  return utf8(`${String(list?.version || '')}\n${String(list?.issuer_key || '')}\n${String(list?.issued_at || '')}\n${ids.join('\n')}`);
+}
+
+// checkStatusList verifies an issuer-signed status list and the certificate's
+// membership in it. Returns { checked, revoked, issuedAt, error }; an error
+// means the list cannot be trusted (the caller must fail closed).
+export async function checkStatusList(cert, list) {
+  const out = { checked: false, revoked: false, issuedAt: '', error: '' };
+  if (!list || typeof list !== 'object') {
+    out.error = 'the status list is not an object';
+    return out;
+  }
+  if (String(list.version || '') !== 'sift-status/v1') {
+    out.error = `unsupported status-list version ${JSON.stringify(list.version)}`;
+    return out;
+  }
+  const ids = Array.isArray(list.revoked) ? list.revoked : [];
+  for (let i = 0; i < ids.length; i++) {
+    if (!String(ids[i] || '').trim()) {
+      out.error = 'the status list has an empty id';
+      return out;
+    }
+    if (i > 0 && !(ids[i - 1] < ids[i])) {
+      out.error = 'the status list ids are not sorted and unique';
+      return out;
+    }
+  }
+  if (parseRFC3339Nano(list.issued_at) === null) {
+    out.error = 'the status list issued_at is not RFC 3339';
+    return out;
+  }
+  try {
+    const ok = await ed25519VerifyHex(String(list.issuer_key || ''), statusListSignedBytes(list), String(list.signature || ''));
+    if (!ok) {
+      out.error = 'the status list signature does not verify';
+      return out;
+    }
+  } catch (e) {
+    out.error = `Ed25519 unavailable: ${e?.message || e}`;
+    return out;
+  }
+  if (String(cert?.public_key || '').toLowerCase() !== String(list.issuer_key || '').toLowerCase()) {
+    out.error = 'the list is signed by a different key, not this certificate issuer';
+    return out;
+  }
+  out.checked = true;
+  out.issuedAt = String(list.issued_at || '');
+  out.revoked = ids.includes(String(cert?.certificate_id || '').trim());
+  return out;
+}
+
 /* ---------------------- Institutional Assurance Card --------------------- */
 
 // renderInstitutionalCardHTML renders the v6 institutional block for the

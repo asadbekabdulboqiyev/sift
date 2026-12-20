@@ -183,6 +183,10 @@ func main() {
 	switch os.Args[1] {
 	case "stress":
 		writeStressFixtures(os.Args[2])
+	case "crl":
+		writeCRLFixture(os.Args[2], os.Args[3], os.Args[4])
+	case "status":
+		printStatusVerdict(os.Args[2], os.Args[3])
 	case "gen":
 		dir := os.Args[2]
 		if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -908,4 +912,56 @@ func writeStressFixtures(dir string) {
 	save(filepath.Join(dir, "stress-006-cosigned-tampered.json"), tampered)
 
 	fmt.Println("wrote stress fixtures to", dir)
+}
+
+// writeCRLFixture signs a status list for cert with the stress issuer key.
+// mode is "revoked" (the certificate id is listed) or "active" (it is not).
+func writeCRLFixture(certPath, outPath, mode string) {
+	c := load(certPath)
+	ids := []string{"ss-cert-not-this-one"}
+	if mode == "revoked" {
+		ids = []string{c.CertificateID}
+	}
+	list, err := revocation.SignStatusList(fixedKeypair(0x21), ids, time.Date(2026, 12, 20, 18, 0, 0, 0, time.UTC))
+	if err != nil {
+		panic(err)
+	}
+	raw, err := json.MarshalIndent(list, "", "  ")
+	if err != nil {
+		panic(err)
+	}
+	if err := os.WriteFile(outPath, append(raw, '\n'), 0o600); err != nil {
+		panic(err)
+	}
+	fmt.Println("wrote", outPath)
+}
+
+// printStatusVerdict prints "<cert> REVOKED|ACTIVE|ERROR ..." exactly like the
+// JavaScript CLI's --status-list mode.
+func printStatusVerdict(certPath, listPath string) {
+	c := load(certPath)
+	name := filepath.Base(certPath)
+	raw, err := os.ReadFile(filepath.Clean(listPath))
+	if err != nil {
+		fmt.Printf("%s ERROR %v\n", name, err)
+		return
+	}
+	list, err := revocation.ParseStatusList(raw)
+	if err != nil {
+		fmt.Printf("%s ERROR %v\n", name, err)
+		return
+	}
+	if err := list.VerifySignature(); err != nil {
+		fmt.Printf("%s ERROR %v\n", name, err)
+		return
+	}
+	if !strings.EqualFold(list.IssuerKey, c.PublicKey) {
+		fmt.Printf("%s ERROR the list is signed by a different key, not this certificate issuer\n", name)
+		return
+	}
+	verdict := "ACTIVE"
+	if list.IsRevoked(c.CertificateID) {
+		verdict = "REVOKED"
+	}
+	fmt.Printf("%s %s %s\n", name, verdict, list.IssuedAt)
 }

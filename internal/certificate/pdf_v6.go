@@ -730,6 +730,8 @@ func (v *v6PDF) provenanceSeal(c *Certificate) {
 	v.kv("QUORUM SIGN-OFFS", quorum, v.W-v.M)
 	v.kv("OFFLINE VERIFICATION", "sift certificate cert.json · sift certificate cert.pdf", v.W-v.M)
 
+	v.coSigners(c)
+
 	v.y -= 4
 	v.need(24)
 	v.inkOf(v.muted)
@@ -738,6 +740,67 @@ func (v *v6PDF) provenanceSeal(c *Certificate) {
 	v.inkOf(v.ink)
 	v.para("F1", 7, v.M, v.W-2*v.M, 9.4, pdfTextOrDash(c.Signature))
 	v.y -= 4
+}
+
+// coSigners renders the dual-officer attestations table: officer, key
+// fingerprint, timestamp and verification status. Every cell wraps inside its
+// column (this renderer never truncates) and the flow pages cleanly. It prints
+// nothing when no co-signature is attached.
+func (v *v6PDF) coSigners(c *Certificate) {
+	if len(c.Cosignatures) == 0 {
+		return
+	}
+	v.y -= 2
+	v.need(22)
+	v.heading("CO-SIGNING OFFICER ATTESTATIONS")
+
+	colX := []float64{v.M, v.M + 120, v.M + 290, v.M + 420}
+	colW := []float64{112, 162, 122, v.W - v.M - colX[3]}
+	v.inkOf(v.muted)
+	for i, label := range []string{"OFFICER", "KEY FINGERPRINT", "TIMESTAMP", "STATUS"} {
+		v.text("F1", 5.8, colX[i], v.y, label)
+	}
+	v.y -= 4
+	v.p.SetStrokeRGB(v.line[0], v.line[1], v.line[2]).Line(v.M, v.y, v.W-v.M, v.y, 0.3)
+	v.y -= 9
+
+	for _, cs := range c.Cosignatures {
+		status, statusCol := "UNVERIFIED", v.red
+		if CosignatureVerified(c, cs) {
+			status, statusCol = "VERIFIED", v.green
+		}
+		cells := [][]string{
+			v6Wrap("F1", pdfTextOrDash(cs.Officer), 6.4, colW[0]),
+			v6Wrap("F1", groupHex(pdfTextOrDash(cs.PublicKey), 8), 6.4, colW[1]),
+			v6Wrap("F1", v6HumanTime(cs.SignedAt), 6.4, colW[2]),
+			v6Wrap("F2", status, 6.4, colW[3]),
+		}
+		lines := 1
+		for _, cell := range cells {
+			if len(cell) > lines {
+				lines = len(cell)
+			}
+		}
+		v.need(float64(lines)*8.8 + 4)
+		for line := 0; line < lines; line++ {
+			for ci, cell := range cells {
+				if line >= len(cell) {
+					continue
+				}
+				switch ci {
+				case 1:
+					v.inkOf(v.muted)
+				case 3:
+					v.inkOf(statusCol)
+				default:
+					v.inkOf(v.ink)
+				}
+				v.text(cellFont(ci), 6.4, colX[ci], v.y, cell[line])
+			}
+			v.y -= 8.8
+		}
+		v.y -= 2
+	}
 }
 
 // findingsAnnex prints every finding in full: the severity tag, the complete

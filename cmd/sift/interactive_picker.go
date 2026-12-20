@@ -122,7 +122,7 @@ func interactiveGluttonyShield(r *bufio.Reader) {
 	if listen == "" {
 		listen = "127.0.0.1:8443"
 	}
-	os.Args = []string{"shield", "--upstream", upstream, "--listen", listen, "--gluttony"}
+	os.Args = []string{"Sift", "shield", "--upstream", upstream, "--listen", listen, "--gluttony"}
 	cmdShield()
 }
 
@@ -141,6 +141,8 @@ func runNamed(name string, args ...string) {
 		cmdAuthorize()
 	case "audit":
 		cmdAudit()
+	case "doctor":
+		cmdDoctor()
 	case "fuzz":
 		cmdFuzz()
 	case "dirbust":

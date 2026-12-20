@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # olympiad-demo.sh - one self-contained, 100% offline demo of the
-# v2.1.0-apex-gold stack. No third-party network access is required: every
+# v2.2.0-complete stack. No third-party network access is required: every
 # binary is built from this checkout and every service is local.
 #
 # It shows, in order:
