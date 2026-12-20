@@ -10,6 +10,7 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"github.com/asadbekabdulboqiyev/sift/internal/engine"
+	"github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp"
 )
 
 // orchestrator_load.go - the load-limit stage: the measured staircase, the
@@ -67,10 +68,15 @@ func runLoadTest(ctx context.Context, targetURL string, budget time.Duration, co
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	// `sift audit` is a banking scenario: sampled response DLP runs with the
+	// load stage. It inspects one in every hundred responses (bounded 8KB) and
+	// keeps masked evidence only, so the measured ramp is not disturbed.
+	dlpWatch := &bankdlp.Watch{}
+
 	type runRes struct{ err error }
 	done := make(chan runRes, 1)
 	go func() {
-		_, err := eng.Run(runCtx, engine.RunOptions{Quiet: true})
+		_, err := eng.Run(runCtx, engine.RunOptions{Quiet: true, ResponseDLP: dlpWatch.Inspect})
 		done <- runRes{err: err}
 	}()
 
@@ -173,6 +179,9 @@ func runLoadTest(ctx context.Context, targetURL string, budget time.Duration, co
 
 	finalize := func(r runRes) LoadOutcome {
 		capture(true)
+		if dlpWatch.HasLeaks() {
+			out.Notes = append(out.Notes, "DLP: cardholder/PII data detected in sampled load responses ("+dlpWatch.Summary()+"). Evidence is redacted; raw values were never stored.")
+		}
 		if !haveTelemetry && r.err != nil {
 			out.Notes = append(out.Notes, "Load test unavailable: "+r.err.Error())
 			return out

@@ -46,6 +46,7 @@ type runOptions struct {
 	timeout            int
 	keepAlive          bool
 	quiet              bool
+	testDLP            bool
 	reportDir          string
 	showVersion        bool
 	expectP99          float64
@@ -162,6 +163,7 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.Float64Var(&o.expectAvg, "expect-avg-ms", 0, "SLA: max avg latency (ms)")
 	fs.Float64Var(&o.expectErrRate, "expect-error-rate", 0, "SLA: max error rate (%%)")
 	fs.Float64Var(&o.expectMinRPS, "expect-min-rps", 0, "SLA: min throughput")
+	fs.BoolVar(&o.testDLP, "test-dlp", false, "inspect sampled response bodies for cardholder/PII leaks (PAN/PINFL/IBAN); on by default in banking dashboard runs")
 	fs.StringVar(&o.comparePath, "compare", "", "baseline report for comparison")
 	fs.Float64Var(&o.regressPct, "regress-pct", 20, "regression threshold %%")
 	fs.BoolVar(&o.timelineCSV, "timeline", false, "write per-second CSV timeline")

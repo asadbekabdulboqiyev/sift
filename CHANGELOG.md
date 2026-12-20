@@ -5,6 +5,42 @@ All notable changes to Sift are documented here. This file follows
 versioning. Entries are taken from git tags and commit history; nothing here is
 a promise of future work.
 
+## [1.2.1-hardened] - 2026-12-20
+
+The hardening release: the two role seats are now distinct workspaces, `sift
+run` gains sampled response DLP, and every banking engine has hostile-input
+coverage. No new product features.
+
+### Added
+
+- **Distinct Institution/Operator workspaces (dashboard).** `ss_mode` now
+  switches the operational layout, not only the colour tokens:
+  - **The Institution** keeps the Bank Fleet matrix, the CISO executive
+    overview (quorum approvals, sealed certificates), the Gluttony Shield /
+    circuit card and the `ss-cert/v6` PKCS#7 certificate controls.
+  - **The Operator** hides those institutional governance cards and promotes
+    the direct high-throughput load and security runner to the top of the
+    workspace, with target URL, concurrency (`Users`) and duration controls,
+    live RPS/p50/p95/p99 telemetry, a copy-ready CLI command preview and direct
+    JSON/HTML export of the latest completed run.
+- **Sampled response DLP in `sift run` (`--test-dlp`).** The engine hands a
+  bounded 8KB prefix of one in every hundred response bodies (deterministic
+  modulo schedule) to `bankdlp.Watch`, so unsampled responses pay one atomic
+  increment and the `sync.Pool` hot path stays allocation-free. A leak appends
+  a failing SLA entry (`DLP cardholder/PII leak`) - the existing SLA gate then
+  exits 2 - with masked evidence only. Off by default on raw CLI benchmarks;
+  on for banking dashboard runs and enabled in the `sift audit` load stage.
+- **Hostile-input and chaos suites (`-race`)** for the GraphQL, DLP, FAPI/JWT,
+  shield, adversary and bank fleet engines: malformed UTF-8, deeply nested
+  JSON bombs, truncated/invalid JWTs, adversarial Luhn data and masked-number
+  exclusion, concurrent fleet audits cancelled mid-flight and rapid
+  EMERGENCY STOP/Reset toggling under active load.
+
+### Changed
+
+- Version `1.2.1-hardened` across `VERSION`, the README badge, the winget
+  manifests, the coordinator and the demo script.
+
 ## [1.2.0-banking-suite] - 2026-12-20
 
 The banking-suite release: the GraphQL attack engine, PCI-DSS data-loss

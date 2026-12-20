@@ -36,6 +36,14 @@ const (
 	bodyReadLimit    = 8 << 20
 	defaultUserAgent = "Sift/0.1"
 	adjustInterval   = 100 * time.Millisecond
+	// dlpSampleEvery is the deterministic modulo schedule for sampled
+	// response DLP: one in every N responses is inspected. dlpSampleLimit
+	// bounds the inspected prefix to 8KB - the same bound an
+	// io.LimitReader(..., 8<<10) would give - so a huge body costs no more
+	// than a small one. Both keep the high-RPS pooled hot path untouched:
+	// unsampled responses pay a single atomic increment.
+	dlpSampleEvery = 100
+	dlpSampleLimit = 8 << 10
 )
 
 // RunOptions carries per-run output, capture, pool, and sampling configuration.
@@ -53,6 +61,13 @@ type RunOptions struct {
 	// false stops the run early (after the stage has been fully held), which
 	// is how a capacity scan avoids hammering a site that already crashed.
 	StageObserver func(StageMeasurement) bool
+	// ResponseDLP, when non-nil, receives a bounded sample of response bodies
+	// on a deterministic modulo schedule (every dlpSampleEvery-th response).
+	// The slice is valid only for the duration of the call: it points into the
+	// pooled read buffer, so an inspector that needs to keep bytes must copy
+	// them (or only keep masked forms). Nil leaves the hot path at one nil
+	// check, which is why enabling DLP does not disturb throughput.
+	ResponseDLP func(sample []byte)
 }
 
 type stepResult struct {
@@ -222,6 +237,12 @@ type Engine struct {
 
 	pool    []string
 	poolIdx atomic.Int64
+
+	// responseDLP is this run's sampled response inspector and dlpSeen is the
+	// response counter that makes the sampling schedule deterministic. Both
+	// are set in Run before any worker starts; nil disables inspection.
+	responseDLP func(sample []byte)
+	dlpSeen     atomic.Uint64
 }
 
 // New builds an Engine without a dial-time authorization hook. It keeps the
@@ -355,6 +376,8 @@ func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, 
 		e.samplesPtr = ps
 	}
 	e.sampleSeq.Store(0)
+	e.responseDLP = opts.ResponseDLP
+	e.dlpSeen.Store(0)
 
 	// Per-step statistics are run-scoped. New() created the initial slice for
 	// the non-Run callers, but AddStep installs its aggregate pointer only

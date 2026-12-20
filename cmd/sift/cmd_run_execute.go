@@ -13,6 +13,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/evidence"
 	"github.com/asadbekabdulboqiyev/sift/internal/guard"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
+	"github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp"
 )
 
 // dashboardAuthOptions translates the CLI auth flags into the dashboard's
@@ -103,6 +104,14 @@ func executeRun(ctx context.Context, o *runOptions, eng *engine.Engine) (*report
 	var collector *evidence.Collector
 	var err error
 	runOpts := engine.RunOptions{Out: os.Stderr, Quiet: o.quiet, Progress: progress}
+	// Sampled response DLP: one in every hundred responses is inspected for
+	// cardholder/PII data. Off on raw benchmarks unless --test-dlp, on for
+	// banking dashboard runs; a leak becomes a failing SLA entry below.
+	var dlp *bankdlp.Watch
+	if dlpRequested(o) {
+		dlp = &bankdlp.Watch{}
+		runOpts.ResponseDLP = dlp.Inspect
+	}
 	if o.scenario.Profile.StopOnCrash {
 		runOpts.StageObserver = func(m engine.StageMeasurement) bool {
 			crash := m.ErrorRatePct > report.CrashErrorPct || m.P99MS > report.CrashP99MS
@@ -143,6 +152,10 @@ func executeRun(ctx context.Context, o *runOptions, eng *engine.Engine) (*report
 	}
 
 	r := report.Build(telemetry, o.scenario)
+	if dlp != nil {
+		dlpSLA(&r, dlp)
+		dlpCleanNote(dlp)
+	}
 	if strings.TrimSpace(o.resourceEvidenceFile) != "" {
 		b, readErr := os.ReadFile(o.resourceEvidenceFile)
 		if readErr != nil {

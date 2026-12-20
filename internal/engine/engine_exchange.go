@@ -149,6 +149,18 @@ func (e *Engine) httpExchangeForUser(userIndex int, ctx context.Context, fullURL
 		return res, nil
 	}
 
+	// Sampled response DLP (see RunOptions.ResponseDLP): one in every
+	// dlpSampleEvery responses hands a bounded 8KB prefix of the pooled body
+	// to the inspector, without a copy. Disabled costs one nil check;
+	// enabled costs one atomic increment on the unsampled path.
+	if e.responseDLP != nil && e.dlpSeen.Add(1)%dlpSampleEvery == 0 {
+		sample := pooled.Bytes()
+		if len(sample) > dlpSampleLimit {
+			sample = sample[:dlpSampleLimit]
+		}
+		e.responseDLP(sample)
+	}
+
 	status := resp.StatusCode
 	var errName string
 	switch {

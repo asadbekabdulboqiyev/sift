@@ -21,6 +21,7 @@ import (
 	prom "github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter"
 	"github.com/asadbekabdulboqiyev/sift/internal/otel"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
+	"github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp"
 )
 
 // approvedDashDialClass is the single seam between browser-supplied target
@@ -40,7 +41,7 @@ func approvedDashDialClass(targetURL string) (authz.Class, error) {
 // telemetry built from the actual load engine (no simulation). The run is
 // started from the browser's Start button using the CLI-provided scenario as
 // the default configuration.
-func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, dashAuth dashboard.AuthOptions, dashMode string) {
+func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, dashAuth dashboard.AuthOptions, dashMode string, dlpEnabled bool) {
 	srv := dashboard.NewServer()
 	srv.SetVersion(buildVersion)
 	srv.SetMode(dashMode)
@@ -181,9 +182,17 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 			streamDone := make(chan struct{})
 			go streamTelemetry(bridge, e, sc, selfMetrics, streamStop, streamDone)
 
-			// Run the engine in the background.
+			// Run the engine in the background. In the banking posture the
+			// run also samples responses for cardholder/PII leaks; the saved
+			// report carries the redacted verdict.
 			go func() {
-				telemetry, runErr := e.Run(runCtx, engine.RunOptions{Out: io.Discard, Quiet: true})
+				runOpts := engine.RunOptions{Out: io.Discard, Quiet: true}
+				var dlp *bankdlp.Watch
+				if dlpEnabled {
+					dlp = &bankdlp.Watch{}
+					runOpts.ResponseDLP = dlp.Inspect
+				}
+				telemetry, runErr := e.Run(runCtx, runOpts)
 				close(streamStop) // stop the live streamer
 				<-streamDone      // join it: no tick may land after the terminal state
 				if runErr != nil {
@@ -196,6 +205,7 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 						mu.Unlock()
 						if telemetry != nil {
 							r := report.Build(telemetry, sc)
+							dlpSLA(&r, dlp)
 							if _, err := r.SaveJSON(reportDir); err == nil {
 								_, _ = r.SaveTXT(reportDir)
 							}
@@ -217,6 +227,8 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 
 				// Persist a report so it is not lost.
 				r := report.Build(telemetry, sc)
+				dlpSLA(&r, dlp)
+				dlpCleanNote(dlp)
 				if _, err := r.SaveJSON(reportDir); err == nil {
 					_, _ = r.SaveTXT(reportDir)
 				}

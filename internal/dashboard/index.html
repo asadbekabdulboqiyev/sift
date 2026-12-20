@@ -194,7 +194,7 @@
       </aside>
     </div>
   </section>
-  <section class="card ciso-overview" aria-labelledby="cisoOverviewTitle">
+  <section class="card ciso-overview bank-only" aria-labelledby="cisoOverviewTitle">
     <div class="ciso-overview-head">
       <div>
         <p class="page-kicker">Executive posture</p>
@@ -233,7 +233,7 @@
   </section>
 
   <!-- Bank Microservice Fleet: per-service posture from real evidence. -->
-  <section class="card fleet-card" aria-labelledby="fleetTitle">
+  <section class="card fleet-card bank-only" aria-labelledby="fleetTitle">
     <div class="fleet-head">
       <div>
         <p class="page-kicker">Banking fleet</p>
@@ -731,6 +731,24 @@
         </button>
       </div>
     </form>
+
+    <!-- Operator workspace: the direct runner leads here, with a copy-ready
+         CLI command and direct report export. Hidden in the institutional
+         posture (.op-only); the Fleet/Quorum cards are hidden here instead. -->
+    <div class="runner-tools op-only" id="runnerTools">
+      <div class="runner-cli">
+        <div class="runner-cli-head">
+          <span class="runner-label">Equivalent CLI command</span>
+          <button class="btn btn-ghost btn-sm" id="btnCopyCli" type="button">Copy</button>
+        </div>
+        <code class="runner-cli-code" id="cliPreview">sift run --url http://localhost:8080/health --users 10 --duration 30</code>
+      </div>
+      <div class="runner-export">
+        <span class="runner-label">Latest completed run</span>
+        <button class="btn btn-ghost btn-sm" id="btnExportJSON" type="button">Export JSON</button>
+        <button class="btn btn-ghost btn-sm" id="btnExportHTML" type="button">Export HTML</button>
+      </div>
+    </div>
 
     <div class="run-console-status">
       <div class="progress-wrap">

@@ -134,6 +134,7 @@ github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdul
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/pentest
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/revocation
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/scanner
+github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/scanner/owasp
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/sealqr
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/shared

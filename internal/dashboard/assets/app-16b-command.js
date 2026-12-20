@@ -32,6 +32,26 @@
   var roleBackdrop = document.getElementById('rolePickerBackdrop');
   var lastRoleFocus = null;
 
+  // The operator seat leads with the direct runner: remember where the run
+  // console lives so switching back to the institution restores it exactly.
+  var overviewView = document.getElementById('viewOverview');
+  var runConsole = document.querySelector('.run-console');
+  var runConsoleHome = runConsole ? runConsole.parentNode : null;
+  var runConsoleNext = runConsole ? runConsole.nextSibling : null;
+
+  function placeRunner(m) {
+    if (!overviewView || !runConsole || !runConsoleHome) return;
+    if (m === 'standalone') {
+      if (overviewView.firstChild !== runConsole) {
+        overviewView.insertBefore(runConsole, overviewView.firstChild);
+      }
+      return;
+    }
+    if (runConsole.parentNode === overviewView) {
+      runConsoleHome.insertBefore(runConsole, runConsoleNext);
+    }
+  }
+
   /* ----------------------------- operating mode -----------------------------
      Two postures: institutional banking (default) and standalone engineering.
      The server's -mode flag is the default; a local choice overrides it and
@@ -54,6 +74,7 @@
       c.classList.toggle('selected', on);
       c.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+    placeRunner(m);
     if (persist) {
       try {
         localStorage.setItem(MODE_KEY, m);
