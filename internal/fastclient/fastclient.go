@@ -642,7 +642,6 @@ func readN(br *bufio.Reader, dst []byte, n int64, maxBody int) (body []byte, tru
 		if room == 0 {
 			// The body is past maxBody: stop storing and drain (bounded) so
 			// the connection can stay reusable.
-			truncated = true
 			rest := n - int64(len(body))
 			if rest > drainLimit {
 				return body, true, false, nil

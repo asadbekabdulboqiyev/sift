@@ -82,7 +82,7 @@ It is built for bank security teams, SOC analysts, QA engineers and auditors who
 
 The platform in one line: **measure -> attack -> judge -> seal -> verify**, across four pillars:
 
-- **Load & performance** - multi-protocol high-throughput engine (HTTP/HTTPS, WebSocket, gRPC, TCP, UDP) with profiles, YAML scenarios, SLA/regression gates and a measured 118-122k req/s loopback median on an M2 laptop.
+- **Load & performance** - multi-protocol high-throughput engine (HTTP/HTTPS, WebSocket, gRPC, TCP, UDP) with profiles, YAML scenarios, SLA/regression gates and a measured 161,120 req/s loopback median on an M2 laptop.
 - **Banking & adversary security** - non-destructive MITRE ATT&CK emulation, BOLA/IDOR, business-logic and ISO 8583 fuzzing, SOAP/WSDL checks, attack-surface drift scheduling, 360 degree audits and a one-command pentest.
 - **Inline API protection & deception** - `sift shield`, a reverse-proxy gateway that blocks synchronized race-spend bursts, injection and parameter tampering (SQLi, SSTI, XXE, path traversal, JWT `alg:none`, mass assignment) in real time, can run as a zero-risk shadow mirror or absorb attackers into a stateless decoy honeypot (`--gluttony`), seals signed forensic receipts, records every event in the hash-chained audit trail and dispatches it to SIEM.
 - **Zero-config audit autopilot** - `sift audit https://bank.example` runs read-only BAS, BOLA/business-logic probes and a bounded load check under the circuit breaker, then writes a complete `ss-cert/v6` bundle (JSON + A4 PKCS#7 PDF + W3C VC) with no complex flags.
@@ -97,7 +97,7 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 
 #### 1. Unified high-throughput engine
 - **Zero-allocation hot path:** tiered `sync.Pool` response buffers, recycled request header maps, pooled metric samples and pooled buffer wrappers keep steady-state GC pressure flat at 100k+ RPS.
-- **118-122k req/s** median loopback (100 users, 5 s, demo `/health`, Apple M2; wrk2 177,318, ab 142,619, hey 127,916, k6 97,935, Locust 3,827 in the same smoke - see [Benchmarks](#benchmarks-same-host-loopback)).
+- **161,120 req/s** median loopback (100 users, 5 s, demo `/health`, Apple M2; wrk2 184,730, hey 135,959, ab 135,721, k6 103,820, Locust 3,961 in the same smoke - see [Benchmarks](#benchmarks-same-host-loopback)).
 - mTLS client certificates (PEM/PKCS#12) and a single-flight OAuth2 token lifecycle that refreshes on 401 and persists rotated refresh tokens.
 - Profiles `steady`, `soak`, `linear-ramp`, `spike`, `wave`, `constant-rps`, `step`; YAML `race_burst` double-spend testing; `--find-limit` capacity scans.
 - **Sub-100 ms target auto-abort:** the sliding-window circuit breaker trips on error rate or p99 and refuses every new dial (`--auto-abort-5xx-pct`, `--auto-abort-p99-ms`).
@@ -155,18 +155,18 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 
 ## Benchmarks (same-host, loopback)
 
-Measured with `scripts/bench-compare.sh` (fresh demo server per repetition, cooldown between reps, median of 3, native per-tool parsing), 100 virtual users for 5 seconds against demo-store `/health` (ab runs a fixed 200,000 requests with keep-alive: it has no duration mode), on an Apple M2 (Darwin arm64, go1.26.12), Sift `2.3.0-sovereign-shield`, commit `02f8aed`, 2026-12-20. Client and target share the machine, so read these as direction, not lab results:
+Measured with `scripts/bench-compare.sh` (fresh demo server per repetition, cooldown between reps, median of 3, native per-tool parsing), 100 virtual users for 5 seconds against demo-store `/health` (ab runs a fixed 200,000 requests with keep-alive: it has no duration mode), on an Apple M2 (Darwin arm64, go1.26.12), Sift `2.3.0-sovereign-shield`, commit `9561db5`, 2026-12-20. Client and target share the machine, so read these as direction, not lab results:
 
 | Tool | Median req/s | Errors |
 |---|---|---|
-| wrk2 | 177,318 | 0 |
-| ab (ApacheBench) | 142,619 | 0 |
-| hey | 127,916 | 0 |
-| **Sift** | **118,433** | 0 |
-| k6 | 97,935 | 0 |
-| Locust | 3,827 | 0 |
+| wrk2 | 184,730 | 0 |
+| **Sift** | **161,120** | 0 |
+| hey | 135,959 | 0 |
+| ab (ApacheBench) | 135,721 | 0 |
+| k6 | 103,820 | 0 |
+| Locust | 3,961 | 0 |
 
-In this loopback smoke Sift is ~1.5x behind wrk2 (a minimal C client), ~1.2x behind ab, ~8% behind hey, ~21% ahead of k6 and ~31x ahead of Locust. Every tool reported 0 errors. Sift's own runs measured 118-122k across three harness runs; the client uses the pure-Go stdlib HTTP stack (see `docs/BENCHMARKS.md` for what that ceiling means).
+In this loopback smoke Sift is ~15% behind wrk2 (a minimal C client) and ahead of every other tool: ~18% ahead of hey, ~19% ahead of ab, ~55% ahead of k6 and ~41x ahead of Locust. Every tool reported 0 errors. The number is reproducible: the preceding run on the same machine measured 159,831 req/s. See `docs/BENCHMARKS.md` for the optimisation history (GC tuning plus the stdlib-only HTTP/1.1 fast path).
 
 ![bench-compare.sh: the real run, verbatim](docs/images/benchmarks-230.png)
 

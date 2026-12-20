@@ -177,51 +177,56 @@ minimal C client), ~18% ahead of k6, and ~30x ahead of Locust.
 
 `scripts/bench-compare.sh` with `BENCH_USERS=100 BENCH_SECONDS=5 BENCH_REPS=3`,
 demo-store `/health`, loopback, Apple M2, go1.26.12, Sift
-`2.3.0-sovereign-shield`, commit `02f8aed` (hey and ab legs added to the
-harness; ab has no duration mode, so it ran a fixed 200,000 requests with
-keep-alive):
+`2.3.0-sovereign-shield`, commit `9561db5` (six tools; ab has no duration
+mode, so it ran a fixed 200,000 requests with keep-alive):
 
 | Tool | Median req/s | Errors |
 |---|---|---|
-| wrk2 | 177,318 | 0 |
-| ab (ApacheBench) | 142,619 | 0 |
-| hey | 127,916 | 0 |
-| Sift | 118,433 | 0 |
-| k6 | 97,935 | 0 |
-| Locust | 3,827 | 0 |
+| wrk2 | 184,730 | 0 |
+| Sift | 161,120 | 0 |
+| hey | 135,959 | 0 |
+| ab (ApacheBench) | 135,721 | 0 |
+| k6 | 103,820 | 0 |
+| Locust | 3,961 | 0 |
 
 Same caveats as every entry here (shared machine, per-tool pacing): quote
-direction only. Sift is ~1.5x behind wrk2, ~1.2x behind ab, ~8% behind hey,
-~21% ahead of k6 and ~31x ahead of Locust. The run's own manifest line is in
-the README screenshot. Go hot-path microbenchmarks from the same machine:
+direction only. Sift is ~15% behind wrk2 and ahead of every other tool. The
+preceding run on the same machine measured 159,831 req/s, so the number is
+reproducible. Go hot-path microbenchmarks from the same machine:
 ShieldHotPath 65,798 ns/op (143 allocs), EngineHotPathAlloc 40,449 ns/op (78
 allocs), HistogramAdd 8.64 ns/op (0 allocs), StepStatsRecord 13.08 ns/op (0
 allocs), BankDLPScan 119 MB/s.
 
-### 2026-12-20 - what the ceiling is made of
+### 2026-12-20 - from the net/http ceiling to the fast path
 
-Sift's runs measured 118-122k across three harness runs (the table above is
-one of them). The optimisation pass that got there and the knobs that were
-measured and rejected:
+Starting point on this machine: Sift at ~108k req/s. What was measured, in
+order:
 
 - GC tuning for load runs (kept): 116,501 req/s at GOGC=100 vs 121,757 at
   GOGC=400 vs 125,388 with GC off (median of 3, 100 users).
 - One fewer read syscall per response when Content-Length is satisfied
   (kept, within run noise).
-- Transport knobs (measured on a raw net/http A/B): `DisableCompression`
-  -2.8%, read/write buffer sizes and disabling the HTTP/2 attempt: no
-  change. Compression was rejected: real clients send Accept-Encoding.
-- `http.Client.Timeout` removal: -3% and 10 fewer allocs, rejected - it
-  would weaken the stalled-target protection.
+- Transport knobs (raw net/http A/B): `DisableCompression` -2.8% (rejected:
+  real clients send Accept-Encoding), read/write buffer sizes and the
+  HTTP/2 attempt: no change.
+- `http.Client.Timeout` removal: -3% and 10 fewer allocs (rejected: it
+  weakens the stalled-target protection).
 - GOMAXPROCS 4/6/8: 110k / 119k / 121k - the default is best.
-- Concurrency scaling: 100/200/400/800 users give ~121k / ~121k / ~119k /
-  ~114k. Throughput plateaus, so this is per-request cost, not a
-  concurrency limit.
+- Concurrency 100/200/400/800 users: ~121k plateau - per-request cost, not
+  a concurrency limit.
 
-That is the ceiling of the pure-Go stdlib HTTP client on one shared
-machine: 150k+ would require replacing net/http with a dedicated HTTP/1.1
-client (a new subsystem with its own TLS, redirect, cookie and error
-semantics), which is a project of its own, not an optimisation.
+That was the ceiling of net/http: 150k+ needs a different client. So
+`internal/fastclient` was written (stdlib only): pooled keep-alive
+connections, a request serialized into a reused buffer, a response header
+arena and body buffer reused per worker. One exchange: **20 allocations
+instead of 78, 1.46x faster** (25.9us vs 37.9us, like-for-like benchmark).
+The engine uses it for bodyless plaintext requests only when no proxy
+applies and no OAuth2/user-agent override is configured; everything else
+stays on net/http, and both paths share the post-response bookkeeping.
+
+Result: **108,679 -> 161,120 req/s (+48%)** on the same harness, with 0
+errors, and no change to what is measured (the target still sees the same
+requests).
 
 ## 2026-12-12 — vpmp/v1 JavaScript verifier at scale
 

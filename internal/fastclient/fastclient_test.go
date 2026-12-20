@@ -240,19 +240,18 @@ func TestExchangeReplaysADeadPooledConn(t *testing.T) {
 			go func(c net.Conn) {
 				defer c.Close()
 				br := bufio.NewReader(c)
-				for {
-					for { // one request head
-						line, err := br.ReadString('\n')
-						if err != nil {
-							return
-						}
-						if line == "\r\n" {
-							break
-						}
+				for { // one request head
+					line, err := br.ReadString('\n')
+					if err != nil {
+						return
 					}
-					_, _ = c.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"))
-					return // close without Connection: close
+					if line == "\r\n" {
+						break
+					}
 				}
+				_, _ = c.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"))
+				// Close without "Connection: close": the client still believes
+				// the connection is keep-alive, which is the case under test.
 			}(c)
 		}
 	}()
