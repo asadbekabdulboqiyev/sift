@@ -90,6 +90,7 @@ type Server struct {
 	livenessHandler   http.Handler
 	readinessHandler  http.Handler
 	authMiddleware    func(http.Handler) http.Handler
+	enterpriseGate    func(feature string) error
 	tracingMiddleware func(http.Handler) http.Handler
 	auth              *Auth
 
@@ -231,6 +232,14 @@ func (s *Server) SetHealthHandlers(live, ready http.Handler) {
 // leaves the server open, which is only appropriate on a loopback bind.
 func (s *Server) SetAuthMiddleware(mw func(http.Handler) http.Handler) {
 	s.authMiddleware = mw
+}
+
+// SetEnterpriseGate installs the license gate consulted before any route
+// tagged with an Enterprise feature runs. The dashboard package stays
+// license-agnostic: the host binary injects the check. A nil gate leaves every
+// route open, which is the historical behavior.
+func (s *Server) SetEnterpriseGate(gate func(feature string) error) {
+	s.enterpriseGate = gate
 }
 
 // SetTracingMiddleware installs an OpenTelemetry middleware around UI/API

@@ -17,6 +17,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/dashboard"
 	"github.com/asadbekabdulboqiyev/sift/internal/engine"
 	"github.com/asadbekabdulboqiyev/sift/internal/health"
+	"github.com/asadbekabdulboqiyev/sift/internal/license"
 	"github.com/asadbekabdulboqiyev/sift/internal/metrics"
 	prom "github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter"
 	"github.com/asadbekabdulboqiyev/sift/internal/otel"
@@ -44,6 +45,24 @@ func approvedDashDialClass(targetURL string) (authz.Class, error) {
 func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, dashAuth dashboard.AuthOptions, dashMode string, dlpEnabled bool) {
 	srv := dashboard.NewServer()
 	srv.SetVersion(buildVersion)
+	// Enterprise API routes answer 403 with a stable license_required JSON
+	// unless the active license unlocks their feature. Same check as the
+	// requireEnterprise CLI gate, injected so the dashboard stays
+	// license-agnostic.
+	srv.SetEnterpriseGate(func(feature string) error {
+		st, err := license.StatusNow(time.Now().UTC())
+		if err != nil {
+			return fmt.Errorf("license: %w", err)
+		}
+		if st.Valid && st.Enabled(license.Feature(feature)) {
+			return nil
+		}
+		reason := "no Enterprise license is active"
+		if st.Reason != "" {
+			reason = st.Reason
+		}
+		return fmt.Errorf("%q is an Enterprise feature and is not unlocked: %s", feature, reason)
+	})
 	srv.SetMode(dashMode)
 	if p := otel.Global(); p != nil {
 		srv.SetTracingMiddleware(p.Middleware)

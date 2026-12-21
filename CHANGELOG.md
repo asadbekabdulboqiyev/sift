@@ -9,6 +9,12 @@ a promise of future work.
 
 ### Added
 
+- **Enterprise license enforcement in the dashboard API** (`internal/dashboard`,
+  `cmd/sift`): the quorum, translog and shield API families answer
+  `403 {"code":"license_required","feature":...,"error":...}` unless the active
+  license unlocks the feature. The gate is injected by the host binary, so the
+  dashboard package stays license-agnostic and an unlicensed deployment keeps
+  every core route.
 - **`sift audit --compliance-profile cbu-uz|pci-dss`** (`internal/compliance`):
   the audit's findings are mapped onto regulatory control ids (PCI-DSS v4.0
   requirement numbers; O'RQ-547 articles plus the CBU sector cardholder rules)

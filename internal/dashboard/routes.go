@@ -19,6 +19,7 @@ type appRouteHandler func(*Server, http.ResponseWriter, *http.Request)
 type appRoute struct {
 	path    string
 	prefix  string
+	feature string // Enterprise license feature gating this route, if any
 	handler appRouteHandler
 }
 
@@ -55,9 +56,24 @@ func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	for _, rt := range appRoutes {
 		if rt.matches(path) {
+			if rt.feature != "" && s.enterpriseGate != nil {
+				if err := s.enterpriseGate(rt.feature); err != nil {
+					writeEnterpriseLocked(w, rt.feature, err)
+					return
+				}
+			}
 			rt.handler(s, w, r)
 			return
 		}
 	}
 	s.serveTail(w, r, path)
+}
+
+// writeEnterpriseLocked answers an Enterprise route that the injected license
+// gate refused. The shape is stable for the console and for scripts:
+// {"code":"license_required","feature":...,"error":...}.
+func writeEnterpriseLocked(w http.ResponseWriter, feature string, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusForbidden)
+	writeJSON(w, map[string]any{"code": "license_required", "feature": feature, "error": err.Error()})
 }
