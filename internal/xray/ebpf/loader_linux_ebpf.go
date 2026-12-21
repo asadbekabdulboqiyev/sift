@@ -14,6 +14,7 @@
 package ebpf
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -26,9 +27,6 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/xray"
 )
 
-// EnvObject is the default location of the prebuilt BPF object.
-const EnvObject = "SIFT_EBPF_OBJECT"
-
 func init() {
 	xray.RegisterProbeFactory("ebpf", func(opts xray.ProbeOptions) (xray.ProbeCollector, bool) {
 		c, err := open(opts)
@@ -37,47 +35,6 @@ func init() {
 		}
 		return c, true
 	})
-}
-
-// objects names the maps and programs declared in bpf/xray.c. The ebpf struct
-// tags must match the C names exactly.
-type objects struct {
-	Events       *ebpf.Map `ebpf:"events"`
-	ConnectStart *ebpf.Map `ebpf:"connect_start"`
-	ConnectHist  *ebpf.Map `ebpf:"connect_hist"`
-	ReadStart    *ebpf.Map `ebpf:"read_start"`
-	WriteStart   *ebpf.Map `ebpf:"write_start"`
-	FutexStart   *ebpf.Map `ebpf:"futex_start"`
-
-	TCPRetransmit *ebpf.Program `ebpf:"handle_tcp_retransmit"`
-	TCPState      *ebpf.Program `ebpf:"handle_tcp_state"`
-	ReadEnter     *ebpf.Program `ebpf:"handle_read_enter"`
-	ReadExit      *ebpf.Program `ebpf:"handle_read_exit"`
-	WriteEnter    *ebpf.Program `ebpf:"handle_write_enter"`
-	WriteExit     *ebpf.Program `ebpf:"handle_write_exit"`
-	FutexEnter    *ebpf.Program `ebpf:"handle_futex_enter"`
-	FutexExit     *ebpf.Program `ebpf:"handle_futex_exit"`
-	Execve        *ebpf.Program `ebpf:"handle_execve"`
-	Openat        *ebpf.Program `ebpf:"handle_openat"`
-}
-
-// close releases every map and program the object loaded.
-func (o *objects) close() error {
-	var errs []error
-	for _, m := range []*ebpf.Map{o.Events, o.ConnectStart, o.ConnectHist, o.ReadStart, o.WriteStart, o.FutexStart} {
-		if m != nil {
-			errs = append(errs, m.Close())
-		}
-	}
-	for _, p := range []*ebpf.Program{
-		o.TCPRetransmit, o.TCPState, o.ReadEnter, o.ReadExit, o.WriteEnter,
-		o.WriteExit, o.FutexEnter, o.FutexExit, o.Execve, o.Openat,
-	} {
-		if p != nil {
-			errs = append(errs, p.Close())
-		}
-	}
-	return errors.Join(errs...)
 }
 
 // Collector is the eBPF-backed ProbeCollector.
@@ -94,12 +51,19 @@ func open(opts xray.ProbeOptions) (*Collector, error) {
 	if objectPath == "" {
 		objectPath = os.Getenv(EnvObject)
 	}
+	var (
+		spec   *ebpf.CollectionSpec
+		err    error
+		source = objectPath
+	)
 	if objectPath == "" {
-		return nil, fmt.Errorf("xray: no BPF object (--ebpf-object or %s); build it with scripts/build-ebpf.sh", EnvObject)
+		source = "embedded bpf/xray.o"
+		spec, err = ebpf.LoadCollectionSpecFromReader(bytes.NewReader(embeddedObject))
+	} else {
+		spec, err = ebpf.LoadCollectionSpec(objectPath)
 	}
-	spec, err := ebpf.LoadCollectionSpec(objectPath)
 	if err != nil {
-		return nil, fmt.Errorf("xray: load BPF object %s: %w", objectPath, err)
+		return nil, fmt.Errorf("xray: load BPF object %s: %w", source, err)
 	}
 	c := &Collector{opts: opts}
 	if err := spec.LoadAndAssign(&c.objs, nil); err != nil {

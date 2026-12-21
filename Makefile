@@ -70,6 +70,10 @@ lint: vet ## go vet + gofmt formatting check (fails on any unformatted file)
 	fi
 	@echo "gofmt: all files formatted"
 
+.PHONY: ebpf
+ebpf: ## Rebuild the eBPF probe object (needs LLVM clang with the BPF target)
+	bash scripts/build-ebpf.sh
+
 .PHONY: verifier
 verifier: ## Verify the browser verifier: unit tests + drift guard + Go<=>JS parity
 	@command -v node >/dev/null || { echo "verifier: node is required (the JavaScript verifier runs on it)"; exit 1; }

@@ -26,13 +26,18 @@ the target host never needs a compiler:
 scripts/build-ebpf.sh internal/xray/ebpf/bpf/xray.o
 ```
 
+`bpf/xray.o` is checked in and embedded in the binary, so the target host never
+needs clang, LLVM or kernel headers. Rebuild it when `xray.c` changes
+(`make ebpf`). `go test -tags ebpf ./internal/xray/ebpf/` validates the
+checked-in object against the loader's map/program names on any platform.
+
 The C file defines the tracepoint layouts it reads and `bpf_helpers.h`
 declares the helper functions it calls, so no kernel headers, libbpf or
 `vmlinux.h` are needed. The probes are tracepoints only, which is what makes
 that possible: their formats are stable kernel ABI.
 
-If `bpf/xray.o` is checked in (or placed next to the source), the loader uses
-it by default; `--ebpf-object <path>` (or `SIFT_EBPF_OBJECT`) overrides it.
+The loader uses the embedded object by default; `--ebpf-object <path>` (or
+`SIFT_EBPF_OBJECT`) overrides it with a locally rebuilt one.
 
 ## Privileges
 

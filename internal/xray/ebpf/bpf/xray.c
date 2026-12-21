@@ -188,16 +188,15 @@ int handle_tcp_state(struct trace_event_raw_inet_sock_set_state *ctx) {
   e.latency_ns = delta;
   emit(&e);
 
+  /* ceil(log2(delta)) without a loop: the verifier sees straight-line code. */
   __u32 bucket = 0;
   __u64 d = delta;
-#pragma unroll
-  for (__u32 i = 0; i < 64; i++) {
-    if (d <= 1) {
-      break;
-    }
-    d >>= 1;
-    bucket++;
-  }
+  if (d > 0xffffffffULL) { bucket += 32; d >>= 32; }
+  if (d > 0xffffULL) { bucket += 16; d >>= 16; }
+  if (d > 0xffULL) { bucket += 8; d >>= 8; }
+  if (d > 0xfULL) { bucket += 4; d >>= 4; }
+  if (d > 0x3ULL) { bucket += 2; d >>= 2; }
+  if (d > 0x1ULL) { bucket += 1; }
   __u64 *count = bpf_map_lookup_elem(&connect_hist, &bucket);
   if (count) {
     __sync_fetch_and_add(count, 1);
@@ -319,4 +318,4 @@ int handle_openat(struct trace_event_raw_sys_enter *ctx) {
   return 0;
 }
 
-char license[] SEC("license") = "GPL";
+char _license[] SEC("license") = "GPL";
