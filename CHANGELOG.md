@@ -9,6 +9,12 @@ a promise of future work.
 
 ### Added
 
+- **Static-analysis triage** (`docs/SECURITY-AUDIT.md`): the full Semgrep run
+  (p/security-audit, p/secrets, p/golang, Trail of Bits and dgryski Go rules;
+  important-only mode) reported 65 unique findings and every one is triaged
+  there - 0 exploitable vulnerabilities, the rest false positives, style or
+  bounded accepted risks. The bundled compose now states that a production
+  PostgreSQL DSN must use `sslmode=verify-full`.
 - **Shield receipts feed the autopilot virtual patch** (`internal/shield`,
   `cmd/sift`): `GET /api/shield/receipts` exposes the sealed forensic receipts
   (authenticated like the ban endpoint, newest first, bounded), and the

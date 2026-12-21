@@ -19,7 +19,7 @@ external engagement) with its acceptance criterion.
 
 ## Stream 2 - External security validation (+4)
 
-- [ ] **2.1** Run the Trail of Bits semgrep ruleset (`tob-semgrep`) and triage
+- [x] **2.1** Run the Trail of Bits semgrep ruleset (`tob-semgrep`) and triage
       every finding into `docs/SECURITY-AUDIT.md`.
 - [ ] **2.2** Run CodeQL (Go) and triage likewise.
 - [ ] **2.3** Crypto review checklist: canonical encodings, constant-time

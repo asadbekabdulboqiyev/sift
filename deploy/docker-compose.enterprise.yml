@@ -144,6 +144,10 @@ services:
       # Storage endpoints for the enterprise tools (the dashboard itself
       # keeps its documented local layout; these are read by binaries
       # configured to use internal/storage).
+      # Local compose network only: postgres is a sibling container with no
+      # TLS listener. A production DSN pointing anywhere else MUST use
+      # sslmode=verify-full (semgrep: postgres-insecure-sslmode, triaged in
+      # docs/SECURITY-AUDIT.md).
       SIFT_POSTGRES_DSN: postgres://${POSTGRES_USER:-sift}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sift}?sslmode=disable
       SIFT_S3_ENDPOINT: http://minio:9000
       SIFT_S3_BUCKET: ${SIFT_BUCKET:-sift-artifacts}
