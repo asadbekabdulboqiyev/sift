@@ -8,6 +8,7 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/cliux"
 	"github.com/asadbekabdulboqiyev/sift/internal/guard"
+	"github.com/asadbekabdulboqiyev/sift/internal/license"
 	"github.com/asadbekabdulboqiyev/sift/internal/version"
 )
 
@@ -23,7 +24,7 @@ var knownCommands = []string{
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan",
 	"authorize", "audit", "healthcheck", "doctor", "keygen", "trust", "verify", "certificate", "remediate", "fix", "audit360", "admin",
-	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack", "shield",
+	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack", "shield", "license",
 	"test", "secure", "evidence", "protect", // alias groups; see commandGroups
 	"help", "version",
 }
@@ -191,22 +192,25 @@ func main() {
 			cmdIssuer()
 			return
 		case "quorum":
-			cmdQuorum()
+			requireEnterprise(license.FeatureQuorum, cmdQuorum)
 			return
 		case "intel":
 			cmdIntel()
 			return
 		case "iso8583":
-			cmdISO8583()
+			requireEnterprise(license.FeatureISO8583, cmdISO8583)
 			return
 		case "simulate-attack":
 			cmdSimulateAttack()
 			return
 		case "shield":
-			cmdShield()
+			requireEnterprise(license.FeatureShield, cmdShield)
 			return
 		case "admin":
 			cmdAdmin()
+			return
+		case "license":
+			cmdLicense()
 			return
 		case "help", "--help", "-h":
 			printFullHelp()
@@ -347,6 +351,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    iso8583     ISO 8583 card-switch message engine: decode|fuzz
    simulate-attack  Bounded, non-destructive adversary emulation with a sealed report
    admin       Local admin area: code, status, unlock/lock the bypass switch
+   license     Offline Enterprise license: status | activate | verify
    help        Show this help
    version     Show version
 

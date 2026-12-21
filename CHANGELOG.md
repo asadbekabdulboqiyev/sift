@@ -9,6 +9,22 @@ a promise of future work.
 
 ### Added
 
+- **SaaS multi-tenant control plane, part A** (`internal/saas` +
+  `migrations/003_saas_tenancy`): PostgreSQL migrations for the tenant
+  schema (plan tiers on `tenants`, hashed `api_keys`, `verified_domains`,
+  `scan_jobs`, `subscriptions`, monthly `usage_counters`), repository
+  interfaces with an in-memory and a pgx/v5 backend, a deterministic quota
+  enforcer (free: 3 passive scans/month and 50 RPS; pro: 20 active
+  audits/month and 25k RPS; scale/enterprise: unlimited at 150k/500k RPS),
+  and an admission gate that requires the dc6cb43 domain-ownership proof
+  before intrusive scans or active load above 50 RPS in `--saas-mode`.
+- **Offline Enterprise license manager** (`internal/license` +
+  `Sift license`): Ed25519-signed `sift.lic` documents verified entirely
+  offline against a pinned vendor key, with feature unlocking
+  (`iso8583`, `shield`, `quorum`, `cbu-uz`, `sso`, `translog`),
+  `Sift license status|activate|verify`, and an Enterprise gate on the
+  `iso8583`, `shield` and `quorum` commands.
+
 - **Stateful fintech logic fuzzer** (`internal/logicfuzz` + `Sift fuzz-logic`):
   an OpenAPI 3.0 / Swagger 2 parser (JSON and YAML, local `$ref`
   resolution) builds a deterministic auth -> setup -> financial sequence -

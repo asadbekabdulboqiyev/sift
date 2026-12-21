@@ -11,6 +11,7 @@ import (
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
+	"github.com/asadbekabdulboqiyev/sift/internal/license"
 	"github.com/asadbekabdulboqiyev/sift/internal/quorum"
 )
 
@@ -56,6 +57,8 @@ func setupQuorumCLI(t *testing.T) quorumCLIFixture {
 	if err := os.WriteFile(filepath.Join(home, "officers.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// quorum is an Enterprise command: unlock it for the test.
+	installEnterpriseLicense(t, license.FeatureQuorum)
 	return quorumCLIFixture{home: home, aliceKey: aliceKey, bobKey: bobKey, alice: alice, bob: bob}
 }
 
@@ -214,6 +217,7 @@ func TestQuorumRecoveryCLI(t *testing.T) {
 
 // TestISO8583CLI decodes a minimal 0200 message and fuzzes it.
 func TestISO8583CLI(t *testing.T) {
+	installEnterpriseLicense(t)
 	// ASCII MTI 0200, primary bitmap with DE2, raw length prefix 0x10, PAN.
 	wire := "3032303040000000000000001034313131313131313131313131313131"
 	res := runCLIInProcess(t, "iso8583", "decode", "--hex", wire, "--json")
