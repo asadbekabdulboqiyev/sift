@@ -12,8 +12,10 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/engine"
 	"github.com/asadbekabdulboqiyev/sift/internal/evidence"
 	"github.com/asadbekabdulboqiyev/sift/internal/guard"
+	"github.com/asadbekabdulboqiyev/sift/internal/metrics"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp"
+	"github.com/asadbekabdulboqiyev/sift/internal/xray"
 )
 
 // dashboardAuthOptions translates the CLI auth flags into the dashboard's
@@ -143,7 +145,47 @@ func executeRun(ctx context.Context, o *runOptions, eng *engine.Engine) (*report
 		runOpts.Samples = circuitSink{next: runOpts.Samples, c: c}
 	}
 
-	telemetry, err := eng.Run(ctx, runOpts)
+	// Deep X-Ray: sample the kernel counters once per second for exactly as
+	// long as the run lasts. On a platform without /proc the sampler stops on
+	// its first error and the verdict says so - the run itself is unaffected.
+	var (
+		xrayDeltas []xray.ProcDelta
+		telemetry  *metrics.Telemetry
+	)
+	if o.xrayDeep {
+		stop := make(chan struct{})
+		done := make(chan []xray.ProcDelta, 1)
+		go func() {
+			collector := xray.NewProcCollector()
+			var deltas []xray.ProcDelta
+			first := true
+			ticker := time.NewTicker(time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-stop:
+					done <- deltas
+					return
+				case <-ticker.C:
+					d, _, err := collector.Sample()
+					if err != nil {
+						done <- deltas
+						return
+					}
+					if first { // the first sample has no previous to subtract
+						first = false
+						continue
+					}
+					deltas = append(deltas, d)
+				}
+			}
+		}()
+		telemetry, err = eng.Run(ctx, runOpts)
+		close(stop)
+		xrayDeltas = <-done
+	} else {
+		telemetry, err = eng.Run(ctx, runOpts)
+	}
 	if err != nil {
 		fatal(err)
 	}
@@ -152,6 +194,10 @@ func executeRun(ctx context.Context, o *runOptions, eng *engine.Engine) (*report
 	}
 
 	r := report.Build(telemetry, o.scenario)
+	if o.xrayDeep {
+		verdict := deepVerdict(r.Timeline, xrayDeltas, r.RPS)
+		r.XRayDeep = &verdict
+	}
 	if dlp != nil {
 		dlpSLA(&r, dlp)
 		dlpCleanNote(dlp)
@@ -167,6 +213,20 @@ func executeRun(ctx context.Context, o *runOptions, eng *engine.Engine) (*report
 		r.ResourceEvidence = json.RawMessage(b)
 	}
 	return &r, collector
+}
+
+// deepVerdict pairs the per-second run timeline with the kernel deltas the
+// sampler collected and asks internal/xray for the deterministic verdict.
+func deepVerdict(timeline []metrics.TimelineSample, deltas []xray.ProcDelta, rps float64) xray.DeepVerdict {
+	latency := make([]float64, 0, len(timeline))
+	var peakP99 float64
+	for _, sample := range timeline {
+		latency = append(latency, sample.P99MS)
+		if sample.P99MS > peakP99 {
+			peakP99 = sample.P99MS
+		}
+	}
+	return xray.AnalyzeDeep(xray.DeepInput{Latency: latency, Deltas: deltas}, peakP99, rps)
 }
 
 // circuitSink feeds every engine sample into the target circuit breaker and

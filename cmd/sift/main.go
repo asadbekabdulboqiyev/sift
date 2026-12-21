@@ -19,7 +19,7 @@ var buildVersion = version.Version
 // "unknown command" listing. Keep in sync with the switch in main().
 var knownCommands = []string{
 	"run", "replay", "scan", "dashboard", "ui", "master", "worker",
-	"pentest", "simulate", "xray",
+	"pentest", "simulate", "xray", "fuzz-logic",
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan",
 	"authorize", "audit", "healthcheck", "doctor", "keygen", "trust", "verify", "certificate", "remediate", "fix", "audit360", "admin",
@@ -117,6 +117,9 @@ func main() {
 			return
 		case "fuzz":
 			cmdFuzz()
+			return
+		case "fuzz-logic":
+			cmdFuzzLogic()
 			return
 		case "dirbust":
 			cmdDirBust()
@@ -362,6 +365,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
  INDIVIDUAL SCANNERS (each is scope-gated like pentest)
 ═══════════════════════════════════════════════════════════════════════
    fuzz        Coverage-aware HTTP fuzzer (path/query/body/header mutations)
+   fuzz-logic  Stateful fintech logic fuzzer from an OpenAPI spec (amounts, replay, cross-account)
    dirbust     Directory/file brute-forcer
    jwt         Offline JWT weakness analyzer (no network, no gate)
    graphql     GraphQL introspection scanner

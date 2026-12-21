@@ -27,6 +27,7 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/s
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/httpclient
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/intel
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/issuer
+github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/logicfuzz
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/memguard
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/metrics
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter
@@ -60,6 +61,7 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/s
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/transparency
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/twin
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/version
+github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/xray
 github.com/asadbekabdulboqiyev/sift/cmd/sift-dashboard -> github.com/asadbekabdulboqiyev/sift/internal/alerting
 github.com/asadbekabdulboqiyev/sift/cmd/sift-dashboard -> github.com/asadbekabdulboqiyev/sift/internal/alertwire
 github.com/asadbekabdulboqiyev/sift/cmd/sift-dashboard -> github.com/asadbekabdulboqiyev/sift/internal/authz
@@ -233,6 +235,7 @@ github.com/asadbekabdulboqiyev/sift/internal/issuer -> github.com/asadbekabdulbo
 github.com/asadbekabdulboqiyev/sift/internal/issuer -> github.com/asadbekabdulboqiyev/sift/internal/translog
 github.com/asadbekabdulboqiyev/sift/internal/latchsync -> github.com/asadbekabdulboqiyev/sift/internal/guard
 github.com/asadbekabdulboqiyev/sift/internal/latchsync -> github.com/asadbekabdulboqiyev/sift/internal/storage
+github.com/asadbekabdulboqiyev/sift/internal/logicfuzz -> github.com/asadbekabdulboqiyev/sift/internal/finding
 github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter -> github.com/asadbekabdulboqiyev/sift/internal/metrics
 github.com/asadbekabdulboqiyev/sift/internal/opsserver -> github.com/asadbekabdulboqiyev/sift/internal/health
@@ -246,6 +249,7 @@ github.com/asadbekabdulboqiyev/sift/internal/report -> github.com/asadbekabdulbo
 github.com/asadbekabdulboqiyev/sift/internal/report -> github.com/asadbekabdulboqiyev/sift/internal/finding
 github.com/asadbekabdulboqiyev/sift/internal/report -> github.com/asadbekabdulboqiyev/sift/internal/metrics
 github.com/asadbekabdulboqiyev/sift/internal/report -> github.com/asadbekabdulboqiyev/sift/internal/shared
+github.com/asadbekabdulboqiyev/sift/internal/report -> github.com/asadbekabdulboqiyev/sift/internal/xray
 github.com/asadbekabdulboqiyev/sift/internal/revocation -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/revocation -> github.com/asadbekabdulboqiyev/sift/internal/translog
 github.com/asadbekabdulboqiyev/sift/internal/scanner -> github.com/asadbekabdulboqiyev/sift/internal/authz

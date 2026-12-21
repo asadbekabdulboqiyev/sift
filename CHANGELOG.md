@@ -9,6 +9,27 @@ a promise of future work.
 
 ### Added
 
+- **Stateful fintech logic fuzzer** (`internal/logicfuzz` + `Sift fuzz-logic`):
+  an OpenAPI 3.0 / Swagger 2 parser (JSON and YAML, local `$ref`
+  resolution) builds a deterministic auth -> setup -> financial sequence -
+  setup operations are topologically ordered so a creator runs before
+  anything that binds its created id - and path parameters bind to values
+  captured from earlier responses. The runner executes the sequence over one
+  session and attacks the financial action with the invariant mutators:
+  arithmetic boundaries (negative, zero, sub-cent, int64 overflow),
+  concurrent idempotency-key replay, cross-account body pollution and
+  state-machine skipping. Every request goes through the standard scanner
+  guard (scope, rate, budget, intrusive, dry-run), findings are standard
+  `internal/finding` records with source `logicfuzz`, and `--output-json`
+  feeds the same audit/report pipeline as the other scanners.
+- **Deep X-Ray during load tests** (`internal/xray` + `Sift run --xray-deep`):
+  Linux `/proc` collectors for TCP retransmits, listen overflows/drops,
+  somaxconn, iowait, context switches and file-descriptor usage (Darwin and
+  Windows report the platform explicitly instead of inventing numbers), fed
+  per second into the Pearson/Spearman correlation engine. The plain-language
+  root-cause verdict is attached to the report as `xray_deep`, rendered in
+  the CLI report and in the dashboard's report view.
+
 - **Deterministic AST/rule remediation engine** (`internal/remediate`):
   `Rule` values rewrite source text with no model, network or randomness.
   Go rules work on the real AST (`go/parser` + `go/format`): SQL string

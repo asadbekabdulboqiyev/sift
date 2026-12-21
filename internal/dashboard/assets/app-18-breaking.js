@@ -100,6 +100,30 @@ function bpCardHTML(bp) {
   return html;
 }
 
+// xrayCardHTML renders the deep X-Ray root-cause verdict of a run: the
+// ranked kernel/host causes and the plain-language verdict produced by
+// internal/xray. It reuses the breaking-point card styles.
+function xrayCardHTML(x) {
+  if (!x) return '';
+  var html = '<div class="bp-card">';
+  html += '<div class="bp-head">Deep X-Ray &middot; Root Cause <span class="bp-badge">' + bpEsc(x.platform || 'host') + '</span></div>';
+  if (x.available) {
+    if (x.verdict) html += '<div class="bp-verdict">' + bpEsc(x.verdict) + '</div>';
+    if (x.causes && x.causes.length) {
+      html += '<table class="bp-table"><thead><tr><th>Metric</th><th>Spearman</th><th>Pearson</th></tr></thead><tbody>';
+      x.causes.forEach(function(c) {
+        html += '<tr><td>' + bpEsc(c.metric) + '</td><td>' + bpNum(c.spearman, 2) + '</td><td>' + bpNum(c.pearson, 2) + '</td></tr>';
+      });
+      html += '</tbody></table>';
+    }
+  } else {
+    html += '<div class="bp-empty">' + bpEsc(x.note || x.verdict || 'No kernel evidence for this run.') + '</div>';
+  }
+  html += '<div class="bp-note">Deterministic correlation of per-second p99 with /proc counters (' + bpNum(x.samples) + ' paired samples). No model, no sampling heuristic.</div>';
+  html += '</div>';
+  return html;
+}
+
 function bpLatestEntry() {
   var hist = (typeof S !== 'undefined' && S && S.history) || [];
   return hist.length ? hist[hist.length - 1] : null;

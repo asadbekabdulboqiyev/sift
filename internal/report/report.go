@@ -14,6 +14,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 	"github.com/asadbekabdulboqiyev/sift/internal/metrics"
 	"github.com/asadbekabdulboqiyev/sift/internal/shared"
+	"github.com/asadbekabdulboqiyev/sift/internal/xray"
 )
 
 // StepReport holds the measured statistics for one load-test step.
@@ -73,6 +74,10 @@ type Report struct {
 	// so the per-stage breakdown in BreakingPoint can be recomputed from the
 	// timeline alone.
 	CapacityPlan *CapacityPlan `json:"capacity_plan,omitempty"`
+	// XRayDeep is the opt-in kernel/host correlation from `run --xray-deep`:
+	// the ranked causes and the plain-language root-cause verdict. It is
+	// omitted unless requested, so every existing report keeps its shape.
+	XRayDeep *xray.DeepVerdict `json:"xray_deep,omitempty"`
 }
 
 // renderLatencyBars builds ASCII bar rows for key latency percentiles. Bar
@@ -386,6 +391,15 @@ func (r Report) Render(w io.Writer) {
 	}
 	if len(r.ResourceEvidence) > 0 && string(r.ResourceEvidence) != "null" {
 		_, _ = fmt.Fprintf(w, "    Resource evidence: attached (explicit; unavailable metrics labeled)\n")
+	}
+	if r.XRayDeep != nil {
+		_, _ = fmt.Fprintf(w, "    Deep X-Ray:       %s\n", r.XRayDeep.Verdict)
+		for _, cause := range r.XRayDeep.Causes {
+			_, _ = fmt.Fprintf(w, "      %-20s Spearman r=%.2f  Pearson r=%.2f\n", cause.Metric, cause.Spearman, cause.Pearson)
+		}
+		if r.XRayDeep.Note != "" {
+			_, _ = fmt.Fprintf(w, "      note: %s\n", r.XRayDeep.Note)
+		}
 	}
 	_, _ = fmt.Fprintln(w)
 

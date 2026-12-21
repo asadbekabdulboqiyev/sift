@@ -330,6 +330,7 @@ function renderHistory() {
     html += row('Status codes', codesText);
     html += '</div>';
     if (typeof bpCardHTML === 'function') html += bpCardHTML(res.breaking_point);
+    if (typeof xrayCardHTML === 'function') html += xrayCardHTML(res.xray_deep);
   }
 
   // Attestation consistency (latest known attestation state vs selected run)

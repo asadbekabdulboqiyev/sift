@@ -12,8 +12,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/metrics"
+	"github.com/asadbekabdulboqiyev/sift/internal/xray"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 )
@@ -152,5 +156,33 @@ func TestInprocRunHelpers(t *testing.T) {
 	// millisInterval formats the bounds.
 	if got := millisInterval(0, 1_500_000_000); got != "[0.000ms, 1500.000ms]" {
 		t.Errorf("millisInterval = %q", got)
+	}
+}
+
+func TestInprocRunDeepVerdict(t *testing.T) {
+	// On a platform without /proc the verdict is explicit, never fabricated.
+	if runtime.GOOS != "linux" {
+		v := deepVerdict(nil, nil, 100)
+		if v.Available || !strings.Contains(v.Note, "Linux") {
+			t.Fatalf("non-Linux verdict = %+v", v)
+		}
+	}
+	// With paired samples the correlation runs and is deterministic.
+	var timeline []metrics.TimelineSample
+	var deltas []xray.ProcDelta
+	for i := 0; i < 10; i++ {
+		timeline = append(timeline, metrics.TimelineSample{Second: i + 1, P99MS: float64(10 * i)})
+		deltas = append(deltas, xray.ProcDelta{ListenDrops: uint64(i * i)})
+	}
+	a := deepVerdict(timeline, deltas, 450)
+	b := deepVerdict(timeline, deltas, 450)
+	if !a.Available || len(a.Causes) == 0 || a.Causes[0].Metric != "listen_drops" {
+		t.Fatalf("verdict = %+v", a)
+	}
+	if a.Verdict != b.Verdict {
+		t.Fatalf("two runs differ: %q vs %q", a.Verdict, b.Verdict)
+	}
+	if !strings.Contains(a.Verdict, "Bottleneck identified") || !strings.Contains(a.Verdict, "450 RPS") {
+		t.Fatalf("verdict = %q", a.Verdict)
 	}
 }
