@@ -9,6 +9,31 @@ a promise of future work.
 
 ### Added
 
+- **Deterministic AST/rule remediation engine** (`internal/remediate`):
+  `Rule` values rewrite source text with no model, network or randomness.
+  Go rules work on the real AST (`go/parser` + `go/format`): SQL string
+  concatenation and `fmt.Sprintf` become parameterized queries, weak
+  `tls.Config` literals get `MinVersion: tls.VersionTLS12` and verification
+  back on, receiver map writes in methods that never take the struct's mutex
+  get `Lock`/`defer Unlock`, and `HandleFunc` handlers that set no header get
+  nosniff/DENY/CSP. Structured rules cover Nginx (`ssl_protocols`, missing
+  headers), Caddy (missing header block), Express (`cors()`/wildcard origin,
+  missing header middleware) and Python (insecure Django cookie/HSTS
+  settings, wildcard CORS, missing FastAPI header middleware). A unit test
+  asserts every rule is idempotent on its own output.
+- **Unified diff, closed-loop proof and PR client**: a self-contained Myers
+  line diff renders standard `git apply`-able patches; the verification
+  runner re-runs the rules that fired against the patched files, re-parses
+  every patched Go file, optionally runs an operator command in a sandbox
+  copy, and signs the verdict as a `sift-fix-proof/v1` Ed25519 proof; the
+  GitHub/GitLab client (net/http only) pushes a branch and opens the pull
+  request from `GITHUB_TOKEN`/`GITLAB_TOKEN`.
+- **`Sift fix --repo <path> --report <audit.json> [--apply] [--create-pr]`**:
+  selects the rules from the report's findings through the existing
+  remediation classifier, writes `remediation.patch` and
+  `remediation.proof.json`, refuses to apply or push an unverified patch, and
+  never merges.
+
 - **ss-cert/v7 selective-disclosure attestation** (`internal/attest/v7.go`):
   a canonical Merkle tree over audit claims (findings, SLA metrics,
   compliance controls) with salted SHA-256 leaves, so a blinded leaf reveals

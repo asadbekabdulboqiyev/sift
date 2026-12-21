@@ -239,6 +239,7 @@ github.com/asadbekabdulboqiyev/sift/internal/opsserver -> github.com/asadbekabdu
 github.com/asadbekabdulboqiyev/sift/internal/pentest -> github.com/asadbekabdulboqiyev/sift/internal/finding
 github.com/asadbekabdulboqiyev/sift/internal/quorum -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/rbac -> github.com/asadbekabdulboqiyev/sift/internal/store
+github.com/asadbekabdulboqiyev/sift/internal/remediate -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/replay -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/replay -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/report -> github.com/asadbekabdulboqiyev/sift/internal/config
