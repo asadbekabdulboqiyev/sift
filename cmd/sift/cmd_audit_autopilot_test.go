@@ -44,11 +44,12 @@ func TestAuditAutopilot_EmitsBundle(t *testing.T) {
 
 	outDir := filepath.Join(home, "out")
 	summary, err := runAuditAutopilot(auditAutopilotOptions{
-		target:     srv.URL,
-		authorized: "T-1",
-		outDir:     outDir,
-		timeout:    15 * time.Second,
-		argv:       []string{"sift", "audit", srv.URL, "--authorized", "T-1"},
+		target:            srv.URL,
+		authorized:        "T-1",
+		outDir:            outDir,
+		timeout:           15 * time.Second,
+		argv:              []string{"sift", "audit", srv.URL, "--authorized", "T-1"},
+		complianceProfile: "pci-dss",
 	}, gateOptions{policyPath: filepath.Join(home, "authz.json"), auditPath: filepath.Join(home, "audit.jsonl"), authorized: "T-1", adminBypass: func() bool { return false }})
 	if err != nil {
 		t.Fatalf("runAuditAutopilot: %v", err)
@@ -78,6 +79,22 @@ func TestAuditAutopilot_EmitsBundle(t *testing.T) {
 	}
 	if cert.Assessment.Target != srv.URL {
 		t.Fatalf("target=%q", cert.Assessment.Target)
+	}
+	// The --compliance-profile matrix must reach the signed assessment.
+	if len(cert.Assessment.Compliance) == 0 {
+		t.Fatal("compliance matrix missing from the signed assessment")
+	}
+	var sawMasking bool
+	for _, r := range cert.Assessment.Compliance {
+		if r.Framework == "PCI-DSS v4.0" && r.ID == "3.4.1" {
+			sawMasking = true
+		}
+	}
+	if !sawMasking {
+		t.Fatalf("PCI-DSS 3.4.1 missing from %+v", cert.Assessment.Compliance)
+	}
+	if len(summary.Compliance) != len(cert.Assessment.Compliance) {
+		t.Fatalf("summary matrix (%d rows) differs from the signed one (%d rows)", len(summary.Compliance), len(cert.Assessment.Compliance))
 	}
 
 	pdf, err := os.ReadFile(summary.PDF)
@@ -132,5 +149,29 @@ func TestAuditAutopilot_RefusedBeforeTraffic(t *testing.T) {
 	}
 	if hits.Load() != 0 {
 		t.Fatalf("expected no traffic before authorization, got %d hits", hits.Load())
+	}
+}
+
+func TestAuditAutopilot_RejectsUnknownComplianceProfile(t *testing.T) {
+	home := scanCLIHome(t)
+	var hits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+
+	_, err := runAuditAutopilot(auditAutopilotOptions{
+		target:            srv.URL,
+		outDir:            filepath.Join(home, "out"),
+		timeout:           5 * time.Second,
+		complianceProfile: "nope",
+		argv:              []string{"sift", "audit", srv.URL},
+	}, gateOptions{policyPath: filepath.Join(home, "authz.json"), auditPath: filepath.Join(home, "audit.jsonl"), adminBypass: func() bool { return false }})
+	if err == nil || !strings.Contains(err.Error(), "compliance profile") {
+		t.Fatalf("expected a compliance profile error, got %v", err)
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("expected no traffic for an invalid profile, got %d hits", hits.Load())
 	}
 }

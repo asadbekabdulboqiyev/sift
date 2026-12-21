@@ -30,7 +30,7 @@ external engagement) with its acceptance criterion.
 
 ## Stream 3 - Finish the wiring (+4)
 
-- [ ] **3.1** `sift audit --compliance-profile cbu-uz|pci-dss`: map scanner
+- [x] **3.1** `sift audit --compliance-profile cbu-uz|pci-dss`: map scanner
       findings to control ids and render the matrix (v6 `ControlStatus` is the
       existing model). *Accept:* one test per framework with a known finding
       -> control id.

@@ -23,6 +23,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
+	"github.com/asadbekabdulboqiyev/sift/internal/compliance"
 	"github.com/asadbekabdulboqiyev/sift/internal/guard"
 	proreport "github.com/asadbekabdulboqiyev/sift/internal/report"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner/bizlogic"
@@ -30,26 +31,28 @@ import (
 )
 
 type auditAutopilotOptions struct {
-	target     string
-	authorized string
-	outDir     string
-	timeout    time.Duration
-	jsonOut    bool
-	argv       []string
-	auditPath  string
-	policyPath string
+	target            string
+	authorized        string
+	outDir            string
+	timeout           time.Duration
+	jsonOut           bool
+	argv              []string
+	auditPath         string
+	policyPath        string
+	complianceProfile string
 }
 
 type auditAutopilotSummary struct {
-	Target       string   `json:"target"`
-	Grade        string   `json:"grade"`
-	RiskScore    int      `json:"risk_score"`
-	Verdict      string   `json:"verdict"`
-	Certificate  string   `json:"certificate_json"`
-	PDF          string   `json:"pdf"`
-	VC           string   `json:"vc_json"`
-	FindingCount int      `json:"finding_count"`
-	Covered      []string `json:"covered"`
+	Target       string                      `json:"target"`
+	Grade        string                      `json:"grade"`
+	RiskScore    int                         `json:"risk_score"`
+	Verdict      string                      `json:"verdict"`
+	Certificate  string                      `json:"certificate_json"`
+	PDF          string                      `json:"pdf"`
+	VC           string                      `json:"vc_json"`
+	FindingCount int                         `json:"finding_count"`
+	Covered      []string                    `json:"covered"`
+	Compliance   []certificate.ControlStatus `json:"compliance,omitempty"`
 }
 
 func cmdAuditAutopilot(args []string) {
@@ -62,6 +65,7 @@ func cmdAuditAutopilot(args []string) {
 	fs.BoolVar(&o.jsonOut, "json", false, "machine-readable summary")
 	fs.StringVar(&o.policyPath, "policy", "", "authorization policy JSON")
 	fs.StringVar(&o.auditPath, "audit-log", "", "audit log path")
+	fs.StringVar(&o.complianceProfile, "compliance-profile", "", "regulatory matrix profile: cbu-uz or pci-dss")
 	// Accept but ignore common authz flags for parity.
 	var allowPrivate bool
 	var webhook string
@@ -78,7 +82,7 @@ func cmdAuditAutopilot(args []string) {
 			// flags with values
 			if !strings.Contains(a, "=") {
 				switch a {
-				case "--authorized", "--out-dir", "--timeout", "--policy", "--audit-log", "--notify-webhook":
+				case "--authorized", "--out-dir", "--timeout", "--policy", "--audit-log", "--notify-webhook", "--compliance-profile":
 					if i+1 < len(args) {
 						i++
 						flags = append(flags, args[i])
@@ -122,6 +126,12 @@ func cmdAuditAutopilot(args []string) {
 	fmt.Printf("  target   %s\n", summary.Target)
 	fmt.Printf("  result   grade %s · risk %d/100 · %s\n", summary.Grade, summary.RiskScore, summary.Verdict)
 	fmt.Printf("  findings %d\n", summary.FindingCount)
+	if len(summary.Compliance) > 0 {
+		fmt.Printf("  compliance %s\n", summary.Compliance[0].Framework)
+		for _, row := range summary.Compliance {
+			fmt.Printf("    %-10s %-18s %s\n", row.Status, row.ID, row.Title)
+		}
+	}
 	fmt.Println("  files")
 	fmt.Printf("    %s\n", summary.Certificate)
 	fmt.Printf("    %s\n", summary.PDF)
@@ -137,6 +147,8 @@ Runs a safe, read-only audit autopilot and emits a ss-cert/v6 certificate bundle
   --authorized <ticket>  authorization ticket id (required for non-loopback targets)
   --out-dir <dir>        output directory (default ./audit-out)
   --timeout <duration>   overall timeout (default 90s)
+  --compliance-profile <id>  attach a regulatory matrix to the certificate:
+                         cbu-uz (O'RQ-547 / CBU sector rules) or pci-dss (v4.0)
   --json                 machine-readable summary
 `)
 }
@@ -150,6 +162,12 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 	}
 	if strings.TrimSpace(o.outDir) == "" {
 		o.outDir = "./audit-out"
+	}
+	o.complianceProfile = strings.ToLower(strings.TrimSpace(o.complianceProfile))
+	if o.complianceProfile != "" {
+		if _, ok := compliance.Lookup(o.complianceProfile); !ok {
+			return auditAutopilotSummary{}, fmt.Errorf("unknown compliance profile %q (supported: %s)", o.complianceProfile, strings.Join(compliance.Supported(), ", "))
+		}
 	}
 	if o.argv == nil {
 		o.argv = []string{"sift", "audit", o.target}
@@ -246,6 +264,15 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 		}
 	}
 
+	var matrix []certificate.ControlStatus
+	if o.complianceProfile != "" {
+		m, err := compliance.Map(o.complianceProfile, findings, covered)
+		if err != nil {
+			return auditAutopilotSummary{}, err
+		}
+		matrix = m
+	}
+
 	ended := time.Now().UTC()
 	findings = normalizeFindings(findings)
 	counts := countFindings(findings)
@@ -276,6 +303,11 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 		Capacity:    cap,
 		Issuer:      "Sift assessment",
 		SignedAt:    ended.Format(time.RFC3339Nano),
+	}
+	for _, row := range matrix {
+		a.Compliance = append(a.Compliance, certificate.ComplianceResult{
+			Framework: row.Framework, ID: row.ID, Title: row.Title, Status: row.Status,
+		})
 	}
 
 	fmt.Fprintln(os.Stderr, "    [5/5] Issuing certificate bundle")
@@ -335,6 +367,7 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 		VC:           vcPath,
 		FindingCount: len(findings),
 		Covered:      uniqueStringsSorted(covered),
+		Compliance:   matrix,
 	}, nil
 }
 

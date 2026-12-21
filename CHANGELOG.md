@@ -9,6 +9,13 @@ a promise of future work.
 
 ### Added
 
+- **`sift audit --compliance-profile cbu-uz|pci-dss`** (`internal/compliance`):
+  the audit's findings are mapped onto regulatory control ids (PCI-DSS v4.0
+  requirement numbers; O'RQ-547 articles plus the CBU sector cardholder rules)
+  and the matrix is attached to the signed ss-cert/v6 certificate. A control
+  is PASS only when the audit stage that evidences it ran with no matching
+  finding, FAIL when a finding matches, NOT_TESTED otherwise - absence of
+  evidence is never upgraded to a pass.
 - **eBPF kernel sensor for deep X-Ray** (`internal/xray/ebpf`, Linux +
   `ebpf` build tag): a pluggable `ProbeCollector` fed by tracepoint probes -
   TCP connect latency/retransmissions with the downstream port (e.g.
