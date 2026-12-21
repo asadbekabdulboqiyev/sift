@@ -331,6 +331,7 @@ function renderHistory() {
     html += '</div>';
     if (typeof bpCardHTML === 'function') html += bpCardHTML(res.breaking_point);
     if (typeof xrayCardHTML === 'function') html += xrayCardHTML(res.xray_deep);
+    if (typeof autopilotCardHTML === 'function') html += autopilotCardHTML(res.autopilot);
   }
 
   // Attestation consistency (latest known attestation state vs selected run)

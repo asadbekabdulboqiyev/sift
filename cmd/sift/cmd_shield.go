@@ -43,6 +43,10 @@ func cmdShield() {
 	banWebhook := fs.String("ban-webhook", "", "mirror mode: POST a signed BLOCK_CLIENT payload here when a client is banned")
 	upstreamCA := fs.String("upstream-ca", "", "PEM CA bundle to verify the upstream TLS certificate (private bank CA)")
 	upstreamInsecure := fs.Bool("upstream-insecure-skip-verify", false, "skip upstream TLS verification (self-signed lab upstreams only)")
+	kernelMode := fs.Bool("kernel", false, "also drop banned clients in the kernel XDP datapath (needs -tags ebpf on Linux, CAP_NET_ADMIN and --kernel-iface)")
+	kernelIface := fs.String("kernel-iface", "", "network interface for the XDP program (e.g. eth0)")
+	kernelRate := fs.Uint64("kernel-rate", 1000, "XDP per-source packet rate limit (packets/s)")
+	kernelBurst := fs.Uint64("kernel-burst", 2000, "XDP per-source burst (packets)")
 
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -130,19 +134,39 @@ func cmdShield() {
 		}
 	}
 
+	// Kernel datapath: optional, never fatal. Without the tagged XDP loader the
+	// attacher states the fallback and the user-space ban keeps working.
+	var kernelAtt shield.KernelAttacher
+	if *kernelMode {
+		kernelAtt = shield.NewKernelAttacher(shield.KernelOptions{
+			Interface: strings.TrimSpace(*kernelIface),
+			Config: shield.KernelConfig{
+				RatePerSec: *kernelRate, Burst: *kernelBurst,
+				TTL: 15 * time.Minute, Enabled: true,
+			},
+		})
+		fmt.Fprintln(os.Stderr, kernelAtt.Status())
+		defer func() { _ = kernelAtt.Close() }()
+	}
+
 	cfg := shield.Config{
-		Upstream:          u,
-		Client:            upstreamClient,
-		AuditPath:         strings.TrimSpace(*auditPath),
-		MaxBodyBytes:      *maxBody,
-		BurstWindow:       *burstWindow,
-		BurstThreshold:    *burstThreshold,
-		Actor:             "sift-shield",
-		Mode:              strings.TrimSpace(*mode),
-		Gluttony:          *gluttony,
-		ForensicKey:       forensicKey,
-		BanWebhook:        strings.TrimSpace(*banWebhook),
-		BanWebhookKey:     forensicKey,
+		Upstream:       u,
+		Client:         upstreamClient,
+		AuditPath:      strings.TrimSpace(*auditPath),
+		MaxBodyBytes:   *maxBody,
+		BurstWindow:    *burstWindow,
+		BurstThreshold: *burstThreshold,
+		Actor:          "sift-shield",
+		Mode:           strings.TrimSpace(*mode),
+		Gluttony:       *gluttony,
+		ForensicKey:    forensicKey,
+		BanWebhook:     strings.TrimSpace(*banWebhook),
+		BanWebhookKey:  forensicKey,
+		KernelSink: func(b shield.KernelBlock) {
+			if kernelAtt != nil {
+				_ = kernelAtt.Sync([]shield.KernelBlock{b})
+			}
+		},
 		Workers:           *workers,
 		MirrorQueue:       *mirrorQueue,
 		MaxForensicEvents: 4096,

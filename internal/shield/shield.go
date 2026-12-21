@@ -87,6 +87,16 @@ type Config struct {
 	// required with BanWebhook.
 	BanWebhook    string
 	BanWebhookKey *attest.Keypair
+
+	// KernelSink, when set, receives every newly banned client so a kernel
+	// datapath (XDP, see internal/xray/ebpf) can drop it at the NIC. Nil
+	// disables the sync; the user-space ban never depends on it. It is called
+	// outside the ban lock and must not block.
+	KernelSink func(KernelBlock)
+
+	// AdminToken enables the local enforcement API (POST /api/shield/ban).
+	// Empty disables it: the route answers 404, never an open endpoint.
+	AdminToken string
 }
 
 // Counters is the telemetry snapshot served to the CISO console. It is a
@@ -184,6 +194,8 @@ type Gateway struct {
 	banCapacity int
 	banTTL      time.Duration
 	banWebhook  *banWebhook
+	kernelSink  func(KernelBlock)
+	adminToken  string
 
 	mirrorCh chan mirrorReq
 	// mirrorSlots is the bounded inspection semaphore: one token per queued
@@ -376,6 +388,8 @@ func New(cfg Config) (*Gateway, error) {
 		}
 		g.banWebhook = newBanWebhook(strings.TrimSpace(cfg.BanWebhook), cfg.BanWebhookKey, defaultBanWebhookQueue)
 	}
+	g.kernelSink = cfg.KernelSink
+	g.adminToken = strings.TrimSpace(cfg.AdminToken)
 	return g, nil
 }
 
@@ -461,6 +475,9 @@ func (g *Gateway) Close() error {
 }
 
 func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if g.handleAdmin(w, r) {
+		return
+	}
 	clientIP := remoteIP(r.RemoteAddr)
 	path := r.URL.Path
 	rawQuery := r.URL.RawQuery
@@ -1062,6 +1079,11 @@ func (g *Gateway) dispatchBan(client, rule, receiptID string) {
 	}
 	if g.banWebhook != nil {
 		g.banWebhook.enqueue(p)
+	}
+	if g.kernelSink != nil {
+		if block, ok := KernelBlockFor(client, rule, g.banTTL, p.IssuedAt); ok {
+			g.kernelSink(block)
+		}
 	}
 	alerting.Enqueue(alerting.Event{
 		Kind:     alerting.KindShield,

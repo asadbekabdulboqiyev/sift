@@ -26,6 +26,37 @@ const EnvObject = "SIFT_EBPF_OBJECT"
 //go:embed bpf/xray.o
 var embeddedObject []byte
 
+// embeddedXDPObject is the Shield datapath (bpf/xdp_shield.c), compiled the
+// same way.
+//
+//go:embed bpf/xdp_shield.o
+var embeddedXDPObject []byte
+
+// xdpObjects names the maps and program of xdp_shield.c.
+type xdpObjects struct {
+	BlockedIPs *ebpf.Map     `ebpf:"blocked_ips"`
+	RateLimit  *ebpf.Map     `ebpf:"rate_limit"`
+	Config     *ebpf.Map     `ebpf:"config"`
+	Stats      *ebpf.Map     `ebpf:"stats"`
+	XDPShield  *ebpf.Program `ebpf:"xdp_shield"`
+}
+
+// close releases the XDP maps and program.
+//
+//nolint:unused // called by the Linux-only loader; unused when linting this file alone on another platform.
+func (o *xdpObjects) close() error {
+	var errs []error
+	for _, m := range []*ebpf.Map{o.BlockedIPs, o.RateLimit, o.Config, o.Stats} {
+		if m != nil {
+			errs = append(errs, m.Close())
+		}
+	}
+	if o.XDPShield != nil {
+		errs = append(errs, o.XDPShield.Close())
+	}
+	return errors.Join(errs...)
+}
+
 // objects names the maps and programs declared in bpf/xray.c. The ebpf struct
 // tags must match the C names exactly.
 type objects struct {

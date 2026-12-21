@@ -26,7 +26,36 @@ func TestEmbeddedObjectMatchesLoader(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the checked-in object is not a loadable ELF: %v", err)
 	}
-	typ := reflect.TypeOf(objects{})
+	checkSpecAgainstStruct(t, spec, reflect.TypeOf(objects{}))
+	// The program count the loader attaches must exist in the object.
+	if len(spec.Programs) < 10 {
+		t.Errorf("object has %d programs, want at least 10", len(spec.Programs))
+	}
+}
+
+func TestEmbeddedXDPObjectMatchesLoader(t *testing.T) {
+	if len(embeddedXDPObject) == 0 {
+		t.Fatal("the embedded XDP object is empty")
+	}
+	spec, err := ebpf.LoadCollectionSpecFromReader(bytes.NewReader(embeddedXDPObject))
+	if err != nil {
+		t.Fatalf("the checked-in XDP object is not a loadable ELF: %v", err)
+	}
+	checkSpecAgainstStruct(t, spec, reflect.TypeOf(xdpObjects{}))
+	if spec.Programs["xdp_shield"] == nil || spec.Programs["xdp_shield"].Type.String() != "XDP" {
+		t.Fatalf("xdp_shield is not an XDP program: %+v", spec.Programs)
+	}
+	if spec.Maps["blocked_ips"] == nil || spec.Maps["blocked_ips"].Type.String() != "LRUHash" {
+		t.Fatalf("blocked_ips is not an LRU hash: %+v", spec.Maps)
+	}
+	if spec.Maps["rate_limit"] == nil || spec.Maps["config"] == nil || spec.Maps["stats"] == nil {
+		t.Fatalf("missing maps: %+v", spec.Maps)
+	}
+}
+
+// checkSpecAgainstStruct proves every `ebpf:` tag names something in the ELF.
+func checkSpecAgainstStruct(t *testing.T, spec *ebpf.CollectionSpec, typ reflect.Type) {
+	t.Helper()
 	checked := 0
 	for i := 0; i < typ.NumField(); i++ {
 		name := typ.Field(i).Tag.Get("ebpf")
@@ -39,10 +68,6 @@ func TestEmbeddedObjectMatchesLoader(t *testing.T) {
 		}
 	}
 	if checked == 0 {
-		t.Fatal("objects has no ebpf tags to check")
-	}
-	// The program count the loader attaches must exist in the object.
-	if len(spec.Programs) < 10 {
-		t.Errorf("object has %d programs, want at least 10", len(spec.Programs))
+		t.Fatalf("%s has no ebpf tags to check", typ)
 	}
 }

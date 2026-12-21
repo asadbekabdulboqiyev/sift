@@ -170,3 +170,18 @@ window.__siftAutoTwinPredict = function() {
 (function() {
   if (document.getElementById('bpOut')) bpRenderLatest('bpOut');
 })();
+
+// autopilotCardHTML renders the war-room timeline of a `sift autopilot` run
+// (discover -> confirm -> virtual-patch -> remediate -> attest).
+function autopilotCardHTML(ap) {
+  if (!ap || !ap.events || !ap.events.length) return '';
+  var html = '<div class="bp-card"><div class="bp-head">Autopilot War-Room <span class="bp-badge">' + bpEsc(ap.outcome || 'running') + '</span></div>';
+  html += '<table class="bp-table"><thead><tr><th>#</th><th>Phase</th><th>Status</th><th>Detail</th></tr></thead><tbody>';
+  ap.events.forEach(function(e) {
+    var cls = e.status === 'FAIL' ? 'bp-v-crash' : (e.status === 'SKIP' ? 'bp-v-warning' : 'bp-v-safe');
+    html += '<tr class="' + cls + '"><td>' + bpNum(e.seq) + '</td><td>' + bpEsc(e.phase) + '</td><td>' + bpEsc(e.status) + '</td><td>' + bpEsc(e.detail || '') + '</td></tr>';
+  });
+  html += '</tbody></table>';
+  html += '<div class="bp-note">Deterministic closed loop: every skipped or failed action is recorded with its reason.</div></div>';
+  return html;
+}
