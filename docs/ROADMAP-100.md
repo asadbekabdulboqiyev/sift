@@ -40,7 +40,7 @@ external engagement) with its acceptance criterion.
 - [ ] **3.3** Autopilot virtual patch from shield forensic receipts (they carry
       the client IP) instead of requiring the attacker address on the finding.
 - [ ] **3.4** License enforcement in the dashboard API for Enterprise routes.
-- [ ] **3.5** Remove the global gitleaks allowlist from `.gitleaks.toml` by
+- [x] **3.5** Remove the global gitleaks allowlist from `.gitleaks.toml` by
       generating the fake fixtures at test time instead of committing them.
 
 ## Stream 4 - Formal compliance evidence (+3)

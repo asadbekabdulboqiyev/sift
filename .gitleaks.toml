@@ -194,11 +194,12 @@ id = "private-key"
 description = "local release signing material in .release/ (gitignored, key rotated 2026-12-13)"
 paths = ['''^\.release/''']
 
-# ── Global: support-bundle test fixtures ──────────────────────────────────────
-# The per-rule allowlists above did not suppress the generic-api-key matches on
-# internal/support/support_test.go (5 findings, all invented values that the
-# test proves are redacted). This file is the narrowest scope that works: one
-# test file whose entire purpose is fake secrets. It contains no credential.
+# ── Global: the support-bundle fixtures in history ───────────────────────────
+# internal/support/support_test.go once contained literal fake secrets (the
+# values the bundle scrubber is proven to redact). They are assembled at run
+# time now, so the current tree and every future commit are clean. This entry
+# covers only the historical commit that introduced the literals: no path or
+# file is exempted, and a new finding in that file is still reported.
 [allowlist]
-description = "internal/support/support_test.go: invented secrets asserting the bundle scrubber"
-paths = ['''internal/support/support_test\.go''']
+description = "9e60d8a: invented bundle-scrubber fixtures, since replaced by run-time values"
+commits = ["9e60d8a5252ec038b2e9087d7cba9390befe35da"]
