@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -148,6 +149,12 @@ func runDoctorChecks(opts doctorOptions) []doctorCheck {
 func checkKeyPermissions(home string) doctorCheck {
 	if strings.TrimSpace(home) == "" {
 		return doctorCheck{Name: "key_permissions", Status: doctorSkip, Detail: "no home directory configured"}
+	}
+	if runtime.GOOS == "windows" {
+		// Windows has no POSIX mode bits: os.Chmod(0600) reads back 0666 and a
+		// mode-based verdict would be a false failure. ACLs are the real
+		// control there, and they belong to the deployment.
+		return doctorCheck{Name: "key_permissions", Status: doctorSkip, Detail: "POSIX file modes do not apply on Windows; protect the key directory with ACLs"}
 	}
 	info, err := os.Stat(home)
 	if err != nil {

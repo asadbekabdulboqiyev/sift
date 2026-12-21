@@ -7,6 +7,7 @@ package saml
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -76,8 +77,11 @@ func TestC14NAssertionMatchesLibxml2(t *testing.T) {
 	if err != nil {
 		t.Fatalf("C14N: %v", err)
 	}
-	if got != string(want) {
-		t.Fatalf("C14N of the assertion differs from libxml2\n got: %q\nwant: %q", got, string(want))
+	// The golden file is LF in git, but a Windows checkout turns it into CRLF.
+	// Canonical XML always uses LF, so normalize before comparing.
+	wantNorm := strings.ReplaceAll(string(want), "\r\n", "\n")
+	if got != wantNorm {
+		t.Fatalf("C14N of the assertion differs from libxml2\n got: %q\nwant: %q", got, wantNorm)
 	}
 }
 

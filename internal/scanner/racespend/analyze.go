@@ -479,10 +479,17 @@ func computeSkew(attempts []Attempt) Stats {
 	}
 	samples := make([]sample, 0, len(attempts))
 	for _, a := range attempts {
-		if a.StartedAt.IsZero() || a.Latency <= 0 {
+		if a.StartedAt.IsZero() {
 			continue
 		}
-		samples = append(samples, sample{end: a.StartedAt.Add(a.Latency), ok: true})
+		// A zero latency is a real measurement on a coarse clock (Windows
+		// runners can complete a loopback burst inside one tick); dropping it
+		// reported an empty sample set for a burst that did run.
+		latency := a.Latency
+		if latency < 0 {
+			latency = 0
+		}
+		samples = append(samples, sample{end: a.StartedAt.Add(latency), ok: true})
 	}
 	if len(samples) == 0 {
 		return Stats{}

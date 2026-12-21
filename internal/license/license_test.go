@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -207,7 +208,8 @@ func TestActivateAndStatus(t *testing.T) {
 	if dst != DefaultPath() {
 		t.Fatalf("activated to %s, want %s", dst, DefaultPath())
 	}
-	if info, err := os.Stat(dst); err != nil || info.Mode().Perm() != 0o600 {
+	// POSIX mode bits only: Windows reports 0666 whatever was written.
+	if info, err := os.Stat(dst); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Fatalf("license file mode = %v, %v", info.Mode(), err)
 	}
 	st, err = StatusNow(now)

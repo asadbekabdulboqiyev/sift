@@ -16,7 +16,7 @@ import (
 )
 
 var (
-	goDirectiveRE = regexp.MustCompile(`(?m)^go (\d+\.\d+\.\d+)$`)
+	goDirectiveRE = regexp.MustCompile(`(?m)^go (\d+\.\d+\.\d+)\r?$`)
 	golangImageRE = regexp.MustCompile(`golang:(\d+\.\d+\.\d+)`)
 )
 

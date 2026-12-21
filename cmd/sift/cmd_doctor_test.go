@@ -148,6 +148,15 @@ func TestQueryNTPFakeUDPServer(t *testing.T) {
 func TestCheckKeyPermissions(t *testing.T) {
 	t.Parallel()
 
+	if runtime.GOOS == "windows" {
+		// Windows has no POSIX mode bits: the check must report a documented
+		// skip instead of a false pass or fail, whatever the file mode.
+		if got := checkKeyPermissions(t.TempDir()); got.Status != doctorSkip {
+			t.Fatalf("windows status=%s, want skip (%s)", got.Status, got.Detail)
+		}
+		t.Skip("POSIX file modes are not enforced on Windows")
+	}
+
 	t.Run("secure key passes", func(t *testing.T) {
 		t.Parallel()
 		home := t.TempDir()

@@ -34,6 +34,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -415,7 +416,7 @@ func (t *Transport) Exchange(ctx context.Context, req *Request, resp *Response, 
 			t.discard(hp, pc)
 			// A reused keep-alive connection the server closed under us:
 			// nothing was parsed, so replaying is safe for idempotent work.
-			if attempt == 0 && reused && replayable(req) && resp.StatusCode == 0 && errors.Is(err, io.EOF) {
+			if attempt == 0 && reused && replayable(req) && resp.StatusCode == 0 && deadConnErr(err) {
 				if pc, hp, _, err = t.getConn(ctx, req.URL.Host, useTLS); err != nil {
 					return nil, false, err
 				}
@@ -760,6 +761,16 @@ func readChunked(br *bufio.Reader, dst []byte, maxBody int) ([]byte, bool, error
 			return body, truncated, err
 		}
 	}
+}
+
+// deadConnErr reports whether a read error on a reused keep-alive connection
+// means the server closed it under us and the request can safely be replayed.
+// Unix reports EOF or ECONNRESET; Windows reports WSAECONNABORTED instead of
+// EOF, which is why io.EOF alone was a Windows-only test failure.
+func deadConnErr(err error) bool {
+	return errors.Is(err, io.EOF) ||
+		errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.ECONNABORTED)
 }
 
 // readUntilClose reads until EOF, bounded by dst.

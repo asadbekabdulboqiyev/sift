@@ -120,7 +120,9 @@ func TestNewBadP12ContentReturnsErrorNamingFile(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !strings.Contains(err.Error(), bad) {
+	// The error quotes the path (%q), which doubles the backslashes on
+	// Windows: assert on the base name, which is separator-independent.
+	if !strings.Contains(err.Error(), filepath.Base(bad)) {
 		t.Fatalf("error should name the file, got: %v", err)
 	}
 }
@@ -150,7 +152,7 @@ func TestNewBadPEMReturnsErrorNamingFiles(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	if !strings.Contains(err.Error(), certPath) || !strings.Contains(err.Error(), keyPath) {
+	if !strings.Contains(err.Error(), filepath.Base(certPath)) || !strings.Contains(err.Error(), filepath.Base(keyPath)) {
 		t.Fatalf("error should name cert/key files, got: %v", err)
 	}
 }

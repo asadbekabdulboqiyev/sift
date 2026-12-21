@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -158,8 +159,8 @@ func TestDiagnoseAndRepairLocalState(t *testing.T) {
 			t.Errorf("repair %s failed: %s", o.ID, o.Error)
 		}
 	}
-	info, err := os.Stat(key)
-	if err != nil || info.Mode().Perm() != 0o600 {
+	// POSIX mode bits only: Windows reports 0666 whatever was written.
+	if info, err := os.Stat(key); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Fatalf("key mode = %v, %v", info.Mode(), err)
 	}
 	if _, err := os.Stat(lock); !os.IsNotExist(err) {

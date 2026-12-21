@@ -321,8 +321,12 @@ func TestFileStoreBlobs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get: %v", err)
 	}
-	defer rc.Close()
 	raw, _ := io.ReadAll(rc)
+	// Close before Delete: Windows refuses to unlink an open file, while
+	// Unix would let the deferred close hide the missing contract.
+	if err := rc.Close(); err != nil {
+		t.Fatalf("close blob reader: %v", err)
+	}
 	if !bytes.Equal(raw, payload) || got.Size != int64(len(payload)) {
 		t.Fatalf("Get returned %q (%+v)", raw, got)
 	}
