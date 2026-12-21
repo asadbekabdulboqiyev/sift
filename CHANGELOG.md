@@ -9,6 +9,11 @@ a promise of future work.
 
 ### Added
 
+- **System threat model** (`docs/THREAT_MODEL.md`): assets, actors and trust
+  boundaries across the CLI, dashboard, shield, SaaS plane and evidence chain;
+  11 threats with their mitigation and code reference; the residual-risk table
+  (eBPF runtime proof, external audit, Go memory wiping, Windows ACLs, the
+  Semgrep Pro/CodeQL gaps); and what the 2026-12-21 analysis changed.
 - **Cryptographic review checklist** (`docs/CRYPTO-REVIEW.md`): canonical
   encodings, constant-time comparisons, Merkle domain separation, proof depth
   bounds and key handling, each with the code reference and verdict. No

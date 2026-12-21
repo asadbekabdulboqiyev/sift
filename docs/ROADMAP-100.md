@@ -21,10 +21,10 @@ external engagement) with its acceptance criterion.
 
 - [x] **2.1** Run the Trail of Bits semgrep ruleset (`tob-semgrep`) and triage
       every finding into `docs/SECURITY-AUDIT.md`.
-- [ ] **2.2** Run CodeQL (Go) and triage likewise.
+- [ ] **2.2** Run CodeQL (Go) and triage likewise. *(blocked: CodeQL CLI is not installed here)*
 - [x] **2.3** Crypto review checklist: canonical encodings, constant-time
       comparisons, Merkle domain separation, proof depth bounds, key handling.
-- [ ] **2.4** Update `THREAT_MODEL.md` with what the audit changed.
+- [x] **2.4** Update `THREAT_MODEL.md` with what the audit changed.
 - [ ] **2.5** Engage an independent auditor for the ss-cert/v7 and fastclient
       crypto (external, out of repo). *Accept:* a signed report in `docs/`.
 
