@@ -34,7 +34,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -769,8 +768,8 @@ func readChunked(br *bufio.Reader, dst []byte, maxBody int) ([]byte, bool, error
 // EOF, which is why io.EOF alone was a Windows-only test failure.
 func deadConnErr(err error) bool {
 	return errors.Is(err, io.EOF) ||
-		errors.Is(err, syscall.ECONNRESET) ||
-		errors.Is(err, syscall.ECONNABORTED)
+		errors.Is(err, connResetErrno) ||
+		errors.Is(err, connAbortedErrno)
 }
 
 // readUntilClose reads until EOF, bounded by dst.
