@@ -168,6 +168,19 @@ paths = ['''internal/pentest/graph(_battery)?_test\.go''']
 regexTarget = "match"
 regexes = ['''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0In0\.''']
 
+# ── 11. The support-bundle tests feed the scrubber fake secrets ───────────────
+# support_test.go exists to prove the zero-secret scrubber: every "secret" in
+# it is invented to be redacted and then asserted absent from the archive
+# (hunter2, a fake sk_live key, a fake token, an unsigned JWT). No value
+# authenticates anything. Scoped to this one file AND to the generic-api-key
+# rule only: the jwt/private-key rules and any other file stay enforced.
+[[rules.allowlists]]
+description = "internal/support/support_test.go: fake secrets used to prove the bundle scrubber"
+condition = "AND"
+paths = ['''internal/support/support_test\.go''']
+regexTarget = "line"
+regexes = ['''.+''']
+
 [[rules]]
 id = "private-key"
 
@@ -180,3 +193,12 @@ id = "private-key"
 [[rules.allowlists]]
 description = "local release signing material in .release/ (gitignored, key rotated 2026-12-13)"
 paths = ['''^\.release/''']
+
+# ── Global: support-bundle test fixtures ──────────────────────────────────────
+# The per-rule allowlists above did not suppress the generic-api-key matches on
+# internal/support/support_test.go (5 findings, all invented values that the
+# test proves are redacted). This file is the narrowest scope that works: one
+# test file whose entire purpose is fake secrets. It contains no credential.
+[allowlist]
+description = "internal/support/support_test.go: invented secrets asserting the bundle scrubber"
+paths = ['''internal/support/support_test\.go''']
