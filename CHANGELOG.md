@@ -7,6 +7,17 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Changed
+
+- **The ss-cert/v6 sheet is exactly one duplex sheet and English-only**
+  (`internal/certificate`): the front is the attestation and the back is the
+  assessment record, the cryptographic seal and as much of the findings annex
+  as fits - the rest is summarized on the sheet and kept in full in the signed
+  JSON. Non-Latin text is display-normalized: Cyrillic (Russian and Uzbek) is
+  transliterated to Latin and any rune the sheet cannot draw becomes `?`, in
+  both the PDF and the HTML. The signed payload keeps the original bytes.
+  Also fixes a nil-`Institutional` panic in the v6 renderer.
+
 ## [3.0.0-sovereign-apex] - 2026-12-21
 
 ### Added

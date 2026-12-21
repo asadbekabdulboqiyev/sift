@@ -129,8 +129,8 @@ func TestV6Stress150FindingsLayout(t *testing.T) {
 	}
 
 	pages, all := v6DrawnLines(t, c)
-	if len(pages) < 2 {
-		t.Fatalf("160 findings fit on %d page(s): the annex did not paginate", len(pages))
+	if len(pages) != v6MaxPages {
+		t.Fatalf("160 findings produced %d page(s): the printed contract is one duplex sheet (%d)", len(pages), v6MaxPages)
 	}
 	for pi, page := range pages {
 		if len(page) == 0 {
@@ -158,12 +158,22 @@ func TestV6Stress150FindingsLayout(t *testing.T) {
 			t.Errorf("a drawn line carries a truncation marker: %q", line)
 		}
 	}
-	// Every finding must be printed, none silently dropped.
+	// Findings print in order until the back sheet is full; the rest is
+	// summarized on the sheet and kept in full in the signed JSON.
+	present := 0
 	for i := 0; i < n; i++ {
-		id := fmt.Sprintf("STRESS-%03d", i)
-		if !strings.Contains(joined, id) {
-			t.Fatalf("finding %s is missing from the sheet", id)
+		if strings.Contains(joined, fmt.Sprintf("STRESS-%03d", i)) {
+			present++
 		}
+	}
+	if present == 0 {
+		t.Fatal("no finding was printed")
+	}
+	if present == n {
+		t.Fatalf("all %d findings fit on two sheets: the truncation path was not exercised", n)
+	}
+	if want := fmt.Sprintf("%d more finding(s)", n-present); !strings.Contains(joined, want) {
+		t.Fatalf("the continuation note %q is missing", want)
 	}
 	if !strings.Contains(joined, "FINDINGS ANNEX") {
 		t.Error("no findings annex heading")

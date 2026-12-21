@@ -200,17 +200,17 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 	var rows strings.Builder
 	for _, f := range a.Findings {
 		badge := fmt.Sprintf("<span class=\"badge b-%s\">%s</span>",
-			severityClass(f.Severity), html.EscapeString(strings.ToUpper(strings.TrimSpace(f.Severity))))
+			severityClass(f.Severity), v6HTML(strings.ToUpper(strings.TrimSpace(f.Severity))))
 		if !v3 {
 			_, _ = fmt.Fprintf(&rows,
 				"      <tr><td class=\"sev\">%s</td><td>%s</td><td class=\"mono dim\">%s</td><td class=\"mono dim id\">%s</td></tr>\n",
-				badge, html.EscapeString(f.Title), html.EscapeString(f.Evidence), html.EscapeString(f.ID),
+				badge, v6HTML(f.Title), v6HTML(f.Evidence), v6HTML(f.ID),
 			)
 			continue
 		}
-		title := html.EscapeString(f.Title)
+		title := v6HTML(f.Title)
 		if f.URL != "" {
-			title += `<br><span class="mono dim">` + html.EscapeString(f.URL) + `</span>`
+			title += `<br><span class="mono dim">` + v6HTML(f.URL) + `</span>`
 		}
 		var meta []string
 		if f.CWE != "" {
@@ -223,21 +223,21 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 			meta = append(meta, "confidence: "+f.Confidence)
 		}
 		if len(meta) > 0 {
-			title += `<br><span class="mono dim">` + html.EscapeString(strings.Join(meta, " · ")) + `</span>`
+			title += `<br><span class="mono dim">` + v6HTML(strings.Join(meta, " · ")) + `</span>`
 		}
-		evidence := html.EscapeString(f.Evidence)
+		evidence := v6HTML(f.Evidence)
 		if f.PoC != "" {
-			evidence += `<br><span class="mono dim">poc: ` + html.EscapeString(f.PoC) + `</span>`
+			evidence += `<br><span class="mono dim">poc: ` + v6HTML(f.PoC) + `</span>`
 		}
 		if f.Remediation != "" {
-			evidence += `<br><span class="mono dim">fix: ` + html.EscapeString(f.Remediation) + `</span>`
+			evidence += `<br><span class="mono dim">fix: ` + v6HTML(f.Remediation) + `</span>`
 		}
 		for _, ref := range f.References {
-			evidence += `<br><span class="mono dim">` + html.EscapeString(ref) + `</span>`
+			evidence += `<br><span class="mono dim">` + v6HTML(ref) + `</span>`
 		}
 		_, _ = fmt.Fprintf(&rows,
 			"      <tr><td class=\"sev\">%s</td><td>%s</td><td class=\"mono dim\">%s</td><td class=\"mono dim id\">%s</td></tr>\n",
-			badge, title, evidence, html.EscapeString(f.ID),
+			badge, title, evidence, v6HTML(f.ID),
 		)
 	}
 	if rows.Len() == 0 {
@@ -248,8 +248,8 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 	for _, ctl := range a.Compliance {
 		_, _ = fmt.Fprintf(&comps,
 			"      <tr><td>%s</td><td class=\"mono dim\">%s</td><td>%s</td><td class=\"status s-%s\">%s</td></tr>\n",
-			html.EscapeString(ctl.Framework), html.EscapeString(ctl.ID), html.EscapeString(ctl.Title),
-			statusClass(ctl.Status), html.EscapeString(strings.ToUpper(strings.TrimSpace(ctl.Status))),
+			v6HTML(ctl.Framework), v6HTML(ctl.ID), v6HTML(ctl.Title),
+			statusClass(ctl.Status), v6HTML(strings.ToUpper(strings.TrimSpace(ctl.Status))),
 		)
 	}
 	if comps.Len() == 0 {
@@ -258,7 +258,7 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 
 	covered := make([]string, 0, len(a.Covered))
 	for _, x := range a.Covered {
-		covered = append(covered, html.EscapeString(x))
+		covered = append(covered, v6HTML(x))
 	}
 	coveredText := strings.Join(covered, " &middot; ")
 	if coveredText == "" {
@@ -287,9 +287,9 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
     <div><div class="n">` + capNum(cap.MaxSafeRPS) + `</div><div class="c">Safe limit &middot; req/s</div></div>
     <div><div class="n">` + capNum(cap.CrashRPS) + `</div><div class="c">Crash point &middot; req/s (` + basis + `)</div></div>
     <div><div class="n">` + fmt.Sprintf("%d", cap.CrashUsers) + `</div><div class="c">Users at crash</div></div>
-    <div><div class="n">` + html.EscapeString(displayOrDash(cap.Source)) + `</div><div class="c">Source</div></div>
+    <div><div class="n">` + v6HTML(displayOrDash(cap.Source)) + `</div><div class="c">Source</div></div>
   </div>
-  <p class="dim">` + html.EscapeString(cap.Verdict) + `</p>`
+  <p class="dim">` + v6HTML(cap.Verdict) + `</p>`
 	}
 	owaspText := fmt.Sprintf("%d/10", a.OWASPPass)
 	if version == VersionV3 && a.Profile == "templates" {
@@ -326,8 +326,8 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
   <div class="annexhead">
     <div class="wordmark small">Sift<small>Annex to the certificate</small></div>
     <div class="meta">
-      ` + html.EscapeString(displayOrDash(a.Target)) + `<br>
-      ` + html.EscapeString(displayTime(a.SignedAt)) + `
+      ` + v6HTML(displayOrDash(a.Target)) + `<br>
+      ` + v6HTML(displayTime(a.SignedAt)) + `
     </div>
   </div>
   <div class="rule"></div>
@@ -542,15 +542,15 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
   <div class="masthead">
     <div class="wordmark">Sift<small>Evidence protocol</small></div>
     <div class="meta">
-      Format <b>` + html.EscapeString(version) + `</b><br>
+      Format <b>` + v6HTML(version) + `</b><br>
       Signature <b>Ed25519</b><br>
       Verifies <b>offline</b>
     </div>
   </div>
   <div class="sigstrip">
-    <span><span class="l">Signed</span>` + html.EscapeString(displayTime(a.SignedAt)) + `</span>
-    <span><span class="l">Issuer</span>` + html.EscapeString(displayOrDash(a.Issuer)) + `</span>
-    <span><span class="l">Target</span>` + html.EscapeString(displayOrDash(a.Target)) + `</span>
+    <span><span class="l">Signed</span>` + v6HTML(displayTime(a.SignedAt)) + `</span>
+    <span><span class="l">Issuer</span>` + v6HTML(displayOrDash(a.Issuer)) + `</span>
+    <span><span class="l">Target</span>` + v6HTML(displayOrDash(a.Target)) + `</span>
     <span><span class="l">Signature</span>Ed25519 &middot; full value at the foot of this page</span>
   </div>
   <div class="rule"></div>
@@ -559,15 +559,15 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
   <div class="titleblock">
     <h1>Security Assessment Certificate</h1>
     <div class="sub">Recording the scope, the measured result and the evidence hash of one assessment</div>
-    <div class="cid">` + html.EscapeString(displayOrDash(a.Issuer)) + ` &middot; ` + html.EscapeString(displayTime(a.SignedAt)) + `</div>
+    <div class="cid">` + v6HTML(displayOrDash(a.Issuer)) + ` &middot; ` + v6HTML(displayTime(a.SignedAt)) + `</div>
   </div>
 
   <div class="verdictrow">
-    <div class="medallion"><div class="g">` + html.EscapeString(grade) + `</div><div class="l">Grade</div></div>
+    <div class="medallion"><div class="g">` + v6HTML(grade) + `</div><div class="l">Grade</div></div>
     <div class="verdictcopy">
-      <div class="v ` + verdictTone + `">` + html.EscapeString(verdictHead) + `</div>
+      <div class="v ` + verdictTone + `">` + v6HTML(verdictHead) + `</div>
       ` + verdictDetailHTML(verdictDetail) + `
-      <div class="t">` + html.EscapeString(displayOrDash(a.Target)) + `</div>
+      <div class="t">` + v6HTML(displayOrDash(a.Target)) + `</div>
       <div class="stats">
         <div class="stat">Risk score<b>` + fmt.Sprintf("%d/100", a.RiskScore) + `</b></div>
         <div class="stat">Findings<b>` + fmt.Sprintf("%d", total) + `</b></div>
@@ -581,19 +581,19 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
     <div>
       <h2>Assessment</h2>
       <table class="kv">
-        <tr><td class="k">Target</td><td>` + html.EscapeString(displayOrDash(a.Target)) + `</td></tr>
-        <tr><td class="k">Scope</td><td>` + html.EscapeString(displayOrDash(a.Scope)) + `</td></tr>
-        <tr><td class="k">Started</td><td>` + html.EscapeString(displayTime(a.Started)) + `</td></tr>
-        <tr><td class="k">Ended</td><td>` + html.EscapeString(displayTime(a.Ended)) + `</td></tr>
-        <tr><td class="k">Duration</td><td>` + html.EscapeString(displayOrDash(a.Duration)) + `</td></tr>
+        <tr><td class="k">Target</td><td>` + v6HTML(displayOrDash(a.Target)) + `</td></tr>
+        <tr><td class="k">Scope</td><td>` + v6HTML(displayOrDash(a.Scope)) + `</td></tr>
+        <tr><td class="k">Started</td><td>` + v6HTML(displayTime(a.Started)) + `</td></tr>
+        <tr><td class="k">Ended</td><td>` + v6HTML(displayTime(a.Ended)) + `</td></tr>
+        <tr><td class="k">Duration</td><td>` + v6HTML(displayOrDash(a.Duration)) + `</td></tr>
       </table>
     </div>
     <div>
       <h2>Issuance</h2>
       <table class="kv">
-        <tr><td class="k">Issuer</td><td>` + html.EscapeString(displayOrDash(a.Issuer)) + `</td></tr>
-        <tr><td class="k">Issued</td><td>` + html.EscapeString(displayTime(a.SignedAt)) + `</td></tr>
-        <tr><td class="k">Tool</td><td>` + html.EscapeString(displayOrDash(strings.TrimSpace(a.Tool+" "+a.ToolVersion))) + `</td></tr>
+        <tr><td class="k">Issuer</td><td>` + v6HTML(displayOrDash(a.Issuer)) + `</td></tr>
+        <tr><td class="k">Issued</td><td>` + v6HTML(displayTime(a.SignedAt)) + `</td></tr>
+        <tr><td class="k">Tool</td><td>` + v6HTML(displayOrDash(strings.TrimSpace(a.Tool+" "+a.ToolVersion))) + `</td></tr>
         <tr><td class="k">Families</td><td>` + coveredText + `</td></tr>
         <tr><td class="k">Annex</td><td>` + annexNote(hasAnnex) + `</td></tr>
       </table>
@@ -639,12 +639,12 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
           <div>evidence</div>
         </div>
         <div class="sigline">
-          ` + html.EscapeString(displayOrDash(a.Issuer)) + `
-          <div class="role">Issuer of record &middot; sealed ` + html.EscapeString(displayTime(signedAt)) + `</div>
+          ` + v6HTML(displayOrDash(a.Issuer)) + `
+          <div class="role">Issuer of record &middot; sealed ` + v6HTML(displayTime(signedAt)) + `</div>
         </div>
         <div class="finger">
           <div class="l">Signer key fingerprint (SHA-256)</div>
-          ` + html.EscapeString(groupHex(m.PublicKey, 4)) + `
+          ` + v6HTML(groupHex(m.PublicKey, 4)) + `
         </div>
         ` + certHTMLQRBlock(m, a) + `
       </div>
@@ -653,16 +653,16 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
     ` + certHTMLProvenance(m, false) + `
     <div class="footnote">
       <span class="l">Ed25519 signature</span><br>
-      ` + html.EscapeString(m.Signature) + `<br>
+      ` + v6HTML(m.Signature) + `<br>
       <span class="l">Document SHA-256 (this page, seal excluded)</span><br>
-      ` + html.EscapeString(groupHex(a.DocumentSHA, 8)) + `<br>
-      <span class="l">Certificate id</span> ` + html.EscapeString(certID) + `
-      &nbsp;&middot;&nbsp; <span class="l">Validity</span> ` + html.EscapeString(displayOrDash(m.ValidityPeriod)) + `
-      &nbsp;&middot;&nbsp; <span class="l">Previous</span> ` + html.EscapeString(shortHex(m.PreviousCertificateHash, 16)) + `
+      ` + v6HTML(groupHex(a.DocumentSHA, 8)) + `<br>
+      <span class="l">Certificate id</span> ` + v6HTML(certID) + `
+      &nbsp;&middot;&nbsp; <span class="l">Validity</span> ` + v6HTML(displayOrDash(m.ValidityPeriod)) + `
+      &nbsp;&middot;&nbsp; <span class="l">Previous</span> ` + v6HTML(shortHex(m.PreviousCertificateHash, 16)) + `
     </div>
     <div class="pagefoot">
-      <div>Sift &middot; ` + html.EscapeString(version) + ` &middot; page ` + pageCount + `</div>
-      <div>` + html.EscapeString(displayOrDash(a.Target)) + `</div>
+      <div>Sift &middot; ` + v6HTML(version) + ` &middot; page ` + pageCount + `</div>
+      <div>` + v6HTML(displayOrDash(a.Target)) + `</div>
     </div>
   </div>
 
@@ -752,7 +752,7 @@ func stripRevocationBlock(s string) string {
 func certHTMLRevocationBlock(revoked bool, revokedAt, reason string) string {
 	switch {
 	case revoked:
-		return `<div class="revocation"><span class="bad">REVOKED</span> at ` + html.EscapeString(displayOrDash(revokedAt)) + ` · ` + html.EscapeString(reason) + `</div>`
+		return `<div class="revocation"><span class="bad">REVOKED</span> at ` + v6HTML(displayOrDash(revokedAt)) + ` · ` + v6HTML(reason) + `</div>`
 	default:
 		return `<div class="revocation"><span class="ok">not revoked here</span> · no revocation statement</div>`
 	}
@@ -823,13 +823,13 @@ func certHTMLProvenance(m DocumentMeta, modern bool) string {
 		if strings.TrimSpace(value) == "" {
 			return
 		}
-		_, _ = fmt.Fprintf(&rows, `<tr><td class="k">%s</td><td>%s</td></tr>`, html.EscapeString(label), value)
+		_, _ = fmt.Fprintf(&rows, `<tr><td class="k">%s</td><td>%s</td></tr>`, v6HTML(label), value)
 	}
 
 	// Abbreviated on purpose: the full grouped fingerprint is printed in the
 	// seal's key block, and repeating it verbatim would let a tampered copy hide
 	// behind the intact one during verification.
-	add("Signer key", html.EscapeString(shortHex(m.PublicKey, 16)))
+	add("Signer key", v6HTML(shortHex(m.PublicKey, 16)))
 	if m.IssuerSequence > 0 || m.IssuerKeyStatus != "" {
 		window := "unbounded"
 		switch {
@@ -840,13 +840,13 @@ func certHTMLProvenance(m DocumentMeta, modern bool) string {
 		case m.IssuerKeyNotBefore != "":
 			window = "from " + m.IssuerKeyNotBefore
 		}
-		add("Issuer statement", html.EscapeString(fmt.Sprintf("sequence %d · %s · %s", m.IssuerSequence, displayOrDash(m.IssuerKeyStatus), window)))
+		add("Issuer statement", v6HTML(fmt.Sprintf("sequence %d · %s · %s", m.IssuerSequence, displayOrDash(m.IssuerKeyStatus), window)))
 	} else {
 		add("Issuer statement", "none attached")
 	}
 
 	if m.TransparencyRoot != "" {
-		add("Transparency log", html.EscapeString(fmt.Sprintf("leaf #%d · tree size %d · Merkle root %s", m.TransparencyLeaf, m.TransparencySize, shortHex(m.TransparencyRoot, 24))))
+		add("Transparency log", v6HTML(fmt.Sprintf("leaf #%d · tree size %d · Merkle root %s", m.TransparencyLeaf, m.TransparencySize, shortHex(m.TransparencyRoot, 24))))
 		witness := `<span class="bad">not cosigned</span>`
 		if m.WitnessCosigned {
 			witness = `<span class="ok">witness cosignature verified</span>`

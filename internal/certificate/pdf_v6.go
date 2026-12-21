@@ -26,6 +26,15 @@ import (
 // is drawn below it, above the inner frame.
 const v6PDFBottom = 54.0
 
+// v6MaxPages is the printed contract: one duplex sheet, front and back. The
+// front is the attestation, the back is the record, the seal and as much of
+// the findings annex as fits; the complete annex stays in the signed JSON.
+const v6MaxPages = 2
+
+// v6TailReserve keeps room for the truncation line and the verification note
+// at the bottom of the last page.
+const v6TailReserve = 54.0
+
 // The institutional sheet is A4 landscape, matching its HTML renderer (the
 // v4 stylesheet's @page is landscape) and giving the wide compliance matrix
 // the room it was designed for.
@@ -39,6 +48,8 @@ const (
 type v6PDF struct {
 	p      *PDF
 	y      float64
+	pages  int  // pages opened so far
+	capHit bool // the page cap stopped further drawing
 	W, H   float64
 	M      float64
 	navy   [3]float64
@@ -56,6 +67,7 @@ type v6PDF struct {
 func newV6PDF(p *PDF) *v6PDF {
 	v := &v6PDF{
 		p:      p,
+		pages:  1,
 		W:      v6PageW,
 		H:      v6PageH,
 		M:      40,
@@ -82,14 +94,24 @@ func (v *v6PDF) chrome() {
 	v.p.SetStrokeRGB(v.gold[0], v.gold[1], v.gold[2]).StrokeRect(25, 25, v.W-50, v.H-50, 0.7)
 }
 
+// newPage opens the next sheet unless the two-page cap is reached; then it
+// sets capHit so the callers stop drawing instead of spilling past the frame.
 func (v *v6PDF) newPage() {
+	if v.pages >= v6MaxPages {
+		v.capHit = true
+		return
+	}
 	v.p.Page()
 	v.chrome()
 	v.y = v.H - 55
+	v.pages++
 }
 
 // need opens a new page when h points would not fit above the bottom margin.
 func (v *v6PDF) need(h float64) {
+	if v.capHit {
+		return
+	}
 	if v.y-h < v6PDFBottom {
 		v.newPage()
 	}
@@ -100,7 +122,10 @@ func (v *v6PDF) inkOf(c [3]float64) {
 }
 
 func (v *v6PDF) text(font string, size, x, y float64, s string) {
-	v.p.TextAt(font, size, x, y, s)
+	if v.capHit {
+		return
+	}
+	v.p.TextAt(font, size, x, y, v6Latin(s))
 }
 
 // para draws s word-wrapped at x, one line per leading points, and advances y.
@@ -108,8 +133,14 @@ func (v *v6PDF) text(font string, size, x, y float64, s string) {
 // page instead.
 func (v *v6PDF) para(font string, size, x, maxW, leading float64, s string) {
 	for _, ln := range v6Wrap(font, v6Clean(s), size, maxW) {
+		if v.capHit {
+			return
+		}
 		if v.y-leading < v6PDFBottom {
 			v.newPage()
+			if v.capHit {
+				return
+			}
 		}
 		v.text(font, size, x, v.y, ln)
 		v.y -= leading
@@ -118,6 +149,9 @@ func (v *v6PDF) para(font string, size, x, maxW, leading float64, s string) {
 
 func (v *v6PDF) heading(s string) {
 	v.need(26)
+	if v.capHit {
+		return
+	}
 	v.inkOf(v.navy)
 	v.text("F2", 9.5, v.M, v.y, s)
 	v.p.SetStrokeRGB(v.line[0], v.line[1], v.line[2]).Line(v.M, v.y-4, v.W-v.M, v.y-4, 0.6)
@@ -157,7 +191,63 @@ func (v *v6PDF) kvColored(label, value string, right float64, col [3]float64) {
 // v6Clean collapses every whitespace run (including newlines) to one space: a
 // PDF line is a single logical line, so embedded breaks become word breaks.
 func v6Clean(s string) string {
-	return strings.Join(strings.Fields(s), " ")
+	return strings.Join(strings.Fields(v6Latin(s)), " ")
+}
+
+// cyrToLat transliterates Russian and the Uzbek Cyrillic letters. It is the
+// standard practical scheme (ё -> yo, ж -> zh, х -> kh, ў -> o', қ -> q,
+// ғ -> g', ҳ -> h), so a Cyrillic bank name stays readable on the Latin sheet.
+var cyrToLat = map[rune]string{
+	'а': "a", 'б': "b", 'в': "v", 'г': "g", 'д': "d", 'е': "e", 'ё': "yo",
+	'ж': "zh", 'з': "z", 'и': "i", 'й': "y", 'к': "k", 'л': "l", 'м': "m",
+	'н': "n", 'о': "o", 'п': "p", 'р': "r", 'с': "s", 'т': "t", 'у': "u",
+	'ф': "f", 'х': "kh", 'ц': "ts", 'ч': "ch", 'ш': "sh", 'щ': "shch",
+	'ъ': "'", 'ы': "y", 'ь': "", 'э': "e", 'ю': "yu", 'я': "ya",
+	'ў': "o'", 'қ': "q", 'ғ': "g'", 'ҳ': "h", 'ң': "ng", 'ә': "a", 'ө': "o",
+	'ұ': "u", 'і': "i",
+	'А': "A", 'Б': "B", 'В': "V", 'Г': "G", 'Д': "D", 'Е': "E", 'Ё': "Yo",
+	'Ж': "Zh", 'З': "Z", 'И': "I", 'Й': "Y", 'К': "K", 'Л': "L", 'М': "M",
+	'Н': "N", 'О': "O", 'П': "P", 'Р': "R", 'С': "S", 'Т': "T", 'У': "U",
+	'Ф': "F", 'Х': "Kh", 'Ц': "Ts", 'Ч': "Ch", 'Ш': "Sh", 'Щ': "Shch",
+	'Ъ': "'", 'Ы': "Y", 'Ь': "", 'Э': "E", 'Ю': "Yu", 'Я': "Ya",
+	'Ў': "O'", 'Қ': "Q", 'Ғ': "G'", 'Ҳ': "H", 'Ң': "Ng", 'Ә': "A", 'Ө': "O",
+	'Ұ': "U", 'І': "I",
+}
+
+// v6Latin normalizes text to the Latin repertoire the sheet can draw: Cyrillic
+// is transliterated and any other rune the WinAnsi fonts cannot encode becomes
+// '?'. This is display-only - the signed JSON keeps the original bytes - so an
+// English-only printed attestation never carries a mojibake or a tofu glyph.
+func v6Latin(s string) string {
+	needs := false
+	for _, r := range s {
+		if r > 0x7f {
+			needs = true
+			break
+		}
+	}
+	if !needs {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		switch {
+		case r < 0x80:
+			b.WriteRune(r)
+		default:
+			if tr, ok := cyrToLat[r]; ok {
+				b.WriteString(tr)
+				continue
+			}
+			if _, ok := winAnsi(r); ok {
+				b.WriteRune(r)
+				continue
+			}
+			b.WriteByte('?')
+		}
+	}
+	return b.String()
 }
 
 // v6Wrap wraps s to maxW points. Helvetica-Bold is wider than the regular
@@ -237,12 +327,19 @@ func buildStyledCertV6PDF(c *Certificate, seal []byte) (*PDF, error) {
 	v := newV6PDF(p)
 
 	v.attestation(c)
-	// Flow, do not force a break: a half-empty first sheet is neither a
-	// proper portrait nor a proper landscape page.
-	v.assessmentRecord(c)
-	v.provenanceSeal(c)
-	v.findingsAnnex(c)
-	v.verificationNote()
+	// One duplex sheet, always: the front is the attestation and the back is
+	// the record, the seal and as much of the annex as fits. A certificate
+	// that overflows the front keeps its spill on the back; nothing prints a
+	// third page, so front/back printing never leaves a blank or a stray sheet.
+	if v.pages < v6MaxPages {
+		v.newPage()
+	}
+	if !v.capHit {
+		v.assessmentRecord(c)
+		v.provenanceSeal(c)
+		v.findingsAnnex(c)
+		v.verificationNote()
+	}
 	v.footers()
 
 	p.EnableSignature(c)
@@ -257,7 +354,7 @@ func (v *v6PDF) institutional(c *Certificate) Institutional {
 }
 
 func (v *v6PDF) gradeAndLabel(c *Certificate) (string, string) {
-	grade := strings.TrimSpace(c.Institutional.AssuranceGrade)
+	grade := strings.TrimSpace(v.institutional(c).AssuranceGrade)
 	if grade == "" {
 		grade = AssuranceGradeFor(c.Assessment)
 	}
@@ -297,6 +394,9 @@ func (v *v6PDF) attestation(c *Certificate) {
 	// Grade badge on the right, verdict on the left.
 	const badgeW, badgeH = 68.0, 48.0
 	v.need(badgeH + 6)
+	if v.capHit {
+		return
+	}
 	top := v.y
 	bx := v.W - v.M - badgeW
 	v.p.SetFillRGB(1, 0.992, 0.965).FillRect(bx, top-badgeH, badgeW, badgeH)
@@ -365,6 +465,9 @@ func (v *v6PDF) gauges(c *Certificate) {
 	gap := 8.0
 	w := (v.W - 2*v.M - gap*3) / 4
 	v.need(22)
+	if v.capHit {
+		return
+	}
 	for i, lab := range labels {
 		x := v.M + float64(i)*(w+gap)
 		v.inkOf(v.muted)
@@ -402,6 +505,9 @@ func (v *v6PDF) postureChart(c *Certificate) {
 	// The block ends at gy-26 = top-61; reserving 52 let the score label
 	// spill into the footer band when the page was nearly full.
 	v.need(62)
+	if v.capHit {
+		return
+	}
 	top := v.y
 	barW := v.W - 2*v.M
 	const barH = 9.0
@@ -479,6 +585,9 @@ func (v *v6PDF) countsStrip(c *Certificate) {
 	w := (v.W - 2*v.M - gap*6) / 7
 	h := 32.0
 	v.need(h + 10)
+	if v.capHit {
+		return
+	}
 	top := v.y
 	for i := range labels {
 		x := v.M + float64(i)*(w+gap)
@@ -539,6 +648,9 @@ func (v *v6PDF) complianceMatrix(c *Certificate) {
 	colX := []float64{v.M, v.M + w0, v.M + w0 + w1, v.M + w0 + w1 + w2}
 	colW := []float64{w0, w1, w2, w3}
 	v.need(24)
+	if v.capHit {
+		return
+	}
 	v.matrixHeader(colX)
 
 	for i, r := range rows {
@@ -560,6 +672,9 @@ func (v *v6PDF) complianceMatrix(c *Certificate) {
 		for line := 0; line < n; line++ {
 			if v.y-8.4 < v6PDFBottom {
 				v.newPage()
+				if v.capHit {
+					return
+				}
 				v.matrixHeader(colX)
 			}
 			if i%2 == 1 {
@@ -664,6 +779,9 @@ func (v *v6PDF) provenanceSeal(c *Certificate) {
 		qrX = v.W - v.M - capW/2 - qrSize/2
 	}
 	v.need(qrSize + 16)
+	if v.capHit {
+		return
+	}
 	qrTop := v.y
 	if qrM, err := sealqr.Encode(certQRPayload(c), sealqr.ECM); err == nil && len(qrM) > 0 {
 		cell := qrSize / float64(len(qrM))
@@ -774,8 +892,14 @@ func (v *v6PDF) coSigners(c *Certificate) {
 	if len(c.Cosignatures) == 0 {
 		return
 	}
+	if v.capHit {
+		return
+	}
 	v.y -= 2
 	v.need(22)
+	if v.capHit {
+		return
+	}
 	v.heading("CO-SIGNING OFFICER ATTESTATIONS")
 
 	// Same proportional layout as the compliance matrix: the STATUS column
@@ -836,73 +960,138 @@ func (v *v6PDF) coSigners(c *Certificate) {
 	}
 }
 
-// findingsAnnex prints every finding in full: the severity tag, the complete
-// title (wrapped, never clipped) and the evidence under it.
+// findingParts is one finding's printable content, computed once so the
+// height reservation and the drawing can never disagree.
+type findingParts struct {
+	sev       string
+	sevCol    [3]float64
+	title     []string
+	evidence  string
+	meta      string
+	remediate string
+}
+
+func (v *v6PDF) findingPartsOf(f Finding) findingParts {
+	titleX := v.M + 56
+	titleW := v.W - v.M - titleX
+	r, g, b := certSevColor(f.Severity)
+	fp := findingParts{
+		sev:    strings.ToUpper(pdfTextOrDash(f.Severity)),
+		sevCol: [3]float64{r, g, b},
+		title:  v6Wrap("F1", v6Clean(pdfTextOrDash(f.Title)), 8.4, titleW),
+	}
+	ev := pdfTextOrDash(f.Evidence)
+	if v6RedundantEvidence(f) {
+		ev = ""
+	}
+	if strings.TrimSpace(ev) != "" && ev != "-" {
+		fp.evidence = ev
+	}
+	var meta []string
+	if id := strings.TrimSpace(f.ID); id != "" {
+		meta = append(meta, "ID "+id)
+	}
+	if conf := strings.TrimSpace(f.Confidence); conf != "" {
+		meta = append(meta, "confidence "+conf)
+	}
+	if cwe := strings.TrimSpace(f.CWE); cwe != "" {
+		meta = append(meta, cwe)
+	}
+	fp.meta = strings.Join(meta, " · ")
+	// The actionable fix, wrapped in full. Only certificates sealed with
+	// the field carry it, so older pages render byte-identically.
+	if sum := strings.TrimSpace(f.RemediationSummary); sum != "" {
+		fp.remediate = "Remediation: " + sum
+	}
+	return fp
+}
+
+// findingHeight is the exact vertical space drawFinding consumes.
+func (v *v6PDF) findingHeight(fp findingParts) float64 {
+	titleX := v.M + 56
+	titleW := v.W - v.M - titleX
+	h := float64(len(fp.title)) * 11
+	if fp.evidence != "" {
+		h += float64(len(v6Wrap("F1", v6Clean(fp.evidence), 7.2, titleW))) * 9.2
+	}
+	if fp.meta != "" {
+		h += float64(len(v6Wrap("F1", v6Clean(fp.meta), 6.4, titleW))) * 8.4
+	}
+	if fp.remediate != "" {
+		h += float64(len(v6Wrap("F1", v6Clean(fp.remediate), 7.2, titleW))) * 9.2
+	}
+	return h + 5
+}
+
+func (v *v6PDF) drawFinding(fp findingParts) {
+	titleX := v.M + 56
+	titleW := v.W - v.M - titleX
+	v.inkOf(fp.sevCol)
+	v.text("F2", 6.6, v.M, v.y, fp.sev)
+	v.inkOf(v.ink)
+	for _, ln := range fp.title {
+		v.text("F1", 8.4, titleX, v.y, ln)
+		v.y -= 11
+	}
+	if fp.evidence != "" {
+		v.inkOf(v.muted)
+		v.para("F1", 7.2, titleX, titleW, 9.2, fp.evidence)
+	}
+	if fp.meta != "" {
+		v.inkOf(v.muted)
+		v.para("F1", 6.4, titleX, titleW, 8.4, fp.meta)
+	}
+	if fp.remediate != "" {
+		v.inkOf(v.muted)
+		v.para("F1", 7.2, titleX, titleW, 9.2, fp.remediate)
+	}
+	v.y -= 5
+}
+
+// findingsAnnex prints the findings in full while they fit on the two sheets.
+// A finding that would not fit is never split: the annex stops, says how many
+// are left, and the complete list stays in the signed JSON certificate.
 func (v *v6PDF) findingsAnnex(c *Certificate) {
 	a := c.Assessment
-	if len(a.Findings) == 0 {
+	if len(a.Findings) == 0 || v.capHit {
 		return
 	}
 	v.heading("FINDINGS ANNEX")
+	if v.capHit {
+		return
+	}
+	printed := 0
 	for _, f := range a.Findings {
-		r, g, b := certSevColor(f.Severity)
-		sevCol := [3]float64{r, g, b}
-		v.need(22)
-		v.inkOf(sevCol)
-		v.text("F2", 6.6, v.M, v.y, strings.ToUpper(pdfTextOrDash(f.Severity)))
-		v.inkOf(v.ink)
-		titleX := v.M + 56
-		titleW := v.W - v.M - titleX
-		first := true
-		for _, ln := range v6Wrap("F1", v6Clean(pdfTextOrDash(f.Title)), 8.4, titleW) {
-			if !first {
-				if v.y-11 < v6PDFBottom {
-					v.newPage()
-				}
+		fp := v.findingPartsOf(f)
+		h := v.findingHeight(fp)
+		if v.y-h < v6PDFBottom+v6TailReserve {
+			if v.pages < v6MaxPages {
+				v.newPage()
 			}
-			v.text("F1", 8.4, titleX, v.y, ln)
-			v.y -= 11
-			first = false
+			if v.capHit || v.y-h < v6PDFBottom+v6TailReserve {
+				break
+			}
 		}
-		ev := pdfTextOrDash(f.Evidence)
-		if v6RedundantEvidence(f) {
-			ev = ""
-		}
-		if strings.TrimSpace(ev) != "" && ev != "-" {
-			v.inkOf(v.muted)
-			v.para("F1", 7.2, titleX, titleW, 9.2, ev)
-		}
-		var meta []string
-		if id := strings.TrimSpace(f.ID); id != "" {
-			meta = append(meta, "ID "+id)
-		}
-		if conf := strings.TrimSpace(f.Confidence); conf != "" {
-			meta = append(meta, "confidence "+conf)
-		}
-		if cwe := strings.TrimSpace(f.CWE); cwe != "" {
-			meta = append(meta, cwe)
-		}
-		if len(meta) > 0 {
-			v.inkOf(v.muted)
-			v.para("F1", 6.4, titleX, titleW, 8.4, strings.Join(meta, " · "))
-		}
-		// The actionable fix, wrapped in full. Only certificates sealed with
-		// the field carry it, so older pages render byte-identically.
-		if sum := strings.TrimSpace(f.RemediationSummary); sum != "" {
-			v.inkOf(v.muted)
-			v.para("F1", 7.2, titleX, titleW, 9.2, "Remediation: "+sum)
-		}
-		v.y -= 5
+		v.drawFinding(fp)
+		printed++
+	}
+	if rest := len(a.Findings) - printed; rest > 0 && v.y-12 >= v6PDFBottom {
+		v.inkOf(v.muted)
+		v.text("F1", 6.6, v.M, v.y, fmt.Sprintf("%d more finding(s) are not printed here: the complete annex is in the signed JSON certificate", rest))
+		v.y -= 12
 	}
 }
 
 // verificationNote closes the document with what it does and does not prove.
 func (v *v6PDF) verificationNote() {
-	v.need(30)
+	const note = "This document is tamper-evident, not a warranty: it proves that the assessment above was sealed by the key named here, and that this page is the sealed document. An unpinned signer is INVALID unless --allow-unpinned. Verify offline with: sift certificate cert.json or cert.pdf"
+	h := float64(len(v6Wrap("F1", v6Clean(note), 7, v.W-2*v.M))) * 9.2
 	v.y -= 4
+	if v.capHit || v.y-h < v6PDFBottom {
+		return
+	}
 	v.inkOf(v.muted)
-	v.para("F1", 7, v.M, v.W-2*v.M, 9.2,
-		"This document is tamper-evident, not a warranty: it proves that the assessment above was sealed by the key named here, and that this page is the sealed document. An unpinned signer is INVALID unless --allow-unpinned. Verify offline with: sift certificate cert.json or cert.pdf")
+	v.para("F1", 7, v.M, v.W-2*v.M, 9.2, note)
 }
 
 // footers stamps every page after the flow is complete, so the page count is

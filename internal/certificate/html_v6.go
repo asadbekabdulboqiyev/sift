@@ -15,6 +15,11 @@ import (
 	"strings"
 )
 
+// v6HTML is the v6 sheet's only way to write untrusted text: it is
+// Latinized like the PDF (Cyrillic transliterated, undrawable runes become
+// '?') and then HTML-escaped, so the printed and the browser copies agree.
+func v6HTML(s string) string { return html.EscapeString(v6Latin(s)) }
+
 const v6Style = `
 /* A4 landscape is the minimum, not a cap: a 24-row compliance matrix plus the
    seal does not fit 210mm, and clipping the signed matrix (or pushing the seal
@@ -129,7 +134,7 @@ func v6Gauge(label string, v int) string {
 	if v > 100 {
 		v = 100
 	}
-	return `<div class="v6-gauge"><div class="l"><span>` + html.EscapeString(label) + `</span><span>` + fmt.Sprintf("%d", v) + `</span></div><div class="bar"><div class="fill" style="width:` + fmt.Sprintf("%d", v) + `%"></div></div></div>`
+	return `<div class="v6-gauge"><div class="l"><span>` + v6HTML(label) + `</span><span>` + fmt.Sprintf("%d", v) + `</span></div><div class="bar"><div class="fill" style="width:` + fmt.Sprintf("%d", v) + `%"></div></div></div>`
 }
 
 func v6Matrix(rows []ControlStatus) string {
@@ -154,7 +159,7 @@ func v6Matrix(rows []ControlStatus) string {
 		case "fail":
 			cls = "fail"
 		}
-		b.WriteString(`<tr class="` + cls + `"><td>` + html.EscapeString(r.Framework) + `</td><td>` + html.EscapeString(r.ID) + `</td><td>` + html.EscapeString(r.Title) + `</td><td class="st">` + html.EscapeString(strings.ToUpper(strings.TrimSpace(r.Status))) + `</td></tr>
+		b.WriteString(`<tr class="` + cls + `"><td>` + v6HTML(r.Framework) + `</td><td>` + v6HTML(r.ID) + `</td><td>` + v6HTML(r.Title) + `</td><td class="st">` + v6HTML(strings.ToUpper(strings.TrimSpace(r.Status))) + `</td></tr>
 `)
 	}
 	b.WriteString(`</tbody></table>
@@ -171,7 +176,7 @@ func identityGrid(a Assessment, inst Institutional, serial string) string {
 		if value == "" {
 			return ""
 		}
-		return `<div><span class="k">` + label + `</span><span class="v">` + html.EscapeString(value) + `</span></div>`
+		return `<div><span class="k">` + label + `</span><span class="v">` + v6HTML(value) + `</span></div>`
 	}
 	grid := row("SERIAL NUMBER", serial) +
 		row("ISSUER DN", inst.IssuerDN.String()) +
@@ -202,7 +207,7 @@ func v6Provenance(a Assessment, m DocumentMeta, inst Institutional, certID, quor
 		if v == "" {
 			return
 		}
-		b.WriteString(`<div><span class="k">` + html.EscapeString(k) + `:</span> <b>` + html.EscapeString(v) + `</b></div>`)
+		b.WriteString(`<div><span class="k">` + v6HTML(k) + `:</span> <b>` + v6HTML(v) + `</b></div>`)
 	}
 	row("Signer key id", shortHex(m.PublicKey, 16))
 	row("Signature algorithm", "Ed25519")
@@ -239,7 +244,7 @@ func v6Provenance(a Assessment, m DocumentMeta, inst Institutional, certID, quor
 	b.WriteString(`<div><span class="k">Quorum officer sign-offs:</span> <b>` + quorum + `</b></div>`)
 	row("Offline verification", "sift certificate cert.json · sift certificate cert.pdf")
 	b.WriteString(`  </div>
-  <div class="sig"><span class="k">Ed25519 signature:</span> <b>` + html.EscapeString(m.Signature) + `</b></div>
+  <div class="sig"><span class="k">Ed25519 signature:</span> <b>` + v6HTML(m.Signature) + `</b></div>
 </div>`)
 	return b.String()
 }
@@ -287,7 +292,7 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
 		if i > 0 {
 			quorum.WriteString("<br>")
 		}
-		quorum.WriteString(html.EscapeString(so.Officer) + " &middot; " + html.EscapeString(shortHex(so.KeyID, 16)))
+		quorum.WriteString(v6HTML(so.Officer) + " &middot; " + v6HTML(shortHex(so.KeyID, 16)))
 	}
 
 	page := `<!DOCTYPE html>
@@ -303,7 +308,7 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
   <div class="v6-guilloche" aria-hidden="true"></div>
   <div class="v6-watermark" aria-hidden="true">CRYPTOGRAPHICALLY SEALED &middot; IMMUTABLE EVIDENCE</div>
   <div class="main">
-    <div class="micro">SIFT &middot; INSTITUTIONAL SECURITY ASSESSMENT CERTIFICATE &middot; ` + html.EscapeString(m.Version) + ` &middot; ED25519 SEALED</div>
+    <div class="micro">SIFT &middot; INSTITUTIONAL SECURITY ASSESSMENT CERTIFICATE &middot; ` + v6HTML(m.Version) + ` &middot; ED25519 SEALED</div>
 
     <div class="v6-masthead">
       <div>
@@ -311,9 +316,9 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
         <div class="v6-org">Sift Evidence Protocol &middot; Institutional issuance</div>
       </div>
       <div class="v6-grade">
-        <div class="v6-grade-letter">` + html.EscapeString(grade) + `</div>
+        <div class="v6-grade-letter">` + v6HTML(grade) + `</div>
         <div class="v6-grade-cap">ASSURANCE GRADE</div>
-        <div class="v6-grade-label">` + html.EscapeString(gradeLabel) + `</div>
+        <div class="v6-grade-label">` + v6HTML(gradeLabel) + `</div>
       </div>
     </div>
 
@@ -359,12 +364,12 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
             <div>evidence</div>
           </div>
           <div class="sigline">
-            ` + html.EscapeString(displayOrDash(a.Issuer)) + `
-            <div class="role">Issuer of record &middot; sealed ` + html.EscapeString(displayTime(m.SignedAt)) + `</div>
+            ` + v6HTML(displayOrDash(a.Issuer)) + `
+            <div class="role">Issuer of record &middot; sealed ` + v6HTML(displayTime(m.SignedAt)) + `</div>
           </div>
           <div class="finger">
             <div class="l">Signer key fingerprint (SHA-256)</div>
-            ` + html.EscapeString(groupHex(m.PublicKey, 4)) + `
+            ` + v6HTML(groupHex(m.PublicKey, 4)) + `
           </div>
           ` + certHTMLQRBlock(m, a) + `
         </div>
@@ -374,8 +379,8 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
 
       ` + certHTMLDataBlock(m) + `
       <div class="pagefoot">
-        <div>Sift &middot; ` + html.EscapeString(m.Version) + `</div>
-        <div>` + html.EscapeString(displayOrDash(a.Target)) + `</div>
+        <div>Sift &middot; ` + v6HTML(m.Version) + `</div>
+        <div>` + v6HTML(displayOrDash(a.Target)) + `</div>
       </div>
     </div>
 
@@ -394,8 +399,8 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
     <div class="head">
       <div class="brand">SIFT<small>Annex to the certificate</small></div>
       <div class="meta">
-        ` + html.EscapeString(displayOrDash(a.Target)) + ` &middot; ` + html.EscapeString(displayTime(a.SignedAt)) + `<br>
-        Findings &middot; ` + html.EscapeString(m.Version) + `
+        ` + v6HTML(displayOrDash(a.Target)) + ` &middot; ` + v6HTML(displayTime(a.SignedAt)) + `<br>
+        Findings &middot; ` + v6HTML(m.Version) + `
       </div>
     </div>
     <h2>Findings</h2>
@@ -411,7 +416,7 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
     <div class="foot">
       <div>This annex is part of the same signed document as the certificate page.
       Categories not listed here were not tested and are not claimed to pass.</div>
-      <div>` + html.EscapeString(m.Version) + `</div>
+      <div>` + v6HTML(m.Version) + `</div>
     </div>
   </div>
 </div>

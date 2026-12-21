@@ -17,7 +17,6 @@ package certificate
 
 import (
 	"fmt"
-	"html"
 	"strings"
 )
 
@@ -172,7 +171,7 @@ func v4Emblem(grade string) string {
     ` + ticks.String() + `
     <circle class="ring-2" cx="50" cy="50" r="37.5"/>
     <circle class="ring" cx="50" cy="50" r="35" style="stroke-width:.2"/>
-    <text class="glyph" x="50" y="50" text-anchor="middle">` + html.EscapeString(grade) + `</text>
+    <text class="glyph" x="50" y="50" text-anchor="middle">` + v6HTML(grade) + `</text>
     <text class="sub" x="50" y="62" text-anchor="middle">GRADE</text>
   </svg>`
 }
@@ -265,15 +264,15 @@ func v4FindingCard(f Finding, v3 bool) string {
 	sev := severityClass(f.Severity)
 	cardTitle, cardEvidence := v4CardText(f)
 	out := `  <div class="card ` + sev + `">
-    <div class="t"><span class="sev">` + html.EscapeString(strings.ToUpper(strings.TrimSpace(f.Severity))) +
-		`</span><span class="title">` + html.EscapeString(cardTitle)
+    <div class="t"><span class="sev">` + v6HTML(strings.ToUpper(strings.TrimSpace(f.Severity))) +
+		`</span><span class="title">` + v6HTML(cardTitle)
 	if v3 && f.URL != "" {
-		out += ` <span class="dim">· ` + html.EscapeString(f.URL) + `</span>`
+		out += ` <span class="dim">· ` + v6HTML(f.URL) + `</span>`
 	}
-	out += `</span><span class="id">` + html.EscapeString(f.ID) + `</span></div>`
+	out += `</span><span class="id">` + v6HTML(f.ID) + `</span></div>`
 	if cardEvidence != "" {
 		out += `
-    <div class="e">` + html.EscapeString(cardEvidence) + `</div>`
+    <div class="e">` + v6HTML(cardEvidence) + `</div>`
 	}
 	var meta []string
 	if v3 {
@@ -297,7 +296,7 @@ func v4FindingCard(f Finding, v3 bool) string {
 	if len(meta) > 0 {
 		metaText := v4ClampRunes(strings.Join(meta, " · "), 800)
 		out += `
-    <div class="e dim">` + html.EscapeString(metaText) + `</div>`
+    <div class="e dim">` + v6HTML(metaText) + `</div>`
 	}
 	return out + `
   </div>
@@ -351,7 +350,7 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
 			}
 			return fmt.Sprintf("%.0f", v)
 		}
-		capacityLine = `<p class="fine">CAPACITY <b>` + capNum(cap.MaxSafeRPS) + ` req/s safe</b> · crash at <b>` + capNum(cap.CrashRPS) + ` req/s</b> (` + basis + `) · <b>` + fmt.Sprintf("%d", cap.CrashUsers) + ` users</b> · ` + html.EscapeString(displayOrDash(cap.Source)) + `</p>`
+		capacityLine = `<p class="fine">CAPACITY <b>` + capNum(cap.MaxSafeRPS) + ` req/s safe</b> · crash at <b>` + capNum(cap.CrashRPS) + ` req/s</b> (` + basis + `) · <b>` + fmt.Sprintf("%d", cap.CrashUsers) + ` users</b> · ` + v6HTML(displayOrDash(cap.Source)) + `</p>`
 	}
 
 	page1 := `<!DOCTYPE html>
@@ -369,27 +368,27 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
     <div class="in">
       <div class="brand">SIFT<small>Evidence protocol</small></div>
       <div class="emblem">` + v4Emblem(grade) + `</div>
-      <div class="v ` + verdictTone + `">` + html.EscapeString(verdictHead) + `</div>
-      <div class="vd">` + html.EscapeString(verdictDetail) + `</div>
+      <div class="v ` + verdictTone + `">` + v6HTML(verdictHead) + `</div>
+      <div class="vd">` + v6HTML(verdictDetail) + `</div>
       <div class="risk">Risk score<b>` + fmt.Sprintf("%d/100", a.RiskScore) + `</b></div>
     </div>
   </div>
 
   <div class="main">
 
-    <div class="micro">SIFT &middot; SECURITY ASSESSMENT CERTIFICATE &middot; ` + html.EscapeString(version) + ` &middot; ED25519 SEALED</div>
+    <div class="micro">SIFT &middot; SECURITY ASSESSMENT CERTIFICATE &middot; ` + v6HTML(version) + ` &middot; ED25519 SEALED</div>
 
     <h1>Security Assessment Certificate</h1>
     <div class="lead">Recording the scope, the measured result and the evidence hash of one assessment.</div>
 
-    <div class="target">` + html.EscapeString(displayOrDash(a.Target)) + `</div>
+    <div class="target">` + v6HTML(displayOrDash(a.Target)) + `</div>
 
     <div class="rows">
-      <div>ISSUER<b>` + html.EscapeString(displayOrDash(a.Issuer)) + `</b></div>
-      <div>SEALED<b>` + html.EscapeString(displayTime(a.SignedAt)) + `</b></div>
-      <div>SCOPE<b>` + html.EscapeString(displayOrDash(a.Scope)) + `</b></div>
-      <div>DURATION<b>` + html.EscapeString(displayOrDash(a.Duration)) + `</b></div>
-      <div>TOOL<b>` + html.EscapeString(displayOrDash(strings.TrimSpace(a.Tool+" "+a.ToolVersion))) + `</b></div>
+      <div>ISSUER<b>` + v6HTML(displayOrDash(a.Issuer)) + `</b></div>
+      <div>SEALED<b>` + v6HTML(displayTime(a.SignedAt)) + `</b></div>
+      <div>SCOPE<b>` + v6HTML(displayOrDash(a.Scope)) + `</b></div>
+      <div>DURATION<b>` + v6HTML(displayOrDash(a.Duration)) + `</b></div>
+      <div>TOOL<b>` + v6HTML(displayOrDash(strings.TrimSpace(a.Tool+" "+a.ToolVersion))) + `</b></div>
       <div>ANNEX<b>` + map[bool]string{true: "included", false: "none"}[hasAnnex] + `</b></div>
     </div>
 
@@ -424,12 +423,12 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
             <div>evidence</div>
           </div>
           <div class="sigline">
-            ` + html.EscapeString(displayOrDash(a.Issuer)) + `
-            <div class="role">Issuer of record &middot; sealed ` + html.EscapeString(displayTime(signedAt)) + `</div>
+            ` + v6HTML(displayOrDash(a.Issuer)) + `
+            <div class="role">Issuer of record &middot; sealed ` + v6HTML(displayTime(signedAt)) + `</div>
           </div>
           <div class="finger">
             <div class="l">Signer key fingerprint (SHA-256)</div>
-            ` + html.EscapeString(groupHex(m.PublicKey, 4)) + `
+            ` + v6HTML(groupHex(m.PublicKey, 4)) + `
           </div>
           ` + certHTMLQRBlock(m, a) + `
         </div>
@@ -438,16 +437,16 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
       ` + certHTMLProvenance(m, true) + `
       <div class="footnote">
         <span class="l">Ed25519 signature</span>
-        ` + html.EscapeString(m.Signature) + `<br>
+        ` + v6HTML(m.Signature) + `<br>
         <span class="l">Document SHA-256 (this page, seal excluded)</span>
-        ` + html.EscapeString(groupHex(a.DocumentSHA, 8)) + `<br>
-        <span class="l">Certificate id</span> ` + html.EscapeString(certID) + `
-        &nbsp;&middot;&nbsp; <span class="l">Validity</span> ` + html.EscapeString(displayOrDash(m.ValidityPeriod)) + `
-        &nbsp;&middot;&nbsp; <span class="l">Previous</span> ` + html.EscapeString(shortHex(m.PreviousCertificateHash, 16)) + `
+        ` + v6HTML(groupHex(a.DocumentSHA, 8)) + `<br>
+        <span class="l">Certificate id</span> ` + v6HTML(certID) + `
+        &nbsp;&middot;&nbsp; <span class="l">Validity</span> ` + v6HTML(displayOrDash(m.ValidityPeriod)) + `
+        &nbsp;&middot;&nbsp; <span class="l">Previous</span> ` + v6HTML(shortHex(m.PreviousCertificateHash, 16)) + `
       </div>
       <div class="pagefoot">
-        <div>Sift &middot; ` + html.EscapeString(version) + `</div>
-        <div>` + html.EscapeString(displayOrDash(a.Target)) + `</div>
+        <div>Sift &middot; ` + v6HTML(version) + `</div>
+        <div>` + v6HTML(displayOrDash(a.Target)) + `</div>
       </div>
     </div>
 
@@ -507,7 +506,7 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
     <div class="head">
       <div class="brand">SIFT<small>Annex to the certificate</small></div>
       <div class="meta">
-        ` + html.EscapeString(displayOrDash(a.Target)) + ` &middot; ` + html.EscapeString(displayTime(a.SignedAt)) + `<br>
+        ` + v6HTML(displayOrDash(a.Target)) + ` &middot; ` + v6HTML(displayTime(a.SignedAt)) + `<br>
         ` + kind + ` &middot; page ` + fmt.Sprintf("%d of %d", sheet+1, totalSheets+1) + `
       </div>
     </div>
@@ -518,7 +517,7 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
     <div class="foot">
       <div>This annex is part of the same signed document as the certificate page.
       Categories not listed here were not tested and are not claimed to pass.</div>
-      <div>` + html.EscapeString(version) + `</div>
+      <div>` + v6HTML(version) + `</div>
     </div>
   </div>
 </div>
@@ -551,7 +550,7 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
 				case "fail":
 					cls = "fail"
 				}
-				annex.WriteString(`      <div class="c ` + cls + `"><span>` + html.EscapeString(ctl.Framework) + ` &middot; ` + html.EscapeString(ctl.ID) + ` &middot; ` + html.EscapeString(ctl.Title) + `</span><span class="st">` + html.EscapeString(strings.ToUpper(strings.TrimSpace(ctl.Status))) + `</span></div>
+				annex.WriteString(`      <div class="c ` + cls + `"><span>` + v6HTML(ctl.Framework) + ` &middot; ` + v6HTML(ctl.ID) + ` &middot; ` + v6HTML(ctl.Title) + `</span><span class="st">` + v6HTML(strings.ToUpper(strings.TrimSpace(ctl.Status))) + `</span></div>
 `)
 			}
 			annex.WriteString(`    </div>
