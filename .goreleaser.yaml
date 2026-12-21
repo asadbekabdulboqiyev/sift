@@ -263,7 +263,11 @@ nfpms:
 # No `brews` or Scoop section here: packaging/homebrew/sift.rb and
 # packaging/scoop/Sift.json are maintained manually after each release.
 release:
-  prerelease: auto
+  # NOT `auto`: every Sift tag carries a hyphenated name (v3.0.0-sovereign-apex),
+  # which semver reads as a prerelease, so `auto` marked every real release a
+  # prerelease and the workflow's `gh release edit --latest` failed with 422.
+  # A tag that really is a prerelease is flagged afterwards by hand.
+  prerelease: false
   # Re-running the release job for an existing tag used to fail with GitHub's
   # 422 `already_exists` on checksums.txt. GoReleaser then deletes just the
   # conflicting asset and retries the upload, so a re-run cannot leave a stale
