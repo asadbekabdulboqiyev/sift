@@ -185,3 +185,70 @@ function autopilotCardHTML(ap) {
   html += '<div class="bp-note">Deterministic closed loop: every skipped or failed action is recorded with its reason.</div></div>';
   return html;
 }
+
+// ---------------------------------------------------------------------------
+// System Health & Support drawer: a floating button opens a panel backed by
+// /api/support/diagnose, /api/support/watchdog and the /api/support/bundle
+// download. It injects itself, so no page markup changes are needed.
+// ---------------------------------------------------------------------------
+
+function supportDrawerInit() {
+  if (document.getElementById('supportFab')) return;
+  var fab = document.createElement('button');
+  fab.id = 'supportFab';
+  fab.type = 'button';
+  fab.textContent = 'System Health';
+  fab.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9000;padding:8px 12px;border-radius:6px;border:0;background:#1f6feb;color:#fff;font:600 12px system-ui;cursor:pointer';
+  var panel = document.createElement('div');
+  panel.id = 'supportPanel';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', 'System Health and Support');
+  panel.style.cssText = 'position:fixed;right:16px;bottom:56px;z-index:9000;width:540px;max-height:70vh;overflow:auto;background:#0d1117;color:#c9d1d9;border:1px solid #30363d;border-radius:8px;padding:12px;font:12px/1.45 ui-monospace,monospace;display:none';
+  fab.onclick = function() {
+    var open = panel.style.display === 'block';
+    panel.style.display = open ? 'none' : 'block';
+    if (!open) supportDrawerLoad(panel);
+  };
+  document.body.appendChild(fab);
+  document.body.appendChild(panel);
+}
+
+function supportDrawerLoad(panel) {
+  panel.innerHTML = '<b>System Health &amp; Support</b><div id="supportBody">loading\u2026</div>' +
+    '<div style="margin-top:8px"><a id="supportBundle" href="/api/support/bundle" download>Download sanitized support bundle (.tar.gz)</a></div>';
+  fetch('/api/support/diagnose', {credentials: 'same-origin'}).then(function(r) {
+    if (!r.ok) throw new Error('diagnose: HTTP ' + r.status);
+    return r.json();
+  }).then(function(d) {
+    var body = document.getElementById('supportBody');
+    if (!body) return null;
+    var ds = d.diagnoses || [];
+    var html = '<div style="margin-bottom:4px"><b>Diagnostics</b> (' + ds.length + ')</div>';
+    ds.forEach(function(x) {
+      html += '<div style="margin:4px 0">[' + bpEsc(String(x.severity || '').toUpperCase()) + '] ' + bpEsc(x.title || '') +
+        ' <span style="color:#8b949e">(' + bpEsc(x.id || '') + ')</span></div>';
+      if (x.advice) html += '<div style="color:#8b949e;white-space:pre-wrap;margin:0 0 6px 12px">' + bpEsc(x.advice) + '</div>';
+    });
+    if (!ds.length) html += '<div style="color:#3fb950">no known failure pattern</div>';
+    body.innerHTML = html + '<div style="margin-top:8px"><b>Watchdog</b></div>';
+    return fetch('/api/support/watchdog', {credentials: 'same-origin'}).then(function(r) { return r.ok ? r.json() : null; });
+  }).then(function(wd) {
+    var body = document.getElementById('supportBody');
+    if (!body || !wd) return;
+    var events = wd.events || [];
+    if (!events.length) { body.innerHTML += '<div style="color:#8b949e">no recovery events</div>'; return; }
+    events.slice(0, 20).forEach(function(e) {
+      body.innerHTML += '<div>' + bpEsc(e.at || '') + ' <b>' + bpEsc(e.process || '') + '</b> ' +
+        bpEsc(e.action || '') + ' <span style="color:#8b949e">' + bpEsc(e.reason || '') + '</span></div>';
+    });
+  }).catch(function(err) {
+    var body = document.getElementById('supportBody');
+    if (body) body.innerHTML = '<span style="color:#f85149">' + bpEsc(String(err)) + '</span>';
+  });
+}
+
+// Only in a real browser page: the JS test harness has no DOM factory.
+if (typeof document !== 'undefined' && document.body && typeof document.createElement === 'function') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', supportDrawerInit);
+  else supportDrawerInit();
+}

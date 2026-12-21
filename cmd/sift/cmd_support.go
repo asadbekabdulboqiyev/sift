@@ -20,6 +20,12 @@ import (
 
 func cmdSupport() {
 	args := os.Args[2:]
+	for _, a := range args {
+		if a == "-h" || a == "--help" || a == "help" {
+			printSupportUsage()
+			return
+		}
+	}
 	sub := "diagnose"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		sub, args = args[0], args[1:]

@@ -40,8 +40,9 @@ func DefaultPolicy() Policy {
 type FlushHook func(process string) error
 
 type procState struct {
-	restarts    int
-	nextAttempt time.Time
+	restarts     int
+	nextAttempt  time.Time
+	healthySince time.Time
 }
 
 // Supervisor is the restart policy, safe for concurrent use.
@@ -109,11 +110,19 @@ func (s *Supervisor) Observe(name string, running bool, heartbeat time.Time) Rec
 	}
 	ev := RecoveryEvent{At: now, Process: name, Restarts: st.restarts}
 	if running && !heartbeat.IsZero() && now.Sub(heartbeat) <= s.policy.HeartbeatTimeout {
-		st.restarts = 0
-		st.nextAttempt = time.Time{}
+		// The backoff is reset only after sustained health: a process that is
+		// alive for one tick after every restart must not reset its budget.
+		if st.healthySince.IsZero() {
+			st.healthySince = now
+		}
+		if now.Sub(st.healthySince) >= s.policy.HeartbeatTimeout {
+			st.restarts = 0
+			st.nextAttempt = time.Time{}
+		}
 		ev.Action, ev.Reason = "healthy", "heartbeat is fresh"
 		return ev
 	}
+	st.healthySince = time.Time{}
 	if running {
 		ev.Reason = fmt.Sprintf("heartbeat is %s old (timeout %s)", now.Sub(heartbeat).Round(time.Millisecond), s.policy.HeartbeatTimeout)
 	} else {

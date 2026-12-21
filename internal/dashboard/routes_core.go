@@ -38,6 +38,10 @@ func coreRoutes() []appRoute {
 		{path: "/api/fleet/audit", handler: (*Server).handleFleetAudit},
 		{path: "/api/remediate", handler: (*Server).handleRemediate},
 
+		{path: "/api/support/diagnose", handler: (*Server).handleSupportDiagnose},
+		{path: "/api/support/bundle", handler: (*Server).handleSupportBundle},
+		{path: "/api/support/watchdog", handler: (*Server).handleSupportWatchdog},
+
 		{path: "/api/admin/status", handler: (*Server).handleAdminStatus},
 		{path: "/api/admin/unlock", handler: (*Server).handleAdminUnlock},
 		{path: "/api/admin/lock", handler: (*Server).handleAdminLock},

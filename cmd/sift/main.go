@@ -23,7 +23,7 @@ var knownCommands = []string{
 	"pentest", "simulate", "xray", "fuzz-logic",
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan",
-	"authorize", "audit", "healthcheck", "doctor", "keygen", "trust", "verify", "certificate", "remediate", "fix", "autopilot", "support", "audit360", "admin",
+	"authorize", "audit", "healthcheck", "doctor", "keygen", "trust", "verify", "certificate", "remediate", "fix", "autopilot", "support", "watchdog", "audit360", "admin",
 	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack", "shield", "license",
 	"test", "secure", "evidence", "protect", // alias groups; see commandGroups
 	"help", "version",
@@ -184,6 +184,9 @@ func main() {
 			return
 		case "support":
 			cmdSupport()
+			return
+		case "watchdog":
+			cmdWatchdog()
 			return
 		case "baseline":
 			cmdBaseline()
@@ -349,6 +352,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    fix         Deterministic AST/rule patches from a report: diff + signed proof + PR
    autopilot   Closed defense loop: discover, virtual-patch, remediate, attest
    support     Self-diagnostics and a secret-scrubbed support bundle
+   watchdog    Supervise a child process with backoff restarts and recovery events
    audit360    Verify or gate a sealed Sift 360° audit report (verify|gate)
    healthcheck Probe a URL and report whether it is healthy (2xx)
    doctor      Pre-flight bank deployment diagnostics (limits, keys, clock, services)
