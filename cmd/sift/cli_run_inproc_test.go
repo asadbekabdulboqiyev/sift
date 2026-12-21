@@ -162,7 +162,7 @@ func TestInprocRunHelpers(t *testing.T) {
 func TestInprocRunDeepVerdict(t *testing.T) {
 	// On a platform without /proc the verdict is explicit, never fabricated.
 	if runtime.GOOS != "linux" {
-		v := deepVerdict(nil, nil, 100)
+		v := deepVerdict(nil, nil, nil, xray.ProbeStatus{}, 100)
 		if v.Available || !strings.Contains(v.Note, "Linux") {
 			t.Fatalf("non-Linux verdict = %+v", v)
 		}
@@ -174,8 +174,8 @@ func TestInprocRunDeepVerdict(t *testing.T) {
 		timeline = append(timeline, metrics.TimelineSample{Second: i + 1, P99MS: float64(10 * i)})
 		deltas = append(deltas, xray.ProcDelta{ListenDrops: uint64(i * i)})
 	}
-	a := deepVerdict(timeline, deltas, 450)
-	b := deepVerdict(timeline, deltas, 450)
+	a := deepVerdict(timeline, deltas, nil, xray.ProbeStatus{Sensor: "ebpf", Active: true}, 450)
+	b := deepVerdict(timeline, deltas, nil, xray.ProbeStatus{Sensor: "ebpf", Active: true}, 450)
 	if !a.Available || len(a.Causes) == 0 || a.Causes[0].Metric != "listen_drops" {
 		t.Fatalf("verdict = %+v", a)
 	}

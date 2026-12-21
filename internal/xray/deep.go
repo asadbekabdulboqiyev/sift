@@ -8,13 +8,20 @@ package xray
 // renders the deterministic verdict - the same math for every run, so two
 // identical runs produce the same sentence.
 
-import "fmt"
+import (
+	"fmt"
+	"sort"
+)
 
 // DeepInput is the per-second material of one run.
 type DeepInput struct {
 	Latency  []float64 // p99 per second (ms)
 	Deltas   []ProcDelta
 	Platform string
+	// ProbeEvents are the decoded eBPF records (empty in a fallback build).
+	ProbeEvents []ProbeEvent
+	// Sensor is the kernel sensor's state.
+	Sensor ProbeStatus
 }
 
 // MetricTotal is one metric's per-second series summarised.
@@ -24,15 +31,74 @@ type MetricTotal struct {
 	Peak  float64 `json:"peak"`
 }
 
+// Attribution is one (PID, process, downstream port, probe) group: the exact
+// process and peer a kernel bottleneck belongs to.
+type Attribution struct {
+	PID            uint32    `json:"pid"`
+	Comm           string    `json:"comm,omitempty"`
+	Port           uint16    `json:"port,omitempty"`
+	Service        string    `json:"service,omitempty"`
+	Kind           ProbeKind `json:"kind"`
+	Events         int       `json:"events"`
+	TotalLatencyNS uint64    `json:"total_latency_ns,omitempty"`
+	MaxLatencyNS   uint64    `json:"max_latency_ns,omitempty"`
+}
+
 // DeepVerdict is the report block the CLI and the dashboard render.
 type DeepVerdict struct {
-	Available bool          `json:"available"`
-	Platform  string        `json:"platform"`
-	Samples   int           `json:"samples"`
-	Verdict   string        `json:"verdict"`
-	Causes    []Cause       `json:"causes,omitempty"`
-	Metrics   []MetricTotal `json:"metrics,omitempty"`
-	Note      string        `json:"note,omitempty"`
+	Available    bool          `json:"available"`
+	Platform     string        `json:"platform"`
+	Samples      int           `json:"samples"`
+	Verdict      string        `json:"verdict"`
+	Causes       []Cause       `json:"causes,omitempty"`
+	Metrics      []MetricTotal `json:"metrics,omitempty"`
+	Sensor       string        `json:"sensor"`
+	SensorReason string        `json:"sensor_reason,omitempty"`
+	Attribution  []Attribution `json:"attribution,omitempty"`
+	IAST         []IASTAlert   `json:"iast,omitempty"`
+	Note         string        `json:"note,omitempty"`
+}
+
+// Attribute groups probe events by (PID, process, port, kind), heaviest first.
+// Ties break on the aggregated latency and then the PID, so the order is stable.
+func Attribute(events []ProbeEvent) []Attribution {
+	type key struct {
+		pid  uint32
+		port uint16
+		kind ProbeKind
+	}
+	groups := map[key]*Attribution{}
+	for _, ev := range events {
+		k := key{ev.PID, ev.Port, ev.Kind}
+		g := groups[k]
+		if g == nil {
+			g = &Attribution{PID: ev.PID, Comm: ev.Comm, Port: ev.Port, Service: PortService(ev.Port), Kind: ev.Kind}
+			groups[k] = g
+		}
+		g.Events++
+		g.TotalLatencyNS += ev.LatencyNS
+		if ev.LatencyNS > g.MaxLatencyNS {
+			g.MaxLatencyNS = ev.LatencyNS
+		}
+	}
+	out := make([]Attribution, 0, len(groups))
+	for _, g := range groups {
+		out = append(out, *g)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Events != out[j].Events {
+			return out[i].Events > out[j].Events
+		}
+		if out[i].TotalLatencyNS != out[j].TotalLatencyNS {
+			return out[i].TotalLatencyNS > out[j].TotalLatencyNS
+		}
+		return out[i].PID < out[j].PID
+	})
+	const maxAttribution = 8
+	if len(out) > maxAttribution {
+		out = out[:maxAttribution]
+	}
+	return out
 }
 
 // metricSeries extracts the named metric from each delta in a fixed order.
@@ -57,7 +123,15 @@ func AnalyzeDeep(in DeepInput, p99, rps float64) DeepVerdict {
 	if platform == "" {
 		platform = PlatformName()
 	}
-	v := DeepVerdict{Platform: platform}
+	v := DeepVerdict{Platform: platform, Sensor: in.Sensor.Label()}
+	if in.Sensor.Sensor == "" {
+		v.Sensor = ProbeStatus{}.Label()
+		v.SensorReason = "no kernel sensor is available in this build"
+	} else {
+		v.SensorReason = in.Sensor.Reason
+	}
+	v.Attribution = Attribute(in.ProbeEvents)
+	v.IAST = IASTAlerts(in.ProbeEvents)
 	pairs := len(in.Latency)
 	if len(in.Deltas) < pairs {
 		pairs = len(in.Deltas)
@@ -98,5 +172,23 @@ func AnalyzeDeep(in DeepInput, p99, rps float64) DeepVerdict {
 	v.Available = true
 	v.Causes = Correlate(latency, series)
 	v.Verdict = Verdict(v.Causes, p99, rps)
+	// Kernel attribution upgrades the sentence with the exact process and
+	// downstream service the evidence points at.
+	if len(v.Attribution) > 0 {
+		top := v.Attribution[0]
+		peer := ""
+		if top.Port != 0 {
+			peer = fmt.Sprintf(" port %d", top.Port)
+			if top.Service != "" {
+				peer += " (" + top.Service + ")"
+			}
+		}
+		v.Verdict += fmt.Sprintf(" Kernel evidence: %s on PID %d (%s)%s, %d event(s), max %.1f ms.",
+			top.Kind, top.PID, top.Comm, peer, top.Events, float64(top.MaxLatencyNS)/1e6)
+	}
+	if len(v.IAST) > 0 {
+		v.Verdict += fmt.Sprintf(" IAST: %d runtime exploit signal(s); top: %s (%s).",
+			len(v.IAST), v.IAST[0].Why, v.IAST[0].Path)
+	}
 	return v
 }

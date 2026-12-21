@@ -106,7 +106,17 @@ function bpCardHTML(bp) {
 function xrayCardHTML(x) {
   if (!x) return '';
   var html = '<div class="bp-card">';
-  html += '<div class="bp-head">Deep X-Ray &middot; Root Cause <span class="bp-badge">' + bpEsc(x.platform || 'host') + '</span></div>';
+  var sensor = x.sensor || 'EBPF: FALLBACK';
+  html += '<div class="bp-head">Deep X-Ray &middot; Root Cause <span class="bp-badge">' + bpEsc(sensor) + '</span></div>';
+  if (x.sensor_reason) html += '<div class="bp-meta">' + bpEsc(x.sensor_reason) + '</div>';
+  if (x.iast && x.iast.length) {
+    html += '<div class="bp-verdict">IAST &middot; runtime exploit signals</div>';
+    html += '<table class="bp-table"><thead><tr><th>Severity</th><th>PID</th><th>Kind</th><th>Path</th><th>Why</th></tr></thead><tbody>';
+    x.iast.forEach(function(a) {
+      html += '<tr class="bp-v-crash"><td>' + bpEsc(a.severity) + '</td><td>' + bpNum(a.pid) + '</td><td>' + bpEsc(a.kind) + '</td><td>' + bpEsc(a.path) + '</td><td>' + bpEsc(a.why) + '</td></tr>';
+    });
+    html += '</tbody></table>';
+  }
   if (x.available) {
     if (x.verdict) html += '<div class="bp-verdict">' + bpEsc(x.verdict) + '</div>';
     if (x.causes && x.causes.length) {
@@ -118,6 +128,14 @@ function xrayCardHTML(x) {
     }
   } else {
     html += '<div class="bp-empty">' + bpEsc(x.note || x.verdict || 'No kernel evidence for this run.') + '</div>';
+  }
+  if (x.attribution && x.attribution.length) {
+    html += '<table class="bp-table"><thead><tr><th>PID</th><th>Process</th><th>Probe</th><th>Port</th><th>Events</th><th>Max</th></tr></thead><tbody>';
+    x.attribution.forEach(function(a) {
+      var port = a.port ? ((a.service ? a.service + ' ' : '') + ':' + a.port) : '\u2014';
+      html += '<tr><td>' + bpNum(a.pid) + '</td><td>' + bpEsc(a.comm || '') + '</td><td>' + bpEsc(a.kind) + '</td><td>' + bpEsc(port) + '</td><td>' + bpNum(a.events) + '</td><td>' + bpNum((a.max_latency_ns || 0) / 1e6, 1) + ' ms</td></tr>';
+    });
+    html += '</tbody></table>';
   }
   html += '<div class="bp-note">Deterministic correlation of per-second p99 with /proc counters (' + bpNum(x.samples) + ' paired samples). No model, no sampling heuristic.</div>';
   html += '</div>';

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+#
+# build-ebpf.sh - compile the Sift X-Ray eBPF probes.
+#
+# Runs on a *build* host with a clang that has the BPF backend. The target host
+# needs nothing: the resulting object is loaded by `sift run --xray-deep
+# --ebpf-object <file>` (or SIFT_EBPF_OBJECT), never compiled there.
+#
+# No kernel headers, libbpf or vmlinux.h are needed: bpf/xray.c defines the
+# tracepoint layouts it reads and bpf_helpers.h declares the helpers it calls.
+#
+# Usage: scripts/build-ebpf.sh [output.o]
+# Exit:  0 on success, 1 when clang cannot target BPF (e.g. Apple clang).
+
+set -euo pipefail
+repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+src="$repo_root/internal/xray/ebpf/bpf/xray.c"
+out="${1:-$repo_root/internal/xray/ebpf/bpf/xray.o}"
+
+command -v clang >/dev/null 2>&1 || { echo "build-ebpf: clang is required" >&2; exit 1; }
+
+arch=$(uname -m)
+case "$arch" in
+  x86_64|amd64) bpf_arch=x86 ;;
+  aarch64|arm64) bpf_arch=arm64 ;;
+  armv7l|arm) bpf_arch=arm ;;
+  ppc64le) bpf_arch=powerpc ;;
+  s390x) bpf_arch=s390 ;;
+  riscv64) bpf_arch=riscv ;;
+  *) echo "build-ebpf: unsupported architecture $arch" >&2; exit 1 ;;
+esac
+
+if ! echo 'int x;' | clang -target bpf -x c -c - -o /dev/null 2>/dev/null; then
+  echo "build-ebpf: this clang cannot target bpf (Apple clang cannot); run this on Linux with LLVM clang" >&2
+  exit 1
+fi
+
+clang -O2 -g -target bpf -D__TARGET_ARCH_"$bpf_arch" -Wall -Werror \
+  -I "$repo_root/internal/xray/ebpf/bpf" \
+  -c "$src" -o "$out"
+echo "build-ebpf: wrote $out"

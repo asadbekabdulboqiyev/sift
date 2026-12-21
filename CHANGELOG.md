@@ -9,6 +9,21 @@ a promise of future work.
 
 ### Added
 
+- **eBPF kernel sensor for deep X-Ray** (`internal/xray/ebpf`, Linux +
+  `ebpf` build tag): a pluggable `ProbeCollector` fed by tracepoint probes -
+  TCP connect latency/retransmissions with the downstream port (e.g.
+  PostgreSQL :5432), per-PID read/write/futex latency, and the IAST signals
+  (unexpected `execve` of shells/downloaders, `openat` of `/etc/shadow`,
+  `.env`, SSH/cloud keys). The ring-buffer records decode in pure Go
+  (`DecodeEvent`), the correlation engine attributes each bottleneck to a
+  PID, process, probe and port, and the verdict, CLI report and dashboard
+  card show `EBPF: ACTIVE` or an explicit `EBPF: FALLBACK` with the reason.
+  Everything falls back cleanly on unprivileged Linux, macOS and Windows.
+  The probes are in `bpf/xray.c` and are compiled once on a Linux build host
+  by `scripts/build-ebpf.sh` (no kernel headers or libbpf needed; the target
+  host never compiles anything): `sift run --xray-deep --ebpf-object
+  xray.o`. Adds `github.com/cilium/ebpf` for loading.
+
 - **Pluggable billing webhooks** (`internal/saas/billing`): a Provider
   interface (verify the signature, decode into one normalized Event) with
   Stripe and Lemon Squeezy adapters for `/api/webhooks/billing/global`

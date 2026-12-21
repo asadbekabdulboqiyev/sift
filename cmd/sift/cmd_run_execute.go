@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/dashboard"
@@ -149,10 +150,33 @@ func executeRun(ctx context.Context, o *runOptions, eng *engine.Engine) (*report
 	// long as the run lasts. On a platform without /proc the sampler stops on
 	// its first error and the verdict says so - the run itself is unaffected.
 	var (
-		xrayDeltas []xray.ProcDelta
-		telemetry  *metrics.Telemetry
+		xrayDeltas  []xray.ProcDelta
+		probeEvents []xray.ProbeEvent
+		probeStatus xray.ProbeStatus
+		telemetry   *metrics.Telemetry
 	)
 	if o.xrayDeep {
+		// The kernel sensor runs alongside the /proc sampler: on a build with
+		// eBPF support and the privileges it yields attributed events, and
+		// otherwise it is the explicit fallback that just waits.
+		probe := xray.NewProbeCollector(xray.ProbeOptions{OptIn: true, ObjectPath: o.ebpfObject})
+		probeStatus = probe.Status()
+		probeCtx, probeCancel := context.WithCancel(ctx)
+		var (
+			probeMu   sync.Mutex
+			collected []xray.ProbeEvent
+		)
+		probeDone := make(chan struct{})
+		go func() {
+			defer close(probeDone)
+			_ = probe.Run(probeCtx, func(ev xray.ProbeEvent) {
+				probeMu.Lock()
+				if len(collected) < 10000 {
+					collected = append(collected, ev)
+				}
+				probeMu.Unlock()
+			})
+		}()
 		stop := make(chan struct{})
 		done := make(chan []xray.ProcDelta, 1)
 		go func() {
@@ -183,6 +207,13 @@ func executeRun(ctx context.Context, o *runOptions, eng *engine.Engine) (*report
 		telemetry, err = eng.Run(ctx, runOpts)
 		close(stop)
 		xrayDeltas = <-done
+		// Stop the sensor and take its events before the verdict is built.
+		probeCancel()
+		<-probeDone
+		_ = probe.Close()
+		probeMu.Lock()
+		probeEvents = append(probeEvents, collected...)
+		probeMu.Unlock()
 	} else {
 		telemetry, err = eng.Run(ctx, runOpts)
 	}
@@ -195,7 +226,7 @@ func executeRun(ctx context.Context, o *runOptions, eng *engine.Engine) (*report
 
 	r := report.Build(telemetry, o.scenario)
 	if o.xrayDeep {
-		verdict := deepVerdict(r.Timeline, xrayDeltas, r.RPS)
+		verdict := deepVerdict(r.Timeline, xrayDeltas, probeEvents, probeStatus, r.RPS)
 		r.XRayDeep = &verdict
 	}
 	if dlp != nil {
@@ -217,7 +248,7 @@ func executeRun(ctx context.Context, o *runOptions, eng *engine.Engine) (*report
 
 // deepVerdict pairs the per-second run timeline with the kernel deltas the
 // sampler collected and asks internal/xray for the deterministic verdict.
-func deepVerdict(timeline []metrics.TimelineSample, deltas []xray.ProcDelta, rps float64) xray.DeepVerdict {
+func deepVerdict(timeline []metrics.TimelineSample, deltas []xray.ProcDelta, events []xray.ProbeEvent, sensor xray.ProbeStatus, rps float64) xray.DeepVerdict {
 	latency := make([]float64, 0, len(timeline))
 	var peakP99 float64
 	for _, sample := range timeline {
@@ -226,7 +257,7 @@ func deepVerdict(timeline []metrics.TimelineSample, deltas []xray.ProcDelta, rps
 			peakP99 = sample.P99MS
 		}
 	}
-	return xray.AnalyzeDeep(xray.DeepInput{Latency: latency, Deltas: deltas}, peakP99, rps)
+	return xray.AnalyzeDeep(xray.DeepInput{Latency: latency, Deltas: deltas, ProbeEvents: events, Sensor: sensor}, peakP99, rps)
 }
 
 // circuitSink feeds every engine sample into the target circuit breaker and
