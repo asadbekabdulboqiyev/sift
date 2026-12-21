@@ -1,0 +1,12 @@
+{
+  "internal/trustkernel": 81,
+  "internal/translog": 81,
+  "internal/attest": 83,
+  "internal/support": 75,
+  "internal/compliance": 97,
+  "internal/license": 85,
+  "internal/shield": 85,
+  "internal/authz": 82,
+  "internal/secrets": 87,
+  "internal/saas": 80
+}

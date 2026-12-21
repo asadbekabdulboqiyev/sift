@@ -9,6 +9,13 @@ a promise of future work.
 
 ### Added
 
+- **Per-package Go coverage ratchet** (`coverage-thresholds.json`,
+  `scripts/go-coverage-ratchet.sh`, `make go-coverage`): ten security-critical
+  packages (trustkernel, translog, attest, support, compliance, license,
+  shield, authz, secrets, saas) have a floor locked just below today's
+  measured statement coverage, so new code cannot land there untested. A
+  tracked package missing from the profile fails too, and the ratchet's own
+  logic has a synthetic self-test (`make go-coverage-test`).
 - **System threat model** (`docs/THREAT_MODEL.md`): assets, actors and trust
   boundaries across the CLI, dashboard, shield, SaaS plane and evidence chain;
   11 threats with their mitigation and code reference; the residual-risk table

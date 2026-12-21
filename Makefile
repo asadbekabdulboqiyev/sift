@@ -94,6 +94,14 @@ verifier-scale: ## Measure the JavaScript verifier on signed 1k/10k/100k bundles
 verifier-coverage: ## Fail if the JavaScript verifier's coverage drops below the ratchet
 	node web/trust-portal/coverage.mjs
 
+.PHONY: go-coverage
+go-coverage: ## Fail if a tracked Go package's coverage drops below its ratchet
+	bash scripts/go-coverage-ratchet.sh
+
+.PHONY: go-coverage-test
+go-coverage-test: ## Self-test the Go coverage ratchet's own logic (synthetic profile)
+	bash scripts/go-coverage-ratchet-test.sh
+
 .PHONY: verifier-browser
 verifier-browser: ## End-to-end check of the built portal page in headless Chrome
 	node web/trust-portal/build.mjs --check

@@ -54,7 +54,7 @@ external engagement) with its acceptance criterion.
 
 ## Stream 5 - Product hardening (+2)
 
-- [ ] **5.1** Go coverage ratchet with per-package thresholds (the JS ratchet
+- [x] **5.1** Go coverage ratchet with per-package thresholds (the JS ratchet
       already exists).
 - [ ] **5.2** Flaky-test policy and a quarantine list checked by CI.
 - [ ] **5.3** SBOM (CycloneDX) + signed release artifacts attached to tags.
