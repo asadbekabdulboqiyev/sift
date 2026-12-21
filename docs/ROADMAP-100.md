@@ -1,0 +1,71 @@
+# Roadmap to a 100-point posture
+
+Current honest score: **84/100**. The 16 missing points come from four
+buckets: real-Linux runtime proof, external validation, unfinished wiring and
+formal compliance evidence. Every item below is one atomic commit (or one
+external engagement) with its acceptance criterion.
+
+## Stream 1 - eBPF proven on a real Linux kernel (+3)
+
+- [ ] **1.1** `docs/EBPF-TESTBED.md`: the exact Lima and privileged-Docker
+      commands, kernel versions and expected output.
+- [ ] **1.2** Run `scripts/verify-ebpf-linux.sh` on Ubuntu 22.04/24.04; fix
+      every verifier rejection it reports (object, loader or C).
+      *Accept:* the harness prints `HARNESS-RESULT` with `verifier_errors: 0`,
+      `xdp_blocked_drop: true`, `xdp_fresh_pass: true`.
+- [ ] **1.3** Commit the produced `ebpf-verification-proof.json` under
+      `docs/proofs/`. *Accept:* the JSON says `verified: true`.
+- [ ] **1.4** CI job on a privileged Linux runner that re-runs 1.2.
+
+## Stream 2 - External security validation (+4)
+
+- [ ] **2.1** Run the Trail of Bits semgrep ruleset (`tob-semgrep`) and triage
+      every finding into `docs/SECURITY-AUDIT.md`.
+- [ ] **2.2** Run CodeQL (Go) and triage likewise.
+- [ ] **2.3** Crypto review checklist: canonical encodings, constant-time
+      comparisons, Merkle domain separation, proof depth bounds, key handling.
+- [ ] **2.4** Update `THREAT_MODEL.md` with what the audit changed.
+- [ ] **2.5** Engage an independent auditor for the ss-cert/v7 and fastclient
+      crypto (external, out of repo). *Accept:* a signed report in `docs/`.
+
+## Stream 3 - Finish the wiring (+4)
+
+- [ ] **3.1** `sift audit --compliance-profile cbu-uz|pci-dss`: map scanner
+      findings to control ids and render the matrix (v6 `ControlStatus` is the
+      existing model). *Accept:* one test per framework with a known finding
+      -> control id.
+- [ ] **3.2** Dashboard support drawer end-to-end: authenticated route test,
+      bundle download, watchdog events. *Accept:* a test that drives the three
+      handlers through the real auth middleware.
+- [ ] **3.3** Autopilot virtual patch from shield forensic receipts (they carry
+      the client IP) instead of requiring the attacker address on the finding.
+- [ ] **3.4** License enforcement in the dashboard API for Enterprise routes.
+- [ ] **3.5** Remove the global gitleaks allowlist from `.gitleaks.toml` by
+      generating the fake fixtures at test time instead of committing them.
+
+## Stream 4 - Formal compliance evidence (+3)
+
+- [ ] **4.1** `docs/PCI-DSS-4.0-MAPPING.md`: every applicable requirement ->
+      implemented control -> the test that proves it.
+- [ ] **4.2** `docs/CBU-UZ-MAPPING.md`: the Central Bank requirements, same
+      three columns.
+- [ ] **4.3** Machine-checked evidence index (test name -> control) emitted by
+      `Sift certificate --v6` so a regulator sees only what ran.
+
+## Stream 5 - Product hardening (+2)
+
+- [ ] **5.1** Go coverage ratchet with per-package thresholds (the JS ratchet
+      already exists).
+- [ ] **5.2** Flaky-test policy and a quarantine list checked by CI.
+- [ ] **5.3** SBOM (CycloneDX) + signed release artifacts attached to tags.
+
+## Stream 6 - Runtime validation (+1)
+
+- [ ] **6.1** A long soak (1h+) with memory/goroutine profiles committed to
+      `docs/BENCHMARKS.md`.
+- [ ] **6.2** Cross-platform CI matrix: linux, darwin and windows builds.
+
+## Order
+
+1 -> 3.5 -> 2.1/2.3 -> 4.1/4.2 -> 5 -> 6 -> external audit (2.5) last, when the
+tree is final. Each commit keeps all eight gates green.
