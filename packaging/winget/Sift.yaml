@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
-# Windows Package Manager — root version manifest for Sift 2.3.0-sovereign-shield.
-# Release: v2.3.0-sovereign-shield
+# Windows Package Manager — root version manifest for Sift 3.0.0-sovereign-apex.
+# Release: v3.0.0-sovereign-apex
 # Multi-file set in this directory:
 #   Sift.yaml               -> version (this file)
 #   Sift.installer.yaml     -> installer (x64 and arm64)
@@ -10,7 +10,7 @@
 # asadbekabdulboqiyev.Sift.installer.yaml / asadbekabdulboqiyev.Sift.locale.en-US.yaml
 # (repo-internal filenames stay unchanged).
 PackageIdentifier: asadbekabdulboqiyev.Sift
-PackageVersion: 2.3.0-sovereign-shield
+PackageVersion: 3.0.0-sovereign-apex
 DefaultLocale: en-US
 ManifestType: version
 ManifestVersion: 1.28.0

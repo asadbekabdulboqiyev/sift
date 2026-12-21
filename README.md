@@ -1,9 +1,9 @@
-# Sift v2.3.0-sovereign-shield
+# Sift v3.0.0-sovereign-apex
 
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-2.3.0-sovereign-shield-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v2.3.0-sovereign-shield)
+[![Version](https://img.shields.io/badge/Version-3.0.0-sovereign-apex-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v3.0.0-sovereign-apex)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -76,7 +76,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 
 ## Overview
 
-**Sift** is the **v2.3.0-sovereign-shield Banking & Sovereign Security Assurance Platform**: a self-hostable Go toolkit that measures a system under load, attacks it like an adversary, and seals every result into evidence a third party can verify offline.
+**Sift** is the **v3.0.0-sovereign-apex Banking & Sovereign Security Assurance Platform**: a self-hostable Go toolkit that measures a system under load, attacks it like an adversary, and seals every result into evidence a third party can verify offline.
 
 It is built for bank security teams, SOC analysts, QA engineers and auditors who must prove *what was measured, on which target, with which authority, and that nobody edited it afterwards* - on air-gapped networks, with no SaaS dependency.
 
@@ -93,7 +93,7 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 
 ## Key Capabilities
 
-### Sift v2.3.0-sovereign-shield
+### Sift v3.0.0-sovereign-apex
 
 #### 1. Unified high-throughput engine
 - **Zero-allocation hot path:** tiered `sync.Pool` response buffers, recycled request header maps, pooled metric samples and pooled buffer wrappers keep steady-state GC pressure flat at 100k+ RPS.
@@ -131,6 +131,7 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 - `sift audit https://bank.example [--authorized TICKET-1] [--out-dir ./audit-out]` runs, in order: read-only BAS verification, BOLA/business-logic probes, and a bounded load check under the circuit breaker.
 - Authorization is the same gate as every other assessment (the ticket names an approved entry; loopback needs one too).
 - It writes a complete bundle into the out directory: the signed `ss-cert/v6` JSON, the A4 PKCS#7 PDF and the W3C Verifiable Credential. Verify the JSON offline with `sift certificate <file>`.
+- `--compliance-profile cbu-uz|pci-dss` maps the findings onto regulatory control ids (PCI-DSS v4.0 requirements; O'RQ-547 articles plus the CBU sector cardholder rules) and signs the matrix into the certificate: a control is PASS only when its audit stage ran clean, FAIL when a finding matches, NOT_TESTED otherwise.
 - `sift audit show|verify` still reads and checks the hash-chained decision trail.
 
 #### 7. Modern left-rail CISO console
@@ -155,7 +156,7 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 
 ## Benchmarks (same-host, loopback)
 
-Measured with `scripts/bench-compare.sh` (fresh demo server per repetition, cooldown between reps, median of 3, native per-tool parsing), 100 virtual users for 5 seconds against demo-store `/health` (ab runs a fixed 200,000 requests with keep-alive: it has no duration mode), on an Apple M2 (Darwin arm64, go1.26.12), Sift `2.3.0-sovereign-shield`, commit `9561db5`, 2026-12-20. Client and target share the machine, so read these as direction, not lab results:
+Measured with `scripts/bench-compare.sh` (fresh demo server per repetition, cooldown between reps, median of 3, native per-tool parsing), 100 virtual users for 5 seconds against demo-store `/health` (ab runs a fixed 200,000 requests with keep-alive: it has no duration mode), on an Apple M2 (Darwin arm64, go1.26.12), Sift `3.0.0-sovereign-apex`, commit `9561db5`, 2026-12-20. Client and target share the machine, so read these as direction, not lab results:
 
 | Tool | Median req/s | Errors |
 |---|---|---|
@@ -247,9 +248,9 @@ sift version
 
 #### Option C: Release installer script (review before running)
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v2.3.0-sovereign-shield/scripts/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v3.0.0-sovereign-apex/scripts/install.sh
 less install.sh
-./install.sh v2.3.0-sovereign-shield
+./install.sh v3.0.0-sovereign-apex
 ```
 Notes:
 - The script downloads release archives, verifies checksums (and can verify signatures if `cosign` is installed), installs binaries, and performs macOS signature/launch validation.
@@ -284,9 +285,9 @@ All six binaries are required for the `replay`, `scan`, `dashboard`, `master` an
 
 #### Option C: Release installer script
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v2.3.0-sovereign-shield/scripts/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v3.0.0-sovereign-apex/scripts/install.sh
 less install.sh
-./install.sh v2.3.0-sovereign-shield
+./install.sh v3.0.0-sovereign-apex
 ```
 
 #### Option D: Release archives (manual)
@@ -617,7 +618,11 @@ sift <command> --help
 | Command | Description |
 |---|---|
 | `admin` | Local admin controls (code/status/unlock/lock, depending on configuration) |
+| `fix` | Deterministic AST/rule remediation with a signed fix proof (and `--pr` for GitHub/GitLab) |
 | `healthcheck` | Probe a URL for health (container HEALTHCHECK) |
+| `license` | Show, activate or verify an Enterprise license (`status`/`activate`/`verify`) |
+| `support` | Classify operational failures and build a zero-secret support bundle (`diagnose`/`bundle`) |
+| `watchdog` | Supervise one child process: health probe, backoff restart, audit flush, recovery webhook |
 | `simulate-attack` | Bounded, non-destructive adversary emulation (sealed report) |
 | `iso8583` | ISO 8583 card-switch message engine: `decode`/`fuzz` |
 | `intel` | Import signed offline intelligence bundles |
@@ -796,7 +801,7 @@ sift pentest --target https://example.com --dry-run
 
 ## Web Dashboard
 
-### Institutional CISO console (v2.3.0-sovereign-shield)
+### Institutional CISO console (v3.0.0-sovereign-apex)
 
 The dashboard is the operator console of the platform: a left navigation rail (240 px, collapsible to 64 px), a sticky command bar with the workspace role trigger, the live posture (AIR-GAP, SIGNER, QUORUM, CIRCUIT), the workspace pill, a Dark/Light segmented switch and the EMERGENCY STOP, and a 1440 px workspace grid of KPI cards, split forms and live telemetry.
 

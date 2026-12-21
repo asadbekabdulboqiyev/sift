@@ -7,6 +7,8 @@ a promise of future work.
 
 ## [Unreleased]
 
+## [3.0.0-sovereign-apex] - 2026-12-21
+
 ### Added
 
 - **Per-package Go coverage ratchet** (`coverage-thresholds.json`,
