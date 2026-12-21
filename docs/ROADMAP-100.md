@@ -37,7 +37,7 @@ external engagement) with its acceptance criterion.
 - [x] **3.2** Dashboard support drawer end-to-end: authenticated route test,
       bundle download, watchdog events. *Accept:* a test that drives the three
       handlers through the real auth middleware.
-- [ ] **3.3** Autopilot virtual patch from shield forensic receipts (they carry
+- [x] **3.3** Autopilot virtual patch from shield forensic receipts (they carry
       the client IP) instead of requiring the attacker address on the finding.
 - [x] **3.4** License enforcement in the dashboard API for Enterprise routes.
 - [x] **3.5** Remove the global gitleaks allowlist from `.gitleaks.toml` by

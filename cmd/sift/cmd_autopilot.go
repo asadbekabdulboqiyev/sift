@@ -6,7 +6,8 @@ package main
 //
 //	discover       fuzz-logic sequence from --spec, through the scan guard
 //	confirm        every logic-fuzzer finding is a confirmed exploit
-//	virtual-patch  POST /api/shield/ban (needs --shield-admin + a client IP)
+//	virtual-patch  POST /api/shield/ban (needs --shield-admin; the client IP
+//	               comes from the finding or from shield forensic receipts)
 //	remediate      internal/remediate patch + signed proof over --repo
 //	attest         ss-cert/v7 selective-disclosure proof of the timeline
 //
@@ -21,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -156,41 +158,153 @@ func autopilotDiscover(specPath, target string, gate interface {
 	}
 }
 
-// autopilotVirtualPatch pushes a ban to shield's admin API. A finding without
-// an attacker address cannot be banned: the error is recorded, never hidden.
+// autopilotVirtualPatch pushes a ban to shield's admin API. When the finding
+// carries no attacker address, the shield forensic receipts supply one: they
+// record the client IP, path and rule of every detected attack.
 func autopilotVirtualPatch(admin string) func(context.Context, autopilot.Finding) error {
 	if strings.TrimSpace(admin) == "" {
 		return nil
 	}
 	base := strings.TrimRight(strings.TrimSpace(admin), "/")
 	return func(ctx context.Context, f autopilot.Finding) error {
-		if strings.TrimSpace(f.Client) == "" {
-			return fmt.Errorf("finding %s carries no attacker address: shield bans need a client IP", f.ID)
-		}
-		payload, err := json.Marshal(map[string]string{"client": f.Client, "rule": "autopilot", "reason": f.ID})
+		clients, err := patchClients(ctx, base, f)
 		if err != nil {
 			return err
 		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/shield/ban", bytes.NewReader(payload))
-		if err != nil {
-			return err
+		var firstErr error
+		banned := 0
+		for _, c := range clients {
+			if err := postShieldBan(ctx, base, c, f.ID); err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+			banned++
 		}
-		req.Header.Set("Content-Type", "application/json")
-		if token := strings.TrimSpace(os.Getenv("SIFT_SHIELD_ADMIN_TOKEN")); token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
-		}
-		client := &http.Client{Timeout: 5 * time.Second}
-		resp, err := client.Do(req)
-		if err != nil {
-			return fmt.Errorf("shield admin: %w", err)
-		}
-		defer func() { _ = resp.Body.Close() }()
-		if resp.StatusCode < 200 || resp.StatusCode > 299 {
-			body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-			return fmt.Errorf("shield admin: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		if banned == 0 {
+			return firstErr
 		}
 		return nil
 	}
+}
+
+// maxPatchClients bounds how many receipt-derived addresses one finding bans.
+const maxPatchClients = 8
+
+// patchClients resolves the addresses to ban: the finding's own client when it
+// has one, otherwise every distinct client that left a shield receipt on the
+// finding's path (newest receipt first, bounded).
+func patchClients(ctx context.Context, base string, f autopilot.Finding) ([]string, error) {
+	if c := strings.TrimSpace(f.Client); c != "" {
+		return []string{c}, nil
+	}
+	path, ok := findingPath(f.URL)
+	if !ok {
+		return nil, fmt.Errorf("finding %s carries no attacker address and no URL to correlate with shield receipts", f.ID)
+	}
+	receipts, err := shieldReceipts(ctx, base)
+	if err != nil {
+		return nil, fmt.Errorf("finding %s carries no attacker address and shield receipts are unavailable: %w", f.ID, err)
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, rec := range receipts { // newest first
+		c := strings.TrimSpace(rec.Client)
+		if c == "" || seen[c] || rec.Path != path {
+			continue
+		}
+		seen[c] = true
+		out = append(out, c)
+		if len(out) == maxPatchClients {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("finding %s carries no attacker address and no shield receipt matches %s", f.ID, path)
+	}
+	return out, nil
+}
+
+// shieldReceipt is the part of a forensic receipt the patch needs.
+type shieldReceipt struct {
+	Client string `json:"client"`
+	Path   string `json:"path"`
+	Rule   string `json:"rule"`
+}
+
+// shieldReceipts reads the sealed receipts from the shield admin API.
+func shieldReceipts(ctx context.Context, base string) ([]shieldReceipt, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/shield/receipts?limit=500", nil)
+	if err != nil {
+		return nil, err
+	}
+	shieldAdminAuth(req)
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("shield admin: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return nil, fmt.Errorf("shield admin: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	var out struct {
+		Receipts []shieldReceipt `json:"receipts"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&out); err != nil {
+		return nil, fmt.Errorf("shield admin: invalid receipts json: %w", err)
+	}
+	return out.Receipts, nil
+}
+
+// postShieldBan bans one client through the shield admin API.
+func postShieldBan(ctx context.Context, base, client, findingID string) error {
+	payload, err := json.Marshal(map[string]string{"client": client, "rule": "autopilot", "reason": findingID})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/shield/ban", bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	shieldAdminAuth(req)
+	hc := &http.Client{Timeout: 5 * time.Second}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return fmt.Errorf("shield admin: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("shield admin: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+func shieldAdminAuth(req *http.Request) {
+	if token := strings.TrimSpace(os.Getenv("SIFT_SHIELD_ADMIN_TOKEN")); token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+}
+
+// findingPath is the path a shield receipt would have recorded for the
+// finding's URL. An empty path means the root; an unusable URL reports false.
+func findingPath(raw string) (string, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", false
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", false
+	}
+	if u.Path == "" {
+		return "/", true
+	}
+	return u.Path, true
 }
 
 // autopilotRemediate generates the source patch and its signed proof.

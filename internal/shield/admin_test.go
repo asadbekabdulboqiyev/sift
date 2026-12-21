@@ -99,3 +99,55 @@ func TestAdminBanEndpointRejections(t *testing.T) {
 		t.Fatalf("disabled endpoint = %d, want 404", rec.Code)
 	}
 }
+
+func TestAdminReceiptsEndpoint(t *testing.T) {
+	g := newAdminGateway(t, "secret", nil)
+	g.sealReceipt(http.MethodPost, "/login", "203.0.113.1", "sqli", []byte("a"))
+	g.sealReceipt(http.MethodGet, "/transfer", "203.0.113.2", "ssti", []byte("b"))
+
+	rec := adminCall(g, http.MethodGet, adminReceiptsPath, "secret", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d (%s)", rec.Code, rec.Body)
+	}
+	var out struct {
+		Receipts []ForensicReceipt `json:"receipts"`
+		Count    int               `json:"count"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Count != 2 || len(out.Receipts) != 2 {
+		t.Fatalf("receipts = %+v", out)
+	}
+	if out.Receipts[0].Path != "/transfer" || out.Receipts[1].Path != "/login" {
+		t.Fatalf("receipts are not newest-first: %+v", out.Receipts)
+	}
+	if out.Receipts[0].Client != "203.0.113.2" || out.Receipts[0].Hash == "" {
+		t.Fatalf("receipt lost its client/hash: %+v", out.Receipts[0])
+	}
+
+	// limit takes the newest N.
+	rec = adminCall(g, http.MethodGet, adminReceiptsPath+"?limit=1", "secret", "")
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Count != 1 || out.Receipts[0].Path != "/transfer" {
+		t.Fatalf("limit=1 -> %+v", out)
+	}
+
+	// Same authentication as the ban endpoint.
+	if rec := adminCall(g, http.MethodGet, adminReceiptsPath, "nope", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong token = %d", rec.Code)
+	}
+	if rec := adminCall(g, http.MethodGet, adminReceiptsPath, "", ""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("no token = %d", rec.Code)
+	}
+	if rec := adminCall(g, http.MethodPost, adminReceiptsPath, "secret", ""); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("post = %d", rec.Code)
+	}
+	// Without a configured token the route does not exist.
+	open := newAdminGateway(t, "", nil)
+	if rec := adminCall(open, http.MethodGet, adminReceiptsPath, "", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("disabled endpoint = %d, want 404", rec.Code)
+	}
+}

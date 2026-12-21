@@ -9,6 +9,13 @@ a promise of future work.
 
 ### Added
 
+- **Shield receipts feed the autopilot virtual patch** (`internal/shield`,
+  `cmd/sift`): `GET /api/shield/receipts` exposes the sealed forensic receipts
+  (authenticated like the ban endpoint, newest first, bounded), and the
+  autopilot no longer needs the attacker address on the finding - it correlates
+  the finding's path with the receipts and bans every distinct client seen
+  there (bounded at 8). A finding that already carries a client is unchanged,
+  and no match stays a recorded error, never a silent success.
 - **Enterprise license enforcement in the dashboard API** (`internal/dashboard`,
   `cmd/sift`): the quorum, translog and shield API families answer
   `403 {"code":"license_required","feature":...,"error":...}` unless the active

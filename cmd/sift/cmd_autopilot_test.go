@@ -4,9 +4,14 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/autopilot"
@@ -74,5 +79,75 @@ func TestInprocAutopilotHelpAndDryRun(t *testing.T) {
 	// A missing --target is a usage error.
 	if res := runCLIInProcess(t, "autopilot", "--dry-run"); res.code == 0 {
 		t.Fatal("missing --target accepted")
+	}
+}
+
+// TestAutopilotVirtualPatchUsesShieldReceipts proves the virtual patch no
+// longer depends on the finding carrying an attacker address: the shield
+// forensic receipts supply the clients seen on the finding's path.
+func TestAutopilotVirtualPatchUsesShieldReceipts(t *testing.T) {
+	t.Setenv("SIFT_SHIELD_ADMIN_TOKEN", "secret")
+	var (
+		mu          sync.Mutex
+		banned      []string
+		receiptsHit int
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer secret" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/shield/receipts":
+			mu.Lock()
+			receiptsHit++
+			mu.Unlock()
+			_, _ = w.Write([]byte(`{"receipts":[` +
+				`{"client":"203.0.113.9","path":"/login","rule":"sqli"},` +
+				`{"client":"203.0.113.7","path":"/login","rule":"ssti"},` +
+				`{"client":"198.51.100.1","path":"/other","rule":"xxe"}],"count":3}`))
+		case "/api/shield/ban":
+			var body map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			banned = append(banned, body["client"])
+			mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	patch := autopilotVirtualPatch(srv.URL)
+	if err := patch(context.Background(), autopilot.Finding{ID: "F-1", URL: "https://bank.example/login"}); err != nil {
+		t.Fatalf("patch: %v", err)
+	}
+	mu.Lock()
+	got := append([]string(nil), banned...)
+	hits := receiptsHit
+	mu.Unlock()
+	if len(got) != 2 || got[0] != "203.0.113.9" || got[1] != "203.0.113.7" {
+		t.Fatalf("banned = %v, want the two /login attackers newest first", got)
+	}
+
+	// A finding that already names its client never consults the receipts.
+	if err := patch(context.Background(), autopilot.Finding{ID: "F-2", Client: "192.0.2.5"}); err != nil {
+		t.Fatalf("patch with client: %v", err)
+	}
+	mu.Lock()
+	hitsAfter := receiptsHit
+	mu.Unlock()
+	if hitsAfter != hits {
+		t.Fatalf("receipts queried again for a finding that had a client (%d -> %d)", hits, hitsAfter)
+	}
+
+	// No receipt matches the path: an error, never a silent success.
+	if err := patch(context.Background(), autopilot.Finding{ID: "F-3", URL: "https://bank.example/nothing"}); err == nil {
+		t.Fatal("expected an error when no receipt matches")
+	}
+	// Neither a client nor a URL: an error too.
+	if err := patch(context.Background(), autopilot.Finding{ID: "F-4"}); err == nil {
+		t.Fatal("expected an error when the finding has no address and no URL")
 	}
 }
