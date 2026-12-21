@@ -7,7 +7,7 @@ external engagement) with its acceptance criterion.
 
 ## Stream 1 - eBPF proven on a real Linux kernel (+3)
 
-- [ ] **1.1** `docs/EBPF-TESTBED.md`: the exact Lima and privileged-Docker
+- [x] **1.1** `docs/EBPF-TESTBED.md`: the exact Lima and privileged-Docker
       commands, kernel versions and expected output.
 - [ ] **1.2** Run `scripts/verify-ebpf-linux.sh` on Ubuntu 22.04/24.04; fix
       every verifier rejection it reports (object, loader or C).
