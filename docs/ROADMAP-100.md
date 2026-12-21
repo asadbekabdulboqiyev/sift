@@ -63,7 +63,7 @@ external engagement) with its acceptance criterion.
 
 - [ ] **6.1** A long soak (1h+) with memory/goroutine profiles committed to
       `docs/BENCHMARKS.md`.
-- [ ] **6.2** Cross-platform CI matrix: linux, darwin and windows builds.
+- [x] **6.2** Cross-platform CI matrix: linux, darwin and windows builds.
 
 ## Order
 

@@ -84,20 +84,22 @@ func cmdRun() {
 		installRunCircuit(opts.autoAbort5xxPct, opts.autoAbortP99MS, stop)
 		defer clearRunCircuit()
 	}
-	// SIGUSR1 is the emergency kill switch: it latches the circuit breaker,
-	// refuses every new dial and cancels the run.
-	go func() {
-		usr1 := make(chan os.Signal, 1)
-		signal.Notify(usr1, syscall.SIGUSR1)
-		defer signal.Stop(usr1)
-		select {
-		case <-usr1:
-			fmt.Fprintln(os.Stderr, "emergency stop: SIGUSR1 received, halting outbound traffic")
-			guard.EmergencyStop()
-			stop()
-		case <-ctx.Done():
-		}
-	}()
+	// SIGUSR1 (where the platform has it) is the emergency kill switch: it
+	// latches the circuit breaker, refuses every new dial and cancels the run.
+	if sigs := emergencyStopSignals(); len(sigs) > 0 {
+		go func() {
+			usr1 := make(chan os.Signal, 1)
+			signal.Notify(usr1, sigs...)
+			defer signal.Stop(usr1)
+			select {
+			case <-usr1:
+				fmt.Fprintln(os.Stderr, "emergency stop: SIGUSR1 received, halting outbound traffic")
+				guard.EmergencyStop()
+				stop()
+			case <-ctx.Done():
+			}
+		}()
+	}
 	go func() {
 		<-ctx.Done()
 		second := make(chan os.Signal, 1)

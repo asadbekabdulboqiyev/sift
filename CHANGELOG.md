@@ -9,6 +9,12 @@ a promise of future work.
 
 ### Added
 
+- **Windows portability of the run kill switch** (`cmd/sift`): `SIGUSR1` does
+  not exist on Windows, which broke `GOOS=windows go build ./...`. The signal
+  is now platform-specific (`signal_unix.go` / `signal_other.go`): Unix keeps
+  the SIGUSR1 emergency stop, other platforms skip that goroutine and keep
+  Ctrl+C plus the dashboard emergency-stop API. linux, darwin and windows all
+  build and vet clean.
 - **Static-analysis triage** (`docs/SECURITY-AUDIT.md`): the full Semgrep run
   (p/security-audit, p/secrets, p/golang, Trail of Bits and dgryski Go rules;
   important-only mode) reported 65 unique findings and every one is triaged

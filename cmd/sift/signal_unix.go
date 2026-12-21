@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 )
@@ -25,3 +26,7 @@ func killedBySignal(err *exec.ExitError) (syscall.Signal, bool) {
 func signalExitCode(sig syscall.Signal) int {
 	return 128 + int(sig)
 }
+
+// emergencyStopSignals is the platform's emergency kill switch: SIGUSR1
+// latches the circuit breaker, refuses every new dial and cancels the run.
+func emergencyStopSignals() []os.Signal { return []os.Signal{syscall.SIGUSR1} }
