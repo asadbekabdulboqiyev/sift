@@ -487,3 +487,96 @@ func (s *PGStore) GetSubscription(ctx context.Context, tenantID string) (Subscri
 	}
 	return out, nil
 }
+
+// -----------------------------------------------------------------------------
+// Billing events and badges
+// -----------------------------------------------------------------------------
+
+// BillingEvents returns the webhook idempotency log.
+func (s *PGStore) BillingEvents() BillingEventRepo { return pgEvents{s.pool} }
+
+// Badges returns the trust-badge repository.
+func (s *PGStore) Badges() BadgeRepo { return pgBadges{s.pool} }
+
+type pgEvents struct{ pool *pgxpool.Pool }
+
+func (r pgEvents) Has(ctx context.Context, provider, eventID string) (bool, error) {
+	var exists bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM billing_events WHERE provider = $1 AND event_id = $2)`,
+		provider, eventID).Scan(&exists)
+	if err != nil {
+		return false, mapPGErr("billing event exists", err)
+	}
+	return exists, nil
+}
+
+func (r pgEvents) Record(ctx context.Context, ev BillingEvent) error {
+	if ev.Provider == "" || ev.EventID == "" {
+		return &FieldError{Field: "provider/event_id", Err: ErrInvalid}
+	}
+	received := ev.ReceivedAt
+	if received.IsZero() {
+		received = time.Now().UTC()
+	}
+	const q = `INSERT INTO billing_events (provider, event_id, tenant_id, type, plan_tier, amount_minor, currency, received_at)
+	           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
+	_, err := r.pool.Exec(ctx, q, ev.Provider, ev.EventID, ev.TenantID, ev.Type, string(ev.Plan), ev.AmountMinor, ev.Currency, received)
+	return mapPGErr("record billing event", err)
+}
+
+func (r pgEvents) ListByTenant(ctx context.Context, tenantID string) ([]BillingEvent, error) {
+	if _, err := tenantIDScope(tenantID); err != nil {
+		return nil, err
+	}
+	rows, err := r.pool.Query(ctx, `SELECT provider, event_id, tenant_id, type, plan_tier, amount_minor, currency, received_at
+	                                FROM billing_events WHERE tenant_id = $1 ORDER BY received_at, event_id`, tenantID)
+	if err != nil {
+		return nil, mapPGErr("list billing events", err)
+	}
+	defer rows.Close()
+	var out []BillingEvent
+	for rows.Next() {
+		var ev BillingEvent
+		var plan string
+		if err := rows.Scan(&ev.Provider, &ev.EventID, &ev.TenantID, &ev.Type, &plan, &ev.AmountMinor, &ev.Currency, &ev.ReceivedAt); err != nil {
+			return nil, mapPGErr("list billing events", err)
+		}
+		ev.Plan = PlanTier(plan)
+		out = append(out, ev)
+	}
+	return out, mapPGErr("list billing events", rows.Err())
+}
+
+type pgBadges struct{ pool *pgxpool.Pool }
+
+func (r pgBadges) Upsert(ctx context.Context, b Badge) error {
+	if b.Domain == "" {
+		return &FieldError{Field: "domain", Err: ErrInvalid}
+	}
+	if _, err := tenantIDScope(b.TenantID); err != nil {
+		return err
+	}
+	if b.Score < 0 || b.Score > 100 {
+		return &FieldError{Field: "score", Err: ErrInvalid}
+	}
+	const q = `INSERT INTO domain_badges (domain, tenant_id, resilience_score, max_tested_rps, grade, updated_at, expires_at)
+	           VALUES ($1, $2, $3, $4, $5, COALESCE($6, now()), $7)
+	           ON CONFLICT (domain) DO UPDATE
+	             SET tenant_id = EXCLUDED.tenant_id, resilience_score = EXCLUDED.resilience_score,
+	                 max_tested_rps = EXCLUDED.max_tested_rps, grade = EXCLUDED.grade,
+	                 updated_at = EXCLUDED.updated_at, expires_at = EXCLUDED.expires_at`
+	_, err := r.pool.Exec(ctx, q, b.Domain, b.TenantID, b.Score, b.MaxRPS, b.Grade, tsOrNil(b.UpdatedAt), b.ExpiresAt)
+	return mapPGErr("upsert badge", err)
+}
+
+func (r pgBadges) Get(ctx context.Context, domain string) (Badge, error) {
+	const q = `SELECT domain, tenant_id, resilience_score, max_tested_rps, grade, updated_at, expires_at
+	           FROM domain_badges WHERE domain = $1`
+	var b Badge
+	err := r.pool.QueryRow(ctx, q, domain).
+		Scan(&b.Domain, &b.TenantID, &b.Score, &b.MaxRPS, &b.Grade, &b.UpdatedAt, &b.ExpiresAt)
+	if err != nil {
+		return Badge{}, mapPGErr("get badge", err)
+	}
+	return b, nil
+}

@@ -41,12 +41,14 @@ func newTestPG(t *testing.T) (*PGStore, string, string) {
 		t.Skipf("postgres unreachable at %q: %v", testDSN(), err)
 	}
 	t.Cleanup(pool.Close)
-	raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", "003_saas_tenancy.up.sql"))
-	if err != nil {
-		t.Fatalf("read migration: %v", err)
-	}
-	if _, err := pool.Exec(ctx, string(raw)); err != nil {
-		t.Fatalf("apply migration: %v", err)
+	for _, name := range []string{"003_saas_tenancy.up.sql", "004_billing_badges.up.sql"} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "migrations", name))
+		if err != nil {
+			t.Fatalf("read migration %s: %v", name, err)
+		}
+		if _, err := pool.Exec(ctx, string(raw)); err != nil {
+			t.Fatalf("apply %s: %v", name, err)
+		}
 	}
 	store, err := NewPGStore(pool)
 	if err != nil {
@@ -162,6 +164,33 @@ func TestPostgresTenancy(t *testing.T) {
 		t.Fatalf("GetSubscription = %+v, %v", got, err)
 	}
 
+	// Billing events are idempotent rows.
+	ev := BillingEvent{Provider: "stripe", EventID: "evt-" + tenantID, TenantID: tenantID, Type: "payment.succeeded", Plan: PlanPro, AmountMinor: 1000, Currency: "USD"}
+	if err := s.BillingEvents().Record(ctx, ev); err != nil {
+		t.Fatalf("Record event: %v", err)
+	}
+	if has, err := s.BillingEvents().Has(ctx, "stripe", ev.EventID); err != nil || !has {
+		t.Fatalf("Has = %v, %v", has, err)
+	}
+	if err := s.BillingEvents().Record(ctx, ev); !errors.Is(err, ErrConflict) {
+		t.Fatalf("duplicate event = %v, want ErrConflict", err)
+	}
+	if list, err := s.BillingEvents().ListByTenant(ctx, tenantID); err != nil || len(list) != 1 || list[0].Plan != PlanPro {
+		t.Fatalf("ListByTenant = %+v, %v", list, err)
+	}
+
+	// Badges round-trip and expire.
+	expires := now.Add(24 * time.Hour)
+	if err := s.Badges().Upsert(ctx, Badge{Domain: domain, TenantID: tenantID, Score: 97, MaxRPS: 150000, Grade: "A", ExpiresAt: expires}); err != nil {
+		t.Fatalf("Upsert badge: %v", err)
+	}
+	if got, err := s.Badges().Get(ctx, domain); err != nil || got.Score != 97 || got.MaxRPS != 150000 {
+		t.Fatalf("Get badge = %+v, %v", got, err)
+	}
+	if _, err := s.Badges().Get(ctx, "missing-"+domain); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing badge = %v", err)
+	}
+
 	// The quota enforcer works identically on the SQL backend.
 	enforcer := NewQuotaEnforcer(s)
 	enforcer.Now = func() time.Time { return now }
@@ -195,13 +224,19 @@ func TestPostgresMigrationRoundTrip(t *testing.T) {
 		defer ccancel()
 		_, _ = pool.Exec(cctx, `DROP SCHEMA IF EXISTS `+schema+` CASCADE`)
 	})
-	up, err := os.ReadFile(filepath.Join("..", "..", "migrations", "003_saas_tenancy.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	down, err := os.ReadFile(filepath.Join("..", "..", "migrations", "003_saas_tenancy.down.sql"))
-	if err != nil {
-		t.Fatal(err)
+	names := []string{"003_saas_tenancy", "004_billing_badges"}
+	var ups, downs [][]byte
+	for _, name := range names {
+		up, err := os.ReadFile(filepath.Join("..", "..", "migrations", name+".up.sql"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		down, err := os.ReadFile(filepath.Join("..", "..", "migrations", name+".down.sql"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ups = append(ups, up)
+		downs = append(downs, down)
 	}
 	conn, err := pool.Acquire(ctx)
 	if err != nil {
@@ -213,16 +248,20 @@ func TestPostgresMigrationRoundTrip(t *testing.T) {
 	}
 	defer func() { _, _ = conn.Exec(context.Background(), `SET search_path TO public`) }()
 	for i := 0; i < 2; i++ {
-		if _, err := conn.Exec(ctx, string(up)); err != nil {
-			t.Fatalf("apply up (pass %d): %v", i+1, err)
+		for _, up := range ups {
+			if _, err := conn.Exec(ctx, string(up)); err != nil {
+				t.Fatalf("apply up (pass %d): %v", i+1, err)
+			}
 		}
 	}
-	if _, err := conn.Exec(ctx, string(down)); err != nil {
-		t.Fatalf("apply down: %v", err)
+	for i := len(downs) - 1; i >= 0; i-- {
+		if _, err := conn.Exec(ctx, string(downs[i])); err != nil {
+			t.Fatalf("apply down: %v", err)
+		}
 	}
 	var remaining int
 	if err := conn.QueryRow(ctx, `SELECT count(*) FROM information_schema.tables
-	                              WHERE table_schema = $1 AND table_name IN ('usage_counters','subscriptions','scan_jobs','verified_domains')`,
+	                              WHERE table_schema = $1 AND table_name IN ('usage_counters','subscriptions','scan_jobs','verified_domains','billing_events','domain_badges')`,
 		schema).Scan(&remaining); err != nil {
 		t.Fatal(err)
 	}

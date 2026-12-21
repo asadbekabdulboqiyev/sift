@@ -21,6 +21,8 @@ type MemStore struct {
 	keys    map[string]APIKey // by id
 	usage   map[string]UsageCounter
 	domains map[string]VerifiedDomain // by domain
+	events  map[string]BillingEvent   // by provider|event_id
+	badges  map[string]Badge          // by domain
 	// Now is the clock used for defaults; tests pin it.
 	Now func() time.Time
 }
@@ -32,6 +34,8 @@ func NewMemStore() *MemStore {
 		keys:    map[string]APIKey{},
 		usage:   map[string]UsageCounter{},
 		domains: map[string]VerifiedDomain{},
+		events:  map[string]BillingEvent{},
+		badges:  map[string]Badge{},
 		Now:     func() time.Time { return time.Now().UTC() },
 	}
 }
@@ -47,6 +51,12 @@ func (s *MemStore) Usage() UsageRepo { return memUsage{s} }
 
 // Domains returns the verified-domain repository.
 func (s *MemStore) Domains() DomainRepo { return memDomains{s} }
+
+// BillingEvents returns the webhook idempotency log.
+func (s *MemStore) BillingEvents() BillingEventRepo { return memEvents{s} }
+
+// Badges returns the trust-badge repository.
+func (s *MemStore) Badges() BadgeRepo { return memBadges{s} }
 
 // compile-time contract.
 var _ Store = (*MemStore)(nil)
@@ -329,3 +339,91 @@ func (r memDomains) ListByTenant(_ context.Context, tenantID string) ([]Verified
 
 // tenantIDScope is the local wrapper so memstore reads naturally.
 func tenantIDScope(t string) (string, error) { return tenantID(t) }
+
+// -----------------------------------------------------------------------------
+// Billing events
+// -----------------------------------------------------------------------------
+
+type memEvents struct{ s *MemStore }
+
+func eventKey(provider, eventID string) string { return provider + "|" + eventID }
+
+func (r memEvents) Has(_ context.Context, provider, eventID string) (bool, error) {
+	r.s.mu.RLock()
+	defer r.s.mu.RUnlock()
+	_, ok := r.s.events[eventKey(provider, eventID)]
+	return ok, nil
+}
+
+func (r memEvents) Record(_ context.Context, ev BillingEvent) error {
+	if ev.Provider == "" || ev.EventID == "" {
+		return &FieldError{Field: "provider/event_id", Err: ErrInvalid}
+	}
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	key := eventKey(ev.Provider, ev.EventID)
+	if _, ok := r.s.events[key]; ok {
+		return ErrConflict
+	}
+	if ev.ReceivedAt.IsZero() {
+		ev.ReceivedAt = r.s.Now()
+	}
+	r.s.events[key] = ev
+	return nil
+}
+
+func (r memEvents) ListByTenant(_ context.Context, tenantID string) ([]BillingEvent, error) {
+	if _, err := tenantIDScope(tenantID); err != nil {
+		return nil, err
+	}
+	r.s.mu.RLock()
+	defer r.s.mu.RUnlock()
+	var out []BillingEvent
+	for _, ev := range r.s.events {
+		if ev.TenantID == tenantID {
+			out = append(out, ev)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].ReceivedAt.Equal(out[j].ReceivedAt) {
+			return out[i].ReceivedAt.Before(out[j].ReceivedAt)
+		}
+		return out[i].EventID < out[j].EventID
+	})
+	return out, nil
+}
+
+// -----------------------------------------------------------------------------
+// Badges
+// -----------------------------------------------------------------------------
+
+type memBadges struct{ s *MemStore }
+
+func (r memBadges) Upsert(_ context.Context, b Badge) error {
+	if b.Domain == "" {
+		return &FieldError{Field: "domain", Err: ErrInvalid}
+	}
+	if _, err := tenantIDScope(b.TenantID); err != nil {
+		return err
+	}
+	if b.Score < 0 || b.Score > 100 {
+		return &FieldError{Field: "score", Err: ErrInvalid}
+	}
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	if b.UpdatedAt.IsZero() {
+		b.UpdatedAt = r.s.Now()
+	}
+	r.s.badges[b.Domain] = b
+	return nil
+}
+
+func (r memBadges) Get(_ context.Context, domain string) (Badge, error) {
+	r.s.mu.RLock()
+	defer r.s.mu.RUnlock()
+	b, ok := r.s.badges[domain]
+	if !ok {
+		return Badge{}, ErrNotFound
+	}
+	return b, nil
+}

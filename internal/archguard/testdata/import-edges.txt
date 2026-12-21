@@ -254,6 +254,7 @@ github.com/asadbekabdulboqiyev/sift/internal/report -> github.com/asadbekabdulbo
 github.com/asadbekabdulboqiyev/sift/internal/report -> github.com/asadbekabdulboqiyev/sift/internal/xray
 github.com/asadbekabdulboqiyev/sift/internal/revocation -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/revocation -> github.com/asadbekabdulboqiyev/sift/internal/translog
+github.com/asadbekabdulboqiyev/sift/internal/saas/billing -> github.com/asadbekabdulboqiyev/sift/internal/saas
 github.com/asadbekabdulboqiyev/sift/internal/scanner -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/scanner -> github.com/asadbekabdulboqiyev/sift/internal/finding
 github.com/asadbekabdulboqiyev/sift/internal/scanner -> github.com/asadbekabdulboqiyev/sift/internal/fingerprint

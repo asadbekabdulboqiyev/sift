@@ -9,6 +9,24 @@ a promise of future work.
 
 ### Added
 
+- **Pluggable billing webhooks** (`internal/saas/billing`): a Provider
+  interface (verify the signature, decode into one normalized Event) with
+  Stripe and Lemon Squeezy adapters for `/api/webhooks/billing/global`
+  (HMAC-SHA256, Stripe timestamp tolerance, constant-time compare) and
+  Payme (JSON-RPC over Basic merchant auth) and Paylov (HMAC-signed
+  callback) for `/api/webhooks/billing/uz`. A Processor applies confirmed
+  payments idempotently: the `(provider, event_id)` log makes a retried
+  delivery a no-op, payment events upgrade the tenant `plan_tier`,
+  cancellation/refund downgrade it to free, and the plan update is applied
+  before the event is recorded so a crash replays rather than loses it.
+- **"Verified by Sift" trust badge** (`internal/saas/badge.go`): a
+  dependency-free SVG renderer and the `GET /api/badge/<domain>.svg`
+  handler, showing the domain's verified resilience score and max tested
+  RPS (`Sift Verified | 98/100 | 150k RPS`) with cache headers, ETag/304,
+  nosniff and a restrictive CSP. A missing or expired badge renders grey
+  `Unverified` - never a stale green one. `domain_badges` and
+  `billing_events` are added by `migrations/004_billing_badges`.
+
 - **SaaS multi-tenant control plane, part A** (`internal/saas` +
   `migrations/003_saas_tenancy`): PostgreSQL migrations for the tenant
   schema (plan tiers on `tenants`, hashed `api_keys`, `verified_domains`,
