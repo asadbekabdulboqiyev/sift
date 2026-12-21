@@ -14,7 +14,7 @@
 // internal consistency and signatures only.
 
 import { readFileSync, existsSync } from 'node:fs';
-import { verifyBundle } from './vpmp.mjs';
+import { verifyBundle, verifyRedactedProof } from './vpmp.mjs';
 
 function usage(msg) {
   if (msg) console.error(`verify-cli: ${msg}`);
@@ -25,6 +25,7 @@ function usage(msg) {
 const args = process.argv.slice(2);
 let bundlePath = '';
 let samplesPath = '';
+let redactedPath = '';
 let json = false;
 let skipCi = false;
 
@@ -32,13 +33,27 @@ for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--bundle') bundlePath = args[++i] ?? '';
   else if (a === '--samples') samplesPath = args[++i] ?? '';
+  else if (a === '--redacted') redactedPath = args[++i] ?? '';
   else if (a === '--json') json = true;
   else if (a === '--skip-ci') skipCi = true;
   else if (a === '--help' || a === '-h') usage();
   else usage(`unknown argument ${a}`);
 }
 
-if (!bundlePath) usage('--bundle is required');
+// ss-cert/v7 mode: verify a selective-disclosure proof and stop.
+if (redactedPath) {
+  if (!existsSync(redactedPath)) usage(`proof not found: ${redactedPath}`);
+  const r = await verifyRedactedProof(readFileSync(redactedPath, 'utf8'));
+  if (json) {
+    console.log(JSON.stringify({ valid: r.valid, proof: redactedPath, checks: r.checks }, null, 2));
+  } else {
+    console.log(`${r.valid ? 'PASS' : 'FAIL'}  ${redactedPath}`);
+    for (const c of r.checks) console.log(`  [${c.status}] ${c.check}: ${c.detail}`);
+  }
+  process.exit(r.valid ? 0 : 1);
+}
+
+if (!bundlePath) usage('--bundle or --redacted is required');
 if (!existsSync(bundlePath)) usage(`bundle not found: ${bundlePath}`);
 
 // Default to the sidecar convention <bundle>.samples.jsonl when present.

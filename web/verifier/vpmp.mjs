@@ -1695,3 +1695,122 @@ function isRFC3339(s) {
   const t = Date.parse(s);
   return !Number.isNaN(t);
 }
+
+/* -------------------------------------------------------------------------- */
+/* ss-cert/v7 selective-disclosure proofs (mirrors internal/attest/v7.go)      */
+/* -------------------------------------------------------------------------- */
+
+export const REDACTED_FORMAT = 'ss-cert/v7';
+const MAX_REDACTED_LEAVES = 1 << 24;
+const REDACTED_TIME_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/;
+
+/** proofDepth is ceil(log2(n)): the exact number of siblings a v7 proof carries. */
+export function proofDepth(n) {
+  let d = 0;
+  for (let m = n - 1; m > 0; m = Math.floor(m / 2)) d++;
+  return d;
+}
+
+function redactedInt(v, name) {
+  if (typeof v === 'bigint') {
+    if (v < 0n || v > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error(`${name} is out of range`);
+    return Number(v);
+  }
+  if (typeof v === 'number' && Number.isSafeInteger(v)) return v;
+  throw new Error(`${name} must be an integer`);
+}
+
+function redactedHex(v, size, name) {
+  if (typeof v !== 'string' || v.length !== size * 2 || v !== v.toLowerCase() || !/^[0-9a-f]*$/.test(v)) {
+    throw new Error(`${name} must be ${size * 2} lowercase hex characters`);
+  }
+  return hexToBytes(v);
+}
+
+/** redactedMessage is the exact byte string the ss-cert/v7 signature covers. */
+export function redactedMessage(b) {
+  const fields = [b.root ?? '', b.grade ?? '', String(b.leaf_count ?? ''), b.issuer ?? '', b.created_at ?? ''];
+  return utf8(REDACTED_FORMAT + '\u0000' + fields.join('\u0000'));
+}
+
+/**
+ * verifyRedactedProof checks an ss-cert/v7 proof bundle: field shapes, the
+ * Ed25519 signature over the header, and every disclosed inclusion proof
+ * against the signed root. It needs no network and no trust store - the
+ * caller decides whether the embedded key is the issuer it expected.
+ *
+ * @param {string|object} text the bundle JSON (text is parsed strictly)
+ * @returns {Promise<{valid: boolean, checks: Array<{check: string, status: string, detail: string}>}>}
+ */
+export async function verifyRedactedProof(text) {
+  const checks = [];
+  const pass = (check, detail) => checks.push({ check, status: 'PASS', detail });
+  const fail = (check, detail) => checks.push({ check, status: 'FAIL', detail });
+  try {
+    const b = typeof text === 'string' ? parseJSONStrict(text) : text;
+    if (b === null || typeof b !== 'object' || Array.isArray(b)) throw new Error('proof is not a JSON object');
+    if (b.format !== REDACTED_FORMAT) throw new Error(`format is not ${REDACTED_FORMAT}`);
+    pass('format', `${REDACTED_FORMAT} document`);
+
+    if (typeof b.issuer !== 'string' || !b.issuer.trim()) throw new Error('issuer is missing');
+    if (typeof b.created_at !== 'string' || !REDACTED_TIME_RE.test(b.created_at)) {
+      throw new Error('created_at must be canonical RFC 3339 UTC (YYYY-MM-DDTHH:MM:SSZ)');
+    }
+    pass('header', 'issuer and canonical timestamp are present');
+
+    const root = redactedHex(b.root, 32, 'root');
+    const leafCount = redactedInt(b.leaf_count, 'leaf_count');
+    if (leafCount < 1 || leafCount > MAX_REDACTED_LEAVES) throw new Error(`leaf_count is outside [1, ${MAX_REDACTED_LEAVES}]`);
+    if (typeof b.grade !== 'string' || !b.grade) throw new Error('grade is missing');
+    redactedHex(b.public_key, 32, 'public_key');
+    redactedHex(b.signature, 64, 'signature');
+    if (b.key_id !== b.public_key) throw new Error('key_id does not match the embedded public key');
+
+    if (await ed25519Verify(b.public_key, redactedMessage(b), b.signature)) {
+      pass('signature', 'Ed25519 verifies over the signed header');
+    } else {
+      fail('signature', 'signature invalid - the header was altered');
+    }
+
+    const disclosed = b.disclosed;
+    if (!Array.isArray(disclosed) || disclosed.length === 0) throw new Error('no disclosed claims');
+    if (disclosed.length > leafCount) throw new Error(`${disclosed.length} disclosed claims in a ${leafCount}-leaf tree`);
+    const depth = proofDepth(leafCount);
+    const seen = new Set();
+    let grades = 0;
+    let clean = true;
+    for (let i = 0; i < disclosed.length; i++) {
+      const d = disclosed[i] && typeof disclosed[i] === 'object' ? disclosed[i] : {};
+      const label = `${i} (${d.name || 'unnamed'})`;
+      try {
+        if (typeof d.name !== 'string' || !d.name) throw new Error('empty name');
+        if (typeof d.value !== 'string') throw new Error('value is not a string');
+        if (d.name.includes('\u0000') || d.value.includes('\u0000')) throw new Error('NUL byte in name/value');
+        const index = redactedInt(d.index, 'index');
+        if (index < 0 || index >= leafCount) throw new Error(`index is outside [0, ${leafCount})`);
+        if (seen.has(index)) throw new Error(`index ${index} is repeated`);
+        seen.add(index);
+        if (!Array.isArray(d.proof) || d.proof.length !== depth) throw new Error(`proof depth must be ${depth} for ${leafCount} leaves`);
+        const salt = redactedHex(d.salt, 32, 'salt');
+        const proof = d.proof.map((p, j) => redactedHex(p, 32, `proof[${j}]`));
+        const leaf = concat(salt, utf8(d.name), new Uint8Array([0]), utf8(d.value));
+        if (!verifyProof(root, leaf, index, proof)) throw new Error('leaf is not committed by the signed root');
+        if (d.name === 'grade') {
+          grades++;
+          if (d.value !== b.grade) {
+            throw new Error(`disclosed grade ${JSON.stringify(d.value)} differs from the signed grade ${JSON.stringify(b.grade)}`);
+          }
+        }
+      } catch (e) {
+        clean = false;
+        fail('disclosure', `${label}: ${e && e.message ? e.message : e}`);
+      }
+    }
+    if (clean) pass('disclosures', `${disclosed.length} disclosure(s) verify against the signed root`);
+    if (grades !== 1) fail('grade', `exactly one disclosed grade claim is required, got ${grades}`);
+    else if (clean) pass('grade', `the signed grade ${JSON.stringify(b.grade)} is disclosed and committed`);
+  } catch (e) {
+    fail('parse', e && e.message ? e.message : String(e));
+  }
+  return { valid: !checks.some((c) => c.status === 'FAIL'), checks };
+}

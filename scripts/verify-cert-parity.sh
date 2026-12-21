@@ -278,6 +278,66 @@ if command -v python3 >/dev/null 2>&1 && [[ -f "$stress_dir/stress-001.json" ]];
   done
 fi
 
+# 7. ss-cert/v7 selective disclosure: the Go producer, the Python standalone
+#    verifier and the JavaScript verifier must agree on a genuine proof and on
+#    every tampered variant. The blinded finding must never appear in the proof.
+v7="$work/v7"
+mkdir -p "$v7"
+cat >"$v7/claims.json" <<'JSON'
+{"claims":[
+  {"name":"grade","value":"A"},
+  {"name":"sla:p99_ms","value":"184"},
+  {"name":"sla:max_safe_rps","value":"450"},
+  {"name":"compliance:cbu-uz:CBU-1","value":"PASS"},
+  {"name":"compliance:pci-dss:6.2.4","value":"FAIL"},
+  {"name":"finding:high:sqli","value":"https://bank.uz/api/transfer?q=1 OR 1=1 -- stack db.Query"}
+]}
+JSON
+if go build -o "$v7/sift" ./cmd/sift 2>"$v7/build.err" &&
+   SIFT_HOME="$v7/home" "$v7/sift" certificate redact --in "$v7/claims.json" \
+     --disclose grade,sla,compliance --out "$v7/proof.json" --key "$v7/key.pem" \
+     --created-at 2026-12-21T00:00:00Z >/dev/null 2>"$v7/redact.err"; then
+  ok "v7: Go produced a signed selective-disclosure proof"
+  if grep -Eq 'bank\.uz|db\.Query' "$v7/proof.json"; then
+    bad "v7: a blinded claim leaked into the proof"
+  else
+    ok "v7: blinded claims (endpoint, stack trace) are absent from the proof"
+  fi
+  python3 - "$v7/proof.json" "$v7" <<'PY'
+import json, sys
+src, outdir = sys.argv[1], sys.argv[2]
+b = json.load(open(src))
+def dump(name, obj):
+    with open(f"{outdir}/{name}.json", "w") as fh:
+        json.dump(obj, fh)
+dump("proof", b)
+t = json.loads(json.dumps(b)); t["root"] = "ab" * 32; dump("tampered-root", t)
+t = json.loads(json.dumps(b)); t["grade"] = "F"; dump("tampered-grade", t)
+t = json.loads(json.dumps(b)); t["signature"] = "0" * 128; dump("tampered-signature", t)
+t = json.loads(json.dumps(b)); t["disclosed"][1]["value"] = "999"; dump("tampered-claim", t)
+t = json.loads(json.dumps(b)); t["disclosed"][1]["proof"] = t["disclosed"][1]["proof"][1:]; dump("tampered-proof", t)
+t = json.loads(json.dumps(b)); t["extra"] = 1.5; dump("tampered-float", t)
+PY
+  for f in "$v7"/proof.json "$v7"/tampered-*.json; do
+    name=$(basename "$f")
+    want=PASS
+    [[ "$name" == tampered-* ]] && want=FAIL
+    go_verdict=FAIL
+    SIFT_HOME="$v7/home" "$v7/sift" certificate "$f" --allow-unpinned >/dev/null 2>&1 && go_verdict=PASS
+    py_verdict=FAIL
+    python3 verify/standalone/sift_verify.py --redacted "$f" >/dev/null 2>&1 && py_verdict=PASS
+    js_verdict=FAIL
+    node web/verifier/verify-cli.mjs --redacted "$f" >/dev/null 2>&1 && js_verdict=PASS
+    if [[ "$go_verdict" == "$want" && "$py_verdict" == "$want" && "$js_verdict" == "$want" ]]; then
+      ok "v7 ${name}: Go=Python=JS=${want}"
+    else
+      bad "v7 ${name}: want ${want}, go ${go_verdict}, python ${py_verdict}, js ${js_verdict}"
+    fi
+  done
+else
+  bad "v7 fixture generation failed: $(tail -n 1 "$v7/build.err" "$v7/redact.err" 2>/dev/null | tr '\n' ' ')"
+fi
+
 if [[ "$failed" -ne 0 ]]; then
   echo "verify-cert-parity: FAILED ($failed case(s))"
   exit 1

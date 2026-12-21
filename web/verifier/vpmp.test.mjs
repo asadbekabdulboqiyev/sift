@@ -11,6 +11,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 import {
   sha256,
@@ -26,6 +27,9 @@ import {
   ci95Bootstrap,
   loadSamples,
   verifyBundle,
+  proofDepth,
+  redactedMessage,
+  verifyRedactedProof,
 } from './vpmp.mjs';
 
 const dec = (b) => new TextDecoder().decode(b);
@@ -410,4 +414,83 @@ test('loadSamples validates the optional nonce', () => {
   assert.match(loadSamples(rec('XYZ')).error, /nonce is not lowercase hex/);
   assert.match(loadSamples(rec('abc')).error, /nonce is not lowercase hex/);
   assert.match(loadSamples(rec('ab'.repeat(33))).error, /nonce is too long/);
+});
+
+/* --------------------------- ss-cert/v7 proofs --------------------------- */
+
+// redactedFixture is a real ss-cert/v7 proof produced by
+// `Sift certificate redact` (see scripts/verify-cert-parity.sh for the
+// regeneration command); the Go side is the producer, this suite checks the
+// independent JavaScript verifier against it.
+const redactedFixture = () => JSON.parse(readFileSync(new URL('./testdata/redacted-v7.json', import.meta.url), 'utf8'));
+const redactedClone = (v) => JSON.parse(JSON.stringify(v));
+
+test('proofDepth is ceil(log2(n))', () => {
+  for (const [n, d] of [[0, 0], [1, 0], [2, 1], [3, 2], [4, 2], [5, 3], [8, 3], [9, 4]]) {
+    assert.equal(proofDepth(n), d, `proofDepth(${n})`);
+  }
+});
+
+test('redactedMessage is the frozen signed header', () => {
+  const msg = redactedMessage({
+    root: 'ab'.repeat(32),
+    grade: 'A',
+    leaf_count: 7n,
+    issuer: 'Sift assessment',
+    created_at: '2026-12-21T00:00:00Z',
+  });
+  assert.equal(
+    dec(msg),
+    'ss-cert/v7\u0000' + 'ab'.repeat(32) + '\u0000A\u00007\u0000Sift assessment\u00002026-12-21T00:00:00Z',
+  );
+});
+
+test('verifyRedactedProof accepts the Go-produced proof', async () => {
+  const r = await verifyRedactedProof(readFileSync(new URL('./testdata/redacted-v7.json', import.meta.url), 'utf8'));
+  assert.equal(r.valid, true, JSON.stringify(r.checks));
+  assert.ok(r.checks.some((c) => c.check === 'signature' && c.status === 'PASS'));
+  assert.ok(r.checks.some((c) => c.check === 'disclosures' && c.status === 'PASS'));
+});
+
+test('verifyRedactedProof rejects tampered and malformed proofs', async () => {
+  const base = redactedFixture();
+  const cases = [
+    ['format', (b) => { b.format = 'ss-cert/v6'; }],
+    ['blank issuer', (b) => { b.issuer = ' '; }],
+    ['timestamp', (b) => { b.created_at = '2026-12-21 00:00:00'; }],
+    ['root case', (b) => { b.root = b.root.toUpperCase(); }],
+    ['root length', (b) => { b.root = 'ab'; }],
+    ['leaf_count type', (b) => { b.leaf_count = '6'; }],
+    ['leaf_count range', (b) => { b.leaf_count = 0; }],
+    ['missing grade', (b) => { delete b.grade; }],
+    ['public key', (b) => { b.public_key = 'zz'; }],
+    ['signature', (b) => { b.signature = '0'.repeat(128); }],
+    ['key id', (b) => { b.key_id = 'ab'; }],
+    ['signed header', (b) => { b.grade = 'F'; }],
+    ['no disclosures', (b) => { b.disclosed = []; }],
+    ['empty name', (b) => { b.disclosed[0].name = ''; }],
+    ['value type', (b) => { b.disclosed[0].value = 7; }],
+    ['NUL in value', (b) => { b.disclosed[0].value = 'a\u0000b'; }],
+    ['index range', (b) => { b.disclosed[0].index = 99n; }],
+    ['repeated index', (b) => { b.disclosed[1].index = b.disclosed[0].index; }],
+    ['proof depth', (b) => { b.disclosed[0].proof = b.disclosed[0].proof.slice(1); }],
+    ['salt', (b) => { b.disclosed[0].salt = '00'; }],
+    ['proof hex', (b) => { b.disclosed[0].proof[0] = 'zz'; }],
+    ['commitment', (b) => { b.disclosed[0].value = 'forged'; }],
+    ['missing grade disclosure', (b) => { b.disclosed = b.disclosed.filter((d) => d.name !== 'grade'); }],
+  ];
+  for (const [name, mutate] of cases) {
+    const b = redactedClone(base);
+    mutate(b);
+    const r = await verifyRedactedProof(b);
+    assert.equal(r.valid, false, `${name} verified`);
+    assert.ok(r.checks.some((c) => c.status === 'FAIL'), `${name} produced no failing check`);
+  }
+});
+
+test('verifyRedactedProof rejects unparseable input', async () => {
+  for (const bad of ['not json', '[1, 2]', '{"format":"ss-cert/v7","x":1.5}']) {
+    const r = await verifyRedactedProof(bad);
+    assert.equal(r.valid, false, `${bad} verified`);
+  }
 });

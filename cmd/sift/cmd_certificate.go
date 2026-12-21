@@ -56,6 +56,10 @@ func cmdCertificate() {
 		cmdCertificateCosign()
 		return
 	}
+	if len(os.Args) > 2 && os.Args[2] == "redact" {
+		cmdCertificateRedact()
+		return
+	}
 	var (
 		from           string
 		out            string
@@ -289,6 +293,11 @@ func detectCertificateInput(path string) (certificateInput, error) {
 		if _, ok := probe["signature"]; ok {
 			return inputCertificate, nil
 		}
+	}
+	// An ss-cert/v7 selective-disclosure proof is a certificate-family
+	// document: it verifies offline like one, from its own embedded key.
+	if format, ok := probe["format"]; ok && strings.Contains(string(format), attest.RedactedFormat) {
+		return inputCertificate, nil
 	}
 	// A templates result also carries "target", so it is recognized first.
 	if certificate.IsTemplatesReport(raw) {
@@ -553,6 +562,10 @@ func printCertificateGuide(explain bool) {
 
   ISSUE the institutional ss-cert/v6 format:
     Sift certificate pentest.json --v6
+
+  REDACT to a selective-disclosure ss-cert/v7 proof:
+    Sift certificate redact --in cert.json --disclose grade,sla,compliance --out proof.json
+    Sift certificate proof.json --allow-unpinned     # verify it offline
 
   EXPORT a sealed certificate to another standard:
     Sift certificate export cert.json --format w3c-vc     # W3C Verifiable Credential 2.0

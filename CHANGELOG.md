@@ -5,6 +5,30 @@ All notable changes to Sift are documented here. This file follows
 versioning. Entries are taken from git tags and commit history; nothing here is
 a promise of future work.
 
+## [Unreleased]
+
+### Added
+
+- **ss-cert/v7 selective-disclosure attestation** (`internal/attest/v7.go`):
+  a canonical Merkle tree over audit claims (findings, SLA metrics,
+  compliance controls) with salted SHA-256 leaves, so a blinded leaf reveals
+  nothing about the endpoint path or stack trace behind it. The Ed25519-signed
+  header covers a fixed byte string (root, grade, leaf count, issuer,
+  timestamp) instead of JSON, and every disclosure is checked against the
+  signed root with an exact proof depth derived from the signed leaf count.
+- **`Sift certificate redact --in <report.json> --disclose grade,sla,compliance
+  --out <proof.json>`**: builds the claim list from a certificate, a pentest
+  report or a claims document, always discloses the grade, and refuses to
+  write a bundle that does not verify. `Sift certificate <proof.json>` now
+  detects and verifies v7 proofs offline, with the same trust-anchor policy as
+  v6 certificates.
+- **Three-way v7 verifier parity**: the standalone Python verifier
+  (`verify/standalone/sift_verify.py --redacted`) and the browser/Node
+  verifier (`web/verifier/vpmp.mjs`, inlined into `docs/VERIFIER.html`)
+  re-implement the format independently, and `scripts/verify-cert-parity.sh`
+  now proves Go, Python and JavaScript agree on a genuine proof and on
+  tampered root, grade, signature, claim, proof and float variants.
+
 ## [2.3.0-sovereign-shield] - 2026-12-20
 
 The shield release. Five gaps from the adversarial audit are closed:

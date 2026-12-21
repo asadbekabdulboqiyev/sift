@@ -1352,6 +1352,145 @@ def verify_certificate_document(cert: Dict[str, Any]) -> "Report":
     return report
 
 
+# ---------------------------------------------------------------------------
+# Sift redacted proofs (ss-cert/v7)
+#
+# A salted Merkle tree over claims; the signed header is a fixed byte string
+# (no JSON canonicalisation to disagree about):
+#   "ss-cert/v7\x00" root "\x00" grade "\x00" leaf_count "\x00" issuer
+#   "\x00" created_at
+# ---------------------------------------------------------------------------
+
+REDACTED_FORMAT = "ss-cert/v7"
+MAX_REDACTED_LEAVES = 1 << 24
+REDACTED_TIME_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
+
+
+def proof_depth(n: int) -> int:
+    """ceil(log2(n)): the exact number of siblings a v7 proof must carry."""
+    return 0 if n <= 1 else (n - 1).bit_length()
+
+
+def verify_merkle_proof(root: bytes, leaf: bytes, index: int, proof: Sequence[bytes]) -> bool:
+    if index < 0 or len(root) != 32:
+        return False
+    acc = leaf_hash(index, leaf)
+    pos = index
+    for sibling in proof:
+        if len(sibling) != 32:
+            return False
+        acc = sha256(b"\x01" + (sibling + acc if pos & 1 else acc + sibling))
+        pos >>= 1
+    return pos == 0 and acc == root
+
+
+def _redacted_hex(value: Any, size: int, name: str) -> bytes:
+    text = value if isinstance(value, str) else ""
+    if len(text) != size * 2 or text != text.lower():
+        raise CanonicalError(f"{name} must be {size * 2} lowercase hex characters")
+    try:
+        return bytes.fromhex(text)
+    except ValueError:
+        raise CanonicalError(f"{name} is not hex") from None
+
+
+def redacted_message(b: Dict[str, Any]) -> bytes:
+    """The exact bytes the ss-cert/v7 signature covers."""
+    return b"\x00".join([
+        REDACTED_FORMAT.encode("utf-8") + b"\x00" + str(b.get("root") or "").encode("utf-8"),
+        str(b.get("grade") or "").encode("utf-8"),
+        str(b.get("leaf_count") or "").encode("utf-8"),
+        str(b.get("issuer") or "").encode("utf-8"),
+        str(b.get("created_at") or "").encode("utf-8"),
+    ])
+
+
+def verify_redacted_bundle(b: Dict[str, Any]) -> "Report":
+    """Verify one ss-cert/v7 selective-disclosure proof (header, signature, inclusion proofs)."""
+    report = Report()
+    try:
+        if str(b.get("format") or "") != REDACTED_FORMAT:
+            raise CanonicalError(f"format is not {REDACTED_FORMAT}")
+        report.ok("format", f"{REDACTED_FORMAT} document")
+
+        issuer = b.get("issuer")
+        if not isinstance(issuer, str) or not issuer.strip():
+            raise CanonicalError("issuer is missing")
+        created = b.get("created_at")
+        if not isinstance(created, str) or not REDACTED_TIME_RE.match(created):
+            raise CanonicalError("created_at must be canonical RFC 3339 UTC (YYYY-MM-DDTHH:MM:SSZ)")
+        report.ok("header", "issuer and canonical timestamp are present")
+
+        root = _redacted_hex(b.get("root"), 32, "root")
+        leaf_count = b.get("leaf_count")
+        if not isinstance(leaf_count, int) or isinstance(leaf_count, bool) or not 1 <= leaf_count <= MAX_REDACTED_LEAVES:
+            raise CanonicalError(f"leaf_count must be an integer in [1, {MAX_REDACTED_LEAVES}]")
+        grade = b.get("grade")
+        if not isinstance(grade, str) or not grade:
+            raise CanonicalError("grade is missing")
+        public = _redacted_hex(b.get("public_key"), 32, "public_key")
+        signature = _redacted_hex(b.get("signature"), 64, "signature")
+        if str(b.get("key_id") or "") != str(b.get("public_key") or ""):
+            raise CanonicalError("key_id does not match the embedded public key")
+
+        if ed25519_verify(public, redacted_message(b), signature):
+            report.ok("signature", "Ed25519 verifies over the signed header")
+        else:
+            report.fail("signature", "signature invalid - the header was altered")
+
+        disclosed = b.get("disclosed")
+        if not isinstance(disclosed, list) or not disclosed:
+            raise CanonicalError("no disclosed claims")
+        if len(disclosed) > leaf_count:
+            raise CanonicalError(f"{len(disclosed)} disclosed claims in a {leaf_count}-leaf tree")
+        depth = proof_depth(leaf_count)
+        seen = set()
+        grades = 0
+        clean = True
+        for i, entry in enumerate(disclosed):
+            d = entry if isinstance(entry, dict) else {}
+            label = f"{i} ({d.get('name') or 'unnamed'})"
+            try:
+                name = d.get("name")
+                value = d.get("value")
+                if not isinstance(name, str) or not name:
+                    raise CanonicalError("empty name")
+                if not isinstance(value, str):
+                    raise CanonicalError("value is not a string")
+                if "\x00" in name or "\x00" in value:
+                    raise CanonicalError("NUL byte in name/value")
+                index = d.get("index")
+                if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < leaf_count:
+                    raise CanonicalError(f"index is outside [0, {leaf_count})")
+                if index in seen:
+                    raise CanonicalError(f"index {index} is repeated")
+                seen.add(index)
+                proof_raw = d.get("proof")
+                if not isinstance(proof_raw, list) or len(proof_raw) != depth:
+                    raise CanonicalError(f"proof depth must be {depth} for {leaf_count} leaves")
+                salt = _redacted_hex(d.get("salt"), 32, "salt")
+                proof = [_redacted_hex(p, 32, f"proof[{j}]") for j, p in enumerate(proof_raw)]
+                leaf = salt + name.encode("utf-8") + b"\x00" + value.encode("utf-8")
+                if not verify_merkle_proof(root, leaf, index, proof):
+                    raise CanonicalError("leaf is not committed by the signed root")
+                if name == "grade":
+                    grades += 1
+                    if value != grade:
+                        raise CanonicalError(f"disclosed grade {value!r} differs from the signed grade {grade!r}")
+            except CanonicalError as exc:
+                clean = False
+                report.fail("disclosure", f"{label}: {exc}")
+        if clean:
+            report.ok("disclosures", f"{len(disclosed)} disclosure(s) verify against the signed root")
+        if grades != 1:
+            report.fail("grade", f"exactly one disclosed grade claim is required, got {grades}")
+        elif clean:
+            report.ok("grade", f"the signed grade {grade!r} is disclosed and committed")
+    except (CanonicalError, ValueError) as exc:
+        report.fail("parse", str(exc))
+    return report
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
         description="Verify a Sift (vpmp/v1) evidence pack without Sift.",
@@ -1359,6 +1498,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     parser.add_argument("--bundle", help="path to bundle.json")
     parser.add_argument("--certificate", help="path to a Sift certificate JSON (ss-cert/v6)")
+    parser.add_argument("--redacted", help="path to an ss-cert/v7 selective-disclosure proof bundle")
     parser.add_argument("--samples", help="path to the sidecar samples.jsonl")
     parser.add_argument(
         "--trust-key",
@@ -1413,6 +1553,26 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 print(f"  [{c['status'].upper()}] {c['check']}: {c['detail']}")
             print("VERDICT:", "VALID" if cert_report.valid else "INVALID")
         return 0 if cert_report.valid else 1
+
+    if args.redacted:
+        try:
+            with open(args.redacted, "rb") as fh:
+                proof = parse_json(fh.read())
+        except (OSError, CanonicalError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        if not isinstance(proof, dict):
+            print("error: redacted proof is not a JSON object", file=sys.stderr)
+            return 2
+        proof_report = verify_redacted_bundle(proof)
+        if args.json:
+            print(json.dumps({"valid": proof_report.valid, "checks": proof_report.rows}, indent=2))
+        else:
+            print(f"Sift redacted proof: {args.redacted}")
+            for c in proof_report.rows:
+                print(f"  [{c['status'].upper()}] {c['check']}: {c['detail']}")
+            print("VERDICT:", "VALID" if proof_report.valid else "INVALID")
+        return 0 if proof_report.valid else 1
 
     if not args.bundle:
         parser.error("--bundle is required (or use --self-test or --certificate)")

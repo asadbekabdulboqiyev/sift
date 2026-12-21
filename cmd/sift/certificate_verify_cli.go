@@ -30,6 +30,13 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 		fatal(fmt.Errorf("read certificate: %w", err))
 	}
 
+	// An ss-cert/v7 selective-disclosure proof is verified offline from its
+	// own embedded key and inclusion proofs; trust policy is applied inside.
+	if attest.IsRedactedBundle(data) {
+		verifyRedactedFile(path, data, quiet, asJSON, trustPath, requireAnchor)
+		return
+	}
+
 	store, err := loadVerifyTrustStore(trustPath, requireAnchor)
 	if err != nil {
 		fatal(err)
