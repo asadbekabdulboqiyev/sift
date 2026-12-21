@@ -9,6 +9,11 @@ a promise of future work.
 
 ### Added
 
+- **Cryptographic review checklist** (`docs/CRYPTO-REVIEW.md`): canonical
+  encodings, constant-time comparisons, Merkle domain separation, proof depth
+  bounds and key handling, each with the code reference and verdict. No
+  exploitable gap found; the open items (independent audit, memory
+  zeroization, Windows ACLs) are listed as residuals.
 - **Windows portability of the run kill switch** (`cmd/sift`): `SIGUSR1` does
   not exist on Windows, which broke `GOOS=windows go build ./...`. The signal
   is now platform-specific (`signal_unix.go` / `signal_other.go`): Unix keeps
