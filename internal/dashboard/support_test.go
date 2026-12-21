@@ -171,3 +171,62 @@ func keysOf(m map[string]string) []string {
 	}
 	return out
 }
+
+// TestSupportEndpointsThroughAuthMiddleware drives the three support routes
+// through the Server's own routing table and the real Auth middleware (not the
+// bare handlers): no or wrong credentials never reach a handler, and the valid
+// bearer token reaches all three - including the gzip bundle download.
+func TestSupportEndpointsThroughAuthMiddleware(t *testing.T) {
+	home := supportHome(t)
+	if err := os.WriteFile(filepath.Join(home, "state.json"), []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "watchdog-events.jsonl"),
+		[]byte(`{"at":"2026-12-21T10:00:00Z","process":"dashboard","action":"restart","reason":"dead"}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := NewServer()
+	a := NewAuth(AuthConfig{BearerTokens: []string{"s3cret-token"}})
+	defer a.Close()
+	s.SetAuthMiddleware(a.Middleware)
+
+	paths := []string{"/api/support/diagnose", "/api/support/bundle", "/api/support/watchdog"}
+	for _, path := range paths {
+		for name, header := range map[string]string{"no token": "", "wrong token": "Bearer nope"} {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			if header != "" {
+				req.Header.Set("Authorization", header)
+			}
+			rec := httptest.NewRecorder()
+			s.ServeHTTP(rec, req)
+			if rec.Code != http.StatusUnauthorized {
+				t.Fatalf("%s (%s) = %d, want 401", path, name, rec.Code)
+			}
+		}
+
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Authorization", "Bearer s3cret-token")
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s (authenticated) = %d (%s), want 200", path, rec.Code, rec.Body)
+		}
+		switch path {
+		case "/api/support/bundle":
+			if ct := rec.Header().Get("Content-Type"); ct != "application/gzip" {
+				t.Fatalf("bundle content type = %q", ct)
+			}
+			if _, err := gzip.NewReader(bytes.NewReader(rec.Body.Bytes())); err != nil {
+				t.Fatalf("bundle is not gzip: %v", err)
+			}
+		case "/api/support/watchdog":
+			if !strings.Contains(rec.Body.String(), `"count":1`) {
+				t.Fatalf("watchdog events = %s", rec.Body)
+			}
+		case "/api/support/diagnose":
+			if !strings.Contains(rec.Body.String(), "corrupt-state") {
+				t.Fatalf("diagnose = %s", rec.Body)
+			}
+		}
+	}
+}

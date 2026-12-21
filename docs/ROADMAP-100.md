@@ -34,7 +34,7 @@ external engagement) with its acceptance criterion.
       findings to control ids and render the matrix (v6 `ControlStatus` is the
       existing model). *Accept:* one test per framework with a known finding
       -> control id.
-- [ ] **3.2** Dashboard support drawer end-to-end: authenticated route test,
+- [x] **3.2** Dashboard support drawer end-to-end: authenticated route test,
       bundle download, watchdog events. *Accept:* a test that drives the three
       handlers through the real auth middleware.
 - [ ] **3.3** Autopilot virtual patch from shield forensic receipts (they carry
