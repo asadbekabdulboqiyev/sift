@@ -64,6 +64,11 @@ func cmdRun() {
 	restoreGC := tuneGCForLoadRun()
 	defer restoreGC()
 
+	// --pprof: loopback-only profiles for long runs, alive exactly as long as
+	// the run (both modes).
+	stopPprof, _ := startRunPprof(opts.pprofListen)
+	defer stopPprof()
+
 	// Dashboard mode: open the real-time WebSocket dashboard and drive the
 	// real load engine from the browser. No terminal report is printed.
 	if opts.mode == "dashboard" {

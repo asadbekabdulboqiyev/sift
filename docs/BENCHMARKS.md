@@ -34,6 +34,25 @@ sift run --url http://127.0.0.1:8090/health --duration 10 --target-rps 1000 --us
 sift run --url http://127.0.0.1:8090/health --duration 10 --target-rps 5000 --users 100 --allow-private
 ```
 
+## 2026-12-22 - 1-hour soak with live profiles (roadmap 6.1)
+
+`bin/Sift run --url http://127.0.0.1:8894/health --users 200 --duration 3600
+--profile soak --pprof 127.0.0.1:6062`, demo server on loopback, macOS arm64.
+
+| | 20 minutes | **1 hour** |
+|---|---|---|
+| Requests | 155.1 million | **441.4 million** |
+| Throughput | 129.3k req/s | 122.6k req/s |
+| Errors | 0 (0.00%) | **0 (0.00%)** |
+| Live heap at the end | 7.7 MB | **9.2 MB** |
+| Goroutines at the end | 212 | 212 |
+| RSS, last ten samples | within 3 MB | **77.2-77.3 MB** |
+
+The heap and goroutine profiles (taken from the live process through the new
+`--pprof` endpoint), the CLI reports and the summaries are committed under
+`docs/proofs/soak-20261222/`. RSS is flat and the live heap does not grow with
+request count.
+
 ## Reading the results honestly
 
 - **Pacing accuracy (A):** the paced mode held its 300 req/s cap (330

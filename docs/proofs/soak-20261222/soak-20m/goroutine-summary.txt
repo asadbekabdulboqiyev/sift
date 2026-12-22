@@ -1,0 +1,29 @@
+Goroutine profile at the end of the 20-minute soak (debug=2 dump, condensed).
+
+total: 212 goroutines
+
+states:
+   167  IO wait
+    35  runnable
+     5  select
+     2  chan receive
+     1  running
+     1  syscall
+     1  sync.WaitGroup.Wait
+
+top stacks (caller chain, grouped by the first two frames):
+  x199  internal/poll.runtime_pollWait <- internal/poll.
+  x2    syscall.syscalln <- syscall.syscall
+  x2    github.com/asadbekabdulboqiyev/sift/internal/engine. <- created by github.com/asadbekabdulboqiyev/sift/internal/engine.
+  x1    runtime/pprof.writeGoroutineStacks <- runtime/pprof.writeGoroutine
+  x1    github.com/asadbekabdulboqiyev/sift/internal/engine. <- main.executeRun
+  x1    os/signal.signal_recv <- os/signal.loop
+  x1    os/signal.NotifyContext.func1 <- created by os/signal.NotifyContext in goroutine 1
+  x1    main.cmdRun.func1 <- created by main.cmdRun in goroutine 1
+  x1    main.cmdRun.func2 <- created by main.cmdRun in goroutine 1
+  x1    github.com/asadbekabdulboqiyev/sift/internal/metrics.StartSampling.func1 <- created by github.com/asadbekabdulboqiyev/sift/internal/metrics.StartSampling in goroutine 1
+  x1    sync.runtime_SemacquireWaitGroup <- sync.
+  x1    net/http. <- runtime.goexit
+
+The 199 poll-wait entries are the load generator's keep-alive connections;
+no goroutine is blocked on a lock or a channel that should have been closed.

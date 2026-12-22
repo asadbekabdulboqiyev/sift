@@ -423,6 +423,8 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    Performance:
    --pre-warm               Pre-establish TCP connections before test
    --pre-warm-conns int     Number of pre-warmed connections (default: users)
+   --pprof string           Serve Go profiles (heap, goroutine, cpu) on a
+                            loopback address while the run is active
    --quiet                  Suppress live progress bar
 
    Accuracy:

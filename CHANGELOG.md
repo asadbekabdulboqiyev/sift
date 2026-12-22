@@ -9,6 +9,15 @@ a promise of future work.
 
 ### Added
 
+- **`--pprof` on `Sift run`** (`cmd/sift`): serves the standard Go profiles
+  (heap, goroutine, CPU, trace) on a loopback address for exactly as long as
+  the run, so a long soak can be profiled from the live process. A
+  non-loopback address is refused and a foreign Host header is rejected (DNS
+  rebinding); it never fails a run. Profiled evidence is committed under
+  `docs/proofs/soak-20261222/`: one hour at 200 users, 441.4M requests,
+  122.6k req/s, 0 errors, a flat RSS curve, a 9.2 MB live heap and 212
+  goroutines at the end - no growth with request count.
+
 - **eBPF kernel verification workflow** (`.github/workflows/ebpf-verify.yml`):
   a Linux runner loads both BPF objects into a real kernel, triggers the IAST
   probes and exercises the XDP program, then uploads the JSON proof and the

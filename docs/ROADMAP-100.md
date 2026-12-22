@@ -85,7 +85,10 @@ external engagement) with its acceptance criterion.
 
 ## Stream 6 - Runtime validation (+1)
 
-- [ ] **6.1** A long soak (1h+) with memory/goroutine profiles committed to
+- [x] **6.1** A long soak (1h+) with memory/goroutine profiles committed to
+      `docs/BENCHMARKS.md`. Done 2026-12-22: one hour at 200 users, 441.4M
+      requests, 0 errors, flat RSS and a 9.2 MB live heap; the profiles and
+      summaries are under `docs/proofs/soak-20261222/` and the numbers are in
       `docs/BENCHMARKS.md`.
 - [x] **6.2** Cross-platform CI matrix: linux, darwin and windows builds.
 
