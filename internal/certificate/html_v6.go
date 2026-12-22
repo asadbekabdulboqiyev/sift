@@ -261,9 +261,69 @@ func v6RedundantEvidence(f Finding) bool {
 	return ev == title || ev == "["+sev+"] "+title
 }
 
+// latinAssessment returns a display copy of a with every printable string
+// normalized to the Latin repertoire of the v6 sheet. Only the page humans
+// read is transliterated: the signed payload and the embedded certificate JSON
+// keep the original bytes, so the English-only attestation never shows a
+// mojibake while the evidence stays exact.
+func latinAssessment(a Assessment) Assessment {
+	a.Tool = v6Latin(a.Tool)
+	a.ToolVersion = v6Latin(a.ToolVersion)
+	a.Target = v6Latin(a.Target)
+	a.Scope = v6Latin(a.Scope)
+	a.Verdict = v6Latin(a.Verdict)
+	a.Profile = v6Latin(a.Profile)
+	a.Issuer = v6Latin(a.Issuer)
+	covered := make([]string, len(a.Covered))
+	for i, s := range a.Covered {
+		covered[i] = v6Latin(s)
+	}
+	a.Covered = covered
+	findings := make([]Finding, len(a.Findings))
+	for i, f := range a.Findings {
+		f.ID = v6Latin(f.ID)
+		f.Severity = v6Latin(f.Severity)
+		f.Title = v6Latin(f.Title)
+		f.Evidence = v6Latin(f.Evidence)
+		f.URL = v6Latin(f.URL)
+		f.Category = v6Latin(f.Category)
+		f.Parameter = v6Latin(f.Parameter)
+		f.CWE = v6Latin(f.CWE)
+		f.Confidence = v6Latin(f.Confidence)
+		f.Impact = v6Latin(f.Impact)
+		f.Remediation = v6Latin(f.Remediation)
+		f.RemediationSummary = v6Latin(f.RemediationSummary)
+		f.PoC = v6Latin(f.PoC)
+		refs := make([]string, len(f.References))
+		for j, r := range f.References {
+			refs[j] = v6Latin(r)
+		}
+		f.References = refs
+		findings[i] = f
+	}
+	a.Findings = findings
+	comp := make([]ComplianceResult, len(a.Compliance))
+	for i, r := range a.Compliance {
+		r.Framework = v6Latin(r.Framework)
+		r.ID = v6Latin(r.ID)
+		r.Title = v6Latin(r.Title)
+		r.Status = v6Latin(r.Status)
+		comp[i] = r
+	}
+	a.Compliance = comp
+	if a.Capacity != nil {
+		capacity := *a.Capacity
+		capacity.Source = v6Latin(capacity.Source)
+		capacity.Verdict = v6Latin(capacity.Verdict)
+		a.Capacity = &capacity
+	}
+	return a
+}
+
 // RenderHTMLMetaV6 renders the institutional certificate page plus the
 // findings annex.
 func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
+	a = latinAssessment(a)
 	inst := m.Institutional
 	if inst == nil {
 		inst = &Institutional{}

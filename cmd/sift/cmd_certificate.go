@@ -194,9 +194,16 @@ func cmdCertificate() {
 			outSet = true
 		}
 	})
+	// --out is never a silent no-op: whatever format was asked for (pdf is the
+	// historical default when --format is omitted), the verified certificate is
+	// written there. A printed PDF input is copied byte for byte.
 	reissue := ""
-	if !asJSON && outSet && (!formatSet || format == "pdf" || format == "all") {
+	reissueFormat := strings.ToLower(format)
+	if !asJSON && outSet {
 		reissue = out
+		if !formatSet {
+			reissueFormat = "pdf"
+		}
 	}
 
 	if explain || (positional == "" && from == "" && certPath == "" && !verify && !hasCertFlags(fs)) {
@@ -225,7 +232,7 @@ func cmdCertificate() {
 	}
 
 	if certPath != "" {
-		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath, statusListPath, issuerPath, issuerKeyPath, requireValid)
+		verifyCertificateFile(certPath, quiet, trustPath, anchorRequired, asJSON, reissue, reissueFormat, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath, statusListPath, issuerPath, issuerKeyPath, requireValid)
 		return
 	}
 

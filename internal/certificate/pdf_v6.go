@@ -1056,10 +1056,19 @@ func (v *v6PDF) findingsAnnex(c *Certificate) {
 	if len(a.Findings) == 0 || v.capHit {
 		return
 	}
-	v.heading("FINDINGS ANNEX")
-	if v.capHit {
-		return
+	// Reserve the heading before drawing it: when the back sheet is already
+	// full, the continuation line alone still says where the annex lives.
+	if v.y-26 < v6PDFBottom {
+		if v.pages >= v6MaxPages {
+			v.continuationNote(len(a.Findings))
+			return
+		}
+		v.newPage()
+		if v.capHit {
+			return
+		}
 	}
+	v.heading("FINDINGS ANNEX")
 	printed := 0
 	for _, f := range a.Findings {
 		fp := v.findingPartsOf(f)
@@ -1075,11 +1084,18 @@ func (v *v6PDF) findingsAnnex(c *Certificate) {
 		v.drawFinding(fp)
 		printed++
 	}
-	if rest := len(a.Findings) - printed; rest > 0 && v.y-12 >= v6PDFBottom {
-		v.inkOf(v.muted)
-		v.text("F1", 6.6, v.M, v.y, fmt.Sprintf("%d more finding(s) are not printed here: the complete annex is in the signed JSON certificate", rest))
-		v.y -= 12
+	v.continuationNote(len(a.Findings) - printed)
+}
+
+// continuationNote keeps the two-sheet contract honest: the printed annex is a
+// prefix, and the complete list is in the signed JSON certificate.
+func (v *v6PDF) continuationNote(rest int) {
+	if rest <= 0 || v.capHit || v.y-12 < v6PDFBottom {
+		return
 	}
+	v.inkOf(v.muted)
+	v.text("F1", 6.6, v.M, v.y, fmt.Sprintf("%d more finding(s) are not printed here: the complete annex is in the signed JSON certificate", rest))
+	v.y -= 12
 }
 
 // verificationNote closes the document with what it does and does not prove.

@@ -24,7 +24,7 @@ import (
 // and the JSON reports. The command dispatch and issuing stay in
 // cmd_certificate.go.
 
-func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue string, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath, statusListPath, issuerPath, issuerKeyPath string, requireValid bool) {
+func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnchor bool, asJSON bool, reissue, reissueFormat string, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath, statusListPath, issuerPath, issuerKeyPath string, requireValid bool) {
 	data, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- path is an operator-selected certificate file
 	if err != nil {
 		fatal(fmt.Errorf("read certificate: %w", err))
@@ -66,7 +66,7 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	if bytes.HasPrefix(data, []byte("%PDF-")) {
 		// A PDF already is the printable copy; re-issuing it would only
 		// re-render the same pages.
-		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath, statusListPath, issuerPath, issuerKeyPath, requireValid)
+		verifyCertificatePDFFile(path, data, store, requireAnchor, quiet, asJSON, reissue, reissueFormat, tr, bundlePath, logKeyFile, witnessKeyFile, revocationPath, statusListPath, issuerPath, issuerKeyPath, requireValid)
 		return
 	}
 
@@ -202,11 +202,7 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 		}
 	}
 	if reissue != "" {
-		pdfPath := strings.TrimSuffix(reissue, filepath.Ext(reissue)) + ".pdf"
-		if err := atomicWriteFile(pdfPath, renderPDF(c.Assessment, c), 0o644); err != nil { // #nosec G306 G703 -- out path is the caller's own CLI output target
-			fatal(fmt.Errorf("write %s: %w", pdfPath, err))
-		}
-		fmt.Printf("  reprinted: %s (sealed PDF, verifies on its own)\n", pdfPath)
+		writeReissued(reissue, reissueFormat, c, nil)
 	}
 
 	if quiet {
@@ -230,11 +226,65 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	}
 }
 
+// writeReissued writes a verified certificate in the requested format(s).
+// --out is honored for every format, never ignored: the JSON is the signed
+// record, the HTML is the printable page and the PDF is the sealed sheet.
+// pdfBytes is the input PDF when the source was already a printed copy; it is
+// copied byte for byte so the verified file (and its PKCS#7 signature, if
+// any) is preserved instead of being re-rendered into a look-alike.
+func writeReissued(out, format string, c *certificate.Certificate, pdfBytes []byte) {
+	if c == nil {
+		fatal(fmt.Errorf("nothing to write: the input carries no certificate"))
+	}
+	format = strings.ToLower(strings.TrimSpace(format))
+	if format == "" {
+		format = "pdf"
+	}
+	stem := strings.TrimSuffix(out, filepath.Ext(out))
+	var written []string
+	write := func(ext string, data []byte) {
+		path := stem + ext
+		if err := atomicWriteFile(path, data, 0o644); err != nil { // #nosec G306 G703 -- out path is the caller's own CLI output target
+			fatal(fmt.Errorf("write %s: %w", path, err))
+		}
+		written = append(written, path)
+	}
+	jsonBytes := func() []byte {
+		b, err := json.MarshalIndent(c, "", "  ")
+		if err != nil {
+			fatal(fmt.Errorf("marshal json: %w", err))
+		}
+		return b
+	}
+	pdf := func() {
+		if pdfBytes != nil {
+			write(".pdf", pdfBytes)
+			return
+		}
+		write(".pdf", renderPDF(c.Assessment, c))
+	}
+	switch format {
+	case "json":
+		write(".json", jsonBytes())
+	case "html":
+		write(".html", []byte(certificate.HTML(c)))
+	case "pdf":
+		pdf()
+	case "all":
+		write(".json", jsonBytes())
+		write(".html", []byte(certificate.HTML(c)))
+		pdf()
+	default:
+		fatal(fmt.Errorf("unknown --format %q (use json, html, pdf, all)", format))
+	}
+	fmt.Printf("  written:   %s\n", strings.Join(written, " "))
+}
+
 // verifyCertificatePDFFile checks a printed certificate: the embedded signed
 // JSON must verify, and the text drawn on the pages must hash to the value in
 // the seal. The second check is what makes the paper copy answerable — without
 // it a valid JSON could be pasted into a PDF that says something else.
-func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath, statusListPath, issuerPath, issuerKeyPath string, requireValid bool) {
+func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore, requireAnchor, quiet, asJSON bool, reissue, reissueFormat string, tr transparency.Config, bundlePath, logKeyFile, witnessKeyFile, revocationPath, statusListPath, issuerPath, issuerKeyPath string, requireValid bool) {
 	// A PDF that carries a signature dictionary must have a valid PKCS#7
 	// signature too: /ByteRange covers the file around the placeholder, so an
 	// edited CMS blob (or a swapped signature) would otherwise go unnoticed.
@@ -368,6 +418,9 @@ func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore
 		} else {
 			fmt.Printf("  issuer:    key retired after this signature (statement %d still explains it)\n", iv.Sequence)
 		}
+	}
+	if reissue != "" {
+		writeReissued(reissue, reissueFormat, c, data)
 	}
 	if quiet {
 		return

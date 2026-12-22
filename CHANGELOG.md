@@ -7,6 +7,19 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`Sift certificate --out` is honored for every format** (`cmd/sift`): the
+  verified certificate is written as `json`, `html`, `pdf` or `all`. It used
+  to write only a PDF, and nothing at all for a printed PDF input, so
+  `--format html --out cert` exited 0 without a file. Re-issuing from a PDF
+  copies the verified file byte for byte, preserving its PKCS#7 signature.
+- **The v6 annex continuation line is kept when the sheet is nearly full**
+  (`internal/certificate`): if the findings annex cannot start on the back
+  sheet, the line that says how many findings are kept in the signed JSON is
+  still drawn when it fits, instead of being skipped together with the
+  heading. The complete list is always in the signed certificate.
+
 ## [3.0.1-sovereign-apex] - 2026-12-22
 
 ### Changed
