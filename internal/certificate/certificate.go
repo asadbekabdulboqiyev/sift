@@ -26,6 +26,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/finding"
@@ -607,10 +608,66 @@ func signEnvelope(kp *attest.Keypair, a Assessment, boundHTML string, env Envelo
 // signEnvelopeWith is signEnvelope over an arbitrary Ed25519 signing
 // function, so a key held by a KMS/HSM can produce the exact same signed
 // bytes as a local key.
+// jsonRoundTrip returns v exactly as it reads back from its JSON encoding.
+// JSON cannot carry invalid UTF-8: encoding/json writes a raw byte as the
+// \ufffd escape, which decodes to the literal replacement rune. Signing the
+// in-memory value would therefore produce a certificate that never equals the
+// one read from its own file, and the embedded-page check would reject it
+// ("the embedded certificate does not match this one"). Normalizing before
+// signing keeps both byte forms identical; for valid input the canonical bytes
+// are unchanged.
+func jsonRoundTrip[T any](v T) T {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return v
+	}
+	var out T
+	if err := json.Unmarshal(b, &out); err != nil {
+		return v
+	}
+	return out
+}
+
+// validUTF8 replaces each invalid byte with U+FFFD, the same bytes
+// encoding/json writes for it, so a string that is signed is a string that can
+// be read back.
+func validUTF8(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + 4)
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
+			b.WriteRune(utf8.RuneError)
+			i++
+			continue
+		}
+		b.WriteString(s[i : i+size])
+		i += size
+	}
+	return b.String()
+}
+
 func signEnvelopeWith(signMsg func([]byte) ([]byte, error), pub ed25519.PublicKey, a Assessment, boundHTML string, env Envelope, version string, canonicalize func(*Certificate) ([]byte, error)) (*Certificate, error) {
 	if signMsg == nil || len(pub) != ed25519.PublicKeySize {
 		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 signer")
 	}
+	// What is signed must be what is stored: normalize invalid UTF-8 first.
+	a = jsonRoundTrip(a)
+	boundHTML = validUTF8(boundHTML)
+	if env.Institutional != nil {
+		inst := jsonRoundTrip(*env.Institutional)
+		env.Institutional = &inst
+	}
+	env.SignedAt = validUTF8(env.SignedAt)
+	env.ValidityPeriod = validUTF8(env.ValidityPeriod)
+	env.PreviousCertificateHash = validUTF8(env.PreviousCertificateHash)
+	env.ExperimentReference = validUTF8(env.ExperimentReference)
+	env.VerifyURL = validUTF8(env.VerifyURL)
+	env.Organization = validUTF8(env.Organization)
+	env.SealTemplateSHA = validUTF8(env.SealTemplateSHA)
 	a.DocumentSHA = documentSHA(boundHTML)
 	signedAt := strings.TrimSpace(env.SignedAt)
 	if signedAt == "" {

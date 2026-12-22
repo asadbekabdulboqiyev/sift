@@ -9,6 +9,15 @@ a promise of future work.
 
 ### Fixed
 
+- **Invalid UTF-8 in a signed string no longer blocks the printable PDF**
+  (`internal/certificate`): issuance normalizes every signed value to valid
+  UTF-8 before the serial, the Merkle root or the document hash are derived
+  from it. JSON writes a raw byte as the `\ufffd` escape but reads it back as
+  the literal replacement rune, so the certificate embedded in its own page
+  never matched the in-memory one and `RenderPDF` refused to export it. For
+  valid input the signed bytes are unchanged.
+- **The counts strip never draws past its cell** (`internal/certificate`): an
+  out-of-range count shrinks the number instead of crossing the frame.
 - **`Sift certificate --out` is honored for every format** (`cmd/sift`): the
   verified certificate is written as `json`, `html`, `pdf` or `all`. It used
   to write only a PDF, and nothing at all for a printed PDF input, so

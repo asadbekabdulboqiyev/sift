@@ -594,7 +594,14 @@ func (v *v6PDF) countsStrip(c *Certificate) {
 		v.p.SetFillRGB(0.968, 0.968, 0.972).FillRect(x, top-h, w, h)
 		v.p.SetStrokeRGB(v.line[0], v.line[1], v.line[2]).StrokeRect(x, top-h, w, h, 0.4)
 		v.inkOf(cols[i])
-		v.text("F2", 13, x+6, top-16, fmt.Sprintf("%d", vals[i]))
+		// The value is exact, but a pathological count must not draw past
+		// the cell: shrink the number until it fits instead of clipping it.
+		num := fmt.Sprintf("%d", vals[i])
+		size := 13.0
+		for size > 6 && v6TextWidth(num, size) > w-12 {
+			size -= 0.5
+		}
+		v.text("F2", size, x+6, top-16, num)
 		v.inkOf(v.muted)
 		v.text("F1", 5.2, x+6, top-27, labels[i])
 	}

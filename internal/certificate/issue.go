@@ -113,6 +113,10 @@ func issueV5(kp *attest.Keypair, a Assessment, prevHash string, experimentRefere
 // first pass computes the seal template hash, the second signs it. A remote
 // signer therefore costs exactly two signing calls, same as a local key.
 func issueV5With(signV5 func(Assessment, string, Envelope) (*Certificate, error), a Assessment, prevHash string, experimentReference string, env Envelope) (*Certificate, error) {
+	// The signed form must be the stored form: normalize invalid UTF-8 before
+	// anything is derived from these values (see jsonRoundTrip).
+	a = jsonRoundTrip(a)
+	env = jsonRoundTrip(env)
 	if err := ValidateAssessmentInput(a); err != nil {
 		return nil, err
 	}
@@ -155,6 +159,11 @@ func IssueV6Envelope(kp *attest.Keypair, a Assessment, prevHash, experimentRefer
 	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
 		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
 	}
+	// The signed form must be the stored form: normalize invalid UTF-8 before
+	// the serial, the Merkle root or the bound document are derived from it.
+	a = jsonRoundTrip(a)
+	inst = jsonRoundTrip(inst)
+	extra = jsonRoundTrip(extra)
 	if err := ValidateAssessmentInput(a); err != nil {
 		return nil, err
 	}
