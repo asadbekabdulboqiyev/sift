@@ -31,7 +31,7 @@ import {
   issuerKeyUsableAt, marshalIssuerStatement,
 } from './issuer.mjs';
 import { parseTranslogBundle, verifyTranslogBundle, resolveTranslogPins } from './translog.mjs';
-import { utf8, bytesToHex } from '../verifier/vpmp.mjs';
+import { utf8, bytesToHex, verifyRedactedProof, REDACTED_FORMAT } from '../verifier/vpmp.mjs';
 import { t } from './i18n.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -320,6 +320,19 @@ function metaEntries(r) {
   }
   if (r.meta?.createdAt) out.push([t(state.lang, 'meta.timestamp'), r.meta.createdAt]);
   if (r.meta?.target) out.push([t(state.lang, 'meta.target'), r.meta.target]);
+  if (r.redacted) {
+    const v = r.redacted;
+    out.push([t(state.lang, 'v7.format'), v.format]);
+    out.push([t(state.lang, 'v7.issuer'), v.issuer]);
+    out.push([t(state.lang, 'v7.grade'), v.grade]);
+    out.push([t(state.lang, 'v7.created'), v.created_at]);
+    out.push([t(state.lang, 'v7.leaves'), `${v.leaf_count} · ${v.disclosed.length} ${t(state.lang, 'v7.disclosed')}`]);
+    out.push([t(state.lang, 'v7.root'), groupedHex(v.root)]);
+    const claims = v.disclosed.map((d) => `${d.name} = ${d.value}`);
+    const shown = claims.slice(0, 8);
+    if (claims.length > shown.length) shown.push(`+${claims.length - shown.length} more`);
+    out.push([t(state.lang, 'v7.claims'), shown.join(' · ')]);
+  }
   if (r.report?.aggregate) {
     out.push([t(state.lang, 'meta.p99'), fmtNs(r.report.aggregate.p99_ns)]);
     out.push([t(state.lang, 'meta.samples'), r.report.samples_absent ? r.report.aggregate.count : r.report.samples_total]);
@@ -407,7 +420,7 @@ function findCheck(report, name) {
 function renderSteps(r) {
   const list = $('steps');
   list.textContent = '';
-  if (!r) return;
+  if (!r || r.v7) return; // a v7 proof has no VPMP pipeline; its checks are the ledger
   const report = r.report || null;
   const meta = r.meta || {};
 
@@ -1612,6 +1625,28 @@ async function handlePayload(text) {
   await verifyNow();
 }
 
+// handleRedacted verifies an ss-cert/v7 selective-disclosure proof. The
+// verdict is the verifier's own: a disclosure is VALID only when its proof
+// recomputes the signed root, and it is VERIFIED only when the embedded key is
+// a pinned issuer.
+async function handleRedacted(bundle) {
+  state.mode = 'redacted';
+  const started = performance.now();
+  const res = await verifyRedactedProof(bundle);
+  state.lastDurationMs = performance.now() - started;
+  const key = String(bundle?.public_key || '').trim().toLowerCase();
+  const entry = key ? lookupTrustAt(allTrust(), key, BigInt(Date.now()) * 1_000_000n) : null;
+  render({
+    kind: res.valid ? (entry ? 'verified' : 'unpinned') : 'invalid',
+    v7: true,
+    redacted: bundle,
+    reason: res.valid ? '' : (res.checks.filter((c) => c.status !== 'PASS').map((c) => `${c.check}: ${c.detail}`)[0] || 'verification failed'),
+    issuer: { key, label: entry?.label || '', fingerprint: key ? keyFingerprint(key) : '' },
+    meta: { createdAt: String(bundle?.created_at || '') },
+    report: { checks: res.checks.map((c) => ({ name: c.check, ok: c.status === 'PASS', detail: c.detail })) },
+  });
+}
+
 /* --------------------------------- trust -------------------------------- */
 
 function loadRememberedPins() {
@@ -1804,6 +1839,10 @@ async function handleFiles(fileList) {
           const v = JSON.parse(new TextDecoder().decode(bytes));
           // A certificate or issuer artifact is identified by its own shape,
           // even when the generic extractor thought it saw something else.
+          if (v && typeof v === 'object' && String(v.format || '') === REDACTED_FORMAT) {
+            parsed.push({ name: f.name, redacted: v });
+            continue;
+          }
           if (looksLikeCertificate(v)) {
             parsed.push({ name: f.name, certificate: v });
             continue;
@@ -1849,6 +1888,12 @@ async function handleFiles(fileList) {
   const issuers = parsed.filter((p) => p.issuerChain);
   if (issuers.length) {
     await handleIssuerChain(issuers[issuers.length - 1].issuerChain);
+    return;
+  }
+
+  const redacted = parsed.filter((p) => p.redacted);
+  if (redacted.length) {
+    await handleRedacted(redacted[redacted.length - 1].redacted);
     return;
   }
 
