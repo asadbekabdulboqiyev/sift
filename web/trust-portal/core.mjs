@@ -411,6 +411,11 @@ export async function extractFromPdf(bytes, opts = {}) {
   const rawHit = scanTextForAttestation(latin1);
   if (rawHit) return { ...rawHit, source: 'pdf-raw' };
 
+  // The ss-cert envelope is plain ASCII in an uncompressed object, so it is
+  // found without inflating anything.
+  const sift = extractFromSiftEvidencePdf(latin1);
+  if (sift) return { ...sift, source: 'pdf-sift-evidence' };
+
   if (typeof DecompressionStream === 'undefined') {
     return { error: 'no VPMP attestation in the uncompressed PDF data, and this browser cannot inflate PDF streams' };
   }
@@ -442,7 +447,42 @@ export async function extractFromPdf(bytes, opts = {}) {
       if (hit) return { ...hit, source: 'pdf-stream' };
     }
   }
-  return { error: 'no VPMP attestation found in the PDF' };
+  return { error: 'no certificate or VPMP attestation found in the PDF' };
+}
+
+// extractFromSiftEvidencePdf reads the ss-cert envelope this project's PDF
+// writer embeds (/SiftEvidence object, see internal/certificate/pdf_evidence.go):
+// the base64 of {"version":"sift-cert-pdf/v1","certificate":{…},
+// "rendered_sha256":"…"} in an uncompressed ASCII stream. No PDF parser: the
+// object is located through the catalog reference, exactly like the Go
+// verifier, and an unknown envelope version is refused rather than guessed at.
+export function extractFromSiftEvidencePdf(text) {
+  const s = String(text ?? '');
+  const ref = /\/SiftEvidence\s+(\d+)\s+0\s+R/.exec(s);
+  if (!ref) return null;
+  const obj = new RegExp(`(?:^|\\n)${ref[1]} 0 obj([\\s\\S]*?)endobj`).exec(s);
+  if (!obj) return null;
+  const body = obj[1];
+  const start = body.indexOf('stream');
+  const end = body.indexOf('endstream', start);
+  if (start < 0 || end < 0) return null;
+  const payload = body.slice(start + 'stream'.length, end).replace(/^\r?\n/, '').replace(/\r?\n$/, '').trim();
+  let raw;
+  try {
+    const bin = atob(payload);
+    raw = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) raw[i] = bin.charCodeAt(i);
+  } catch {
+    return null;
+  }
+  let ev;
+  try {
+    ev = JSON.parse(new TextDecoder().decode(raw));
+  } catch {
+    return null;
+  }
+  if (ev?.version !== 'sift-cert-pdf/v1' || !ev.certificate || typeof ev.certificate !== 'object') return null;
+  return { certificate: ev.certificate, renderedSha256: String(ev.rendered_sha256 || '') };
 }
 
 function* pdfStreams(text) {

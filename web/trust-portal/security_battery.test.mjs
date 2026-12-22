@@ -33,6 +33,7 @@ import {
   issuerDigest,
 } from './issuer.mjs';
 import { REVOCATION_VERSION, artifactDigest, revocationMatches } from './revocation.mjs';
+import { extractFromPdf, extractFromSiftEvidencePdf } from './core.mjs';
 
 /* ------------------- independent RFC 6962 reference ---------------------- */
 
@@ -267,4 +268,36 @@ test('battery: revocationMatches binds kind, id and artifact', () => {
 
   assert.equal(artifactDigest(art), createHash('sha256').update('payload').digest('hex'));
   assert.equal(artifactDigest('payload'), artifactDigest(art), 'a string and its utf8 bytes agree');
+});
+
+test('battery: the ss-cert PDF envelope is extracted and validated', async () => {
+  const cert = { version: 'ss-cert/v6', certificate_id: 'ss-cert-1', assessment: { target: 'https://x.test' } };
+  const envelope = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64');
+  const pdf = (payload, num = 4) =>
+    `%PDF-1.4\n1 0 obj\n<< /Type /Catalog /SiftEvidence ${num} 0 R >>\nendobj\n${num} 0 obj\n<< /Length ${payload.length} >>\nstream\n${payload}\nendstream\nendobj\n%%EOF`;
+
+  const good = pdf(envelope({ version: 'sift-cert-pdf/v1', certificate: cert, rendered_sha256: 'ab'.repeat(32) }));
+  const got = await extractFromPdf(new Uint8Array(Buffer.from(good, 'latin1')));
+  assert.equal(got.source, 'pdf-sift-evidence');
+  assert.deepEqual(got.certificate, cert);
+  assert.equal(got.renderedSha256, 'ab'.repeat(32));
+
+  // Unknown envelope version, missing certificate, bad base64 and bad JSON are
+  // all refusals, never a half-read certificate.
+  for (const payload of [
+    envelope({ version: 'sift-cert-pdf/v2', certificate: cert }),
+    envelope({ version: 'sift-cert-pdf/v1' }),
+    '!!!not base64!!!',
+    Buffer.from('{').toString('base64'),
+  ]) {
+    const r = await extractFromPdf(new Uint8Array(Buffer.from(pdf(payload), 'latin1')));
+    assert.match(r.error, /no certificate or VPMP attestation/);
+  }
+});
+
+test('battery: a SiftEvidence reference without its object is refused', () => {
+  const text = '%PDF-1.4\n1 0 obj\n<< /SiftEvidence 9 0 R >>\nendobj\n%%EOF';
+  assert.equal(extractFromSiftEvidencePdf(text), null);
+  assert.equal(extractFromSiftEvidencePdf('no pdf at all'), null);
+  assert.equal(extractFromSiftEvidencePdf(null), null);
 });
