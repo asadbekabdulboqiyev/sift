@@ -1,16 +1,21 @@
 // Package compliance maps the findings of a Sift audit onto the control ids
 // of a regulatory profile, so one audit renders a certificate-ready matrix.
 //
-// The mapping is deliberately conservative: a control is PASS only when the
-// audit stage that evidences it actually ran and produced no matching finding,
-// FAIL when a finding matches, and NOT_TESTED otherwise. Nothing is upgraded
-// to a pass on the absence of evidence.
+// Profiles are embedded YAML files (profiles/*.yaml): adding a framework is a
+// data change, not a Go change. The mapping is deliberately conservative: a
+// control is PASS only when the audit stage that evidences it actually ran and
+// produced no matching finding, FAIL when a finding matches, and NOT_TESTED
+// otherwise. Nothing is upgraded to a pass on the absence of evidence.
 package compliance
 
 import (
+	"embed"
 	"fmt"
+	"io/fs"
 	"sort"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 )
@@ -18,122 +23,64 @@ import (
 // Control is one regulatory requirement and the audit evidence that speaks
 // to it.
 type Control struct {
-	ID       string
-	Title    string
-	CWEs     []string // Finding.CWE values, with or without the "CWE-" prefix
-	Prefixes []string // Finding.ID prefixes, e.g. "GQL-"
-	Stages   []string // audit stages whose clean run evidences a pass
+	ID       string   `yaml:"id"`
+	Title    string   `yaml:"title"`
+	CWEs     []string `yaml:"cwes,omitempty"`     // Finding.CWE values, with or without the "CWE-" prefix
+	Prefixes []string `yaml:"prefixes,omitempty"` // Finding.ID prefixes, e.g. "GQL-"
+	Stages   []string `yaml:"stages,omitempty"`   // audit stages whose clean run evidences a pass
 }
 
 // Profile is one regulatory framework: a stable id for the CLI and the
 // framework name written into the signed matrix.
 type Profile struct {
-	ID       string
-	Name     string
-	Controls []Control
+	ID       string    `yaml:"id"`
+	Name     string    `yaml:"name"`
+	Controls []Control `yaml:"controls"`
 }
+
+// profileFS embeds the framework definitions: adding a standard is a new YAML
+// file, not a Go change.
+//
+//go:embed profiles/*.yaml
+var profileFS embed.FS
 
 // profiles is the registry. Ids are lowercase CLI tokens; names are the exact
 // strings a certificate carries.
-var profiles = map[string]Profile{
-	"pci-dss": {
-		ID:   "pci-dss",
-		Name: "PCI-DSS v4.0",
-		Controls: []Control{
-			{
-				ID:       "3.4.1",
-				Title:    "PAN is masked when displayed",
-				Prefixes: []string{"DLP-"},
-				Stages:   []string{"dlp"},
-			},
-			{
-				ID:       "6.2.4",
-				Title:    "Secure coding: injection and deserialization",
-				CWEs:     []string{"74", "77", "78", "79", "89", "94", "502", "611"},
-				Prefixes: []string{"GQL-", "WS-"},
-				Stages:   []string{"graphql"},
-			},
-			{
-				ID:       "6.4.1",
-				Title:    "Public-facing web applications: SSRF and request forgery",
-				CWEs:     []string{"346", "918"},
-				Prefixes: []string{"SURFACE-SSRF-"},
-				Stages:   []string{"graphql"},
-			},
-			{
-				ID:       "6.4.2",
-				Title:    "Automated technical solution (WAF) and anti-automation",
-				CWEs:     []string{"307", "400"},
-				Prefixes: []string{"LOAD-"},
-				Stages:   []string{"load"},
-			},
-			{
-				ID:       "7.2.1",
-				Title:    "Least privilege: access control is enforced",
-				CWEs:     []string{"269", "284", "639"},
-				Prefixes: []string{"BOLA-"},
-				Stages:   []string{"bola"},
-			},
-			{
-				ID:       "8.3.6",
-				Title:    "Authentication: password and session controls",
-				CWEs:     []string{"521", "614", "1004"},
-				Prefixes: []string{"SURFACE-COOKIE-"},
-				Stages:   []string{"dlp"},
-			},
-			{
-				ID:     "11.3.1",
-				Title:  "Vulnerability scanning from adversary emulation",
-				Stages: []string{"bas"},
-			},
-			{
-				ID:     "11.4.1",
-				Title:  "Penetration testing of the application",
-				Stages: []string{"bas", "bola", "graphql", "dlp"},
-			},
-		},
-	},
-	"cbu-uz": {
-		ID:   "cbu-uz",
-		Name: "O'RQ-547 / CBU-UZ",
-		Controls: []Control{
-			{
-				ID:    "Art. 7-9",
-				Title: "Cross-border transfer and data localization",
-				// No audit stage proves where data is stored: the deployment does.
-			},
-			{
-				ID:    "Art. 12-13",
-				Title: "Subject rights and retention",
-				// No retention policy is encoded in the software.
-			},
-			{
-				ID:       "Art. 15",
-				Title:    "Identity and access of personal-data system users",
-				CWEs:     []string{"269", "284", "639"},
-				Prefixes: []string{"BOLA-"},
-				Stages:   []string{"bola"},
-			},
-			{
-				ID:       "Art. 16",
-				Title:    "Protection measures: masking, injection, transport, sessions",
-				CWEs:     []string{"74", "79", "89", "94", "200", "319", "326", "327", "346", "400", "502", "611", "918", "1004"},
-				Prefixes: []string{"DLP-", "GQL-", "WS-", "BOLA-", "SURFACE-", "LOAD-"},
-				Stages:   []string{"bola", "graphql", "dlp"},
-			},
-			{
-				ID:     "Art. 20-22",
-				Title:  "Audit trail and accountability of processing",
-				Stages: []string{"bas"},
-			},
-			{
-				ID:       "CBU cardholder data",
-				Title:    "Cardholder-data protection (sector rules, assessed with PCI DSS)",
-				Prefixes: []string{"DLP-"},
-				Stages:   []string{"dlp"},
-			},
-		},
-	},
+var profiles = loadProfiles()
+
+// loadProfiles parses every embedded profile once at start-up. A malformed
+// embedded file is a programming error, not a runtime condition, so it panics
+// (the same contract as mustCompile-style regexp tables): TestProfilesLoad
+// catches it in CI before a binary is ever built.
+func loadProfiles() map[string]Profile {
+	entries, err := fs.ReadDir(profileFS, "profiles")
+	if err != nil {
+		panic("compliance: embedded profiles unreadable: " + err.Error())
+	}
+	out := make(map[string]Profile, len(entries))
+	for _, e := range entries {
+		raw, err := profileFS.ReadFile("profiles/" + e.Name())
+		if err != nil {
+			panic("compliance: read " + e.Name() + ": " + err.Error())
+		}
+		var p Profile
+		if err := yaml.Unmarshal(raw, &p); err != nil {
+			panic("compliance: parse " + e.Name() + ": " + err.Error())
+		}
+		if strings.TrimSpace(p.ID) == "" || strings.TrimSpace(p.Name) == "" || len(p.Controls) == 0 {
+			panic("compliance: " + e.Name() + " needs an id, a name and at least one control")
+		}
+		if _, dup := out[p.ID]; dup {
+			panic("compliance: duplicate profile id " + p.ID)
+		}
+		for _, c := range p.Controls {
+			if strings.TrimSpace(c.ID) == "" || strings.TrimSpace(c.Title) == "" {
+				panic("compliance: " + e.Name() + " has a control without id or title")
+			}
+		}
+		out[p.ID] = p
+	}
+	return out
 }
 
 // Supported lists the profile ids in sorted order.
@@ -150,6 +97,44 @@ func Supported() []string {
 func Lookup(id string) (Profile, bool) {
 	p, ok := profiles[strings.ToLower(strings.TrimSpace(id))]
 	return p, ok
+}
+
+// ParseList splits a comma-separated --compliance-profile value into profile
+// ids: trimmed, lowercased, blanks and repeats dropped, order preserved.
+func ParseList(v string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, part := range strings.Split(v, ",") {
+		id := strings.ToLower(strings.TrimSpace(part))
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
+}
+
+// MapMany renders several profiles into one matrix, in the order given.
+// Rows keep their own Framework name, so a single signed certificate can
+// cover several standards at once. It returns an error for any unknown
+// profile, never a silent partial matrix.
+func MapMany(profileIDs []string, findings []certificate.Finding, stages []string) ([]certificate.ControlStatus, error) {
+	var out []certificate.ControlStatus
+	seen := map[string]bool{}
+	for _, id := range profileIDs {
+		key := strings.ToLower(strings.TrimSpace(id))
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		rows, err := Map(key, findings, stages)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
+	}
+	return out, nil
 }
 
 // Map renders the profile's matrix from the audit's findings and the stages

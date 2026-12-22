@@ -63,7 +63,7 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 - `sift audit https://bank.example [--authorized TICKET-1] [--out-dir ./audit-out]` runs, in order: read-only BAS verification, BOLA/business-logic probes, and a bounded load check under the circuit breaker.
 - Authorization is the same gate as every other assessment (the ticket names an approved entry; loopback needs one too).
 - It writes a complete bundle into the out directory: the signed `ss-cert/v6` JSON, the A4 PKCS#7 PDF and the W3C Verifiable Credential. Verify the JSON offline with `sift certificate <file>`.
-- `--compliance-profile cbu-uz|pci-dss` maps the findings onto regulatory control ids (PCI-DSS v4.0 requirements; O'RQ-547 articles plus the CBU sector cardholder rules) and signs the matrix into the certificate: a control is PASS only when its audit stage ran clean, FAIL when a finding matches, NOT_TESTED otherwise.
+- `--compliance-profile cbu-uz,pci-dss,dora,swift-csp,owasp-api-top10,iso27001` (comma-separated) maps the findings onto regulatory control ids (PCI-DSS v4.0 requirements; O'RQ-547 articles plus the CBU sector cardholder rules) and signs the matrix into the certificate: a control is PASS only when its audit stage ran clean, FAIL when a finding matches, NOT_TESTED otherwise.
 - `sift audit show|verify` still reads and checks the hash-chained decision trail.
 
 #### 7. Modern left-rail CISO console

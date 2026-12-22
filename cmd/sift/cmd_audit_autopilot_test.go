@@ -175,3 +175,37 @@ func TestAuditAutopilot_RejectsUnknownComplianceProfile(t *testing.T) {
 		t.Fatalf("expected no traffic for an invalid profile, got %d hits", hits.Load())
 	}
 }
+
+// TestAuditAutopilot_MultiProfileMatrix: a comma-separated list signs one
+// certificate covering every requested framework, case-insensitively and
+// without duplicates.
+func TestAuditAutopilot_MultiProfileMatrix(t *testing.T) {
+	home := scanCLIHome(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	writeAuditPolicy(t, home, "127.0.0.1")
+
+	summary, err := runAuditAutopilot(auditAutopilotOptions{
+		target:            srv.URL,
+		authorized:        "T-1",
+		outDir:            filepath.Join(home, "out"),
+		timeout:           15 * time.Second,
+		argv:              []string{"sift", "audit", srv.URL, "--authorized", "T-1"},
+		complianceProfile: "PCI-DSS, dora ,pci-dss",
+	}, gateOptions{policyPath: filepath.Join(home, "authz.json"), auditPath: filepath.Join(home, "audit.jsonl"), authorized: "T-1", adminBypass: func() bool { return false }})
+	if err != nil {
+		t.Fatalf("runAuditAutopilot: %v", err)
+	}
+	frameworks := map[string]int{}
+	for _, r := range summary.Compliance {
+		frameworks[r.Framework]++
+	}
+	if frameworks["PCI-DSS v4.0"] != 8 {
+		t.Errorf("PCI-DSS rows = %d, want 8 (repeated profile mapped once): %v", frameworks["PCI-DSS v4.0"], frameworks)
+	}
+	if frameworks["DORA (EU 2022/2554)"] != 11 {
+		t.Errorf("DORA rows = %d, want 11: %v", frameworks["DORA (EU 2022/2554)"], frameworks)
+	}
+}

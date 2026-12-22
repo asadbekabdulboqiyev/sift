@@ -21,3 +21,36 @@ This document outlines minimal, factual considerations. It does not constitute l
 ## Data boundaries
 - CLI stores: reports/, ~/.Sift/audit.jsonl, policy files
 - Control-plane (Postgres): only metadata (tenants/users/roles/keys/events) — no request bodies with PII
+
+## Global banking & fintech profiles
+
+`Sift audit --compliance-profile <id>[,<id>...]` attaches one or more
+regulatory matrices to the signed ss-cert/v6 certificate. Rows carry their
+own framework name, so one certificate can cover several standards.
+
+| Profile id | Framework | What Sift can evidence |
+|---|---|---|
+| `pci-dss` | PCI-DSS v4.0 | masking, injection, SSRF, WAF/anti-automation, least privilege, sessions, adversary scanning, pentest |
+| `cbu-uz` | O'RQ-547 / CBU-UZ | personal-data access, protection measures, audit trail, cardholder data |
+| `dora` | DORA (EU 2022/2554) | ICT asset identification, access control, cryptography, resilience testing programme, vulnerability assessment |
+| `swift-csp` | SWIFT CSP CSCF | back-office data flow encryption, security updates, passwords, penetration testing |
+| `owasp-api-top10` | OWASP API Top 10 (2023) | BOLA, broken auth, resource consumption, business flows, SSRF, misconfiguration |
+| `iso27001` | ISO/IEC 27001:2022 | A.5.15 access control, A.8.8 vulnerabilities, A.8.24 cryptography, A.8.26 app security, A.8.29 testing |
+
+Statuses are conservative: **PASS** only when the audit stage that evidences a
+control actually ran and produced no matching finding, **FAIL** when a
+matching finding exists, **NOT_TESTED** otherwise (including controls no
+scanner can prove, such as governance or physical controls).
+
+- Per-profile documents: `docs/PCI-DSS-4.0-MAPPING.md`, `docs/CBU-UZ-MAPPING.md`,
+  `docs/DORA-MAPPING.md`, `docs/SWIFT-CSP-MAPPING.md`,
+  `docs/OWASP-API-TOP10-MAPPING.md`, `docs/ISO27001-MAPPING.md`.
+- The technical-check to regulation crosswalk: `docs/COMPLIANCE-CROSSWALK.md`.
+- The profiles are embedded YAML in `internal/compliance/profiles/`: adding a
+  framework is a data change, reviewed like code.
+
+Example:
+
+```bash
+Sift audit https://api.bank.example --compliance-profile pci-dss,dora,owasp-api-top10
+```

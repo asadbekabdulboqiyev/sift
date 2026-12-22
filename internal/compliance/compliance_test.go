@@ -111,7 +111,7 @@ func TestUnknownProfileIsAnError(t *testing.T) {
 	if _, err := Map("nope", nil, nil); err == nil {
 		t.Fatal("unknown profile accepted")
 	}
-	if ids := Supported(); !reflect.DeepEqual(ids, []string{"cbu-uz", "pci-dss"}) {
+	if ids := Supported(); !reflect.DeepEqual(ids, []string{"cbu-uz", "dora", "iso27001", "owasp-api-top10", "pci-dss", "swift-csp"}) {
 		t.Fatalf("Supported() = %v", ids)
 	}
 	if _, ok := Lookup("PCI-DSS"); !ok {

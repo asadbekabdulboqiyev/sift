@@ -65,7 +65,7 @@ func cmdAuditAutopilot(args []string) {
 	fs.BoolVar(&o.jsonOut, "json", false, "machine-readable summary")
 	fs.StringVar(&o.policyPath, "policy", "", "authorization policy JSON")
 	fs.StringVar(&o.auditPath, "audit-log", "", "audit log path")
-	fs.StringVar(&o.complianceProfile, "compliance-profile", "", "regulatory matrix profile: cbu-uz or pci-dss")
+	fs.StringVar(&o.complianceProfile, "compliance-profile", "", "regulatory matrix profile(s), comma-separated: cbu-uz, pci-dss, dora, swift-csp, owasp-api-top10, iso27001")
 	// Accept but ignore common authz flags for parity.
 	var allowPrivate bool
 	var webhook string
@@ -147,8 +147,9 @@ Runs a safe, read-only audit autopilot and emits a ss-cert/v6 certificate bundle
   --authorized <ticket>  authorization ticket id (required for non-loopback targets)
   --out-dir <dir>        output directory (default ./audit-out)
   --timeout <duration>   overall timeout (default 90s)
-  --compliance-profile <id>  attach a regulatory matrix to the certificate:
-                         cbu-uz (O'RQ-547 / CBU sector rules) or pci-dss (v4.0)
+  --compliance-profile <id>[,<id>...]  attach one or more regulatory matrices
+                         to the certificate: cbu-uz, pci-dss, dora, swift-csp,
+                         owasp-api-top10, iso27001
   --json                 machine-readable summary
 `)
 }
@@ -163,10 +164,10 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 	if strings.TrimSpace(o.outDir) == "" {
 		o.outDir = "./audit-out"
 	}
-	o.complianceProfile = strings.ToLower(strings.TrimSpace(o.complianceProfile))
-	if o.complianceProfile != "" {
-		if _, ok := compliance.Lookup(o.complianceProfile); !ok {
-			return auditAutopilotSummary{}, fmt.Errorf("unknown compliance profile %q (supported: %s)", o.complianceProfile, strings.Join(compliance.Supported(), ", "))
+	complianceProfiles := compliance.ParseList(o.complianceProfile)
+	for _, id := range complianceProfiles {
+		if _, ok := compliance.Lookup(id); !ok {
+			return auditAutopilotSummary{}, fmt.Errorf("unknown compliance profile %q (supported: %s)", id, strings.Join(compliance.Supported(), ", "))
 		}
 	}
 	if o.argv == nil {
@@ -265,8 +266,8 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 	}
 
 	var matrix []certificate.ControlStatus
-	if o.complianceProfile != "" {
-		m, err := compliance.Map(o.complianceProfile, findings, covered)
+	if len(complianceProfiles) > 0 {
+		m, err := compliance.MapMany(complianceProfiles, findings, covered)
 		if err != nil {
 			return auditAutopilotSummary{}, err
 		}

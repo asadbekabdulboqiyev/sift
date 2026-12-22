@@ -9,6 +9,21 @@ a promise of future work.
 
 ### Added
 
+- **Global compliance profiles** (`internal/compliance`): the registry is now
+  data-driven - each framework is an embedded YAML file under
+  `internal/compliance/profiles/` instead of Go literals, so adding a standard
+  is a reviewed data change. `pci-dss` and `cbu-uz` are unchanged
+  (their generated mapping documents differ only in the test-name column).
+  Four new profiles: `dora` (EU 2022/2554), `swift-csp` (SWIFT CSCF),
+  `owasp-api-top10` (2023) and `iso27001` (ISO/IEC 27001:2022 Annex A).
+  `Sift audit --compliance-profile` accepts a comma-separated list
+  (`pci-dss,dora,owasp-api-top10`) and signs every requested matrix into one
+  ss-cert/v6 certificate; rows keep their own framework name. Statuses stay
+  conservative: PASS only when the evidencing audit stage ran clean, FAIL on a
+  matching finding, NOT_TESTED otherwise. Per-profile mapping documents and
+  the generated `docs/COMPLIANCE-CROSSWALK.md` are drift-checked against the
+  registry.
+
 - **`--pprof` on `Sift run`** (`cmd/sift`): serves the standard Go profiles
   (heap, goroutine, CPU, trace) on a loopback address for exactly as long as
   the run, so a long soak can be profiled from the live process. A

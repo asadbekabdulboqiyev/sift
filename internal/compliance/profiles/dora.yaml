@@ -1,0 +1,38 @@
+# DORA - Regulation (EU) 2022/2554 on digital operational resilience for the
+# financial sector. Control ids are the articles a Sift audit can speak to;
+# rows without an audit stage are deployment evidence only and stay
+# NOT_TESTED by design.
+id: dora
+name: DORA (EU 2022/2554)
+controls:
+  - id: "Art. 5-6"
+    title: ICT risk management governance and framework
+  - id: "Art. 8"
+    title: Identification of ICT assets, dependencies and critical functions
+    stages: ["bas"]
+  - id: "Art. 9 crypto"
+    title: "Protection and prevention: cryptography and transport security"
+    cwes: ["295", "319", "326", "327", "1004"]
+    prefixes: ["SURFACE-COOKIE-"]
+  - id: "Art. 9 access"
+    title: "Protection and prevention: access control and least privilege"
+    cwes: ["269", "284", "639"]
+    prefixes: ["BOLA-"]
+    stages: ["bola"]
+  - id: "Art. 10"
+    title: Detection of anomalous activities and early-warning indicators
+  - id: "Art. 11-12"
+    title: Business continuity, backup, restoration and recovery
+  - id: "Art. 17-23"
+    title: ICT incident management, classification and reporting
+  - id: "Art. 24"
+    title: Digital operational resilience testing programme
+    stages: ["bas", "bola", "graphql", "dlp"]
+  - id: "Art. 25"
+    title: Testing of ICT tools and systems (vulnerability assessments)
+    stages: ["bas"]
+  - id: "Art. 26"
+    title: Advanced testing (TLPT) for significant financial entities
+    # TLPT is led by an independent tester: an automated tool cannot satisfy it.
+  - id: "Art. 28-30"
+    title: ICT third-party risk management

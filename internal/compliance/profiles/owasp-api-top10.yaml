@@ -1,0 +1,44 @@
+# OWASP API Security Top 10 (2023). Each row maps a category to the Sift
+# finding ids, CWEs and audit stages that evidence it; categories no stage can
+# prove stay NOT_TESTED.
+id: owasp-api-top10
+name: OWASP API Top 10 (2023)
+controls:
+  - id: "API1:2023"
+    title: Broken Object Level Authorization
+    cwes: ["269", "284", "639"]
+    prefixes: ["BOLA-"]
+    stages: ["bola"]
+  - id: "API2:2023"
+    title: Broken Authentication
+    cwes: ["287", "306", "521", "614", "798", "1004"]
+    prefixes: ["SURFACE-COOKIE-"]
+    stages: ["dlp"]
+  - id: "API3:2023"
+    title: Broken Object Property Level Authorization
+    cwes: ["915"]
+  - id: "API4:2023"
+    title: Unrestricted Resource Consumption
+    cwes: ["400", "770"]
+    prefixes: ["LOAD-"]
+    stages: ["load"]
+  - id: "API5:2023"
+    title: Broken Function Level Authorization
+    cwes: ["285", "862"]
+  - id: "API6:2023"
+    title: Unrestricted Access to Sensitive Business Flows
+    prefixes: ["RACE-"]
+    stages: ["bizlogic"]
+  - id: "API7:2023"
+    title: Server Side Request Forgery
+    cwes: ["918"]
+    prefixes: ["SURFACE-SSRF-"]
+    stages: ["graphql", "dlp"]
+  - id: "API8:2023"
+    title: Security Misconfiguration
+    cwes: ["16", "693"]
+    prefixes: ["SURFACE-COOKIE-"]
+  - id: "API9:2023"
+    title: Improper Inventory Management
+  - id: "API10:2023"
+    title: Unsafe Consumption of APIs

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/compliance"
@@ -25,11 +26,27 @@ type target struct {
 var targets = []target{
 	{"pci-dss", "docs/PCI-DSS-4.0-MAPPING.md"},
 	{"cbu-uz", "docs/CBU-UZ-MAPPING.md"},
+	{"dora", "docs/DORA-MAPPING.md"},
+	{"swift-csp", "docs/SWIFT-CSP-MAPPING.md"},
+	{"owasp-api-top10", "docs/OWASP-API-TOP10-MAPPING.md"},
+	{"iso27001", "docs/ISO27001-MAPPING.md"},
+}
+
+// profileMarkers maps a profile to the substring a test name must carry to
+// count as its test. A test without any marker exercises the shared mapper and
+// is listed under every profile.
+var profileMarkers = map[string]string{
+	"pci-dss":         "PCI",
+	"cbu-uz":          "CBU",
+	"dora":            "DORA",
+	"swift-csp":       "SWIFT",
+	"owasp-api-top10": "OWASP",
+	"iso27001":        "ISO",
 }
 
 // testNames reads internal/compliance's test files and returns the tests that
-// cover this profile: a test naming PCI belongs to pci-dss, one naming CBU to
-// cbu-uz, and the rest exercise the mapper both share.
+// cover this profile: a test naming a profile marker belongs to that profile,
+// and the rest exercise the mapper every profile shares.
 func testNames(profileID string) []string {
 	files, _ := filepath.Glob("internal/compliance/*_test.go")
 	re := regexp.MustCompile(`func (Test\w+)\(`)
@@ -42,16 +59,14 @@ func testNames(profileID string) []string {
 		for _, m := range re.FindAllStringSubmatch(string(raw), -1) {
 			name := m[1]
 			upper := strings.ToUpper(name)
-			switch {
-			case strings.Contains(upper, "PCI"):
-				if profileID == "pci-dss" {
-					seen[name] = true
+			owned := ""
+			for id, marker := range profileMarkers {
+				if strings.Contains(upper, marker) {
+					owned = id
+					break
 				}
-			case strings.Contains(upper, "CBU"):
-				if profileID == "cbu-uz" {
-					seen[name] = true
-				}
-			default:
+			}
+			if owned == "" || owned == profileID {
 				seen[name] = true
 			}
 		}
@@ -111,6 +126,95 @@ func render(profileID string) (string, error) {
 	return b.String(), nil
 }
 
+// crosswalkFile is generated too: one row per technical evidence family, one
+// column per profile, so the "which regulation sees which check" table can
+// never drift from the YAML registry.
+const crosswalkFile = "docs/COMPLIANCE-CROSSWALK.md"
+
+func renderCrosswalk() string {
+	ids := compliance.Supported()
+	byPrefix := map[string]map[string][]string{}
+	byStage := map[string]map[string][]string{}
+	byCWE := map[string]map[string][]string{}
+	add := func(m map[string]map[string][]string, key, profile, ctl string) {
+		if m[key] == nil {
+			m[key] = map[string][]string{}
+		}
+		m[key][profile] = append(m[key][profile], ctl)
+	}
+	for _, id := range ids {
+		p, _ := compliance.Lookup(id)
+		for _, c := range p.Controls {
+			for _, pre := range c.Prefixes {
+				add(byPrefix, pre, p.ID, c.ID)
+			}
+			for _, st := range c.Stages {
+				add(byStage, st, p.ID, c.ID)
+			}
+			for _, w := range c.CWEs {
+				add(byCWE, "CWE-"+strings.TrimPrefix(strings.ToUpper(w), "CWE-"), p.ID, c.ID)
+			}
+		}
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "# Compliance crosswalk\n\n")
+	fmt.Fprintf(&b, "Generated from `internal/compliance` by `go run scripts/compliance-docs-tool.go`.\n")
+	fmt.Fprintf(&b, "Do not edit by hand: the drift test fails when this file no longer matches the code.\n\n")
+	fmt.Fprintf(&b, "Each row is a technical check Sift can emit; the cells are the control ids of\n")
+	fmt.Fprintf(&b, "each regulatory profile that map to it (`-` = no control of that profile maps).\n")
+	fmt.Fprintf(&b, "A control can be listed under several rows. Per-profile documents:\n")
+	for _, id := range ids {
+		fmt.Fprintf(&b, "[%s](#%s)", id, strings.ToLower(id))
+		if id != ids[len(ids)-1] {
+			fmt.Fprintf(&b, " · ")
+		}
+	}
+	fmt.Fprintf(&b, "\n")
+	table := func(title, first string, m map[string]map[string][]string, keys []string) {
+		fmt.Fprintf(&b, "\n## %s\n\n| %s | %s |\n|---|%s\n", title, first, strings.Join(ids, " | "), strings.Repeat("---|", len(ids)))
+		for _, k := range keys {
+			cells := make([]string, len(ids))
+			for i, id := range ids {
+				got := m[k][id]
+				if len(got) == 0 {
+					cells[i] = "-"
+					continue
+				}
+				cells[i] = strings.Join(got, ", ")
+			}
+			fmt.Fprintf(&b, "| %s | %s |\n", k, strings.Join(cells, " | "))
+		}
+	}
+	table("By finding ID family", "Finding ID", byPrefix, sortedKeys(byPrefix))
+	table("By audit stage", "Audit stage", byStage, sortedKeys(byStage))
+	table("By CWE", "CWE", byCWE, sortedCWEs(byCWE))
+	fmt.Fprintf(&b, "\n**This is not an audit or a certification.** No assessor, QSA or regulator has\n")
+	fmt.Fprintf(&b, "reviewed these mappings; they are the project's own conservative reading of\n")
+	fmt.Fprintf(&b, "which control each technical check speaks to.\n")
+	return b.String()
+}
+
+func sortedKeys(m map[string]map[string][]string) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// sortedCWEs orders CWE-9 before CWE-16 (numeric, not lexicographic).
+func sortedCWEs(m map[string]map[string][]string) []string {
+	keys := sortedKeys(m)
+	num := func(k string) int {
+		n, _ := strconv.Atoi(strings.TrimPrefix(k, "CWE-"))
+		return n
+	}
+	sort.SliceStable(keys, func(i, j int) bool { return num(keys[i]) < num(keys[j]) })
+	return keys
+}
+
 func main() {
 	check := len(os.Args) > 1 && os.Args[1] == "--check"
 	stale := 0
@@ -133,6 +237,19 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println("wrote", t.file)
+	}
+	cw := renderCrosswalk()
+	if check {
+		old, err := os.ReadFile(crosswalkFile) // #nosec G304 -- fixed docs path
+		if err != nil || string(old) != cw {
+			fmt.Fprintf(os.Stderr, "compliance-docs: %s is stale (run go run scripts/compliance-docs-tool.go)\n", crosswalkFile)
+			stale++
+		}
+	} else if err := os.WriteFile(crosswalkFile, []byte(cw), 0o644); err != nil { // #nosec G306 -- documentation
+		fmt.Fprintln(os.Stderr, "compliance-docs:", err)
+		os.Exit(1)
+	} else {
+		fmt.Println("wrote", crosswalkFile)
 	}
 	if stale > 0 {
 		os.Exit(1)
