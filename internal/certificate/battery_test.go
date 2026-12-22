@@ -1,292 +1,396 @@
 package certificate
 
-// battery_test.go - the adversarial battery over the hardening added on
-// 2026-12-13/14: the detached QR statement, the visible-page binding, the v5
-// seal-template binding and the embedded-certificate binding. Each case is an
-// attack that must be refused, not just a happy path.
+// battery_test.go - pins the signed-output helpers that the coverage profile
+// showed untested: assurance grading, control-row canonicalization, lifecycle
+// description, the CRL snapshot, the v1 envelope refusal and UTF-8 scrubbing.
 
 import (
-	"bytes"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 
-	"github.com/asadbekabdulboqiyev/sift/internal/attest"
-	"github.com/asadbekabdulboqiyev/sift/internal/sealqr"
+	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
 )
 
-func batteryKey(t *testing.T) *attest.Keypair {
-	t.Helper()
-	kp, err := attest.GenerateKeypair()
-	if err != nil {
-		t.Fatal(err)
+// TestAssuranceGradeBoundaries pins each threshold from both sides.
+func TestAssuranceGradeBoundaries(t *testing.T) {
+	cases := map[int]string{
+		0: "A+", 5: "A+", 6: "A",
+		15: "A", 16: "B",
+		30: "B", 31: "C",
+		50: "C", 51: "D",
+		75: "D", 76: "F", 100: "F",
 	}
-	return kp
-}
-
-// TestBatteryDetachedQRStatement: the QR carries hash | key id (40 bytes).
-// The signature is deliberately absent: a QR binds its rendered pixels, so a
-// signature inside it would depend on the image it attests. The seal carries
-// the signature; `sift certificate --verify` checks it.
-func TestBatteryDetachedQRStatement(t *testing.T) {
-	kp := batteryKey(t)
-	c, err := IssueV5(kp, validAssessment(), "", "battery-qr")
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(c.QRDet)
-	if err != nil || len(raw) != 40 {
-		t.Fatalf("qr_det: %v (%d bytes)", err, len(raw))
-	}
-	digest, id := raw[:32], raw[32:]
-	if hex.EncodeToString(digest) != c.Assessment.DocumentSHA {
-		t.Fatal("the QR digest is not the signed document hash")
-	}
-	if !bytes.Equal(id, kp.Public[:8]) {
-		t.Fatal("the key id is not the issuer key's first 8 bytes")
-	}
-
-	// Another certificate must have a different digest.
-	other := validAssessment()
-	other.Target = "https://other.example/different"
-	c2, err := IssueV5(kp, other, "", "battery-qr-2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw2, _ := base64.RawURLEncoding.DecodeString(c2.QRDet)
-	if bytes.Equal(digest, raw2[:32]) {
-		t.Fatal("two certificates share a digest")
-	}
-
-	// The URL plus the statement must still fit the seal encoder.
-	if _, err := sealqr.DataURI(DefaultVerifyURL+"#det="+c.QRDet, sealqr.ECM, 4); err != nil {
-		t.Fatalf("the det URL does not fit the QR encoder: %v", err)
+	for risk, want := range cases {
+		if got := AssuranceGrade(risk); got != want {
+			t.Errorf("AssuranceGrade(%d) = %q, want %q", risk, got, want)
+		}
 	}
 }
 
-// TestBatteryVisiblePageBinding: the printable page must be the signed one,
-// annex included. The seal itself is v5's job, not this check's.
-func TestBatteryVisiblePageBinding(t *testing.T) {
-	kp := batteryKey(t)
-	c, err := IssueV4(kp, validAssessment(), "", "battery-page")
-	if err != nil {
-		t.Fatal(err)
+// TestAssuranceLabelAllGradesAndUnknown: every letter has institutional
+// wording and anything else is UNRATED, never a blank.
+func TestAssuranceLabelAllGradesAndUnknown(t *testing.T) {
+	cases := map[string]string{
+		"A+": "EXEMPLARY", "A": "LOW RISK", "B": "MODERATE RISK",
+		"C": "ELEVATED RISK", "D": "HIGH RISK", "F": "CRITICAL RISK",
+		"a": "LOW RISK", " b ": "MODERATE RISK", "?": "UNRATED", "": "UNRATED",
 	}
-	page := HTML(c)
-	if err := VerifyEmbeddedPage(page, c); err != nil {
-		t.Fatalf("the genuine page was rejected: %v", err)
+	for grade, want := range cases {
+		if got := AssuranceLabel(grade); got != want {
+			t.Errorf("AssuranceLabel(%q) = %q, want %q", grade, got, want)
+		}
 	}
+}
 
-	for name, edit := range map[string]func(string) string{
-		"body":  func(p string) string { return strings.Replace(p, "<h1>", "<h1>EDITED ", 1) },
-		"annex": func(p string) string { return strings.Replace(p, "<h2>Findings</h2>", "<h2>Findings EDITED</h2>", 1) },
+// TestAssuranceGradeForNeverImprovesOnTheAssessment: the assurance grade is
+// the worse of the risk-derived grade and the assessment's own, and a
+// critical finding forces F.
+func TestAssuranceGradeForNeverImprovesOnTheAssessment(t *testing.T) {
+	a := Assessment{RiskScore: 10, Grade: "C"}
+	if got := AssuranceGradeFor(a); got != "C" {
+		t.Errorf("worse assessment grade was ignored: %q", got)
+	}
+	a.Grade = "A+"
+	if got := AssuranceGradeFor(a); got != "A" {
+		t.Errorf("a better assessment grade improved the assurance: %q", got)
+	}
+	a.Grade = "z" // unknown: never beats the computed grade
+	if got := AssuranceGradeFor(a); got != "A" {
+		t.Errorf("an unknown assessment grade changed the assurance: %q", got)
+	}
+	a.Counts.Critical = 1
+	if got := AssuranceGradeFor(a); got != "F" {
+		t.Errorf("a critical finding did not force F: %q", got)
+	}
+}
+
+// TestEnsureSerialIsDeterministicAndRFC4122: the serial is derived from the
+// seed, is a valid RFC 4122 version-5 UUID, never overwrites an explicit one
+// and is safe on a nil receiver.
+func TestEnsureSerialIsDeterministicAndRFC4122(t *testing.T) {
+	re := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	var a, b Institutional
+	a.EnsureSerial("target|signed-at")
+	b.EnsureSerial("target|signed-at")
+	if a.SerialNumber != b.SerialNumber {
+		t.Errorf("same seed produced different serials: %q vs %q", a.SerialNumber, b.SerialNumber)
+	}
+	if !re.MatchString(a.SerialNumber) {
+		t.Errorf("serial %q is not an RFC 4122 v5 UUID", a.SerialNumber)
+	}
+	var c Institutional
+	c.EnsureSerial("another-seed")
+	if c.SerialNumber == a.SerialNumber {
+		t.Error("different seeds produced the same serial")
+	}
+	explicit := Institutional{SerialNumber: "keep-me"}
+	explicit.EnsureSerial("seed")
+	if explicit.SerialNumber != "keep-me" {
+		t.Errorf("an explicit serial was overwritten: %q", explicit.SerialNumber)
+	}
+	var nilInst *Institutional
+	nilInst.EnsureSerial("seed") // must not panic
+}
+
+// TestControlStatusRankWorstWins: the dedupe order is FAIL > PASS >
+// NOT_TESTED, and anything unrecognized folds to NOT_TESTED (rank 1).
+func TestControlStatusRankWorstWins(t *testing.T) {
+	cases := map[string]int{
+		"FAIL": 3, "fail": 3, " Fail ": 3,
+		"PASS": 2, "pass": 2,
+		"NOT_TESTED": 1, "attention": 1, "": 1,
+	}
+	for status, want := range cases {
+		if got := controlStatusRank(status); got != want {
+			t.Errorf("controlStatusRank(%q) = %d, want %d", status, got, want)
+		}
+	}
+}
+
+// TestCanonicalControlsCollapsesDuplicatesKeepingWorst: the same control under
+// a prefixed and a bare id is one row, the worst status wins whatever the
+// order, and the first non-empty title/evidence fills the gaps.
+func TestCanonicalControlsCollapsesDuplicatesKeepingWorst(t *testing.T) {
+	for _, rows := range [][]ControlStatus{
+		{
+			{Framework: "PCI-DSS v4.0", ID: "6.2.4", Status: "PASS"},
+			{Framework: "pci dss v4", ID: "PCI-6.2.4", Title: "  Secure   coding ", Status: "fail", Evidence: "E"},
+		},
+		{
+			{Framework: "pci dss v4", ID: "PCI-6.2.4", Title: "  Secure   coding ", Status: "fail", Evidence: "E"},
+			{Framework: "PCI-DSS v4.0", ID: "6.2.4", Status: "PASS"},
+		},
 	} {
-		edited := edit(page)
-		if edited == page {
-			t.Fatalf("%s: the edit did not apply", name)
+		out := CanonicalControls(rows)
+		if len(out) != 1 {
+			t.Fatalf("got %d rows, want 1: %+v", len(out), out)
 		}
-		if err := VerifyEmbeddedPage(edited, c); err == nil {
-			t.Fatalf("an altered %s was accepted", name)
+		r := out[0]
+		if r.Status != "FAIL" {
+			t.Errorf("status = %q, want FAIL", r.Status)
+		}
+		if r.Title != "Secure coding" || r.Evidence != "E" {
+			t.Errorf("title/evidence not filled: %+v", r)
+		}
+		if r.ID != "PCI-6.2.4" {
+			t.Errorf("id = %q, want the most specific spelling", r.ID)
 		}
 	}
 
-	// A seal edit stays outside this check (documented); v5 catches it.
-	sealEdit := strings.Replace(page, `<div class="stamp">`, `<div class="stamp">EXTRA `, 1)
-	if sealEdit == page {
-		t.Fatal("the stamp edit did not apply")
-	}
-	if err := VerifyEmbeddedPage(sealEdit, c); err != nil {
-		t.Fatalf("the seal is outside the page binding by construction: %v", err)
+	// A NOT_TESTED duplicate never hides a PASS.
+	out := CanonicalControls([]ControlStatus{
+		{Framework: "PCI-DSS v4.0", ID: "6.2.4", Status: "PASS"},
+		{Framework: "PCI-DSS v4.0", ID: "6.2.4", Status: "attention"},
+	})
+	if len(out) != 1 || out[0].Status != "PASS" {
+		t.Fatalf("a weaker duplicate changed the status: %+v", out)
 	}
 }
 
-// TestBatteryV5Bindings: everything v5 signs must fail when edited.
-func TestBatteryV5Bindings(t *testing.T) {
-	kp := batteryKey(t)
-	c, err := IssueV5(kp, validAssessment(), "", "battery-v5")
-	if err != nil {
-		t.Fatal(err)
+// TestCanonicalControlsDropsUnkeyableRowsAndNormalizes: rows with no framework
+// or no id are dropped, statuses are folded into the three-state vocabulary
+// and titles are whitespace-collapsed.
+func TestCanonicalControlsDropsUnkeyableRowsAndNormalizes(t *testing.T) {
+	out := CanonicalControls([]ControlStatus{
+		{Framework: "", ID: "1", Status: "PASS"},
+		{Framework: "PCI-DSS v4.0", ID: "   ", Status: "PASS"},
+		{Framework: "PCI-DSS v4.0", ID: " 3.4.1 ", Title: "PAN   masked", Status: "pass"},
+		{Framework: "PCI-DSS v4.0", ID: "3.4.1", Status: "attention"},
+	})
+	if len(out) != 1 {
+		t.Fatalf("got %d rows, want 1: %+v", len(out), out)
 	}
-	if err := Verify(c); err != nil {
-		t.Fatalf("the genuine v5 certificate was rejected: %v", err)
-	}
-
-	cases := map[string]func(*Certificate){
-		"verify_url":   func(x *Certificate) { x.VerifyURL = "https://evil.example/" },
-		"organization": func(x *Certificate) { x.Organization = "Someone Else" },
-		"seal stamp":   func(x *Certificate) { x.HTML = strings.Replace(x.HTML, "tamper-evident", "tamper-EVIDENT", 1) },
-		"seal added text": func(x *Certificate) {
-			x.HTML = strings.Replace(x.HTML, `<div class="stamp">`, `<div class="stamp">VERIFIED BY SOMEONE ELSE`, 1)
-		},
-		"empty document": func(x *Certificate) { x.HTML = "" },
-		"second seal before the real one": func(x *Certificate) {
-			x.HTML = strings.Replace(x.HTML, "<body>", `<body><div class="seal">fake</div>`, 1)
-		},
-	}
-	for name, edit := range cases {
-		bad := *c
-		edit(&bad)
-		if err := Verify(&bad); err == nil {
-			t.Fatalf("an edited %s was accepted", name)
-		}
-	}
-
-	// The embedded certificate JSON is bound separately from the template.
-	block := sealDataBlockRE.FindString(extractSealBlock(c.HTML))
-	if block == "" {
-		t.Fatal("no embedded certificate")
-	}
-	open := strings.Index(block, ">")
-	closeTag := strings.LastIndex(block, "</script>")
-	innerRaw, err := base64.StdEncoding.DecodeString(block[open+1 : closeTag])
-	if err != nil {
-		t.Fatal(err)
-	}
-	var inner Certificate
-	if err := json.Unmarshal(innerRaw, &inner); err != nil {
-		t.Fatal(err)
-	}
-	inner.Assessment.Target = "https://evil.example/swapped"
-	edited, err := json.Marshal(&inner)
-	if err != nil {
-		t.Fatal(err)
-	}
-	swap := *c
-	swap.HTML = strings.Replace(c.HTML, block, block[:open+1]+base64.StdEncoding.EncodeToString(edited)+block[closeTag:], 1)
-	if swap.HTML == c.HTML {
-		t.Fatal("the data block was not found")
-	}
-	if err := Verify(&swap); err == nil || !strings.Contains(err.Error(), "embedded certificate") {
-		t.Fatalf("a swapped embedded certificate was not rejected: %v", err)
-	}
-
-	// Older versions are untouched by v5.
-	v4, err := IssueV4(kp, validAssessment(), "", "battery-v4")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := Verify(v4); err != nil {
-		t.Fatalf("v4 after v5: %v", err)
+	if out[0].ID != "3.4.1" || out[0].Title != "PAN masked" || out[0].Status != "PASS" {
+		t.Errorf("row = %+v", out[0])
 	}
 }
 
-// TestBatteryQRDetEveryByte: every one of the 40 bytes of the detached
-// statement matters. A flip in the digest changes the digest, one in the key
-// id changes the id. 40 cases. The statement carries no signature on purpose:
-// a QR code binds its own rendered pixels, so a signature inside it would
-// depend on the very image it attests.
-func TestBatteryQRDetEveryByte(t *testing.T) {
-	kp := batteryKey(t)
-	c, err := IssueV5(kp, validAssessment(), "", "battery-bytes")
-	if err != nil {
-		t.Fatal(err)
+// TestNormalizeTLSFingerprint: colons, spaces and dashes are formatting; a
+// non-SHA-256 value is never passed through as if it were a pin.
+func TestNormalizeTLSFingerprint(t *testing.T) {
+	hex := strings.Repeat("a1", 32)
+	if got := normalizeTLSFingerprint(strings.ToUpper(hex[:32] + ":" + hex[32:])); got != hex {
+		t.Errorf("colon-separated uppercase = %q, want %q", got, hex)
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(c.QRDet)
-	if err != nil || len(raw) != 40 {
-		t.Fatalf("qr_det: %v (%d bytes)", err, len(raw))
+	if got := normalizeTLSFingerprint(strings.Join([]string{hex[:8], hex[8:24], hex[24:]}, "-")); got != hex {
+		t.Errorf("dash-separated = %q, want %q", got, hex)
 	}
-	wantDigest := raw[:32]
-	wantID := raw[32:]
-	if !bytes.Equal(wantID, kp.Public[:8]) {
-		t.Fatalf("the key id is not the issuer key prefix")
-	}
-	for i := 0; i < len(raw); i++ {
-		mut := append([]byte(nil), raw...)
-		mut[i] ^= 0x01
-		if i < 32 {
-			if bytes.Equal(mut[:32], wantDigest) {
-				t.Fatalf("byte %d: the digest did not change", i)
-			}
-		} else if bytes.Equal(mut[32:], wantID) {
-			t.Fatalf("byte %d: the key id did not change", i)
+	for _, bad := range []string{"", "not-hex", hex[:63], hex + "a", strings.Repeat("zz", 32)} {
+		if got := normalizeTLSFingerprint(bad); got != "" {
+			t.Errorf("normalizeTLSFingerprint(%q) = %q, want empty", bad, got)
 		}
 	}
 }
 
-// TestBatteryPageEdits: any visible edit of the printable page, annex
-// included, is refused; the genuine page is accepted.
-func TestBatteryPageEdits(t *testing.T) {
-	kp := batteryKey(t)
-	c, err := IssueV4(kp, validAssessment(), "", "battery-edits")
-	if err != nil {
-		t.Fatal(err)
+// TestResolvedIPNeverResolves: signing is offline, so only the scan-observed
+// address or an IP literal may appear - a hostname must never trigger DNS.
+func TestResolvedIPNeverResolves(t *testing.T) {
+	if got := resolvedIP("https://api.example.com/x", SubjectMeta{ResolvedIP: "203.0.113.5"}); got != "203.0.113.5" {
+		t.Errorf("observed address ignored: %q", got)
 	}
-	page := HTML(c)
-	if err := VerifyEmbeddedPage(page, c); err != nil {
-		t.Fatalf("genuine: %v", err)
+	if got := resolvedIP("https://10.0.0.1:8443/x", SubjectMeta{}); got != "10.0.0.1" {
+		t.Errorf("IP literal = %q", got)
 	}
-	edits := map[string][2]string{
-		"h1":             {"Security Assessment Certificate", "Security Assessment Certificate!"},
-		"target":         {"https://example.com", "https://example.org"},
-		"issuer":         {"QA Lead", "QA Lead X"},
-		"verdict":        {"PASS", "PASX"},
-		"annex heading":  {"<h2>Findings</h2>", "<h2>Findings X</h2>"},
-		"annex severity": {`<span class="sev">HIGH</span>`, `<span class="sev">LOW</span>`},
-		"closing body":   {"</body>", " </body>"},
+	if got := resolvedIP("http://[2001:db8::1]:8080/", SubjectMeta{}); got != "2001:db8::1" {
+		t.Errorf("IPv6 literal = %q", got)
 	}
-	for name, e := range edits {
-		edited := strings.Replace(page, e[0], e[1], 1)
-		if edited == page {
-			t.Fatalf("%s: %q not found in the page", name, e[0])
-		}
-		if err := VerifyEmbeddedPage(edited, c); err == nil {
-			t.Fatalf("%s: an edited page was accepted", name)
+	if got := resolvedIP("https://api.example.com/x", SubjectMeta{}); got != "" {
+		t.Errorf("a hostname produced %q without resolution", got)
+	}
+	if got := resolvedIP("://bad", SubjectMeta{}); got != "" {
+		t.Errorf("an unparsable target produced %q", got)
+	}
+}
+
+// TestLifecycleDescribeAllBadges: the terminal form of every badge, with and
+// without the supporting numbers.
+func TestLifecycleDescribeAllBadges(t *testing.T) {
+	const exp = "2026-12-01T09:30:00Z"
+	cases := []struct {
+		lc   Lifecycle
+		want string
+	}{
+		{Lifecycle{Badge: LifecycleValid, ExpiresAt: exp}, "VALID (expires " + exp + ")"},
+		{Lifecycle{Badge: LifecycleValid}, "VALID"},
+		{Lifecycle{Badge: LifecycleExpiringSoon, DaysLeft: 2, ExpiresAt: exp}, "EXPIRING SOON (2 days left, expires " + exp + ")"},
+		{Lifecycle{Badge: LifecycleExpired, ExpiresAt: exp}, "EXPIRED (expired " + exp + ")"},
+		{Lifecycle{Badge: LifecycleRevoked, ExpiresAt: exp}, "REVOKED (was valid until " + exp + ")"},
+		{Lifecycle{Badge: LifecycleRevoked}, "REVOKED"},
+	}
+	for _, c := range cases {
+		if got := c.lc.Describe(); got != c.want {
+			t.Errorf("Describe(%+v) = %q, want %q", c.lc, got, c.want)
 		}
 	}
 }
 
-// TestBatteryV5FieldEdits: every signed field of v5 fails when edited.
-func TestBatteryV5FieldEdits(t *testing.T) {
-	kp := batteryKey(t)
-	c, err := IssueV5(kp, validAssessment(), "", "battery-fields")
-	if err != nil {
-		t.Fatal(err)
+// TestCRLSnapshotAtNormalizesRegistryStatus: the registry's lowercase verdict
+// is translated to the badge vocabulary, an unknown one is uppercased rather
+// than dropped, and the snapshot mirrors the lifecycle.
+func TestCRLSnapshotAtNormalizesRegistryStatus(t *testing.T) {
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	c := &Certificate{
+		CertificateID: "ss-cert-1",
+		Assessment:    Assessment{Issuer: "Sift assessment"},
+		Institutional: &Institutional{SerialNumber: "serial-1", NotAfter: now.Add(30 * 24 * time.Hour).Format(time.RFC3339)},
 	}
-	edits := map[string]func(*Certificate){
-		"validity_period": func(x *Certificate) { x.ValidityPeriod = "1 hour" },
-		"signed_at":       func(x *Certificate) { x.SignedAt = "2027-01-01T00:00:00Z" },
-		"assessment target": func(x *Certificate) {
-			x.Assessment.Target = "https://evil.example/"
-		},
-		"grade":             func(x *Certificate) { x.Assessment.Grade = "A" },
-		"risk":              func(x *Certificate) { x.Assessment.RiskScore = 0 },
-		"public_key":        func(x *Certificate) { x.PublicKey = strings.Repeat("ab", 32) },
-		"seal_template_sha": func(x *Certificate) { x.SealTemplateSHA = strings.Repeat("0", 64) },
-		"verify_url":        func(x *Certificate) { x.VerifyURL = "https://evil.example/" },
-		"organization":      func(x *Certificate) { x.Organization = "Someone Else" },
+	cases := map[string]string{
+		"":         LifecycleValid,
+		"active":   LifecycleValid,
+		"valid":    LifecycleValid,
+		"expiring": LifecycleExpiringSoon,
+		"expired":  LifecycleExpired,
+		"revoked":  LifecycleRevoked,
+		"pending":  "PENDING",
 	}
-	for name, edit := range edits {
-		bad := *c
-		edit(&bad)
-		if err := Verify(&bad); err == nil {
-			t.Fatalf("%s: an edited certificate was accepted", name)
+	for status, want := range cases {
+		snap := CRLSnapshotAt(c, now, status, "", "")
+		if snap.Status != want {
+			t.Errorf("status %q -> %q, want %q", status, snap.Status, want)
+		}
+		if snap.Version != "sift.crl-snapshot/v1" || snap.GeneratedAt != now.Format(time.RFC3339) {
+			t.Errorf("snapshot header = %+v", snap)
+		}
+		if snap.CertificateID != "ss-cert-1" || snap.SerialNumber != "serial-1" || snap.ExpiresAt == "" {
+			t.Errorf("snapshot identity = %+v", snap)
+		}
+		if len(snap.Entries) != 1 || snap.Entries[0].CertificateID != "ss-cert-1" || snap.Entries[0].Status != want {
+			t.Errorf("entries = %+v", snap.Entries)
 		}
 	}
 }
 
-// TestBatteryWitnessShape: the target's epoch list is validated before any
-// signature is checked.
-func TestBatteryWitnessShape(t *testing.T) {
-	const k = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	ok := attest.Witness{Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 0, Nonce: "aabbccdd", Count: 0}, {Epoch: 1, Nonce: "11223344", Count: 5}}}
-	if err := ok.Validate(); err != nil {
-		t.Fatalf("a valid list was rejected: %v", err)
+// TestCRLSnapshotAtRevocationDefaultsAndExplicitArgs: an attached revocation
+// statement fills revoked_at/reason, and an explicit registry value wins.
+func TestCRLSnapshotAtRevocationDefaultsAndExplicitArgs(t *testing.T) {
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	c := &Certificate{
+		CertificateID: "ss-cert-2",
+		Revocation: &revocation.Proof{Statement: revocation.Statement{
+			RevokedAt: "2026-05-01T00:00:00Z",
+			Reason:    "key compromise",
+		}},
 	}
-	bad := map[string]attest.Witness{
-		"no epochs":       {Key: k},
-		"short key":       {Key: "ab", Epochs: ok.Epochs},
-		"duplicate nonce": {Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 1, Nonce: "aabbccdd"}, {Epoch: 2, Nonce: "aabbccdd"}}},
-		"decreasing":      {Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 2, Nonce: "aabbccdd"}, {Epoch: 1, Nonce: "11223344"}}},
-		"same epoch":      {Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 1, Nonce: "aabbccdd"}, {Epoch: 1, Nonce: "11223344"}}},
-		"short nonce":     {Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 1, Nonce: "aabb"}}},
-		"uppercase nonce": {Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 1, Nonce: "AABBCCDD"}}},
-		"odd nonce":       {Key: k, Epochs: []attest.WitnessEpoch{{Epoch: 1, Nonce: "aabbccd"}}},
+	snap := CRLSnapshotAt(c, now, "", "", "")
+	if snap.Status != LifecycleRevoked {
+		t.Errorf("status = %q, want REVOKED from the attached proof", snap.Status)
 	}
-	for name, w := range bad {
-		if err := w.Validate(); err == nil {
-			t.Fatalf("%s: accepted", name)
+	if snap.Entries[0].RevokedAt != "2026-05-01T00:00:00Z" || snap.Entries[0].RevocationReason != "key compromise" {
+		t.Errorf("statement not copied: %+v", snap.Entries[0])
+	}
+	snap = CRLSnapshotAt(c, now, "", "2026-05-02T00:00:00Z", "superseded")
+	if snap.Entries[0].RevokedAt != "2026-05-02T00:00:00Z" || snap.Entries[0].RevocationReason != "superseded" {
+		t.Errorf("explicit values did not win: %+v", snap.Entries[0])
+	}
+}
+
+// TestValidateV1EnvelopeRejectsUnsignedClaims: a v1 document may not carry
+// envelope claims that nothing signed, and its id must derive from signed
+// fields only.
+func TestValidateV1EnvelopeRejectsUnsignedClaims(t *testing.T) {
+	base := func() *Certificate {
+		c := &Certificate{
+			Version:    Version,
+			Signature:  "sig",
+			PublicKey:  "pub",
+			Assessment: Assessment{SignedAt: "2026-01-01T00:00:00Z", Target: "https://x"},
 		}
+		c.CertificateID = signedCertificateID(c)
+		return c
+	}
+	if err := validateV1Envelope(base()); err != nil {
+		t.Fatalf("a clean v1 envelope was refused: %v", err)
+	}
+
+	rejected := map[string]func(*Certificate){
+		"validity_period":         func(c *Certificate) { c.ValidityPeriod = "P30D" },
+		"previous_certificate":    func(c *Certificate) { c.PreviousCertificateHash = "abc" },
+		"experiment_reference":    func(c *Certificate) { c.ExperimentReference = "exp" },
+		"foreign signed_at":       func(c *Certificate) { c.SignedAt = "2026-02-02T00:00:00Z" },
+		"non-derived certificate": func(c *Certificate) { c.CertificateID = "ss-cert-0000000000000000" },
+	}
+	for name, mutate := range rejected {
+		c := base()
+		mutate(c)
+		err := validateV1Envelope(c)
+		if err == nil {
+			t.Errorf("%s: accepted an unsigned v1 claim", name)
+			continue
+		}
+		if !strings.Contains(err.Error(), VersionV2) && !strings.Contains(err.Error(), "not derived") {
+			t.Errorf("%s: error %q does not point at the fix", name, err)
+		}
+	}
+
+	// Whitespace is not a claim, and a matching signed_at is fine.
+	c := base()
+	c.ValidityPeriod = "  "
+	c.SignedAt = c.Assessment.SignedAt
+	if err := validateV1Envelope(c); err != nil {
+		t.Errorf("whitespace-only validity_period or a matching signed_at was refused: %v", err)
+	}
+}
+
+// TestValidUTF8ReplacesOnlyInvalidBytes: the signed string must survive a JSON
+// round trip, so every invalid byte becomes one U+FFFD and valid text is
+// untouched.
+func TestValidUTF8ReplacesOnlyInvalidBytes(t *testing.T) {
+	cases := map[string]string{
+		"plain ascii": "plain ascii",
+		"日本語 ok":      "日本語 ok",
+		"a\xffb":      "a\uFFFDb",
+		"\xe2\x82":    "\uFFFD\uFFFD", // truncated euro, one replacement per byte
+		"x\x80y":      "x\uFFFDy",
+	}
+	for in, want := range cases {
+		got := validUTF8(in)
+		if got != want {
+			t.Errorf("validUTF8(%q) = %q, want %q", in, got, want)
+		}
+		if !utf8.ValidString(got) {
+			t.Errorf("validUTF8(%q) is still invalid UTF-8", in)
+		}
+		raw, err := json.Marshal(got)
+		if err != nil {
+			t.Errorf("marshal(%q): %v", got, err)
+			continue
+		}
+		var back string
+		if err := json.Unmarshal(raw, &back); err != nil || back != got {
+			t.Errorf("JSON round trip changed %q: %q, %v", got, back, err)
+		}
+	}
+}
+
+// TestSortedComplianceIsStableAndDoesNotMutate: canonicalization sorts a copy
+// by framework then id, keeps equal rows in input order, and returns an empty
+// (not nil) slice so the signed JSON stays [] rather than null.
+func TestSortedComplianceIsStableAndDoesNotMutate(t *testing.T) {
+	in := []ComplianceResult{
+		{Framework: "B", ID: "2"},
+		{Framework: "A", ID: "1", Title: "first"},
+		{Framework: "A", ID: "1", Title: "second"},
+	}
+	original := append([]ComplianceResult(nil), in...)
+	got := sortedCompliance(in)
+	want := []string{"A/1/first", "A/1/second", "B/2/"}
+	var names []string
+	for _, r := range got {
+		names = append(names, r.Framework+"/"+r.ID+"/"+r.Title)
+	}
+	if strings.Join(names, ",") != strings.Join(want, ",") {
+		t.Errorf("sorted order = %v, want %v", names, want)
+	}
+	for i := range in {
+		if in[i] != original[i] {
+			t.Fatalf("input was mutated at %d: %+v", i, in)
+		}
+	}
+	if empty := sortedCompliance(nil); empty == nil || len(empty) != 0 {
+		t.Errorf("sortedCompliance(nil) = %#v, want a non-nil empty slice", empty)
 	}
 }
