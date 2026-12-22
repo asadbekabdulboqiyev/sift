@@ -9,6 +9,17 @@ a promise of future work.
 
 ### Fixed
 
+- **A crafted `/ByteRange` no longer panics the PDF signature check**
+  (`internal/certificate`): the bounds check summed two file-controlled ints,
+  which could overflow and let an impossible range reach `make()`. The check
+  is now overflow-safe (`TestVerifyPDFSignatureRejectsOverflowingByteRange`).
+- **The seal QR is never promised without being printed**
+  (`internal/certificate`): the v6 threshold for the full QR payload used to
+  be 280 bytes while the encoder's real capacity is 213, so a certificate with
+  a mid-length target printed "SCAN TO VERIFY" over an empty square. The v6
+  payload now keeps the full form only while it fits, and the caption is drawn
+  only together with the QR. The legacy renderer's payload stays frozen
+  because old printed copies re-render through it.
 - **Invalid UTF-8 in a signed string no longer blocks the printable PDF**
   (`internal/certificate`): issuance normalizes every signed value to valid
   UTF-8 before the serial, the Merkle root or the document hash are derived

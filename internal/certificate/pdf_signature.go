@@ -184,7 +184,12 @@ func pdfSignatureByteRange(data []byte) (ranges [4]int, contentsStart, contentsE
 
 // pdfRangesMessage returns the bytes the signature covers.
 func pdfRangesMessage(data []byte, ranges [4]int) ([]byte, error) {
-	if ranges[0] != 0 || ranges[1] < 0 || ranges[2] < ranges[1] || ranges[3] < 0 || ranges[2]+ranges[3] > len(data) {
+	// The ranges are read from the file, so the bounds check must not do
+	// arithmetic that can overflow: ranges[2]+ranges[3] wrapped int and let a
+	// crafted /ByteRange through to make() and the slices below, which is a
+	// panic, not an error.
+	if ranges[0] != 0 || ranges[1] < 0 || ranges[2] < ranges[1] || ranges[3] < 0 ||
+		ranges[1] > len(data) || ranges[2] > len(data) || ranges[3] > len(data)-ranges[2] {
 		return nil, fmt.Errorf("pdf signature: /ByteRange %v does not describe this file (%d bytes)", ranges, len(data))
 	}
 	msg := make([]byte, 0, ranges[1]+ranges[3])

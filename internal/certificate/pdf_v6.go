@@ -15,6 +15,7 @@ package certificate
 // digest it was signed with.
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -790,7 +791,9 @@ func (v *v6PDF) provenanceSeal(c *Certificate) {
 		return
 	}
 	qrTop := v.y
-	if qrM, err := sealqr.Encode(certQRPayload(c), sealqr.ECM); err == nil && len(qrM) > 0 {
+	qrDrawn := false
+	if qrM, err := sealqr.Encode(certQRPayloadV6(c), sealqr.ECM); err == nil && len(qrM) > 0 {
+		qrDrawn = true
 		cell := qrSize / float64(len(qrM))
 		v.p.SetFillRGB(1, 1, 1).FillRect(qrX-2, qrTop-qrSize-2, qrSize+4, qrSize+4)
 		v.p.SetStrokeRGB(v.line[0], v.line[1], v.line[2]).StrokeRect(qrX-2, qrTop-qrSize-2, qrSize+4, qrSize+4, 0.4)
@@ -802,8 +805,12 @@ func (v *v6PDF) provenanceSeal(c *Certificate) {
 			}
 		}
 	}
-	v.inkOf(v.muted)
-	v.text("F1", capSize, qrX+qrSize/2-capW/2, qrTop-qrSize-9, caption)
+	// The caption is a promise the sheet must keep: never print "SCAN TO
+	// VERIFY" over an empty square.
+	if qrDrawn {
+		v.inkOf(v.muted)
+		v.text("F1", capSize, qrX+qrSize/2-capW/2, qrTop-qrSize-9, caption)
+	}
 	qrBottom := qrTop - qrSize - 12
 
 	right := func() float64 {
@@ -1092,6 +1099,28 @@ func (v *v6PDF) findingsAnnex(c *Certificate) {
 		printed++
 	}
 	v.continuationNote(len(a.Findings) - printed)
+}
+
+// qrMaxPayloadV6Bytes is measured, not guessed: 213 bytes is the last length
+// the seal encoder accepts at version 10, ECC M.
+const qrMaxPayloadV6Bytes = 213
+
+// certQRPayloadV6 is the v6 seal payload. It is separate from certQRPayload
+// because the legacy renderer's payload is frozen: printed copies re-render
+// through it during verification. The v6 threshold matches the encoder's real
+// capacity - the old 280 left a band that printed "SCAN TO VERIFY" with no QR.
+func certQRPayloadV6(c *Certificate) string {
+	if c == nil {
+		return ""
+	}
+	a := c.Assessment
+	payload := map[string]any{"v": 1, "type": "sift.certificate", "id": strings.TrimSpace(c.CertificateID), "sha": strings.TrimSpace(a.DocumentSHA), "ver": strings.TrimSpace(c.Version), "target": strings.TrimSpace(a.Target)}
+	b, _ := json.Marshal(payload)
+	if len(b) > qrMaxPayloadV6Bytes {
+		payload = map[string]any{"v": 1, "type": "sift.certificate", "id": strings.TrimSpace(c.CertificateID), "sha": strings.TrimSpace(a.DocumentSHA)}
+		b, _ = json.Marshal(payload)
+	}
+	return string(b)
 }
 
 // continuationNote keeps the two-sheet contract honest: the printed annex is a
