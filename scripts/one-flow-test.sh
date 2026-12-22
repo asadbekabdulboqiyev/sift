@@ -79,6 +79,11 @@ if grep -q "^SLA: PASS$" "$WORK/no.log"; then fail "the negative path claimed PA
 ./scripts/one-flow.sh --url "$URL" --p99-ms 2000 --error-pct 5 --duration 3 --out "$WORK/uz" --lang uz >"$WORK/uz.log" 2>&1 \
   || fail "the --lang uz path exited non-zero"
 grep -q "^SLA: HA$" "$WORK/uz.log" || fail "--lang uz did not print SLA: HA"
+
+# SIFT_LANG=uz is the environment form of the same switch.
+SIFT_LANG=uz ./scripts/one-flow.sh --url "$URL" --p99-ms 2000 --error-pct 5 --duration 3 --out "$WORK/env-uz" >"$WORK/env-uz.log" 2>&1 \
+  || fail "the SIFT_LANG=uz path exited non-zero"
+grep -q "^SLA: HA$" "$WORK/env-uz.log" || fail "SIFT_LANG=uz did not print SLA: HA"
 grep -q "p99:" "$WORK/no.log" || fail "p99 is not printed on failure"
 grep -q "error rate:" "$WORK/no.log" || fail "the error rate is not printed on failure"
 
