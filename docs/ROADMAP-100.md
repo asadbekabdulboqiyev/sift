@@ -48,19 +48,31 @@ external engagement) with its acceptance criterion.
 
 ## Stream 4 - Formal compliance evidence (+3)
 
-- [ ] **4.1** `docs/PCI-DSS-4.0-MAPPING.md`: every applicable requirement ->
-      implemented control -> the test that proves it.
-- [ ] **4.2** `docs/CBU-UZ-MAPPING.md`: the Central Bank requirements, same
-      three columns.
+- [x] **4.1** `docs/PCI-DSS-4.0-MAPPING.md`: every applicable requirement ->
+      implemented control -> the test that proves it. Generated from
+      `internal/compliance` by `scripts/compliance-docs-tool.go`; a drift test
+      (`TestMappingDocsAreCurrent`) fails when the code and the document
+      disagree.
+- [x] **4.2** `docs/CBU-UZ-MAPPING.md`: the Central Bank requirements, same
+      three columns (same generator and drift test).
 - [ ] **4.3** Machine-checked evidence index (test name -> control) emitted by
-      `Sift certificate --v6` so a regulator sees only what ran.
+      `Sift certificate --v6` so a regulator sees only what ran. *Partial:*
+      the signed v6 matrix already carries per-control status + evidence
+      (matched findings, stages that ran or did not) and the mapping docs now
+      carry the test -> control half; emitting both from the certificate in
+      one index is what remains.
 
 ## Stream 5 - Product hardening (+2)
 
 - [x] **5.1** Go coverage ratchet with per-package thresholds (the JS ratchet
       already exists).
-- [ ] **5.2** Flaky-test policy and a quarantine list checked by CI.
+- [x] **5.2** Flaky-test policy and a quarantine list checked by CI
+      (`docs/FLAKY-TESTS.md`, `test-quarantine.txt`,
+      `scripts/check-quarantine.sh` in `make verify`).
 - [ ] **5.3** SBOM (CycloneDX) + signed release artifacts attached to tags.
+      *Partial:* signed SBOMs (SPDX), cosign signatures and provenance
+      attestations are attached to every release; the CycloneDX form is not
+      emitted yet.
 
 ## Stream 6 - Runtime validation (+1)
 

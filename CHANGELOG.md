@@ -7,6 +7,15 @@ a promise of future work.
 
 ## [Unreleased]
 
+### Added
+
+- **Generated regulator mapping documents**
+  (`docs/PCI-DSS-4.0-MAPPING.md`, `docs/CBU-UZ-MAPPING.md`): every control of
+  each compliance profile with its evidence matchers and the tests that prove
+  the mapping, rendered from `internal/compliance` by
+  `scripts/compliance-docs-tool.go`. `TestMappingDocsAreCurrent` fails when
+  the document drifts from the code.
+
 ### Fixed
 
 - **CodeQL triage fixes** (`translog`, `shared`, `dashboard`, `cmd`): tree
