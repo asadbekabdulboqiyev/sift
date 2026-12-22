@@ -164,9 +164,13 @@ func renderCrosswalk() string {
 	fmt.Fprintf(&b, "Each row is a technical check Sift can emit; the cells are the control ids of\n")
 	fmt.Fprintf(&b, "each regulatory profile that map to it (`-` = no control of that profile maps).\n")
 	fmt.Fprintf(&b, "A control can be listed under several rows. Per-profile documents:\n")
-	for _, id := range ids {
-		fmt.Fprintf(&b, "[%s](#%s)", id, strings.ToLower(id))
-		if id != ids[len(ids)-1] {
+	docFor := map[string]string{}
+	for _, t := range targets {
+		docFor[t.profile] = filepath.Base(t.file)
+	}
+	for i, id := range ids {
+		fmt.Fprintf(&b, "[%s](%s)", id, docFor[id])
+		if i != len(ids)-1 {
 			fmt.Fprintf(&b, " · ")
 		}
 	}

@@ -48,6 +48,9 @@ scanner can prove, such as governance or physical controls).
 - The technical-check to regulation crosswalk: `docs/COMPLIANCE-CROSSWALK.md`.
 - The profiles are embedded YAML in `internal/compliance/profiles/`: adding a
   framework is a data change, reviewed like code.
+- Boundary: `Sift pentest --compliance` is a separate, report-level mapping
+  (`pci-dss`, `soc2`, `iso27001`) rendered into the pentest HTML/JSON report;
+  it is not the signed ss-cert/v6 matrix described here.
 
 Example:
 

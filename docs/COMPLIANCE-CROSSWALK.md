@@ -6,7 +6,7 @@ Do not edit by hand: the drift test fails when this file no longer matches the c
 Each row is a technical check Sift can emit; the cells are the control ids of
 each regulatory profile that map to it (`-` = no control of that profile maps).
 A control can be listed under several rows. Per-profile documents:
-[cbu-uz](#cbu-uz) · [dora](#dora) · [iso27001](#iso27001) · [owasp-api-top10](#owasp-api-top10) · [pci-dss](#pci-dss) · [swift-csp](#swift-csp)
+[cbu-uz](CBU-UZ-MAPPING.md) · [dora](DORA-MAPPING.md) · [iso27001](ISO27001-MAPPING.md) · [owasp-api-top10](OWASP-API-TOP10-MAPPING.md) · [pci-dss](PCI-DSS-4.0-MAPPING.md) · [swift-csp](SWIFT-CSP-MAPPING.md)
 
 ## By finding ID family
 
