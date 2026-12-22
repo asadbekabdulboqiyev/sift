@@ -106,6 +106,19 @@ struct {
 } stats SEC(".maps");
 
 static __always_inline __u16 bswap16(__u16 v) { return (__u16)((v >> 8) | (v << 8)); }
+static __always_inline __u32 bswap32(__u32 v) { return __builtin_bswap32(v); }
+
+/* Userspace keys the maps with the address as a big-endian integer
+   (shield.IPv4Key), and the Ethernet type is stored network-order, so both
+   are converted from the packet's byte order to host order here. On a
+   big-endian host the macros are no-ops. */
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#define NTOHS(v) bswap16(v)
+#define NTOHL(v) bswap32(v)
+#else
+#define NTOHS(v) (v)
+#define NTOHL(v) (v)
+#endif
 
 static __always_inline void bump(__u32 idx) {
   __u64 *v = bpf_map_lookup_elem(&stats, &idx);
@@ -122,7 +135,7 @@ int xdp_shield(struct xdp_md *ctx) {
   if ((void *)(eth + 1) > data_end) {
     return XDP_PASS;
   }
-  if (eth->h_proto != bswap16(ETH_P_IP)) {
+  if (eth->h_proto != NTOHS(ETH_P_IP)) {
     return XDP_PASS;
   }
   struct iphdr *ip = (void *)(eth + 1);
@@ -135,7 +148,7 @@ int xdp_shield(struct xdp_md *ctx) {
     return XDP_PASS;
   }
 
-  __u32 src = ip->saddr;
+  __u32 src = NTOHL(ip->saddr);
   __u64 now = bpf_ktime_get_ns();
 
   /* 1. Pinned blocklist, with self-expiry. */

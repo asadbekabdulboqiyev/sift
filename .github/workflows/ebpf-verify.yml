@@ -48,6 +48,11 @@ jobs:
         if: always()
         with:
           name: ebpf-verification-proof
-          path: ebpf-verification-proof.json
+          # The rebuilt objects travel with the proof: a macOS clang cannot
+          # target BPF, so the checked-in .o files are refreshed from here.
+          path: |
+            ebpf-verification-proof.json
+            internal/xray/ebpf/bpf/xray.o
+            internal/xray/ebpf/bpf/xdp_shield.o
           if-no-files-found: warn
           retention-days: 30
