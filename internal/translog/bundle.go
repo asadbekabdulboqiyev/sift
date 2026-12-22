@@ -35,7 +35,9 @@ type Bundle struct {
 func (l *Log) Bundle(index int64, head *TreeHead, cosig *Cosignature) (Bundle, error) {
 	l.mu.Lock()
 	n := len(l.leaves)
-	if index < 0 || int(index) >= n {
+	// Compare in int64: int(index) on a 32-bit platform truncates a large
+	// index and could pass this check, then panic on the slice below.
+	if index < 0 || index >= int64(n) {
 		l.mu.Unlock()
 		return Bundle{}, ErrBadIndex
 	}

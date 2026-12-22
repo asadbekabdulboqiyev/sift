@@ -9,6 +9,12 @@ a promise of future work.
 
 ### Fixed
 
+- **CodeQL triage fixes** (`translog`, `shared`, `dashboard`, `cmd`): tree
+  indices are bounds-checked in int64 before narrowing (a 32-bit platform
+  could truncate them and panic), untrusted text is escaped with
+  `shared.LogSafe` before it reaches a terminal or a log line, and two
+  redundant statements were removed. The full 57-finding triage is in
+  `docs/SECURITY-AUDIT.md`; no finding was exploitable.
 - **A crafted `/ByteRange` no longer panics the PDF signature check**
   (`internal/certificate`): the bounds check summed two file-controlled ints,
   which could overflow and let an impossible range reach `make()`. The check

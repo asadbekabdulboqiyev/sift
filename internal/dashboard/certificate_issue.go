@@ -33,6 +33,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/quorum"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
+	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
@@ -210,7 +211,7 @@ func (s *Server) handleCertificateIssue(w http.ResponseWriter, r *http.Request) 
 	tr := s.transparencyConfig()
 	anchorIdx := int64(-1)
 	if payload, perr := certificate.SignedPayload(cert); perr != nil {
-		log.Printf("dashboard: certificate payload: %v", perr)
+		log.Printf("dashboard: certificate payload: %s", shared.LogSafe(perr.Error()))
 	} else if idx, _, did, aerr := tr.Anchor("certificate", cert.CertificateID, payload); aerr != nil {
 		log.Printf("dashboard: anchor certificate: %v", aerr)
 	} else if did {
@@ -516,7 +517,7 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 	revoked := revStatus.Revoked
 	revocationReason := revStatus.Reason
 	if revStatus.ProofError != "" && !revStatus.ProofVerified {
-		log.Printf("dashboard: revocation proof ignored: %s", revStatus.ProofError)
+		log.Printf("dashboard: revocation proof ignored: %s", shared.LogSafe(revStatus.ProofError))
 	}
 
 	resp := map[string]interface{}{
@@ -558,7 +559,7 @@ func (s *Server) handleCertificateVerify(w http.ResponseWriter, r *http.Request)
 	} else if cert.Transparency != nil {
 		st = transparency.Status{Present: true, Anchored: true, Index: cert.Transparency.LeafIndex, TreeSize: cert.Transparency.TreeHead.TreeSize}
 		if berr := translog.VerifyBundle(*cert.Transparency, payload, nil, nil, false); berr != nil {
-			log.Printf("dashboard: embedded bundle: %v", berr)
+			log.Printf("dashboard: embedded bundle: %s", shared.LogSafe(berr.Error()))
 		} else {
 			st.Verified = true
 		}
@@ -673,7 +674,7 @@ func (s *Server) handleCertificateRevoke(w http.ResponseWriter, r *http.Request)
 	signed := false
 	revokedAt := certStoreRevocationSnapshot(req.CertificateID).RevokedAt
 	if kp, found := loadDashboardSigningKeyForPublicHex(cert.PublicKey); !found {
-		log.Printf("dashboard: revocation not signed: no current or archived issuer key for certificate %s", req.CertificateID)
+		log.Printf("dashboard: revocation not signed: no current or archived issuer key for certificate %s", shared.LogSafe(req.CertificateID))
 	} else if payload, perr := certificate.SignedPayload(&cert); perr != nil {
 		log.Printf("dashboard: revocation payload: %v", perr)
 	} else if stmt, serr := revocation.Sign(kp, "certificate", req.CertificateID, payload, req.Reason, time.Now()); serr != nil {

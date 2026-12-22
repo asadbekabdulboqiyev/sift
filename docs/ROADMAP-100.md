@@ -21,7 +21,10 @@ external engagement) with its acceptance criterion.
 
 - [x] **2.1** Run the Trail of Bits semgrep ruleset (`tob-semgrep`) and triage
       every finding into `docs/SECURITY-AUDIT.md`.
-- [ ] **2.2** Run CodeQL (Go) and triage likewise. *(blocked: CodeQL CLI is not installed here)*
+- [x] **2.2** Run CodeQL (Go) and triage likewise. Done 2026-12-22 with
+      CodeQL 2.27.7 + `codeql/go-queries` 1.6.16, `security-and-quality`
+      (57 findings, all triaged in `docs/SECURITY-AUDIT.md`; the CI workflow
+      at `.github/workflows/codeql.yml` runs it when the repository is public).
 - [x] **2.3** Crypto review checklist: canonical encodings, constant-time
       comparisons, Merkle domain separation, proof depth bounds, key handling.
 - [x] **2.4** Update `THREAT_MODEL.md` with what the audit changed.

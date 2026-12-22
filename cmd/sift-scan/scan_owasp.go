@@ -420,10 +420,10 @@ func printProbeFindings(vulns []scanner.Vulnerability, verbose bool) {
 		fmt.Printf("    %s [%s] %s\n", icon, strings.ToUpper(v.Severity), v.Title)
 		fmt.Printf("       id: %s category: %s\n", v.ID, v.Category)
 		if v.URL != "" {
-			fmt.Printf("       url: %s\n", v.URL)
+			fmt.Printf("       url: %s\n", shared.LogSafe(v.URL))
 		}
 		if v.Parameter != "" {
-			fmt.Printf("       parameter: %s\n", v.Parameter)
+			fmt.Printf("       parameter: %s\n", shared.LogSafe(v.Parameter))
 		}
 		if verbose {
 			if v.Evidence != "" {

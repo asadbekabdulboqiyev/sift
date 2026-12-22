@@ -9,9 +9,12 @@ package dashboard
 // trail.
 
 import (
+	"fmt"
 	"log"
 	"net/http"
 	"runtime/debug"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 )
 
 // recoverMiddleware contains a panicking handler.
@@ -24,7 +27,7 @@ func recoverMiddleware(next http.Handler) http.Handler {
 			}
 			// Sanitized: the URL path only (no query, which can carry tokens),
 			// no headers, no body. The stack is code locations, not data.
-			log.Printf("dashboard: panic serving %s %s: %v\n%s", r.Method, r.URL.Path, rec, debug.Stack())
+			log.Printf("dashboard: panic serving %s %s: %s\n%s", shared.LogSafe(r.Method), shared.LogSafe(r.URL.Path), shared.LogSafe(fmt.Sprint(rec)), debug.Stack())
 			http.Error(w, "internal error", http.StatusInternalServerError)
 		}()
 		next.ServeHTTP(w, r)

@@ -327,9 +327,9 @@ func buildConfidenceAssessment(rep report.Report, durationSec, rps, errPct, mode
 		uncertainties = append(uncertainties, fmt.Sprintf("Elevated error rate (%.2f%%) indicates degraded/unstable measurement conditions", errPct))
 	} else if errPct >= 1 {
 		dqScore -= 10
-		if dqStatus == DataQualityOK {
-			dqStatus = DataQualityWarn
-		}
+		// dqStatus is still DataQualityOK here: the branch above is its only
+		// other writer and the two conditions are exclusive.
+		dqStatus = DataQualityWarn
 	}
 	if rep.TotalErrors == rep.TotalRequests && rep.TotalRequests > 0 {
 		dqScore = 10

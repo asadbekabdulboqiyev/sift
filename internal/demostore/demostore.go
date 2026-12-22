@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 )
 
 // DefaultURL is where the bundled VoltStore demo listens by default
@@ -309,7 +311,7 @@ type prefixedLineWriter struct {
 func (w *prefixedLineWriter) Write(p []byte) (int, error) {
 	for _, line := range strings.Split(strings.TrimSuffix(string(p), "\n"), "\n") {
 		if text := strings.TrimSpace(line); text != "" {
-			w.logger.Printf("%s%s", w.prefix, text)
+			w.logger.Printf("%s%s", w.prefix, shared.LogSafe(text))
 		}
 	}
 	return len(p), nil

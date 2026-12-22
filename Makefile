@@ -69,6 +69,7 @@ lint: vet ## go vet + gofmt formatting check (fails on any unformatted file)
 		exit 1; \
 	fi
 	@echo "gofmt: all files formatted"
+	bash scripts/check-quarantine.sh
 
 .PHONY: ebpf
 ebpf: ## Rebuild the eBPF probe object (needs LLVM clang with the BPF target)
@@ -175,6 +176,10 @@ verify: ## Full local gate: build, vet, gofmt, lint, tests, linux build, gosec r
 	trap 'rm -f "$$tmp"' EXIT; \
 	$(GOSEC) -quiet -no-fail -fmt sarif -out "$$tmp" ./... >/dev/null 2>&1 || true; \
 	bash scripts/gosec-ratchet.sh "$$tmp"
+
+.PHONY: quarantine-check
+quarantine-check: ## Validate the flaky-test quarantine list
+	bash scripts/check-quarantine.sh
 
 .PHONY: clean
 clean: ## Remove bin/ and reports/

@@ -214,6 +214,49 @@ that distroless has no wget):
 
 **Verdict: test fixture.**
 
+## Run 2026-12-22 - CodeQL (roadmap 2.2)
+
+| | |
+|---|---|
+| Tool | CodeQL CLI 2.27.7, `codeql/go-queries` 1.6.16 |
+| Target | the whole Go module at `7ed46f7` |
+| Mode | `database create --language=go --build-mode=manual --command="go build ./..."` |
+| Queries | `security-and-quality` |
+| Raw findings | 57 (15 distinct rules) |
+| Fixed | 20 (16 log-injection sites, 2 integer conversions, 1 dead assignment, 1 redundant condition) |
+| Accepted / false positive | 37 |
+| Exploitable | 0 |
+
+Reproduce:
+
+```bash
+brew install codeql
+codeql pack download codeql/go-queries
+codeql database create /tmp/codeql-db --language=go --build-mode=manual --command="go build ./..." --overwrite
+codeql database analyze /tmp/codeql-db codeql/go-queries:codeql-suites/go-security-and-quality.qls \
+  --format=sarif-latest --output=/tmp/codeql.sarif --threads=4
+```
+
+### Verdicts
+
+| Rule | # | Verdict |
+|---|---|---|
+| go/log-injection | 16 | **Fixed**: untrusted values pass through `shared.LogSafe` (control characters escaped) at every site - CLI output of crawled/scanner data and dashboard logs of request paths, errors and certificate ids. |
+| go/incorrect-integer-conversion | 8 | **Fixed**: `int(index)`/`int(oldSize)` compared against a slice length can truncate on a 32-bit platform and let a huge value reach the slice; both bounds checks now compare in int64 first (`internal/translog`). |
+| go/useless-assignment-to-local | 1 | **Fixed**: a dead `tr = &http.Transport{}` before the fail-closed return (`cmd/sift/cmd_pentest.go`). |
+| go/comparison-of-identical-expressions | 1 | **Fixed**: `dqStatus == DataQualityOK` was always true in its branch (the only other writer is the mutually exclusive `errPct >= 5` branch); simplified (`internal/twin/model_fit.go`). |
+| go/request-forgery | 6 | By design: this is a scanner that sends requests to the operator-supplied, explicitly authorized target. Redirects and dials are constrained by `internal/authz` and the per-target dial control. |
+| go/insecure-tls | 3 | By design: probing a target's TLS versions is the product. The insecure versions are what is being detected, not the client's own transport. |
+| go/disabled-certificate-check | 3 | By design: scanning arbitrary customer certificates requires accepting them; no secret or trust decision rides on the target's certificate. |
+| go/xml/xpath-injection | 3 | By design: the template engine evaluates operator-authored templates (XPath is part of the template language), not untrusted third-party input. |
+| go/uncontrolled-allocation-size | 9 | Accepted: each allocation is bounded by a configured budget (crawl batch), a clamped model input (`internal/twin`) or the size of the input already held in memory. No attacker-chosen unbounded size. |
+| go/allocation-size-overflow | 2 | Accepted: reaching an int overflow needs an input near the address-space limit, which cannot be read into memory; the added constant is small. |
+| go/weak-sensitive-data-hashing | 1 | False positive: `saas.HashAPIKey` hashes a 256-bit random API key (SHA-256 is correct for high-entropy secrets), not a password. |
+| go/cookie-secure-not-set | 1 | False positive: `Secure` defaults to true and is set; CodeQL does not follow the pointer option (`internal/verigate`). |
+| go/incomplete-url-scheme-check | 1 | False positive: any non-matching scheme (`data:`, `vbscript:`) produces a URL whose host fails `sameHost`, so it is rejected anyway (`internal/adversary`). |
+| go/path-injection | 1 | False positive: tenant and id are strictly validated (`[A-Za-z0-9._-]{1,128}`, `.`/`..` rejected) before the join (`internal/quorum`). |
+| go/reflected-xss | 1 | False positive: the sink is `statusRecorder.Write`, a pass-through wrapper in `internal/otel`; it does not create markup. |
+
 ## What this run does not cover
 
 - No Semgrep Pro license here: the OSS engine cannot track data flow across

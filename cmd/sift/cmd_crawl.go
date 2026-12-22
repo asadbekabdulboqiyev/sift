@@ -12,6 +12,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/cliux"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner"
+	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 )
 
 // cmd_crawl.go implements `Sift crawl`: the CLI face of the dashboard's
@@ -122,7 +123,7 @@ func cmdCrawl() {
 		fmt.Printf("  note:      %s\n", note)
 	}
 	for _, ep := range result.Endpoints {
-		fmt.Printf("  - %s %s", ep.Method, ep.URL)
+		fmt.Printf("  - %s %s", ep.Method, shared.LogSafe(ep.URL))
 		if len(ep.Params) > 0 {
 			fmt.Printf(" (%s)", strings.Join(ep.Params, ", "))
 		}

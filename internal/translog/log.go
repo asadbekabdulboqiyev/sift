@@ -439,7 +439,9 @@ func (l *Log) InclusionProof(index int64) (Proof, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	n := len(l.leaves)
-	if index < 0 || int(index) >= n {
+	// Compare in int64: int(index) on a 32-bit platform truncates a large
+	// index and could pass this check, then panic on the slice below.
+	if index < 0 || index >= int64(n) {
 		return Proof{}, ErrBadIndex
 	}
 	path := inclusionPath(int(index), n, l.leaves)
@@ -462,7 +464,9 @@ func (l *Log) ConsistencyProof(oldSize int64) (Consistency, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	n := len(l.leaves)
-	if oldSize < 0 || int(oldSize) > n {
+	// Same int64 comparison as InclusionProof: int(oldSize) can truncate on a
+	// 32-bit platform and let a huge size reach the slice below.
+	if oldSize < 0 || oldSize > int64(n) {
 		return Consistency{}, ErrBadSize
 	}
 	proof := consistencyPath(int(oldSize), n, l.leaves)

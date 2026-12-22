@@ -23,6 +23,8 @@ import (
 	"log"
 	"net/http"
 	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 )
 
 // maxAuthBody bounds a login request body.
@@ -59,7 +61,7 @@ func (s *Server) handleAuthLDAP(w http.ResponseWriter, r *http.Request) {
 	}
 	token, roles, expires, err := a.AuthenticateLDAP(r.Context(), req.Username, req.Password)
 	if err != nil {
-		log.Printf("dashboard: LDAP login failed: %v", err)
+		log.Printf("dashboard: LDAP login failed: %s", shared.LogSafe(err.Error()))
 		http.Error(w, "authentication failed", http.StatusUnauthorized)
 		return
 	}

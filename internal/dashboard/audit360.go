@@ -19,6 +19,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/audit360"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/revocation"
+	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 	"github.com/asadbekabdulboqiyev/sift/internal/translog"
 	"github.com/asadbekabdulboqiyev/sift/internal/transparency"
 )
@@ -377,7 +378,7 @@ func (s *Server) handleAudit360Verify(w http.ResponseWriter, r *http.Request) {
 	revoked := revStatus.Revoked
 	revocationReason := revStatus.Reason
 	if revStatus.ProofError != "" && !revStatus.ProofVerified {
-		log.Printf("dashboard: audit360 revocation proof ignored: %s", revStatus.ProofError)
+		log.Printf("dashboard: audit360 revocation proof ignored: %s", shared.LogSafe(revStatus.ProofError))
 	}
 	_ = check
 

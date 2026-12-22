@@ -20,6 +20,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/cliux"
 	"github.com/asadbekabdulboqiyev/sift/internal/logicfuzz"
+	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 )
 
 func cmdFuzzLogic() {
@@ -131,7 +132,7 @@ func cmdFuzzLogic() {
 	fmt.Printf("  requests:  %d\n", result.Requests)
 	fmt.Printf("  findings:  %d\n", len(result.Findings))
 	for _, skip := range result.Skipped {
-		fmt.Printf("  skipped:   %s\n", skip)
+		fmt.Printf("  skipped:   %s\n", shared.LogSafe(skip))
 	}
 	for _, f := range result.Findings {
 		fmt.Printf("  - [%s] %s (%s) %s\n     %s\n", strings.ToUpper(f.Severity), f.Title, f.CWE, f.Location, f.Evidence)

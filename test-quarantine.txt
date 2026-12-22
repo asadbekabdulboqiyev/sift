@@ -1,0 +1,10 @@
+# Quarantined tests - see docs/FLAKY-TESTS.md
+#
+# Format, one entry per line (no '|' inside a field):
+#   package|TestName|owner|expires(YYYY-MM-DD)|issue|reason
+#
+# The test must also start with: t.Skip("quarantined: <reason>")
+# An entry is valid at most 30 days; scripts/check-quarantine.sh enforces it.
+#
+# Example:
+#   ./internal/engine|TestDialTimeout|@maintainer|2027-01-05|#123|flakes under -race on macOS

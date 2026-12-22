@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
+	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 )
 
 // cmdKeygen implements: Sift keygen --out <file>
@@ -336,13 +337,13 @@ func emitVerifyJSON(res attest.VerifyResult, bundlePath, samplesPath string, sta
 }
 
 func printVerifyHuman(res attest.VerifyResult, bundlePath, samplesPath string, stats attest.SampleLoadStats) {
-	fmt.Printf("verify %s\n", bundlePath)
+	fmt.Printf("verify %s\n", shared.LogSafe(bundlePath))
 	fmt.Printf("  format:        %s\n", res.Format)
 	if res.BundleDigest != "" {
 		fmt.Printf("  bundle digest: %s\n", res.BundleDigest)
 	}
 	if line := issuerSummaryLine(res); line != "" {
-		fmt.Printf("  issuer:        %s\n", line)
+		fmt.Printf("  issuer:        %s\n", shared.LogSafe(line))
 	}
 	if res.SamplesAbsent {
 		fmt.Printf("  sidecar:       (absent: signature and internal consistency only)\n")
@@ -375,11 +376,11 @@ func printVerifyHuman(res attest.VerifyResult, bundlePath, samplesPath string, s
 	} else {
 		fmt.Printf("FAIL — bundle is not valid. %d of %d checks failed.\n", res.Summary.ChecksFailed, res.Summary.ChecksRun)
 		for _, line := range res.ErrorLines() {
-			fmt.Printf("  - %s\n", line)
+			fmt.Printf("  - %s\n", shared.LogSafe(line))
 		}
 	}
 	for _, w := range res.Warnings {
-		fmt.Printf("  warning: %s\n", w)
+		fmt.Printf("  warning: %s\n", shared.LogSafe(w))
 	}
 }
 
