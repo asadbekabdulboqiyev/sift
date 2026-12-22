@@ -56,6 +56,16 @@ a promise of future work.
 
 ### Fixed
 
+- **The Trust Portal now verifies current Sift evidence end to end**
+  (`web/trust-portal`, deployed at `docs/verify/index.html`): sealed PDFs were
+  rejected ("no VPMP attestation") because the extractor only knew VPMP
+  bundles - it now reads the ss-cert `/SiftEvidence` envelope, and the
+  verdict states that the printed page text is not re-checked in the browser
+  (the Go verifier does that). ss-cert/v7 selective-disclosure proofs are
+  accepted on the file and paste paths, and v6 certificates get the same
+  seal-template and embedded-certificate checks as v5, matching Go's
+  `verifyV6`. The service worker now serves the shell network-first, so a
+  deploy is visible on the next visit instead of showing yesterday's verifier.
 - **The XDP blocklist compared the source address in the wrong byte order**
   (`internal/xray/ebpf/bpf/xdp_shield.c`): userspace keys the map with a
   big-endian integer while the kernel read the raw header field, which is

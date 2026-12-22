@@ -2364,7 +2364,11 @@ export async function verifyCertificate(cert) {
         pass('document-render', 'the stored page re-renders to the signed document');
       }
     }
-    if (cert.version === V5) {
+    // v6 seals its template too: Go checks seal_template_sha256 and the
+    // embedded certificate for both v5 (verifyV5) and v6 (verifyV6), so the
+    // browser must not skip them for v6 just because the v6 page layout is not
+    // ported.
+    if (cert.version === V5 || cert.version === V6) {
       const tmpl = storedHtml.trim() ? sealTemplate(storedHtml, cert.signature, cert.certificate_id) : null;
       if (tmpl === null) {
         fail('seal-template', 'a v5 certificate must carry its rendered document');

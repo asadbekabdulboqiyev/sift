@@ -7,6 +7,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { utf8 } from '../verifier/vpmp.mjs';
 import {
@@ -34,6 +37,7 @@ import {
 } from './issuer.mjs';
 import { REVOCATION_VERSION, artifactDigest, revocationMatches } from './revocation.mjs';
 import { extractFromPdf, extractFromSiftEvidencePdf, pdfPageBindingNote } from './core.mjs';
+import { verifyCertificate } from './certificate.mjs';
 
 /* ------------------- independent RFC 6962 reference ---------------------- */
 
@@ -309,4 +313,35 @@ test('battery: the PDF page-binding note states what was not checked', () => {
   assert.match(note, /Sift certificate cert\.pdf/);
   assert.match(pdfPageBindingNote(''), /no sealed rendering digest/);
   assert.match(pdfPageBindingNote('not-a-digest'), /no sealed rendering digest/);
+});
+
+test('battery: v6 seals its template and embedded certificate like Go', async () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const c = JSON.parse(readFileSync(join(here, 'sample', 'certificates', 'v6-institutional.json'), 'utf8'));
+
+  const r = await verifyCertificate(c);
+  assert.equal(r.valid, true, JSON.stringify(r.errors));
+  const names = r.checks.map((x) => x.name);
+  assert.ok(names.includes('seal-template'), names.join(','));
+  assert.ok(names.includes('seal-payload'), names.join(','));
+  assert.ok(names.includes('institutional'), names.join(','));
+  assert.ok(names.includes('merkle-root'), names.join(','));
+
+  // An edit inside the seal's displayed text breaks the signed template hash.
+  const edited = { ...c, html: c.html.replace('tamper-evident', 'tamper-EVIDENT') };
+  assert.notEqual(edited.html, c.html);
+  const er = await verifyCertificate(edited);
+  assert.equal(er.valid, false);
+  assert.ok(er.errors.some((e) => e.name === 'seal-template'), JSON.stringify(er.errors));
+
+  // Rewriting the embedded certificate (normalized out of the template hash)
+  // is caught by the separate payload binding.
+  const block = /<script[^>]*id="sift-certificate"[^>]*>([\s\S]*?)<\/script>/.exec(c.html);
+  assert.ok(block, 'the v6 fixture has no embedded certificate');
+  const inner = JSON.parse(Buffer.from(block[1].trim(), 'base64').toString('utf8'));
+  inner.assessment.target = 'https://evil.example/';
+  const forgedHtml = c.html.replace(block[1], Buffer.from(JSON.stringify(inner)).toString('base64'));
+  const fr = await verifyCertificate({ ...c, html: forgedHtml });
+  assert.equal(fr.valid, false);
+  assert.ok(fr.errors.some((e) => e.name === 'seal-payload'), JSON.stringify(fr.errors));
 });

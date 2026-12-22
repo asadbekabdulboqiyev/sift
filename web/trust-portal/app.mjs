@@ -1585,6 +1585,10 @@ async function handlePayload(text) {
   }
   try {
     const v = JSON.parse(text);
+    if (v && typeof v === 'object' && String(v.format || '') === REDACTED_FORMAT) {
+      await handleRedacted(v);
+      return;
+    }
     if (looksLikeCertificate(v)) {
       await handleCertificate(v);
       return;
