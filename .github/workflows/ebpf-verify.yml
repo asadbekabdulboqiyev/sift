@@ -1,0 +1,53 @@
+name: eBPF verify
+
+# Roadmap 1.2/1.4: the kernel harness needs a real Linux kernel with BPF
+# privileges. A macOS workstation has neither a Linux host nor (usually) a
+# Docker daemon, so the GitHub-hosted Ubuntu runner is the testbed: it runs
+# scripts/verify-ebpf-linux.sh and uploads the JSON proof (roadmap 1.3).
+#
+# The runner is a disposable VM: nothing here is trusted with secrets, the
+# job only reads the repository.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Weekly, so a runner kernel change cannot silently rot the harness.
+    - cron: "17 4 * * 3"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ebpf-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Kernel eBPF verification (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Root is needed for bpf(2) and XDP test runs (CAP_BPF/CAP_PERFMON/
+      # CAP_NET_ADMIN). PATH and HOME are passed through so the Go toolchain
+      # and its module cache stay the runner's, not root's empty ones.
+      - name: Load the probes into the runner kernel
+        run: |
+          sudo env "PATH=$PATH" "HOME=$HOME" bash -c '
+            ulimit -l unlimited || true
+            bash scripts/verify-ebpf-linux.sh ebpf-verification-proof.json
+          '
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: ebpf-verification-proof
+          path: ebpf-verification-proof.json
+          if-no-files-found: warn
+          retention-days: 30
