@@ -9,6 +9,14 @@ a promise of future work.
 
 ### Added
 
+- **CycloneDX SBOM on releases** (`.goreleaser.yaml`, `scripts/release-local.sh`):
+  releases now attach a CycloneDX document next to the SPDX ones, signed with
+  the same cosign key as every other SBOM - the remaining half of roadmap 5.3.
+  In CI it is one document for the source archive rather than one per archive:
+  doubling the per-archive SBOM/signature uploads is what used to trip
+  GitHub's secondary rate limit (see the note in `.goreleaser.yaml`); the
+  local fallback script converts and signs CycloneDX for every archive.
+
 - **Global compliance profiles** (`internal/compliance`): the registry is now
   data-driven - each framework is an embedded YAML file under
   `internal/compliance/profiles/` instead of Go literals, so adding a standard

@@ -7,6 +7,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -131,6 +132,25 @@ func render(profileID string) (string, error) {
 // never drift from the YAML registry.
 const crosswalkFile = "docs/COMPLIANCE-CROSSWALK.md"
 
+// evidenceIndexFile is embedded by internal/compliance: profile id -> the Go
+// tests that prove its mapping. `Sift certificate --v6 --evidence-index`
+// emits it next to each signed control row, so a reader can see both what ran
+// and the test behind the mapping.
+const evidenceIndexFile = "internal/compliance/evidence_index.json"
+
+func renderEvidenceIndex() string {
+	idx := map[string][]string{}
+	for _, id := range compliance.Supported() {
+		idx[id] = testNames(id)
+	}
+	raw, err := json.MarshalIndent(idx, "", "  ")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "compliance-docs: evidence index:", err)
+		os.Exit(1)
+	}
+	return string(raw) + "\n"
+}
+
 func renderCrosswalk() string {
 	ids := compliance.Supported()
 	byPrefix := map[string]map[string][]string{}
@@ -243,18 +263,23 @@ func main() {
 		fmt.Println("wrote", t.file)
 	}
 	cw := renderCrosswalk()
-	if check {
-		old, err := os.ReadFile(crosswalkFile) // #nosec G304 -- fixed docs path
-		if err != nil || string(old) != cw {
-			fmt.Fprintf(os.Stderr, "compliance-docs: %s is stale (run go run scripts/compliance-docs-tool.go)\n", crosswalkFile)
-			stale++
+	emit := func(file, content string) {
+		if check {
+			old, err := os.ReadFile(file) // #nosec G304 -- fixed generated paths
+			if err != nil || string(old) != content {
+				fmt.Fprintf(os.Stderr, "compliance-docs: %s is stale (run go run scripts/compliance-docs-tool.go)\n", file)
+				stale++
+			}
+			return
 		}
-	} else if err := os.WriteFile(crosswalkFile, []byte(cw), 0o644); err != nil { // #nosec G306 -- documentation
-		fmt.Fprintln(os.Stderr, "compliance-docs:", err)
-		os.Exit(1)
-	} else {
-		fmt.Println("wrote", crosswalkFile)
+		if err := os.WriteFile(file, []byte(content), 0o644); err != nil { // #nosec G306 -- documentation and generated data
+			fmt.Fprintln(os.Stderr, "compliance-docs:", err)
+			os.Exit(1)
+		}
+		fmt.Println("wrote", file)
 	}
+	emit(crosswalkFile, cw)
+	emit(evidenceIndexFile, renderEvidenceIndex())
 	if stale > 0 {
 		os.Exit(1)
 	}

@@ -78,10 +78,10 @@ external engagement) with its acceptance criterion.
 - [x] **5.2** Flaky-test policy and a quarantine list checked by CI
       (`docs/FLAKY-TESTS.md`, `test-quarantine.txt`,
       `scripts/check-quarantine.sh` in `make verify`).
-- [ ] **5.3** SBOM (CycloneDX) + signed release artifacts attached to tags.
-      *Partial:* signed SBOMs (SPDX), cosign signatures and provenance
-      attestations are attached to every release; the CycloneDX form is not
-      emitted yet.
+- [x] **5.3** SBOM (CycloneDX) + signed release artifacts attached to tags.
+      Every release attaches signed SBOMs (SPDX per archive, CycloneDX for the
+      source archive), cosign signatures and provenance attestations;
+      `scripts/release-local.sh` emits and signs CycloneDX per archive too.
 
 ## Stream 6 - Runtime validation (+1)
 

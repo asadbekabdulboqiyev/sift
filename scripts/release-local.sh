@@ -6,7 +6,8 @@
 # Steps:
 #   1. goreleaser build --snapshot --clean  (already done)
 #   2. Create archives (tar.gz / zip) with LICENSE + NOTICE + README
-#   3. Generate SPDX SBOMs with syft for every archive
+#   3. Generate SBOMs with syft: SPDX for every archive, CycloneDX converted
+#      from each SPDX document
 #   4. checksums.txt (sha256)
 #   5. Sign checksums.txt and every SBOM with cosign (bundle format)
 #   6. Create GitHub release via gh and upload all assets
@@ -74,7 +75,7 @@ echo "     $(ls "$ASSETS" | wc -l) archives created"
 
 # ── 3. SBOMs ───────────────────────────────────────────────────────────────
 
-echo "==> Generating SBOMs (syft, SPDX)"
+echo "==> Generating SBOMs (syft: SPDX per archive, CycloneDX from each)"
 for f in "$ASSETS"/*; do
   base="$(basename "$f")"
   sbom="${f}.sbom.spdx.json"
@@ -82,8 +83,12 @@ for f in "$ASSETS"/*; do
     echo "     WARN: syft failed for $base, skipping SBOM" >&2
     continue
   }
+  # CycloneDX (roadmap 5.3) is converted from the SPDX document, so both
+  # describe exactly the same inventory.
+  syft convert "$sbom" -o cyclonedx-json="${f}.sbom.cdx.json" >/dev/null 2>&1 || \
+    echo "     WARN: syft convert failed for $base, skipping CycloneDX" >&2
 done
-echo "     $(ls "$ASSETS"/*.sbom.spdx.json 2>/dev/null | wc -l) SBOMs generated"
+echo "     $(ls "$ASSETS"/*.sbom.spdx.json 2>/dev/null | wc -l) SPDX + $(ls "$ASSETS"/*.sbom.cdx.json 2>/dev/null | wc -l) CycloneDX SBOMs generated"
 
 # ── 4. Checksums ───────────────────────────────────────────────────────────
 
@@ -113,7 +118,7 @@ cosign sign-blob \
   --yes "${ASSETS}/checksums.txt" >/dev/null 2>&1
 
 # Sign every SBOM
-for sbom in "$ASSETS"/*.sbom.spdx.json; do
+for sbom in "$ASSETS"/*.sbom.spdx.json "$ASSETS"/*.sbom.cdx.json; do
   [[ -f "$sbom" ]] || continue
   cosign sign-blob \
     --key "$PRIVATE_KEY" \
@@ -121,7 +126,7 @@ for sbom in "$ASSETS"/*.sbom.spdx.json; do
     --yes "$sbom" >/dev/null 2>&1
 done
 
-echo "     checksums.txt + $(ls "$ASSETS"/*.sbom.spdx.json 2>/dev/null | wc -l) SBOMs signed"
+echo "     checksums.txt + $(ls "$ASSETS"/*.sbom.*.json 2>/dev/null | wc -l) SBOMs signed"
 
 # ── 6. Verify signatures ───────────────────────────────────────────────────
 
@@ -134,7 +139,7 @@ cosign verify-blob \
 }
 
 ok=0; total=0
-for sbom in "$ASSETS"/*.sbom.spdx.json; do
+for sbom in "$ASSETS"/*.sbom.spdx.json "$ASSETS"/*.sbom.cdx.json; do
   [[ -f "$sbom" ]] || continue
   total=$((total + 1))
   if cosign verify-blob \
@@ -162,6 +167,7 @@ Assets:
   - checksums.txt + .bundle  — signed checksum file (cosign bundle v0.3)
   - <archive>.tar.gz|zip       — release binaries (darwin/linux/windows, amd64/arm64)
   - <archive>.sbom.spdx.json + .bundle — SPDX SBOM per archive (cosign bundle v0.3)
+  - <archive>.sbom.cdx.json + .bundle  — CycloneDX SBOM per archive (cosign bundle v0.3)
 
 Verify:
   cosign verify-blob --key sift-release.pub \\
@@ -173,6 +179,8 @@ Verify:
   "$ASSETS"/*.zip \
   "$ASSETS"/*.sbom.spdx.json \
   "$ASSETS"/*.sbom.spdx.json.bundle \
+  "$ASSETS"/*.sbom.cdx.json \
+  "$ASSETS"/*.sbom.cdx.json.bundle \
   2>&1 | tail -n 5
 
 echo "==> Release complete"

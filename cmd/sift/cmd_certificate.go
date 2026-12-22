@@ -87,6 +87,7 @@ func cmdCertificate() {
 		issuerKeyPath  string
 		requireValid   bool
 		signerRef      string
+		evidenceIndex  string
 	)
 
 	fs := flag.NewFlagSet("certificate", flag.ContinueOnError)
@@ -127,6 +128,7 @@ func cmdCertificate() {
 	fs.StringVar(&issuerPath, "issuer-statement", "", "issuer statement (or chain) that must list this certificate's signing key as active")
 	fs.StringVar(&issuerKeyPath, "issuer-key", "", "pin the issuer key (hex or PEM) the statement chain must start with")
 	fs.BoolVar(&requireValid, "require-valid", false, "fail unless the certificate is inside its signed validity period (opt-in: certificates stay verifiable as evidence)")
+	fs.StringVar(&evidenceIndex, "evidence-index", "", "when issuing an ss-cert/v6 certificate, also write a machine-readable evidence index (control -> status, evidence, proving tests) to this path")
 
 	if err := fs.Parse(os.Args[2:]); err != nil {
 		if err == flag.ErrHelp {
@@ -243,7 +245,10 @@ func cmdCertificate() {
 	if (v4Layout && v5Layout) || (v6Layout && (v4Layout || v5Layout)) {
 		fatal(fmt.Errorf("--v4, --v5 and --v6 are mutually exclusive"))
 	}
-	issueCertificate(from, out, format, keyPath, signerRef, issuer, quiet, tr, bundleOut, v4Layout, v5Layout, v6Layout)
+	if evidenceIndex != "" && (v4Layout || v5Layout) {
+		fatal(fmt.Errorf("--evidence-index requires the ss-cert/v6 layout (the default, or --v6)"))
+	}
+	issueCertificate(from, out, format, keyPath, signerRef, issuer, quiet, tr, bundleOut, evidenceIndex, v4Layout, v5Layout, v6Layout)
 }
 
 // hasCertFlags reports whether the operator passed any flag at all, so a bare
@@ -322,7 +327,7 @@ func detectCertificateInput(path string) (certificateInput, error) {
 	return inputUnknown, fmt.Errorf("%s is JSON but not a file we can use — expected a pentest report (needs \"target\"), a certificate (needs \"assessment\"+\"signature\"), or an attestation bundle (needs \"format\":%q)", path, attest.FormatID)
 }
 
-func issueCertificate(from, out, format, keyPath, signerRef, issuer string, quiet bool, tr transparency.Config, bundleOut string, v4Layout, v5Layout, v6Layout bool) {
+func issueCertificate(from, out, format, keyPath, signerRef, issuer string, quiet bool, tr transparency.Config, bundleOut, evidenceIndex string, v4Layout, v5Layout, v6Layout bool) {
 	raw, err := os.ReadFile(filepath.Clean(from)) // #nosec G304 -- path is an operator-selected pentest report file
 	if err != nil {
 		fatal(fmt.Errorf("read report: %w", err))
@@ -502,6 +507,11 @@ func issueCertificate(from, out, format, keyPath, signerRef, issuer string, quie
 		fatal(fmt.Errorf("unknown --format %q (use json, html, pdf, all)", format))
 	}
 
+	if evidenceIndex != "" {
+		writeEvidenceIndex(cert, evidenceIndex)
+		written = append(written, evidenceIndex)
+	}
+
 	if quiet {
 		_, _ = fmt.Fprintln(os.Stdout, strings.Join(written, " "))
 		return
@@ -569,6 +579,10 @@ func printCertificateGuide(explain bool) {
 
   ISSUE the institutional ss-cert/v6 format:
     Sift certificate pentest.json --v6
+
+  EMIT a machine-readable evidence index for a v6 certificate:
+    Sift certificate pentest.json --v6 --evidence-index index.json
+    # per control: status, the evidence that produced it, the tests behind the mapping
 
   REDACT to a selective-disclosure ss-cert/v7 proof:
     Sift certificate redact --in cert.json --disclose grade,sla,compliance --out proof.json

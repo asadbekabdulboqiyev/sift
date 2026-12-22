@@ -200,16 +200,27 @@ checksum:
   name_template: "checksums.txt"
   algorithm: sha256
 
-# ── SBOM: SPDX for every archive ─────────────────────────────────────────────
-# One format only: shipping both SPDX and CycloneDX (plus a signature pair
-# per SBOM) pushed the release past GitHub's secondary content-creation
-# rate limit (~260 uploads per publish), which repeatedly failed the
-# publish step near the end. SPDX is the format the attest-sbom job binds;
-# CycloneDX can be regenerated from it by consumers who need it.
+# ── Source archive ───────────────────────────────────────────────────────────
+# Ships the exact tagged source next to the binaries; the CycloneDX SBOM below
+# is generated from it.
+source:
+  enabled: true
+
+# ── SBOM: SPDX per archive, one CycloneDX for the source ─────────────────────
+# Shipping both formats per archive (plus a signature pair per SBOM) pushed
+# the release past GitHub's secondary content-creation rate limit (~260
+# uploads per publish), which repeatedly failed the publish step near the
+# end. So SPDX stays per archive (it is the format the attest-sbom job
+# binds), while the CycloneDX form is emitted once, for the source archive:
+# a consumer needing CDX per binary can convert its SPDX document.
 sboms:
   - id: spdx
     artifacts: archive
     documents: ["{{ .ArtifactName }}.sbom.spdx.json"]
+  - id: cdx-source
+    artifacts: source
+    documents: ["{{ .ProjectName }}_{{ .Version }}_source.sbom.cdx.json"]
+    args: ["$artifact", "--output", "cyclonedx-json=$document"]
 
 # ── cosign keyless signatures over checksums + SBOMs ───────────────────────
 # Uses GitHub OIDC, so there is no long-lived signing key to leak.

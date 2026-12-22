@@ -57,3 +57,19 @@ Example:
 ```bash
 Sift audit https://api.bank.example --compliance-profile pci-dss,dora,owasp-api-top10
 ```
+
+## Machine-readable evidence index
+
+`Sift certificate <report>.json --v6 --evidence-index index.json` writes a
+`sift-evidence-index/v1` JSON next to the certificate: one row per signed
+control with its `status`, the `evidence` that produced it (matched findings,
+audit stages that ran) and the Go `tests` that prove the mapping. Statuses are
+copied from the signed matrix, never upgraded, so a reader sees exactly what
+ran. The test half is generated from `internal/compliance`'s test files and
+drift-checked: `go run scripts/compliance-docs-tool.go --check` fails when a
+test is renamed without regenerating the index.
+
+```bash
+# from a pentest or templates report that carries compliance rows
+Sift certificate pentest.json --v6 --evidence-index evidence-index.json
+```
