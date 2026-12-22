@@ -9,13 +9,22 @@ external engagement) with its acceptance criterion.
 
 - [x] **1.1** `docs/EBPF-TESTBED.md`: the exact Lima and privileged-Docker
       commands, kernel versions and expected output.
-- [ ] **1.2** Run `scripts/verify-ebpf-linux.sh` on Ubuntu 22.04/24.04; fix
+- [x] **1.2** Run `scripts/verify-ebpf-linux.sh` on Ubuntu 22.04/24.04; fix
       every verifier rejection it reports (object, loader or C).
       *Accept:* the harness prints `HARNESS-RESULT` with `verifier_errors: 0`,
       `xdp_blocked_drop: true`, `xdp_fresh_pass: true`.
-- [ ] **1.3** Commit the produced `ebpf-verification-proof.json` under
+      Done 2026-12-22 on the GitHub-hosted `ubuntu-latest` runner: the run
+      found that the XDP blocklist key was compared in the wrong byte order
+      (`ip->saddr` is little-endian on every deployed architecture, the
+      userspace key is big-endian), so a pinned block never matched. Fixed in
+      `xdp_shield.c` with `NTOHL`/`NTOHS`; the harness then reported
+      `verifier_errors: 0`, `xdp_blocked_drop: true`, `xdp_fresh_pass: true`.
+- [x] **1.3** Commit the produced `ebpf-verification-proof.json` under
       `docs/proofs/`. *Accept:* the JSON says `verified: true`.
-- [ ] **1.4** CI job on a privileged Linux runner that re-runs 1.2.
+      Done: `docs/proofs/ebpf-verification-proof.json` (kernel
+      7.0.0-1024-azure, x86_64, `verified: true`).
+- [x] **1.4** CI job on a privileged Linux runner that re-runs 1.2.
+      Done: `.github/workflows/ebpf-verify.yml` (on demand and weekly).
 
 ## Stream 2 - External security validation (+4)
 

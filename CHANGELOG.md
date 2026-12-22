@@ -9,6 +9,12 @@ a promise of future work.
 
 ### Added
 
+- **eBPF kernel verification workflow** (`.github/workflows/ebpf-verify.yml`):
+  a Linux runner loads both BPF objects into a real kernel, triggers the IAST
+  probes and exercises the XDP program, then uploads the JSON proof and the
+  rebuilt objects. The verified proof is committed at
+  `docs/proofs/ebpf-verification-proof.json`.
+
 - **Generated regulator mapping documents**
   (`docs/PCI-DSS-4.0-MAPPING.md`, `docs/CBU-UZ-MAPPING.md`): every control of
   each compliance profile with its evidence matchers and the tests that prove
@@ -18,6 +24,12 @@ a promise of future work.
 
 ### Fixed
 
+- **The XDP blocklist compared the source address in the wrong byte order**
+  (`internal/xray/ebpf/bpf/xdp_shield.c`): userspace keys the map with a
+  big-endian integer while the kernel read the raw header field, which is
+  little-endian on every deployed architecture, so a pinned block could never
+  match. Found by the first real-kernel harness run and fixed with
+  `NTOHL`/`NTOHS` (no-ops on big-endian hosts).
 - **CodeQL triage fixes** (`translog`, `shared`, `dashboard`, `cmd`): tree
   indices are bounds-checked in int64 before narrowing (a 32-bit platform
   could truncate them and panic), untrusted text is escaped with

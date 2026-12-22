@@ -40,6 +40,24 @@ docker run --rm -it --privileged -v "$PWD:/src" -w /src golang:1.26-bookworm \
 `--privileged` is required: the container must be able to call `bpf(2)` and
 attach XDP on the shared kernel.
 
+## Option D - the GitHub-hosted Ubuntu runner (what produced the proof)
+
+A macOS workstation has neither a Linux host nor a Docker daemon, but the
+repository's CI runner is a real Linux VM. `.github/workflows/ebpf-verify.yml`
+runs `scripts/verify-ebpf-linux.sh` as root there (on demand and weekly) and
+uploads the JSON proof plus the rebuilt objects as an artifact:
+
+```bash
+gh workflow run ebpf-verify.yml
+gh run watch $(gh run list --workflow=ebpf-verify.yml --limit 1 --json databaseId -q '.[0].databaseId') --exit-status
+gh run download <run-id> -n ebpf-verification-proof -D /tmp/ebpf-proof
+```
+
+The runner has a working clang, so it rebuilds `xray.o` and `xdp_shield.o`
+from the C sources - a macOS clang cannot target BPF, so the checked-in
+objects are refreshed from that artifact. `docs/proofs/ebpf-verification-proof.json`
+is the committed result (kernel 7.0.0-1024-azure, x86_64).
+
 ## What success looks like
 
 The harness loads both objects, attaches every probe, triggers synthetic
