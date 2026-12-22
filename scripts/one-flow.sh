@@ -14,14 +14,18 @@
 # No certificate is issued. ss-cert cannot bind a load-test bundle, so a
 # certificate here would be a pentest certificate wearing a load-test name.
 #
-# It ends with the SLA verdict (HA / YO'Q), the measured p99 and error rate,
-# the bundle and the exact verify command.
+# It ends with the SLA verdict (PASS / FAIL; HA / YO'Q with --lang uz), the
+# measured p99 and error rate, the bundle and the exact verify command.
 #
 # Usage:
 #   ./scripts/one-flow.sh --url http://127.0.0.1:8090/health \
 #       --p99-ms 2000 --error-pct 5
 #   ./scripts/one-flow.sh --url ... --p99-ms 2000 --error-pct 5 \
 #       --pentest --authorized <ticket>
+#   ./scripts/one-flow.sh --url ... --p99-ms 2000 --error-pct 5 --lang uz
+#
+# Language: English by default; --lang uz or SIFT_LANG=uz prints the verdict
+# as HA / YO'Q.
 #
 # Requires: go (to build if ./bin/Sift is absent), python3 (JSON report).
 set -euo pipefail
@@ -39,6 +43,7 @@ DEPTH=1
 AUTH=""
 PENTEST=0
 OUT="./one-flow-out"
+LANG_OPT="${SIFT_LANG:-en}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -52,6 +57,7 @@ while [ $# -gt 0 ]; do
     --authorized) AUTH="${2:-}"; shift 2 ;;
     --pentest) PENTEST=1; shift ;;
     --out) OUT="${2:-}"; shift 2 ;;
+    --lang) LANG_OPT="${2:-}"; shift 2 ;;
     -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "one-flow: unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -143,9 +149,9 @@ echo
 SLA_OK=0
 if [ "$RUN_RC" -eq 0 ] && [ "$VERIFY_RC" -eq 0 ]; then SLA_OK=1; fi
 if [ "$SLA_OK" -eq 1 ]; then
-  echo "SLA: HA"
+  if [ "$LANG_OPT" = "uz" ]; then echo "SLA: HA"; else echo "SLA: PASS"; fi
 else
-  echo "SLA: YO'Q"
+  if [ "$LANG_OPT" = "uz" ]; then echo "SLA: YO'Q"; else echo "SLA: FAIL"; fi
 fi
 echo "  p99: ${P99_MS} ms (SLA <= ${P99} ms)"
 echo "  error rate: ${ERR_PCT}% (SLA <= ${ERR}%)"

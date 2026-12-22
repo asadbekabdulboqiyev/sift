@@ -7,6 +7,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/subcmd/dashboardcmd"
+	"github.com/asadbekabdulboqiyev/sift/internal/subcmd/mastercmd"
+	"github.com/asadbekabdulboqiyev/sift/internal/subcmd/replaycmd"
+	"github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd"
+	"github.com/asadbekabdulboqiyev/sift/internal/subcmd/workercmd"
 )
 
 // subBinaryName renders the on-disk name of a sibling sub-binary. Windows
@@ -120,11 +126,24 @@ func exitFromChild(name, bin, hint string, err error) {
 	exitProcess(exitErr.ExitCode())
 }
 
-func cmdReplay()    { runSubCommand("replay", os.Args[2:]) }
-func cmdScan()      { runSubCommand("scan", os.Args[2:]) }
-func cmdDashboard() { runSubCommand("dashboard", os.Args[2:]) }
-func cmdMaster()    { runSubCommand("master", os.Args[2:]) }
-func cmdWorker()    { runSubCommand("worker", os.Args[2:]) }
+func cmdReplay()    { dispatchSub("replay", replaycmd.Run) }
+func cmdScan()      { dispatchSub("scan", scancmd.Run) }
+func cmdDashboard() { dispatchSub("dashboard", dashboardcmd.Run) }
+func cmdMaster()    { dispatchSub("master", mastercmd.Run) }
+func cmdWorker()    { dispatchSub("worker", workercmd.Run) }
+
+// dispatchSub runs a subcommand in-process (the default, so a plain
+// `go install .../cmd/sift@latest` is self-contained) or, with
+// SIFT_SUBCOMMAND_EXEC=1, through the legacy sibling-binary dispatch. The
+// legacy path stays available for setups that deliberately ship a separately
+// built sub-binary.
+func dispatchSub(name string, run func([]string)) {
+	if os.Getenv("SIFT_SUBCOMMAND_EXEC") == "1" {
+		runSubCommand(name, os.Args[2:])
+		return
+	}
+	run(os.Args[2:])
+}
 
 func findProjectRoot() string {
 	dir, err := os.Getwd()

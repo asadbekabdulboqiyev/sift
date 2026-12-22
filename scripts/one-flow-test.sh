@@ -36,7 +36,7 @@ fail() { echo "one-flow-test: FAIL - $*" >&2; exit 1; }
 echo "== 1/2 happy path (the SLA holds) =="
 ./scripts/one-flow.sh --url "$URL" --p99-ms 2000 --error-pct 5 --duration 3 --out "$WORK/ok" >"$WORK/ok.log" 2>&1 \
   || fail "the happy path exited non-zero: $(tail -n 3 "$WORK/ok.log")"
-grep -q "^SLA: HA$" "$WORK/ok.log" || fail "the happy path did not print SLA: HA"
+grep -q "^SLA: PASS$" "$WORK/ok.log" || fail "the happy path did not print SLA: PASS"
 grep -q "p99:" "$WORK/ok.log" || fail "p99 is not printed"
 grep -q "error rate:" "$WORK/ok.log" || fail "the error rate is not printed"
 
@@ -72,8 +72,13 @@ echo "== 2/2 negative path (the p99 SLA is impossible) =="
 RC=0
 ./scripts/one-flow.sh --url "$URL" --p99-ms 0.001 --error-pct 5 --duration 3 --out "$WORK/no" >"$WORK/no.log" 2>&1 || RC=$?
 [ "$RC" -ne 0 ] || fail "the negative path exited 0"
-grep -q "^SLA: YO'Q$" "$WORK/no.log" || fail "the negative path did not print SLA: YO'Q"
-if grep -q "^SLA: HA$" "$WORK/no.log"; then fail "the negative path claimed HA"; fi
+grep -q "^SLA: FAIL$" "$WORK/no.log" || fail "the negative path did not print SLA: FAIL"
+if grep -q "^SLA: PASS$" "$WORK/no.log"; then fail "the negative path claimed PASS"; fi
+
+# --lang uz still prints the original Uzbek verdict.
+./scripts/one-flow.sh --url "$URL" --p99-ms 2000 --error-pct 5 --duration 3 --out "$WORK/uz" --lang uz >"$WORK/uz.log" 2>&1 \
+  || fail "the --lang uz path exited non-zero"
+grep -q "^SLA: HA$" "$WORK/uz.log" || fail "--lang uz did not print SLA: HA"
 grep -q "p99:" "$WORK/no.log" || fail "p99 is not printed on failure"
 grep -q "error rate:" "$WORK/no.log" || fail "the error rate is not printed on failure"
 
@@ -89,7 +94,7 @@ if [ -f "$WORK/stale/flow-bundle.json" ]; then
   NEW_BUNDLE="$(shasum -a 256 "$WORK/stale/flow-bundle.json" | awk '{print $1}')"
   [ "$NEW_BUNDLE" != "$OLD_BUNDLE" ] || fail "the previous run's bundle was reused"
 fi
-if grep -q "^SLA: HA$" "$WORK/stale.log"; then fail "an unreachable target claimed HA"; fi
+if grep -q "^SLA: PASS$" "$WORK/stale.log"; then fail "an unreachable target claimed PASS"; fi
 
 echo "== --pentest with --authorized runs the assessment =="
 export SIFT_HOME="$WORK/home"
@@ -99,7 +104,7 @@ mkdir -p "$SIFT_HOME"
   --pentest --authorized T-1 >"$WORK/pen.log" 2>&1 || fail "the --pentest run failed"
 [ -d "$WORK/pen/pentest" ] || fail "--pentest did not run the pentest"
 grep -q "pentest exit:" "$WORK/pen.log" || fail "the pentest result is not reported"
-grep -q "^SLA: HA$" "$WORK/pen.log" || fail "the SLA verdict is missing in the pentest run"
+grep -q "^SLA: PASS$" "$WORK/pen.log" || fail "the SLA verdict is missing in the pentest run"
 unset SIFT_HOME
 
 echo "one-flow-test: OK"

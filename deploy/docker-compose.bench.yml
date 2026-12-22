@@ -1,0 +1,62 @@
+# Reproducible Docker benchmark: the demo target and the Sift runner run in
+# separate containers with separate CPU/memory budgets, so a saturated target
+# cannot starve the load generator (and vice versa) - the classic objection to
+# single-process loopback benchmarks.
+#
+#   docker compose -f deploy/docker-compose.bench.yml up
+#
+# Knobs (environment or --env-file):
+#   USERS=100 DURATION=60 TARGET_CPUS=2.0 RUNNER_CPUS=2.0 \
+#   TARGET_MEM=1g RUNNER_MEM=1g GO_IMAGE=golang:1.26
+#
+# Reports land in deploy/reports/ on the host.
+
+name: sift-bench
+
+services:
+  target:
+    image: ${GO_IMAGE:-golang:1.26}
+    working_dir: /src
+    command: ["go", "run", "./examples/demo_server.go", "0.0.0.0:8080"]
+    volumes:
+      - ..:/src:ro
+      - go-target-cache:/go
+    # The target gets its own budget: it is the system under test.
+    cpus: ${TARGET_CPUS:-2.0}
+    mem_limit: ${TARGET_MEM:-1g}
+    pids_limit: 256
+    healthcheck:
+      # bash is part of the golang image; /dev/tcp needs no extra tooling.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q '200'"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    networks: [bench]
+
+  runner:
+    image: ${GO_IMAGE:-golang:1.26}
+    working_dir: /src
+    depends_on:
+      target:
+        condition: service_healthy
+    command: >
+      bash -c "go build -o /tmp/sift ./cmd/sift &&
+      /tmp/sift run --url http://target:8080/health
+      --users ${USERS:-100} --duration ${DURATION:-60}
+      --report-dir /reports --name docker-bench ${EXTRA_ARGS:-}"
+    volumes:
+      - ..:/src:ro
+      - go-runner-cache:/go
+      - ./reports:/reports
+    cpus: ${RUNNER_CPUS:-2.0}
+    mem_limit: ${RUNNER_MEM:-1g}
+    pids_limit: 1024
+    networks: [bench]
+
+networks:
+  bench:
+    driver: bridge
+
+volumes:
+  go-target-cache:
+  go-runner-cache:

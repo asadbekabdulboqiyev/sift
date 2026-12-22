@@ -8,7 +8,7 @@
 // yet wired into any shipped binary; the dashboard still uses file-based
 // authz + demostore. Wiring it (replacing file auth incrementally) or
 // formally marking it experimental under internal/controlplane is an
-// open product decision tracked in ARCHITECTURE_AUDIT.md. Until then,
+// open product decision tracked in docs/engineering/ARCHITECTURE_AUDIT.md. Until then,
 // treat this package as a tested-but-unshipped second persistence stack:
 // do not build new features on the assumption it is reachable in
 // production paths.

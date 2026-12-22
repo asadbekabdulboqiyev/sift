@@ -15,7 +15,7 @@ package twin
 // Capacity is the median of the per-stage mu estimates; the range across
 // stages, extended by the asymptotic standard error of that median, is the
 // uncertainty (measured ~98.5% coverage on the analytic harness with a
-// small-sample t quantile - see DIGITAL_TWIN_VALIDATION.md; it is an
+// small-sample t quantile - see docs/engineering/DIGITAL_TWIN_VALIDATION.md; it is an
 // approximate interval, never a calibrated 95% one). The stage p50
 // used here is the median of its seconds, not the worst one: the maximum is
 // biased upward by noise and biases the service rate low. Crash/unknown

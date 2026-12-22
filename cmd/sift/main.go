@@ -332,40 +332,48 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
 ═══════════════════════════════════════════════════════════════════════
  COMMANDS
 ═══════════════════════════════════════════════════════════════════════
+
+ Core Commands
    run         HTTP/gRPC/WebSocket load test (default)
    replay      Replay real traffic from PCAP/HAR captures
-   scan        TLS/WAF deep scanner + fingerprinting
-   dashboard   Real-time web dashboard with WebSocket
-   master      Distributed mode — master coordinator
-   worker      Distributed mode — worker node
-   pentest     1-click professional security assessment
    simulate    Capacity digital twin / what-if simulation from Sift reports
+   healthcheck Probe a URL and report whether it is healthy (2xx)
+   help        Show this help
+   version     Show version
+
+ Security & Audit
+   scan        TLS/WAF deep scanner + fingerprinting
+   pentest     1-click professional security assessment
    xray        Opt-in host observability (aggregate /proc or runtime) and correlation
+   simulate-attack  Bounded, non-destructive adversary emulation with a sealed report
    authorize   Manage target authorizations (allow-list + approvals)
    audit       Show or verify the authorization audit trail
+   audit360    Verify or gate a sealed Sift 360° audit report (verify|gate)
    keygen      Create a Sift coordinator keypair (Ed25519, PEM)
    trust       Manage the issuer trust store (pin who you believe)
    verify      Verify a Sift (vpmp/v1) evidence bundle
    baseline    Signed golden-run baselines + CI drift gate (save|check|list|verify)
    certificate Issue/verify an Ed25519-signed security assessment certificate
+
+ Distributed & Ops
+   dashboard   Real-time web dashboard with WebSocket
+   master      Distributed mode — master coordinator
+   worker      Distributed mode — worker node
+   watchdog    Supervise a child process with backoff restarts and recovery events
+   doctor      Pre-flight bank deployment diagnostics (limits, keys, clock, services)
+   admin       Local admin area: code, status, unlock/lock the bypass switch
+   support     Self-diagnostics and a secret-scrubbed support bundle
+
+ Advanced/Experimental
    remediate   Map report findings to virtual patches and Go/Java/Node/Python fixes
    fix         Deterministic AST/rule patches from a report: diff + signed proof + PR
    autopilot   Closed defense loop: discover, virtual-patch, remediate, attest
-   support     Self-diagnostics and a secret-scrubbed support bundle
-   watchdog    Supervise a child process with backoff restarts and recovery events
-   audit360    Verify or gate a sealed Sift 360° audit report (verify|gate)
-   healthcheck Probe a URL and report whether it is healthy (2xx)
-   doctor      Pre-flight bank deployment diagnostics (limits, keys, clock, services)
    translog    Append-only signed evidence log (RFC 6962): append|sth|prove|verify|consistency|anchor|verify-anchor|anchors|witness|cosign-verify|entries
    issuer      Manage issuer statement chains: init|rotate|verify|show
    quorum      M-of-N cryptographic approval: request|approve|status|list
    intel       Signed offline intelligence bundles: import
    iso8583     ISO 8583 card-switch message engine: decode|fuzz
-   simulate-attack  Bounded, non-destructive adversary emulation with a sealed report
-   admin       Local admin area: code, status, unlock/lock the bypass switch
    license     Offline Enterprise license: status | activate | verify
-   help        Show this help
-   version     Show version
 
 ═══════════════════════════════════════════════════════════════════════
  COMMAND GROUPS (additive shortcuts; direct commands above still work)
