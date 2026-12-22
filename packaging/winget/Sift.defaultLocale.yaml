@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 # yaml-language-server schema uses PackageLocale; the version manifest uses DefaultLocale.
 PackageIdentifier: asadbekabdulboqiyev.Sift
-PackageVersion: 3.0.0-sovereign-apex
+PackageVersion: 3.0.1-sovereign-apex
 PackageLocale: en-US
 Publisher: Asadbek Abdulboqiyev
 Author: Asadbek Abdulboqiyev and contributors
@@ -28,6 +28,6 @@ ReleaseNotes: |
   installable offline support, WCAG-clean accessibility and cross-browser
   (Chromium/Firefox/WebKit) coverage. The release includes SPDX SBOMs and
   cosign-signed bundles.
-ReleaseNotesUrl: https://github.com/asadbekabdulboqiyev/Sift/releases/tag/v3.0.0-sovereign-apex
+ReleaseNotesUrl: https://github.com/asadbekabdulboqiyev/Sift/releases/tag/v3.0.1-sovereign-apex
 ManifestType: defaultLocale
 ManifestVersion: 1.28.0

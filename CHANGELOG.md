@@ -7,6 +7,8 @@ a promise of future work.
 
 ## [Unreleased]
 
+## [3.0.1-sovereign-apex] - 2026-12-22
+
 ### Changed
 
 - **The ss-cert/v6 sheet is exactly one duplex sheet and English-only**

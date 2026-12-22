@@ -1,9 +1,9 @@
-# Sift v3.0.0-sovereign-apex
+# Sift v3.0.1-sovereign-apex
 
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-3.0.0-sovereign-apex-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v3.0.0-sovereign-apex)
+[![Version](https://img.shields.io/badge/Version-3.0.1-sovereign-apex-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v3.0.1-sovereign-apex)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -76,7 +76,7 @@ New here? The [Documentation map](#documentation-map) gives one line per documen
 
 ## Overview
 
-**Sift** is the **v3.0.0-sovereign-apex Banking & Sovereign Security Assurance Platform**: a self-hostable Go toolkit that measures a system under load, attacks it like an adversary, and seals every result into evidence a third party can verify offline.
+**Sift** is the **v3.0.1-sovereign-apex Banking & Sovereign Security Assurance Platform**: a self-hostable Go toolkit that measures a system under load, attacks it like an adversary, and seals every result into evidence a third party can verify offline.
 
 It is built for bank security teams, SOC analysts, QA engineers and auditors who must prove *what was measured, on which target, with which authority, and that nobody edited it afterwards* - on air-gapped networks, with no SaaS dependency.
 
@@ -93,7 +93,7 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 
 ## Key Capabilities
 
-### Sift v3.0.0-sovereign-apex
+### Sift v3.0.1-sovereign-apex
 
 #### 1. Unified high-throughput engine
 - **Zero-allocation hot path:** tiered `sync.Pool` response buffers, recycled request header maps, pooled metric samples and pooled buffer wrappers keep steady-state GC pressure flat at 100k+ RPS.
@@ -156,7 +156,7 @@ The platform in one line: **measure -> attack -> judge -> seal -> verify**, acro
 
 ## Benchmarks (same-host, loopback)
 
-Measured with `scripts/bench-compare.sh` (fresh demo server per repetition, cooldown between reps, median of 3, native per-tool parsing), 100 virtual users for 5 seconds against demo-store `/health` (ab runs a fixed 200,000 requests with keep-alive: it has no duration mode), on an Apple M2 (Darwin arm64, go1.26.12), Sift `3.0.0-sovereign-apex`, commit `9561db5`, 2026-12-20. Client and target share the machine, so read these as direction, not lab results:
+Measured with `scripts/bench-compare.sh` (fresh demo server per repetition, cooldown between reps, median of 3, native per-tool parsing), 100 virtual users for 5 seconds against demo-store `/health` (ab runs a fixed 200,000 requests with keep-alive: it has no duration mode), on an Apple M2 (Darwin arm64, go1.26.12), Sift `3.0.1-sovereign-apex`, commit `9561db5`, 2026-12-20. Client and target share the machine, so read these as direction, not lab results:
 
 | Tool | Median req/s | Errors |
 |---|---|---|
@@ -248,9 +248,9 @@ sift version
 
 #### Option C: Release installer script (review before running)
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v3.0.0-sovereign-apex/scripts/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v3.0.1-sovereign-apex/scripts/install.sh
 less install.sh
-./install.sh v3.0.0-sovereign-apex
+./install.sh v3.0.1-sovereign-apex
 ```
 Notes:
 - The script downloads release archives, verifies checksums (and can verify signatures if `cosign` is installed), installs binaries, and performs macOS signature/launch validation.
@@ -285,9 +285,9 @@ All six binaries are required for the `replay`, `scan`, `dashboard`, `master` an
 
 #### Option C: Release installer script
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v3.0.0-sovereign-apex/scripts/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v3.0.1-sovereign-apex/scripts/install.sh
 less install.sh
-./install.sh v3.0.0-sovereign-apex
+./install.sh v3.0.1-sovereign-apex
 ```
 
 #### Option D: Release archives (manual)
@@ -801,7 +801,7 @@ sift pentest --target https://example.com --dry-run
 
 ## Web Dashboard
 
-### Institutional CISO console (v3.0.0-sovereign-apex)
+### Institutional CISO console (v3.0.1-sovereign-apex)
 
 The dashboard is the operator console of the platform: a left navigation rail (240 px, collapsible to 64 px), a sticky command bar with the workspace role trigger, the live posture (AIR-GAP, SIGNER, QUORUM, CIRCUIT), the workspace pill, a Dark/Light segmented switch and the EMERGENCY STOP, and a 1440 px workspace grid of KPI cards, split forms and live telemetry.
 
