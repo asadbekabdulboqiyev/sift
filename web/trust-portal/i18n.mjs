@@ -73,6 +73,7 @@ export const STRINGS = {
     'meta.digest': 'Bundle digest',
     'meta.fingerprint': 'Key fingerprint',
     'meta.unpinned': 'Not in trust registry',
+    'meta.pdfPage': 'Printed page',
 
     'section.intake': 'Evidence intake',
     'section.pipeline': 'Proof pipeline',

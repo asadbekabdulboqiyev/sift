@@ -485,6 +485,17 @@ export function extractFromSiftEvidencePdf(text) {
   return { certificate: ev.certificate, renderedSha256: String(ev.rendered_sha256 || '') };
 }
 
+// pdfPageBindingNote states what a browser check of a sealed PDF can and
+// cannot prove: the embedded certificate is verified, but binding the visible
+// page text to it needs the issuer's own re-render (Go: Sift certificate
+// cert.pdf). The sealed digest is shown so a reader can compare it with the
+// Go report.
+export function pdfPageBindingNote(renderedSha256) {
+  const sha = String(renderedSha256 || '').trim().toLowerCase();
+  const sealed = /^[0-9a-f]{64}$/.test(sha) ? `sealed rendering ${sha.slice(0, 16)}…` : 'no sealed rendering digest';
+  return `the embedded certificate is verified; the printed page text is not re-checked here (${sealed}) - run Sift certificate cert.pdf for that`;
+}
+
 function* pdfStreams(text) {
   const re = /stream\r?\n/g;
   let m;

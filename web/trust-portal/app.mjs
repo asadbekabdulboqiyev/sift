@@ -21,6 +21,7 @@ import {
   verifyLocally,
   parseQrPart,
   joinQrParts,
+  pdfPageBindingNote,
 } from './core.mjs';
 import { verifyCertificate, signedPayload, parseRFC3339Nano, renderInstitutionalCardHTML, certificateLifecycle } from './certificate.mjs';
 import { checkAttachedRevocation } from './revocation.mjs';
@@ -66,6 +67,9 @@ const state = {
   qrRef: null,
   // The last detached statement scanned, for the same comparison.
   detRef: null,
+  // Set when the loaded certificate came out of a sealed PDF: the printed
+  // page text is bound by the issuer seal but not re-checked in this page.
+  pdfNote: '',
   issuer: null,
   issuerAt: '',
   qrParts: new Map(),
@@ -945,6 +949,9 @@ function renderCertFacts({ cert, pinned, trustLabel }) {
     const match = detDigest && certDigest ? detDigest === certDigest : null;
     const label = match === null ? t(state.lang, 'det.unknown') : match ? t(state.lang, 'det.match') : t(state.lang, 'det.mismatch');
     rows.push([t(state.lang, 'det.loaded'), label]);
+  }
+  if (state.pdfNote) {
+    rows.push([t(state.lang, 'meta.pdfPage'), state.pdfNote]);
   }
   if (state.qrRef) {
     const qr = state.qrRef;
@@ -1834,7 +1841,9 @@ async function handleFiles(fileList) {
 
   const certs = parsed.filter((p) => p.certificate);
   if (certs.length) {
-    await handleCertificate(certs[certs.length - 1].certificate);
+    const last = certs[certs.length - 1];
+    state.pdfNote = last.source === 'pdf-sift-evidence' ? pdfPageBindingNote(last.renderedSha256) : '';
+    await handleCertificate(last.certificate);
     return;
   }
   const issuers = parsed.filter((p) => p.issuerChain);

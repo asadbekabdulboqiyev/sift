@@ -33,7 +33,7 @@ import {
   issuerDigest,
 } from './issuer.mjs';
 import { REVOCATION_VERSION, artifactDigest, revocationMatches } from './revocation.mjs';
-import { extractFromPdf, extractFromSiftEvidencePdf } from './core.mjs';
+import { extractFromPdf, extractFromSiftEvidencePdf, pdfPageBindingNote } from './core.mjs';
 
 /* ------------------- independent RFC 6962 reference ---------------------- */
 
@@ -300,4 +300,13 @@ test('battery: a SiftEvidence reference without its object is refused', () => {
   assert.equal(extractFromSiftEvidencePdf(text), null);
   assert.equal(extractFromSiftEvidencePdf('no pdf at all'), null);
   assert.equal(extractFromSiftEvidencePdf(null), null);
+});
+
+test('battery: the PDF page-binding note states what was not checked', () => {
+  const note = pdfPageBindingNote('ab'.repeat(32));
+  assert.match(note, /embedded certificate is verified/);
+  assert.match(note, /abababababababab/);
+  assert.match(note, /Sift certificate cert\.pdf/);
+  assert.match(pdfPageBindingNote(''), /no sealed rendering digest/);
+  assert.match(pdfPageBindingNote('not-a-digest'), /no sealed rendering digest/);
 });
