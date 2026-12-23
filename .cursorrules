@@ -1,0 +1,71 @@
+# .cursorrules - Sift
+
+Go toolkit (`github.com/asadbekabdulboqiyev/sift`, Apache-2.0) for load testing,
+adversary emulation and verifiable evidence. Authorized targets only.
+English-only content. Go version is pinned in go.mod; do not bump it casually.
+
+## Commands
+
+- build: `go build ./...`
+- vet/fmt: `go vet ./...` and `gofmt -l .` (must be empty)
+- lint: `golangci-lint run` (0-issue policy)
+- tests: `go test ./...`; race: `go test -p 1 -race ./...`; integration: `go test -race -tags=integration ./...`
+- architecture ratchet: `go test ./internal/archguard/`
+- JS verifier: `node --test web/verifier/vpmp.test.mjs web/trust-portal/portal.test.mjs`
+- full gate: `make verify`
+- offline demo: `./scripts/offline-demo.sh`
+
+Never commit secrets; run `go mod tidy` after dependency changes.
+
+## Package map (one line each)
+
+Entry points: `cmd/sift` CLI (dispatch in main.go) · `cmd/sift-dashboard` dashboard ·
+`cmd/sift-master`/`cmd/sift-worker` distributed load · `cmd/sift-replay` traffic
+replay · `cmd/sift-scan` deep scanner · `api` public Go library API.
+
+- engine: load generator (transports, profiles, sessions)
+- report: run reports, comparison, scoring
+- metrics / metrics/exporter: latency metrics and Prometheus output
+- twin: capacity digital twin · baseline: signed baselines and drift
+- browserload: browser load · fastclient: plaintext HTTP/1.1 client
+- fingerprint: TLS masquerade · http3: QUIC probing · httpclient: client setup
+- replay: HAR/PCAP replay · evidence: run-to-attestation bridge
+- scanner (+ core, http, security, tls, waf, owasp, graphql, fapi, soap, templates, bankdlp, bizlogic, bola, racespend, wssec, crawl, auth, browser): security probes
+- pentest: attack-surface discovery · adversary: MITRE ATT&CK emulation
+- shield: protection proxy · verigate: demo-store WAF middleware
+- guardproxy: loopback forward proxy · guard: air-gap enforcement · gate: authorization decision point
+- authz: policy + hash-chained audit log · adminlock: local admin bypass · rbac: roles
+- oidc / saml / ldap: identity providers · memguard: secret buffers · secrets: env refs
+- hostxray: host observability · xray: host/kernel correlation · drift: surface drift
+- attest: ss-cert canonical JSON, Merkle, v6/v7 proofs, v7-pqc/v7-zk, keypairs/signers
+- trustkernel: canonical JSON + RFC 6962 Merkle primitives
+- certificate: issue/verify certificates (JSON, PDF, HTML, VC, X.509)
+- translog: transparency log · transparency: artifact-to-log wiring
+- revocation: revocation statements · issuer: issuer statements
+- quorum: M-of-N approval · quorum/shamir: break-glass sharing
+- crypto/pqc: hybrid Ed25519 + ML-DSA-65 + SLH-DSA sealing
+- crypto/zkp: P-256 Pedersen commitments and NIZK proofs
+- sbom: CycloneDX 1.5 + PQC attestation · sealqr: seal QR · compliance: control mappings
+- legal: license consistency · app: shared services · dashboard: web UI
+- dist/coordinator + dist/proto: distributed control plane
+- storage: enterprise persistence · store (+ memstore, postgres): control-plane store
+- saas (+ billing): multi-tenant plane · tenant: tenancy helpers
+- opsserver: ops endpoints · health / probe: liveness · otel: tracing
+- alerting / alertwire / siem: notifications · latchsync: shared emergency latch
+- config: configuration · cliux: CLI ergonomics · version: build metadata
+- fsutil / shared: durable file publication · support: support bundles · license: licensing
+- ticketing: tracker export · github: GitHub helpers · awsv4: AWS SigV4
+- subcmd/{dashboardcmd,mastercmd,replaycmd,scancmd,workercmd}: binary entry points
+- demostore: demo target supervisor · protocols/iso8583: ISO 8583 · logicfuzz: fintech mutators
+- remediate: fix snippets · intel: offline intel bundles · bankfleet: bank fleet model
+- autopilot: closed defense loop · honesty: claims checks · finding: canonical finding
+- archguard: architecture ratchet tests
+
+## Conventions
+
+- Evidence formats are frozen contracts: change them only with a version bump and
+  tests in every verifier (Go, Python, JavaScript).
+- Every outbound request goes through `gate`/`guard`; never bypass them in new code.
+- Keep files focused (separation of concerns); tests live next to the code.
+- Update `internal/archguard/testdata/import-edges.txt` only for intentional new
+  internal import edges, and explain them in the commit.

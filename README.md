@@ -268,12 +268,20 @@ Sift states what it has not proven, in the product and here:
 
 ## Enterprise Edition (`AEGIS-CORE`)
 
-Sift is the open, Apache-2.0 edge of the platform: hybrid post-quantum
-certificate sealing (`ML-DSA-65`), redacted zero-knowledge audit proofs and
-signed SBOM attestations all ship here. The kernel-bypass `AF_XDP` dataplane,
-the `eBPF` Active Shield, `SCADA/OT` protocol support, M-of-N quorum
-orchestration and the Distributed Swarm control plane belong to the commercial
-**AEGIS-CORE** platform, which builds on Sift's evidence formats.
+Sift is the open, Apache-2.0 edge of the platform. The innovation layers ship
+here; the defense, kernel and cluster modules live in the commercial
+**AEGIS-CORE** Enterprise/Defense platform.
+
+| Capability | Sift (Apache-2.0, this repo) | AEGIS-CORE (commercial) |
+|---|---|---|
+| Hybrid post-quantum seal: `Ed25519 + ML-DSA-65 + SLH-DSA` | Yes - `--pqc` (`ss-cert/v7-pqc`) | Yes |
+| Redacted ZK-audit proofs: P-256 Pedersen commitments + NIZK | Yes - `--zk-redact` (`ss-cert/v7-zk`) | Yes |
+| PQC-signed CycloneDX 1.5 SBOM | Yes - `sift sbom --pqc` | Yes |
+| Kernel-bypass `AF_XDP` dataplane | - | Yes |
+| `eBPF` Active Shield | - | Yes |
+| `SCADA/OT` protocol support | - | Yes |
+| M-of-N quorum orchestration | Open sign-off baseline (`sift quorum`) | Hardened orchestration |
+| Distributed Swarm control plane | Open master/worker mode | Yes |
 
 ## Security Policy
 
