@@ -68,9 +68,9 @@ done
 echo
 echo "==> Packaging releases"
 
-for dir in "${DIST_DIR}"/${PACKAGE_PREFIX}-*/; do
+for dir in "${DIST_DIR}/${PACKAGE_PREFIX}-"*/; do
   basename_dir="$(basename "${dir}")"
-  os_arch="${basename_dir#${PACKAGE_PREFIX}-}"
+  os_arch="${basename_dir#"${PACKAGE_PREFIX}"-}"
   os="${os_arch%%-*}"
 
   if [ "${os}" = "windows" ]; then
@@ -90,7 +90,7 @@ echo
 echo "==> Generating checksums"
 
 CHECKSUM_FILE="${DIST_DIR}/checksums.txt"
-(cd "${DIST_DIR}" && shopt -s nullglob && files=(${PACKAGE_PREFIX}-*.tar.gz ${PACKAGE_PREFIX}-*.zip) && shasum -a 256 "${files[@]}" > checksums.txt)
+(cd "${DIST_DIR}" && shopt -s nullglob && files=("${PACKAGE_PREFIX}"-*.tar.gz "${PACKAGE_PREFIX}"-*.zip) && shasum -a 256 "${files[@]}" > checksums.txt)
 (cd "${DIST_DIR}" && shasum -a 256 -c checksums.txt >/dev/null 2>&1 && echo "  checksums verified")
 cat "${CHECKSUM_FILE}"
 
@@ -120,7 +120,7 @@ else
   echo "       https://github.com/<owner>/Sift/releases/new?tag=${VERSION}"
   echo
   echo "  3. Upload these assets:"
-  for f in "${DIST_DIR}"/${PACKAGE_PREFIX}-*.{tar.gz,zip} "${CHECKSUM_FILE}"; do
+  for f in "${DIST_DIR}/${PACKAGE_PREFIX}-"*.{tar.gz,zip} "${CHECKSUM_FILE}"; do
     [ -f "${f}" ] && echo "       $(basename "${f}")"
   done
 fi

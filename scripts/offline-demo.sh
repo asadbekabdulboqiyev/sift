@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# olympiad-demo.sh - one self-contained, 100% offline demo of the
+# offline-demo.sh - one self-contained, 100% offline demo of the
 # v2.3.0-sovereign-shield stack. No third-party network access is required: every
 # binary is built from this checkout and every service is local.
 #
@@ -11,7 +11,7 @@
 #   4. evidence            load-test bundle: seal -> verify -> one-byte edit
 #
 # Usage:
-#   ./scripts/olympiad-demo.sh          (or: make demo-industrial)
+#   ./scripts/offline-demo.sh          (or: make demo-industrial)
 #
 # Generated artefacts land in ./demo-artifacts/ (gitignored).
 # Requires: go, bash, curl, python3. Exits non-zero if a step fails.
@@ -20,7 +20,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/sift-olympiad.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/sift-offline-demo.XXXXXX")"
 ARTIFACTS="$ROOT/demo-artifacts"
 CLEANUP_PIDS=()
 cleanup() {
@@ -38,8 +38,8 @@ say() { printf '\n\033[1m── %s ──\033[0m\n' "$1"; }
 export SIFT_HOME="$WORK/home"
 
 say "build"
-GOCACHE="${GOCACHE:-/tmp/gocache-olympiad}" go build -o "$WORK/sift" ./cmd/sift
-GOCACHE="${GOCACHE:-/tmp/gocache-olympiad}" go build -o "$WORK/demo_server" ./examples/demo_server.go
+GOCACHE="${GOCACHE:-/tmp/gocache-offline-demo}" go build -o "$WORK/sift" ./cmd/sift
+GOCACHE="${GOCACHE:-/tmp/gocache-offline-demo}" go build -o "$WORK/demo_server" ./examples/demo_server.go
 echo "built sift + demo_server"
 
 # Pick a free loopback port so the demo never collides with a running service.
@@ -131,7 +131,7 @@ DEMO_URL="$BASE/health" SIFT_TARGET_KEY="$TARGET_WITNESS_KEY" SIFT_BIN="$WORK/si
 
 say "done"
 echo "Artefacts in ./demo-artifacts/ (gitignored):"
-ls -1 "$ARTIFACTS" | sed 's/^/  /'
+printf '  %s\n' "$ARTIFACTS"/*
 echo
 echo "You saw: a host pre-flight, a sealed adversary report, an ss-cert/v6"
 echo "certificate in four formats that a third party can verify offline, a"

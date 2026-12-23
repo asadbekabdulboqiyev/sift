@@ -57,6 +57,7 @@ LOG="$(mktemp "${TMPDIR:-/tmp}/voltstore.XXXXXX")"
 bin/demo-store -addr "$ADDR" -protect -rate-limit 100 -burst 300 \
   -block-after 6 >"$LOG" 2>&1 &
 SERVER_PID=$!
+# shellcheck disable=SC2329 # invoked from the EXIT trap below
 cleanup() {
   kill "$SERVER_PID" 2>/dev/null || true
   wait "$SERVER_PID" 2>/dev/null || true
@@ -72,7 +73,7 @@ curl -fsS "$BASE/health" >/dev/null
 
 # Prove we are talking to the RIGHT instance with protection ON.
 STATE="$(curl -fsS "$BASE/admin/stats")"
-if ! echo "$STATE" | grep -q '"enabled": *true'; then
+if ! grep -q '"enabled": *true' <<<"$STATE"; then
   echo "[sla] ERROR: store answered but VeriGate is not enabled: $STATE"
   exit 1
 fi
@@ -103,7 +104,7 @@ echo "  [sla] toggling VeriGate OFF via POST /admin/protect ..."
 curl -fsS -X POST "$BASE/admin/protect" -H 'Content-Type: application/json' \
   -d '{"enabled":false}' >/dev/null
 STATE="$(curl -fsS "$BASE/admin/stats")"
-if ! echo "$STATE" | grep -q '"enabled": *false'; then
+if ! grep -q '"enabled": *false' <<<"$STATE"; then
   echo "[sla] ERROR: toggle OFF did not take effect: $STATE"
   exit 1
 fi

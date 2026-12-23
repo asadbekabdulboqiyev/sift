@@ -62,11 +62,11 @@ DASH_PID=$!
 
 sleep 2
 
-for i in 1 2 3 4 5; do
+for _ in 1 2 3 4 5; do
   if curl -fsS "http://${TARGET_ADDR}/health" >/dev/null 2>&1; then break; fi
   sleep 1
 done
-for i in 1 2 3 4 5; do
+for _ in 1 2 3 4 5; do
   if curl -fsS "http://${LISTEN}/" >/dev/null 2>&1; then break; fi
   sleep 1
 done

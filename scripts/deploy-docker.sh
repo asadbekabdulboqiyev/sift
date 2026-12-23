@@ -34,7 +34,10 @@ for a in "$@"; do
     logs) CMD="logs" ;;
     generate) CMD="generate" ;;
     -y) ASSUME_YES=1 ;;
-    *=*) export "$a" ;;
+    *=*)
+      # shellcheck disable=SC2163 # the word expands to NAME=VALUE
+      export "$a"
+      ;;
     *) AS_EXTRA+=("$a") ;;
   esac
 done

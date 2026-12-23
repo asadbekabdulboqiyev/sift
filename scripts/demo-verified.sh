@@ -77,9 +77,14 @@ DURATION_SECS="${DURATION%s}"
 # `run` refuses private/loopback targets unless told otherwise. Only the
 # loopback case is auto-allowed here, so the flag keeps its meaning for a real
 # target; a private-LAN address needs DEMO_ALLOW_PRIVATE=1.
+# An array, not a string: an empty word would otherwise reach the CLI as a
+# stray empty argument.
+PRIVATE_ARGS=()
 case "${URL}" in
-  http://127.0.0.1:*|http://localhost:*|http://\[::1\]:*) PRIVATE_OK="--allow-private" ;;
-  *) PRIVATE_OK="${DEMO_ALLOW_PRIVATE:+--allow-private}" ;;
+  http://127.0.0.1:*|http://localhost:*|http://\[::1\]:*) PRIVATE_ARGS=("--allow-private") ;;
+  *)
+    if [ -n "${DEMO_ALLOW_PRIVATE:-}" ]; then PRIVATE_ARGS=("--allow-private"); fi
+    ;;
 esac
 
 TMPROOT="${TMPDIR:-/tmp}"
@@ -184,12 +189,12 @@ PY
 find_bin() {
   local cand root
   for cand in "${SIFT_BIN:-}" "./Sift" "$(command -v Sift 2>/dev/null || true)"; do
-    if [ -n "${cand}" ] && [ -x "${cand}" ] && "$cand" run --help 2>&1 | grep -q -- '--emit-bundle'; then
+    if [ -n "${cand}" ] && [ -x "${cand}" ] && grep -q -- '--emit-bundle' < <("$cand" run --help 2>&1); then
       printf '%s' "${cand}"
       return 0
     fi
   done
-  root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+  root="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
   if [ -f "${root}/cmd/sift/main.go" ] && command -v go >/dev/null 2>&1; then
     if (cd "${root}" && go build -o "${WORK}/Sift" ./cmd/sift) >/dev/null 2>&1; then
       printf '%s' "${WORK}/Sift"
@@ -817,7 +822,7 @@ if [ "${MODE}" = "live" ]; then
     --users "${USERS}" \
     --duration "${DURATION_SECS}" \
     --coordinated-omission \
-    ${PRIVATE_OK} \
+    ${PRIVATE_ARGS[@]+"${PRIVATE_ARGS[@]}"} \
     --emit-bundle "${BUNDLE}" \
     --bundle-key "${KEY}" \
     --report-dir "${WORK}/report" || run_status=$?

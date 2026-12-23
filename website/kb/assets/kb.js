@@ -6,61 +6,28 @@
 (function () {
   'use strict';
 
-  var LANG_KEY = 'sift_kb_lang';
   var STRINGS = {
-    uz: {
-      'nav.title': 'Zaifliklar',
-      'nav.note': 'Har bir bo‘limda: hujum stsenariysi, tayyor tuzatish va tekshirish buyrug‘i.',
-      'hero.title': 'Sift Xavfsizlik Bilimlar Bazasi',
-      'hero.sub': 'Topilgan har bir zaiflik uchun: xaker bundan qanday foydalanadi, qanday tuzatish kerak va tuzatishni qanday tekshirish kerak.',
-      'empty': 'Bo‘lim topilmadi.',
-      'foot.note': 'Statik sayt: server, baza va treker yo‘q.',
-      'sec.attack': 'Xakerlar bundan qanday foydalanadi?',
-      'sec.fix': 'Qanday tuzatish kerak?',
-      'sec.verify': 'Qanday tekshirish kerak?',
-      'copy': 'Nusxalash',
-      'copied': 'Nusxalandi',
-      'sev.critical': 'Kritik',
-      'sev.high': 'Yuqori',
-      'sev.medium': 'O‘rta',
-      'sev.low': 'Past',
-      'sev.info': 'Ma’lumot',
-      'back': 'Barcha bo‘limlar'
-    },
-    en: {
-      'nav.title': 'Vulnerabilities',
-      'nav.note': 'Each entry has: attack scenario, ready-to-use remediation and the verification command.',
-      'hero.title': 'Sift Security Knowledge Base',
-      'hero.sub': 'For every finding: how attackers use it, how to fix it, and how to verify the fix.',
-      'empty': 'No entry found.',
-      'foot.note': 'Static site: no server, database or tracker.',
-      'sec.attack': 'How do attackers use it?',
-      'sec.fix': 'How to fix it (copy-paste)',
-      'sec.verify': 'How to verify the fix',
-      'copy': 'Copy',
-      'copied': 'Copied',
-      'sev.critical': 'Critical',
-      'sev.high': 'High',
-      'sev.medium': 'Medium',
-      'sev.low': 'Low',
-      'sev.info': 'Info',
-      'back': 'All entries'
-    }
+    'nav.title': 'Vulnerabilities',
+    'nav.note': 'Each entry has: attack scenario, ready-to-use remediation and the verification command.',
+    'hero.title': 'Sift Security Knowledge Base',
+    'hero.sub': 'For every finding: how attackers use it, how to fix it, and how to verify the fix.',
+    'empty': 'No entry found.',
+    'foot.note': 'Static site: no server, database or tracker.',
+    'sec.attack': 'How do attackers use it?',
+    'sec.fix': 'How to fix it (copy-paste)',
+    'sec.verify': 'How to verify the fix',
+    'copy': 'Copy',
+    'copied': 'Copied',
+    'sev.critical': 'Critical',
+    'sev.high': 'High',
+    'sev.medium': 'Medium',
+    'sev.low': 'Low',
+    'sev.info': 'Info',
+    'back': 'All entries'
   };
 
-  var lang = readLang();
-
-  function readLang() {
-    try {
-      var v = localStorage.getItem(LANG_KEY);
-      if (v === 'uz' || v === 'en') return v;
-    } catch (e) { /* storage blocked: keep the default */ }
-    return 'uz';
-  }
-
   function tr(key) {
-    var d = STRINGS[lang] || STRINGS.uz;
-    return d[key] != null ? d[key] : (STRINGS.en[key] != null ? STRINGS.en[key] : key);
+    return STRINGS[key] != null ? STRINGS[key] : key;
   }
 
   function el(tag, cls, text) {
@@ -70,7 +37,7 @@
     return n;
   }
 
-  // copyButton copies a code block; the label is the only translated part.
+  // copyButton copies a code block.
   function copyButton(text) {
     var b = el('button', 'copy', tr('copy'));
     b.type = 'button';
@@ -115,24 +82,12 @@
     toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1600);
   }
 
-  function codeBlock(text, withCopy) {
-    var box = el('div', 'code');
-    var head = el('div', 'code-head');
-    if (withCopy) head.appendChild(copyButton(text));
-    var pre = el('pre');
-    var code = el('code', null, text);
-    pre.appendChild(code);
-    box.appendChild(head);
-    box.appendChild(pre);
-    return box;
-  }
-
   function renderEntry(e) {
     var art = el('article', 'entry');
     art.id = e.slug;
 
     var head = el('div', 'entry-head');
-    head.appendChild(el('h2', 'entry-title', e.title[lang] || e.title.en));
+    head.appendChild(el('h2', 'entry-title', e.title.en));
     var sev = String(e.severity || 'info').toLowerCase();
     var badge = el('span', 'sev sev-' + sev, tr('sev.' + sev));
     head.appendChild(badge);
@@ -140,7 +95,7 @@
 
     var a = el('section', 'block');
     a.appendChild(el('h3', null, '1. ' + tr('sec.attack')));
-    a.appendChild(el('p', 'prose', e.attack[lang] || e.attack.en));
+    a.appendChild(el('p', 'prose', e.attack.en));
     art.appendChild(a);
 
     var f = el('section', 'block');
@@ -182,7 +137,7 @@
     list.textContent = '';
     window.KB_ENTRIES.forEach(function (e) {
       var li = el('li');
-      var a = el('a', 'nav-link', e.title[lang] || e.title.en);
+      var a = el('a', 'nav-link', e.title.en);
       a.href = '#' + e.slug;
       li.appendChild(a);
       list.appendChild(li);
@@ -190,16 +145,6 @@
   }
 
   function render() {
-    document.documentElement.lang = lang;
-    document.querySelectorAll('[data-i18n]').forEach(function (n) {
-      n.textContent = tr(n.getAttribute('data-i18n'));
-    });
-    document.querySelectorAll('[data-lang]').forEach(function (b) {
-      var on = b.getAttribute('data-lang') === lang;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-
     renderNav();
 
     var target = (location.hash || '').replace(/^#/, '');
@@ -221,18 +166,6 @@
       window.KB_ENTRIES.forEach(function (e) { host.appendChild(renderEntry(e)); });
     }
   }
-
-  function setLang(next) {
-    lang = next === 'en' ? 'en' : 'uz';
-    try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* storage blocked */ }
-    render();
-  }
-
-  document.addEventListener('click', function (ev) {
-    var b = ev.target && ev.target.closest ? ev.target.closest('[data-lang]') : null;
-    if (!b) return;
-    setLang(b.getAttribute('data-lang'));
-  });
 
   window.addEventListener('hashchange', render);
   render();

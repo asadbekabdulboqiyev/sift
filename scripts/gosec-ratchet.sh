@@ -97,7 +97,7 @@ known_total=$(jq '.current_total' <<<"$report")
 
 if [ "$new_count" -gt 0 ]; then
   # Annotate the offending lines in the GitHub UI, one annotation per location.
-  while IFS=$'\t' read -r file line rule message code; do
+  while IFS=$'\t' read -r file line rule message _; do
     printf '::error file=%s,line=%s::gosec %s: %s\n' "$file" "$line" "$rule" "$message"
   done < <(jq -r '.new[] | [.file, .line, .rule, .message, .code] | @tsv' <<<"$report")
 

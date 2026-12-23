@@ -42,8 +42,13 @@ for _ in $(seq 1 50); do
 done
 
 fresh_report() {
-  # newest JSON report in REPORT_DIR (lexical sort works: name_timestamp.json)
-  ls -1t "$REPORT_DIR"/*.json 2>/dev/null | head -1
+  # newest JSON report in REPORT_DIR (name_timestamp.json)
+  local best="" f
+  for f in "$REPORT_DIR"/*.json; do
+    [ -f "$f" ] || continue
+    if [ -z "$best" ] || [ "$f" -nt "$best" ]; then best="$f"; fi
+  done
+  printf '%s' "$best"
 }
 
 URL="http://$DEMO_ADDR/health"

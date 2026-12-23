@@ -118,7 +118,7 @@ demo-verified: ## Run the LIVE Sift demo (seal -> verify -> one-byte tamper -> r
 
 .PHONY: demo-industrial
 demo-industrial: ## 1-click offline industrial demo: doctor + adversary + ss-cert/v6 bundle + tamper
-	bash scripts/olympiad-demo.sh
+	bash scripts/offline-demo.sh
 
 GOSEC ?= gosec
 GOLANGCI ?= golangci-lint

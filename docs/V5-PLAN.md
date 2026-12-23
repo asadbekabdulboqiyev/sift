@@ -65,6 +65,6 @@ deleting a field.
 
 | Phase | When | Blocker |
 |---|---|---|
-| 1 | After the olympiad | None; needs a full re-sign of the demo artefacts |
+| 1 | After the offline demo | None; needs a full re-sign of the demo artefacts |
 | 2 | After a product decision | Threat model choice (A/B/C) |
 | 3 | Opportunistic | None |

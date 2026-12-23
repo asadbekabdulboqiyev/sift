@@ -1,8 +1,8 @@
-# Sift at "Ixtirochilikka qadam" (A Step to Invention)
+# Sift offline demo brief
 
 ## One line
 
-**A load-test report is a promise; Sift turns it into a receipt a judge can
+**A load-test report is a promise; Sift turns it into a receipt anyone can
 check offline.**
 
 ## The problem (why it matters)
@@ -45,7 +45,7 @@ Sift treats a performance result as **cryptographic evidence**, not a summary:
 ## Live demo (2 minutes, offline)
 
 ```bash
-./scripts/olympiad-demo.sh
+./scripts/offline-demo.sh
 ```
 
 It starts its own local target and shows:
@@ -66,8 +66,7 @@ third-party systems; everything runs on the presenter's machine.
 - The verifiers are fuzzed on hostile input in CI: certificate JSON,
   PDF/HTML markers and the PDF verifier, policy files, the evidence bundle,
   its samples sidecar, template YAML and the DSL, OIDC tokens.
-- The demo in this brief is itself a CI job, so it cannot rot before the
-  olympiad.
+- The demo in this brief is itself a CI job, so it cannot rot.
 - The demo above is a live run, not a video.
 
 ## Honest limits

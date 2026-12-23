@@ -28,7 +28,7 @@
 set -uo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-cd "$repo_root"
+cd "$repo_root" || exit 1
 
 if ! command -v node >/dev/null 2>&1; then
   echo "verify-html-parity: node is required (the JavaScript verifier runs on it)" >&2
@@ -41,6 +41,7 @@ fi
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/vb-parity.XXXXXX")
 server_pid=""
+# shellcheck disable=SC2329 # invoked from the EXIT trap below
 cleanup() {
   if [[ -n "$server_pid" ]]; then
     kill "$server_pid" 2>/dev/null

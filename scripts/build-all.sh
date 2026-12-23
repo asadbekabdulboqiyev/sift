@@ -181,6 +181,6 @@ echo "==> Build complete: ${built} built, ${skipped} skipped"
 echo
 echo "==> File sizes:"
 echo
-ls -lhS "${BIN_DIR}"/* 2>/dev/null | awk '{printf "  %-30s %s\n", $NF, $5}'
+du -h "${BIN_DIR}"/* 2>/dev/null | sort -rh | awk '{printf "  %-30s %s\n", $2, $1}'
 echo
 echo "==> Binaries in: ${BIN_DIR}"

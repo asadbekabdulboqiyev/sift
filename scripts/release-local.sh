@@ -31,7 +31,8 @@ if [[ ! -f "$PRIVATE_KEY" || ! -f "$PUBLIC_KEY" ]]; then
   exit 1
 fi
 
-if ! gh auth status 2>/dev/null | grep -q "Logged in to github.com"; then
+GH_AUTH_STATUS="$(gh auth status 2>&1 || true)"
+if ! grep -q "Logged in to github.com" <<<"$GH_AUTH_STATUS"; then
   echo "release-local: gh is not authenticated (run: gh auth login)" >&2
   exit 1
 fi
@@ -54,7 +55,7 @@ archive_dir() {
   if [[ "$(basename "$dir")" == Sift_* ]]; then
     cp SECURITY.md "$tmp/" 2>/dev/null || true
   fi
-  cp -r "$dir"/* "$tmp/"
+  cp -R "$dir"/* "$tmp/"
   if [[ "$ext" == "zip" ]]; then
     (cd "$tmp" && zip -r -q "$out" .)
   else
@@ -71,7 +72,7 @@ for dir in "$DIST"/*/; do
     *)            archive_dir "$dir" tar.gz "$ASSETS/${name}.tar.gz" ;;
   esac
 done
-echo "     $(ls "$ASSETS" | wc -l) archives created"
+echo "     $(find "$ASSETS" -mindepth 1 -maxdepth 1 | wc -l) archives created"
 
 # ── 3. SBOMs ───────────────────────────────────────────────────────────────
 
@@ -88,14 +89,18 @@ for f in "$ASSETS"/*; do
   syft convert "$sbom" -o cyclonedx-json="${f}.sbom.cdx.json" >/dev/null 2>&1 || \
     echo "     WARN: syft convert failed for $base, skipping CycloneDX" >&2
 done
-echo "     $(ls "$ASSETS"/*.sbom.spdx.json 2>/dev/null | wc -l) SPDX + $(ls "$ASSETS"/*.sbom.cdx.json 2>/dev/null | wc -l) CycloneDX SBOMs generated"
+echo "     $(find "$ASSETS" -maxdepth 1 -name '*.sbom.spdx.json' | wc -l) SPDX + $(find "$ASSETS" -maxdepth 1 -name '*.sbom.cdx.json' | wc -l) CycloneDX SBOMs generated"
 
 # ── 4. Checksums ───────────────────────────────────────────────────────────
 
 echo "==> Creating checksums.txt"
-(
-  cd "$ASSETS"
-  sha256sum * > checksums.txt
+(cd "$ASSETS"
+  tmp="$(mktemp)"
+  for f in *; do
+    [ "$f" = checksums.txt ] && continue
+    sha256sum -- "$f" >> "$tmp"
+  done
+  mv "$tmp" checksums.txt
 )
 echo "     $(wc -l < "$ASSETS/checksums.txt") entries"
 
@@ -126,7 +131,7 @@ for sbom in "$ASSETS"/*.sbom.spdx.json "$ASSETS"/*.sbom.cdx.json; do
     --yes "$sbom" >/dev/null 2>&1
 done
 
-echo "     checksums.txt + $(ls "$ASSETS"/*.sbom.*.json 2>/dev/null | wc -l) SBOMs signed"
+echo "     checksums.txt + $(find "$ASSETS" -maxdepth 1 -name '*.sbom.*.json' | wc -l) SBOMs signed"
 
 # ── 6. Verify signatures ───────────────────────────────────────────────────
 

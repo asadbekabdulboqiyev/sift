@@ -14,24 +14,31 @@
 # No certificate is issued. ss-cert cannot bind a load-test bundle, so a
 # certificate here would be a pentest certificate wearing a load-test name.
 #
-# It ends with the SLA verdict (PASS / FAIL; HA / YO'Q with --lang uz), the
-# measured p99 and error rate, the bundle and the exact verify command.
+# It ends with the SLA verdict (PASS / FAIL), the measured p99 and error rate,
+# the bundle and the exact verify command.
 #
 # Usage:
 #   ./scripts/one-flow.sh --url http://127.0.0.1:8090/health \
 #       --p99-ms 2000 --error-pct 5
 #   ./scripts/one-flow.sh --url ... --p99-ms 2000 --error-pct 5 \
 #       --pentest --authorized <ticket>
-#   ./scripts/one-flow.sh --url ... --p99-ms 2000 --error-pct 5 --lang uz
-#
-# Language: English by default; --lang uz or SIFT_LANG=uz prints the verdict
-# as HA / YO'Q.
 #
 # Requires: go (to build if ./bin/Sift is absent), python3 (JSON report).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$ROOT"
+cd "$ROOT" || exit 1
+
+# newest_file DIR SUFFIX - newest regular file matching DIR/*SUFFIX.
+# Pure bash instead of `ls -t | head -1`: no ls-output parsing.
+newest_file() {
+  local best="" f
+  for f in "$1"/*"$2"; do
+    [ -f "$f" ] || continue
+    if [ -z "$best" ] || [ "$f" -nt "$best" ]; then best="$f"; fi
+  done
+  printf '%s' "$best"
+}
 
 URL=""
 P99=""
@@ -43,7 +50,6 @@ DEPTH=1
 AUTH=""
 PENTEST=0
 OUT="./one-flow-out"
-LANG_OPT="${SIFT_LANG:-en}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -57,7 +63,6 @@ while [ $# -gt 0 ]; do
     --authorized) AUTH="${2:-}"; shift 2 ;;
     --pentest) PENTEST=1; shift ;;
     --out) OUT="${2:-}"; shift 2 ;;
-    --lang) LANG_OPT="${2:-}"; shift 2 ;;
     -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "one-flow: unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -120,7 +125,7 @@ echo "verify exit: $VERIFY_RC (0 = intact and signed by the pinned key)"
 step "3/4 measured result"
 P99_MS="?"
 ERR_PCT="?"
-REPORT="$(ls -t "$OUT"/reports/*.json 2>/dev/null | head -n 1 || true)"
+REPORT="$(newest_file "$OUT/reports" .json)"
 if [ -n "$REPORT" ]; then
   read -r P99_NS ERR_PCT < <(python3 - "$REPORT" <<'PY'
 import json, sys
@@ -138,7 +143,7 @@ if [ "$PENTEST" -eq 1 ]; then
   PENTEST_RC=0
   "$BIN" pentest --target "$URL" --depth "$DEPTH" --format json --output "$OUT/pentest" \
     --allow "$HOST" --authorized "$AUTH" >"$OUT/pentest.log" 2>&1 || PENTEST_RC=$?
-  PENTEST_JSON="$(ls -t "$OUT"/pentest/*.json 2>/dev/null | head -n 1 || true)"
+  PENTEST_JSON="$(newest_file "$OUT/pentest" .json)"
   echo "pentest exit: $PENTEST_RC · report: ${PENTEST_JSON:-none}"
   echo "note: the pentest is an extra signal; it is not bound to the load bundle"
 else
@@ -148,11 +153,7 @@ fi
 echo
 SLA_OK=0
 if [ "$RUN_RC" -eq 0 ] && [ "$VERIFY_RC" -eq 0 ]; then SLA_OK=1; fi
-if [ "$SLA_OK" -eq 1 ]; then
-  if [ "$LANG_OPT" = "uz" ]; then echo "SLA: HA"; else echo "SLA: PASS"; fi
-else
-  if [ "$LANG_OPT" = "uz" ]; then echo "SLA: YO'Q"; else echo "SLA: FAIL"; fi
-fi
+if [ "$SLA_OK" -eq 1 ]; then echo "SLA: PASS"; else echo "SLA: FAIL"; fi
 echo "  p99: ${P99_MS} ms (SLA <= ${P99} ms)"
 echo "  error rate: ${ERR_PCT}% (SLA <= ${ERR}%)"
 echo "  evidence: $OUT/flow-bundle.json ($([ "$VERIFY_RC" -eq 0 ] && echo 'verified' || echo 'NOT verified'), pinned to $PUB)"

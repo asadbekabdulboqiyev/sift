@@ -38,6 +38,18 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+
+# newest_file DIR SUFFIX - newest regular file matching DIR/*SUFFIX.
+# Pure bash instead of `ls -1t | head -1`: no parsing of ls output, and it is
+# correct for any file name.
+newest_file() {
+  local best="" f
+  for f in "$1"/*"$2"; do
+    [ -f "$f" ] || continue
+    if [ -z "$best" ] || [ "$f" -nt "$best" ]; then best="$f"; fi
+  done
+  printf '%s' "$best"
+}
 export GOFLAGS=-buildvcs=false
 
 DEMO_ADDR="${DEMO_ADDR:-127.0.0.1:8899}"
@@ -173,13 +185,14 @@ run_reps() {
 # Per-tool runners: stdout is exactly "reqs errors rps"
 # ---------------------------------------------------------------------------
 run_sift() {
-  local rep="$1" dir="$REPORT_DIR/sift-rep$rep"
+  local rep="$1"
+  local dir="$REPORT_DIR/sift-rep$rep"
   mkdir -p "$dir"
   # NOTE: --duration takes bare integer seconds (the CLI rejects "3s").
   "$BIN" run --url "$BENCH_URL" --users "$BENCH_USERS" --duration "$BENCH_SECONDS" \
     --rps 0 --report-dir "$dir" --quiet >/dev/null 2>&1 || true
   local rpt
-  rpt="$(ls -1t "$dir"/*.json 2>/dev/null | head -1 || true)"
+  rpt="$(newest_file "$dir" .json)"
   [ -z "$rpt" ] && { echo "0 0 0"; return; }
   local reqs errs rps
   reqs="$(json_num "$rpt" '.overall.requests')"
@@ -194,7 +207,9 @@ run_sift() {
 }
 
 run_k6() {
-  local rep="$1" summary="$REPORT_DIR/k6-rep$rep.json" script="$REPORT_DIR/k6-test-$rep.js"
+  local rep="$1"
+  local summary="$REPORT_DIR/k6-rep$rep.json"
+  local script="$REPORT_DIR/k6-test-$rep.js"
   cat >"$script" <<K6EOF
 import http from 'k6/http';
 // No think time: closed-loop saturation, comparable to Sift --rps 0.
@@ -266,7 +281,8 @@ run_ab() {
 }
 
 run_gatling() {
-  local rep="$1" dir="$REPORT_DIR/gatling-rep$rep"
+  local rep="$1"
+  local dir="$REPORT_DIR/gatling-rep$rep"
   mkdir -p "$dir"
   local script="$dir/BenchSim.scala"
   cat >"$script" <<GATEOF
@@ -291,7 +307,8 @@ GATEOF
 }
 
 run_locust() {
-  local rep="$1" prefix="$REPORT_DIR/locust-rep$rep"
+  local rep="$1"
+  local prefix="$REPORT_DIR/locust-rep$rep"
   local file="$REPORT_DIR/locustfile-$rep.py"
   cat >"$file" <<LOCEOF
 from locust import HttpUser, task, between

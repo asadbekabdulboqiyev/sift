@@ -283,6 +283,7 @@ banner "fleet ready — ${#WORKER_ADDRS[@]} worker(s)"
 if [[ -z "$TOKEN" ]]; then
   TOKEN_LINE=""
 else
+  # shellcheck disable=SC2016 # printed for the operator's shell to expand later
   TOKEN_LINE='    -token "${SS_TOKEN}"'
 fi
 if [[ $STATIC -eq 1 ]]; then

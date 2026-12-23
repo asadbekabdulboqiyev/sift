@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="uz">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,35 +17,29 @@
         <span class="brand-mark" aria-hidden="true">S</span>
         <span class="brand-text">Sift <small>Knowledge Base</small></span>
       </a>
-      <div class="top-actions">
-        <div class="lang-switch" role="group" aria-label="Language / Til">
-          <button type="button" class="lang-btn" data-lang="uz">UZ</button>
-          <button type="button" class="lang-btn" data-lang="en">EN</button>
-        </div>
-      </div>
     </div>
   </header>
 
   <div class="wrap layout">
     <nav class="side" aria-label="Vulnerability categories">
-      <p class="side-title" data-i18n="nav.title">Zaifliklar</p>
+      <p class="side-title">Vulnerabilities</p>
       <ul id="navList" class="nav-list"></ul>
-      <p class="side-note" data-i18n="nav.note">Har bir bo‘limda: hujum stsenariysi, tayyor tuzatish va tekshirish buyrug‘i.</p>
+      <p class="side-note">Each entry has: attack scenario, ready-to-use remediation and the verification command.</p>
     </nav>
 
     <main id="main" class="main">
       <section class="hero">
-        <h1 data-i18n="hero.title">Sift Xavfsizlik Bilimlar Bazasi</h1>
-        <p class="hero-sub" data-i18n="hero.sub">Topilgan har bir zaiflik uchun: xaker bundan qanday foydalanadi, qanday tuzatish kerak va tuzatishni qanday tekshirish kerak.</p>
+        <h1>Sift Security Knowledge Base</h1>
+        <p class="hero-sub">For every finding: how attackers use it, how to fix it, and how to verify the fix.</p>
       </section>
       <div id="entries" class="entries"></div>
-      <p id="empty" class="empty" hidden data-i18n="empty">Bo‘lim topilmadi.</p>
+      <p id="empty" class="empty" hidden>No entry found.</p>
     </main>
   </div>
 
   <footer class="foot">
     <div class="wrap">
-      <p>Sift KB · <span data-i18n="foot.note">Statik sayt: server, baza va treker yo‘q.</span></p>
+      <p>Sift KB &middot; Static site: no server, database or tracker.</p>
     </div>
   </footer>
 

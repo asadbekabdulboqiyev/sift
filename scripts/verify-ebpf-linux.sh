@@ -29,7 +29,7 @@ if [[ "$(uname -s)" != "Linux" ]]; then
   exit 1
 fi
 if [[ "${EUID}" -ne 0 ]]; then
-  if ! (command -v capsh >/dev/null && capsh --print 2>/dev/null | grep -qE 'cap_bpf|cap_sys_admin'); then
+  if ! (command -v capsh >/dev/null && grep -qE 'cap_bpf|cap_sys_admin' < <(capsh --print 2>/dev/null)); then
     echo "verify-ebpf-linux: needs root or CAP_BPF/CAP_PERFMON/CAP_NET_ADMIN" >&2
     exit 1
   fi

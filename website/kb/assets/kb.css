@@ -55,15 +55,6 @@ body {
 .brand-text { font-size: 18px; letter-spacing: .04em; }
 .brand-text small { display: block; font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: #cbbd9b; font-family: ui-sans-serif, system-ui, sans-serif; }
 
-.lang-switch { display: inline-flex; border: 1px solid rgba(244,239,226,.35); border-radius: 999px; padding: 2px; gap: 2px; }
-.lang-btn {
-  border: 0; background: transparent; color: #cbbd9b; font-weight: 700; font-size: 12px;
-  letter-spacing: .06em; padding: 5px 12px; border-radius: 999px; cursor: pointer;
-  font-family: ui-sans-serif, system-ui, sans-serif;
-}
-.lang-btn.active { background: var(--gold); color: var(--navy); }
-.lang-btn:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
-
 /* ---------- layout ---------- */
 .layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 28px; padding: 28px 0 48px; }
 .side { position: sticky; top: 78px; align-self: start; font-family: ui-sans-serif, system-ui, sans-serif; }

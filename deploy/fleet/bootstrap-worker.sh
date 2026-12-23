@@ -30,8 +30,10 @@ set -euo pipefail
 # Logging helpers — use common.sh when present (deploy-fleet uploads it next
 # to this file), otherwise fall back to the repo copy or plain echo.
 if [[ -f "$(dirname "$0")/common.sh" ]]; then
+  # shellcheck disable=SC1091 # path is resolved at runtime, next to this script
   source "$(dirname "$0")/common.sh"
 elif [[ -f /opt/Sift/common.sh ]]; then
+  # shellcheck disable=SC1091 # deployed layout: /opt/Sift/common.sh
   source /opt/Sift/common.sh
 else
   log_step() { echo "==> $*"; }

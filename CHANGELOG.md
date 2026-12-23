@@ -67,7 +67,24 @@ a promise of future work.
   `scripts/compliance-docs-tool.go`. `TestMappingDocsAreCurrent` fails when
   the document drifts from the code.
 
+### Changed
+
+- **English-only product content**: the knowledge base site
+  (`website/kb`) drops its Uzbek locale (the language switcher, the `uz`
+  strings in `content.js` and the i18n layer in `kb.js`), `scripts/one-flow.sh`
+  drops `--lang uz` / `SIFT_LANG`, and `scripts/ego-audit.mjs` is fully
+  English. The self-contained demo script and brief are renamed to
+  `scripts/offline-demo.sh` and `docs/OFFLINE-DEMO-BRIEF.md`, and the CI job
+  is `Offline demo`.
+
 ### Fixed
+
+- **Shellcheck findings across `scripts/` and `deploy/`**: `grep -q` in a
+  pipefail pipeline (a match could fail the pipeline through SIGPIPE), `local
+  a="$1" b="...$a"` assignments that read the previous value of `a`, unquoted
+  `cd`, `ls` output parsing, `cp -r`, and a checksums loop that could read the
+  file it was rewriting. All are behavior-preserving except the two that were
+  real bugs: the `local` assignments and the checksums self-read.
 
 - **`scanner.ScanSSL` dialed a URL target verbatim** (`internal/scanner/
   sslscan.go`): `AllowInsecureSSLForTarget` documents that it accepts a URL or
@@ -949,7 +966,7 @@ format keeps verifying.
 
 ### Added
 
-- **The olympiad demo runs in CI**: `scripts/olympiad-demo.sh` (seal -> verify -> tamper one byte -> verifier refuses -> restore, plus the URL-safety check) is the live pitch, and nothing kept it from rotting. A new `Olympiad demo` job runs it on every push and feeds `ci-ok`. Verified locally first: exit 0, the honest bundle passed with 16 checks and the tampered one was refused with 3 of 15 checks failed.
+- **The offline demo runs in CI**: `scripts/offline-demo.sh` (seal -> verify -> tamper one byte -> verifier refuses -> restore, plus the URL-safety check) is the live pitch, and nothing kept it from rotting. A new `Offline demo` job runs it on every push and feeds `ci-ok`. Verified locally first: exit 0, the honest bundle passed with 16 checks and the tampered one was refused with 3 of 15 checks failed.
 
 ### Changed
 
