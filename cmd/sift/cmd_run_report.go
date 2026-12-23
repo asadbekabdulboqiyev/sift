@@ -57,6 +57,12 @@ func renderRunReport(o *runOptions, r *report.Report, collector *evidence.Collec
 	}
 	fmt.Fprintf(os.Stderr, "\nReports written:\n  %s\n  %s\n", jsonPath, txtPath)
 
+	if o.pqc {
+		if err := emitRunSealedProof(o, r, jsonPath); err != nil {
+			fatal(err)
+		}
+	}
+
 	if o.timelineCSV {
 		csvPath, err := r.SaveCSV(o.reportDir)
 		if err != nil {

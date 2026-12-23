@@ -34,6 +34,8 @@ require (
 
 require github.com/cilium/ebpf v0.22.0
 
+require github.com/cloudflare/circl v1.6.5
+
 require (
 	github.com/andybalholm/brotli v1.2.7 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect

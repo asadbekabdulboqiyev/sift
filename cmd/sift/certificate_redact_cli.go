@@ -11,6 +11,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -48,6 +49,8 @@ func cmdCertificateRedact() {
 		keyPath   string
 		issuer    string
 		createdAt string
+		pqcSeal   bool
+		zkRedact  string
 	)
 	fs := flag.NewFlagSet("certificate redact", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -58,6 +61,7 @@ func cmdCertificateRedact() {
 	fs.StringVar(&keyPath, "key", "", "Ed25519 keypair PEM that signs the proof (default: the persistent certificate key)")
 	fs.StringVar(&issuer, "issuer", "Sift assessment", "issuer name recorded in the signed header")
 	fs.StringVar(&createdAt, "created-at", "", "signed timestamp (RFC 3339); default: now")
+	sealedV7SummaryFlags(fs, &pqcSeal, &zkRedact)
 	if err := fs.Parse(os.Args[3:]); err != nil {
 		if err == flag.ErrHelp {
 			printRedactGuide()
@@ -106,6 +110,29 @@ func cmdCertificateRedact() {
 		fatal(fmt.Errorf("certificate redact: produced bundle does not verify: %w", err))
 	}
 
+	// --pqc / --zk-redact wrap the verified bundle in the sealed envelope
+	// instead of writing the plain v7 proof.
+	if pqcSeal || strings.TrimSpace(zkRedact) != "" {
+		env, err := buildSealedV7(bundle, claims, pqcSeal, zkRedact)
+		if err != nil {
+			fatal(fmt.Errorf("certificate redact: %w", err))
+		}
+		if err := writeSealedV7(out, env); err != nil {
+			fatal(fmt.Errorf("certificate redact: write %s: %w", out, err))
+		}
+		fmt.Printf("%s sealed proof written: %s\n", env.Format, out)
+		fmt.Printf("  grade: %s\n  disclosed: %d of %d claims\n  root: %s\n", bundle.Grade, len(bundle.Disclosed), bundle.LeafCount, bundle.Root)
+		if env.PQC != nil {
+			pubRaw, _ := hex.DecodeString(env.PQC.PublicKey)
+			fmt.Printf("  pqc: hybrid Ed25519+ML-DSA-65+SLH-DSA, key %s\n", attest.ShortKeyID(pubRaw))
+		}
+		if env.ZK != nil {
+			fmt.Printf("  zk: %d claim(s) proven without disclosure\n", len(env.ZK.Proof.Statement.Claims))
+		}
+		fmt.Printf("  verify offline: Sift certificate %s --allow-unpinned\n", out)
+		return
+	}
+
 	encoded, err := json.MarshalIndent(bundle, "", "  ")
 	if err != nil {
 		fatal(fmt.Errorf("certificate redact: encode bundle: %w", err))
@@ -121,6 +148,7 @@ func cmdCertificateRedact() {
 
 func printRedactGuide() {
 	fmt.Fprintln(os.Stderr, `Usage: Sift certificate redact --in <report.json> --disclose grade,sla,compliance --out <proof.json>
+                            [--pqc] [--zk-redact name=op:bound,...]
 
 Builds an ss-cert/v7 selective-disclosure proof: a salted Merkle tree over the
 report's claims, signed with Ed25519. Only the disclosed claims travel in the
@@ -128,6 +156,12 @@ bundle; everything else stays committed but blinded.
 
   Sift certificate redact --in cert.json --disclose grade,sla --out proof.json
   Sift certificate proof.json --allow-unpinned     # verify it offline
+
+  --pqc            also seal the proof with a hybrid post-quantum signature
+                   (Ed25519 + ML-DSA-65 + SLH-DSA): ss-cert/v7-pqc
+  --zk-redact      attach a redacted ZK-audit proof over numeric claims, e.g.
+                   risk_score=lt:40,sla:critical=le:0: the verifier learns the
+                   bound held, never the value (ss-cert/v7-zk)
 
 Input: a certificate JSON, a pentest/templates report, or a claims document
 ({"claims":[{"name":"...","value":"..."}]}). The grade claim is always

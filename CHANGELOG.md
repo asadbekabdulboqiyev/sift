@@ -9,6 +9,19 @@ a promise of future work.
 
 ### Added
 
+- **Hybrid post-quantum sealing, redacted ZK-audit proofs and signed SBOM
+  attestation** (`internal/crypto/pqc`, `internal/crypto/zkp`, `internal/sbom`,
+  `internal/attest/v7ext.go`): `Sift run --pqc`, `Sift audit --pqc` and
+  `Sift certificate redact --pqc` seal an `ss-cert/v7-pqc` proof with an
+  Ed25519 + ML-DSA-65 (FIPS 204) + SLH-DSA (FIPS 205) hybrid signature over the
+  same canonical v7 header; `--zk-redact name=op:bound,...` attaches a
+  Fiat-Shamir NIZK over P-256 Pedersen commitments bound to that root, proving
+  compliance bounds without revealing values, addresses or finding details
+  (`ss-cert/v7-zk`); `Sift sbom [--pqc]` emits a deterministic CycloneDX 1.5
+  SBOM plus a hybrid PQC attestation of its digest, and
+  `Sift sbom --verify` re-checks it. All three layers verify offline and fail
+  closed.
+
 - **`sift pentest --compliance-profile`** (`cmd/sift/cmd_pentest_compliance.go`):
   the pentest report can now carry the same shared-registry matrix as the
   audit (`internal/compliance`, same profile ids and rows), built from its

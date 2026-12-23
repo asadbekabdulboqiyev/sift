@@ -41,6 +41,8 @@ type auditAutopilotOptions struct {
 	policyPath        string
 	complianceProfile string
 	tls               bool
+	pqc               bool
+	zkRedact          string
 }
 
 type auditAutopilotSummary struct {
@@ -51,6 +53,7 @@ type auditAutopilotSummary struct {
 	Certificate  string                      `json:"certificate_json"`
 	PDF          string                      `json:"pdf"`
 	VC           string                      `json:"vc_json"`
+	SealedProof  string                      `json:"sealed_proof,omitempty"`
 	FindingCount int                         `json:"finding_count"`
 	Covered      []string                    `json:"covered"`
 	Compliance   []certificate.ControlStatus `json:"compliance,omitempty"`
@@ -68,6 +71,7 @@ func cmdAuditAutopilot(args []string) {
 	fs.StringVar(&o.auditPath, "audit-log", "", "audit log path")
 	fs.StringVar(&o.complianceProfile, "compliance-profile", "", "regulatory matrix profile(s), comma-separated: cbu-uz, pci-dss, dora, swift-csp, owasp-api-top10, iso27001")
 	fs.BoolVar(&o.tls, "tls", false, "run the TLS configuration stage (https targets): protocol, cipher and certificate checks")
+	sealedV7SummaryFlags(fs, &o.pqc, &o.zkRedact)
 	// Accept but ignore common authz flags for parity.
 	var allowPrivate bool
 	var webhook string
@@ -84,7 +88,7 @@ func cmdAuditAutopilot(args []string) {
 			// flags with values
 			if !strings.Contains(a, "=") {
 				switch a {
-				case "--authorized", "--out-dir", "--timeout", "--policy", "--audit-log", "--notify-webhook", "--compliance-profile":
+				case "--authorized", "--out-dir", "--timeout", "--policy", "--audit-log", "--notify-webhook", "--compliance-profile", "--zk-redact":
 					if i+1 < len(args) {
 						i++
 						flags = append(flags, args[i])
@@ -138,6 +142,9 @@ func cmdAuditAutopilot(args []string) {
 	fmt.Printf("    %s\n", summary.Certificate)
 	fmt.Printf("    %s\n", summary.PDF)
 	fmt.Printf("    %s\n", summary.VC)
+	if summary.SealedProof != "" {
+		fmt.Printf("    %s\n", summary.SealedProof)
+	}
 	fmt.Printf("Verify: Sift certificate %s\n", summary.Certificate)
 }
 
@@ -154,6 +161,10 @@ Runs a safe, read-only audit autopilot and emits a ss-cert/v6 certificate bundle
                          owasp-api-top10, iso27001
   --tls                  also probe the TLS configuration (https targets):
                          protocol version, cipher suite, certificate chain
+  --pqc                  also seal an ss-cert/v7-pqc proof (hybrid
+                         Ed25519 + ML-DSA-65 + SLH-DSA) of the certificate
+  --zk-redact <spec>     attach a redacted ZK-audit proof over numeric claims:
+                         name=op:bound[,name=op:bound...] (op: lt, le, eq)
   --json                 machine-readable summary
 `)
 }
@@ -376,6 +387,28 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 		return auditAutopilotSummary{}, fmt.Errorf("write vc: %w", err)
 	}
 
+	// Opt-in v7 extension: a sealed PQC and/or redacted ZK proof over the
+	// certificate's own claims. The v6 bundle above stays the primary artifact.
+	sealedPath := ""
+	if o.pqc || strings.TrimSpace(o.zkRedact) != "" {
+		claims, err := claimsFromReport(jdata)
+		if err != nil {
+			return auditAutopilotSummary{}, fmt.Errorf("sealed proof claims: %w", err)
+		}
+		bundle, err := attest.BuildRedacted(claims, []string{"grade"}, kp, attest.RedactedOptions{Issuer: "Sift assessment"})
+		if err != nil {
+			return auditAutopilotSummary{}, fmt.Errorf("sealed proof bundle: %w", err)
+		}
+		env, err := buildSealedV7(bundle, claims, o.pqc, o.zkRedact)
+		if err != nil {
+			return auditAutopilotSummary{}, fmt.Errorf("sealed proof: %w", err)
+		}
+		sealedPath = filepath.Join(o.outDir, base+".sealed.json")
+		if err := writeSealedV7(sealedPath, env); err != nil {
+			return auditAutopilotSummary{}, fmt.Errorf("write sealed proof: %w", err)
+		}
+	}
+
 	return auditAutopilotSummary{
 		Target:       o.target,
 		Grade:        grade,
@@ -384,6 +417,7 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 		Certificate:  jsonPath,
 		PDF:          pdfPath,
 		VC:           vcPath,
+		SealedProof:  sealedPath,
 		FindingCount: len(findings),
 		Covered:      uniqueStringsSorted(covered),
 		Compliance:   matrix,

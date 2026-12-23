@@ -84,6 +84,7 @@ type runOptions struct {
 	coordOmission        bool
 	emitBundle           string
 	bundleKey            string
+	pqc                  bool
 	bundleWorker         string
 	resourceEvidenceFile string
 	xrayDeep             bool
@@ -156,6 +157,7 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.BoolVar(&o.coordOmission, "coordinated-omission", false, "apply coordinated-omission correction to paced runs (constant-rps / --rps)")
 	fs.StringVar(&o.emitBundle, "emit-bundle", "", "write a verifiable vpmp/v1 evidence bundle (plus its .samples.jsonl sidecar) to this path")
 	fs.StringVar(&o.bundleKey, "bundle-key", "", "Ed25519 keypair PEM that seals the bundle (generated ephemerally when omitted)")
+	fs.BoolVar(&o.pqc, "pqc", false, "also seal an ss-cert/v7-pqc proof of the measured numbers (hybrid Ed25519 + ML-DSA-65 + SLH-DSA)")
 	fs.StringVar(&o.bundleWorker, "bundle-worker", "", "worker identity recorded in the bundle (default: hostname, sanitised)")
 	fs.StringVar(&o.resourceEvidenceFile, "resource-evidence-file", "", "optional JSON file with resource monitoring evidence (e.g. from 'sift xray report --evidence-out'); attached to report as explicit, non-fabricated evidence")
 	fs.BoolVar(&o.xrayDeep, "xray-deep", false, "correlate kernel/host counters from /proc with latency during the run and add a root-cause verdict to the report (Linux; degrades with an explicit note elsewhere)")

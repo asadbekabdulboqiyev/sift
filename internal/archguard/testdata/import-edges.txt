@@ -16,6 +16,8 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/s
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/cliux
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/compliance
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/config
+github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/crypto/pqc
+github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/crypto/zkp
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/dashboard
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/engine
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/evidence
@@ -43,6 +45,7 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/s
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/remediate
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/report
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/revocation
+github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/sbom
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner/bizlogic
@@ -91,6 +94,8 @@ github.com/asadbekabdulboqiyev/sift/internal/app -> github.com/asadbekabdulboqiy
 github.com/asadbekabdulboqiyev/sift/internal/app -> github.com/asadbekabdulboqiyev/sift/internal/scanner/owasp
 github.com/asadbekabdulboqiyev/sift/internal/app -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/attest -> github.com/asadbekabdulboqiyev/sift/internal/awsv4
+github.com/asadbekabdulboqiyev/sift/internal/attest -> github.com/asadbekabdulboqiyev/sift/internal/crypto/pqc
+github.com/asadbekabdulboqiyev/sift/internal/attest -> github.com/asadbekabdulboqiyev/sift/internal/crypto/zkp
 github.com/asadbekabdulboqiyev/sift/internal/attest -> github.com/asadbekabdulboqiyev/sift/internal/honesty
 github.com/asadbekabdulboqiyev/sift/internal/attest -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/app
@@ -219,6 +224,8 @@ github.com/asadbekabdulboqiyev/sift/internal/report -> github.com/asadbekabdulbo
 github.com/asadbekabdulboqiyev/sift/internal/revocation -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/revocation -> github.com/asadbekabdulboqiyev/sift/internal/translog
 github.com/asadbekabdulboqiyev/sift/internal/saas/billing -> github.com/asadbekabdulboqiyev/sift/internal/saas
+github.com/asadbekabdulboqiyev/sift/internal/sbom -> github.com/asadbekabdulboqiyev/sift/internal/crypto/pqc
+github.com/asadbekabdulboqiyev/sift/internal/sbom -> github.com/asadbekabdulboqiyev/sift/internal/version
 github.com/asadbekabdulboqiyev/sift/internal/scanner -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/scanner -> github.com/asadbekabdulboqiyev/sift/internal/finding
 github.com/asadbekabdulboqiyev/sift/internal/scanner -> github.com/asadbekabdulboqiyev/sift/internal/fingerprint

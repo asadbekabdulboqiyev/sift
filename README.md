@@ -159,6 +159,44 @@ These mappings are Sift's conservative reading of public requirements, not a
 certification and not a QSA opinion; statuses stay `NOT_TESTED` unless a stage
 actually measured them. Details: [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
 
+## Post-quantum sealing, ZK proofs and SBOM attestation
+
+Three optional layers sit on top of the existing evidence formats. Each one is
+verified offline and fails closed.
+
+- **Hybrid post-quantum seal (`ss-cert/v7-pqc`).** `--pqc` adds an Ed25519 +
+  ML-DSA-65 (FIPS 204) + SLH-DSA (FIPS 205) signature over the same canonical v7
+  header, domain-separated from the Ed25519 one. Verification succeeds only
+  when every component verifies, so breaking a single scheme does not break the
+  evidence.
+
+  ```bash
+  Sift certificate redact --in cert.json --disclose grade --out proof.json --pqc
+  Sift certificate proof.json --allow-unpinned    # verify offline
+  ```
+
+  `Sift run --pqc` seals the measured numbers of a load run next to its report,
+  and `Sift audit <url> --pqc` seals the audit certificate's claims.
+
+- **Redacted ZK-audit proofs (`ss-cert/v7-zk`).** `--zk-redact
+  name=op:bound[,...]` attaches a Fiat-Shamir NIZK over P-256 Pedersen
+  commitments, bound to the v7 root: the verifier learns that a bound held
+  (for example `risk_score < 40` and `sla:critical <= 0`), never the value, the
+  target address or a finding detail.
+
+  ```bash
+  Sift audit https://api.example.com --zk-redact risk_score=lt:40,sla:critical=le:0
+  ```
+
+- **Signed CycloneDX SBOM.** `Sift sbom --pqc` writes a deterministic
+  CycloneDX 1.5 document from `go.mod`/`go.sum` and a hybrid PQC attestation of
+  its digest.
+
+  ```bash
+  Sift sbom --path . --out sbom.cdx.json --pqc
+  Sift sbom --verify sbom.cdx.json --attestation sbom.cdx.json.attestation.json
+  ```
+
 ## Benchmarks
 
 Loopback smoke on an Apple M2 (client and target share the machine - direction, not lab results), 100 users, 5 s, demo `/health`, median of 3:
@@ -227,6 +265,15 @@ Sift states what it has not proven, in the product and here:
 - [docs/GUIDE-EVIDENCE.md](docs/GUIDE-EVIDENCE.md) - certificates, baselines, VPMP, the Go library.
 - [docs/GUIDE-OPS.md](docs/GUIDE-OPS.md) - install, configure, deploy, build, troubleshoot.
 - [docs/BENCHMARKS.md](docs/BENCHMARKS.md) · [docs/SECURITY-AUDIT.md](docs/SECURITY-AUDIT.md) · [docs/ROADMAP-100.md](docs/ROADMAP-100.md) · [docs/COMPLIANCE-MATRIX.md](docs/COMPLIANCE-MATRIX.md)
+
+## Enterprise Edition (`AEGIS-CORE`)
+
+Sift is the open, Apache-2.0 edge of the platform: hybrid post-quantum
+certificate sealing (`ML-DSA-65`), redacted zero-knowledge audit proofs and
+signed SBOM attestations all ship here. The kernel-bypass `AF_XDP` dataplane,
+the `eBPF` Active Shield, `SCADA/OT` protocol support, M-of-N quorum
+orchestration and the Distributed Swarm control plane belong to the commercial
+**AEGIS-CORE** platform, which builds on Sift's evidence formats.
 
 ## Security Policy
 

@@ -32,6 +32,10 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 
 	// An ss-cert/v7 selective-disclosure proof is verified offline from its
 	// own embedded key and inclusion proofs; trust policy is applied inside.
+	if attest.IsSealedV7(data) {
+		verifySealedV7File(path, data, quiet, asJSON, trustPath, requireAnchor)
+		return
+	}
 	if attest.IsRedactedBundle(data) {
 		verifyRedactedFile(path, data, quiet, asJSON, trustPath, requireAnchor)
 		return

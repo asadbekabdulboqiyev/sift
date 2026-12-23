@@ -22,7 +22,7 @@ var knownCommands = []string{
 	"run", "replay", "scan", "dashboard", "ui", "master", "worker",
 	"pentest", "simulate", "xray", "fuzz-logic",
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
-	"crawl", "subdomain", "portscan", "sslscan",
+	"crawl", "subdomain", "portscan", "sslscan", "sbom",
 	"authorize", "audit", "healthcheck", "doctor", "keygen", "trust", "verify", "certificate", "remediate", "fix", "autopilot", "support", "watchdog", "audit360", "admin",
 	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack", "shield", "license",
 	"test", "secure", "evidence", "protect", // alias groups; see commandGroups
@@ -145,6 +145,9 @@ func main() {
 			return
 		case "sslscan":
 			cmdSSLScan()
+			return
+		case "sbom":
+			cmdSBOM()
 			return
 		case "templates":
 			cmdTemplates()
