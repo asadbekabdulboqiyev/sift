@@ -9,6 +9,12 @@ a promise of future work.
 
 ### Added
 
+- **`sift pentest --compliance-profile`** (`cmd/sift/cmd_pentest_compliance.go`):
+  the pentest report can now carry the same shared-registry matrix as the
+  audit (`internal/compliance`, same profile ids and rows), built from its
+  findings and the stages the run actually executed. The legacy
+  `pentest --compliance` frameworks are untouched for backward compatibility.
+
 - **`sift audit --tls`** (`cmd/sift/cmd_audit_tls.go`): an opt-in TLS stage
   that probes the target's protocol version, cipher suite, certificate chain
   and expiry and records each issue as a finding (`TLS-*` ids, CWE-295/298/

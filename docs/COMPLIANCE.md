@@ -34,6 +34,14 @@ CWE-295/298/326/327, so the cryptography rows of the profiles above can become
 a measured FAIL instead of NOT_TESTED. The stage is opt-in: an audit without
 the flag produces exactly the same signed output as before.
 
+`Sift pentest --compliance-profile <id>[,<id>...]` renders the same registry
+matrix into the pentest report, from the findings and the stages that run
+actually executed (a stage that did not run stays NOT_TESTED). That report is
+not signed; the signed copy of the matrix comes from `Sift audit`. The
+historical `pentest --compliance` frameworks (PCI-DSS, SOC 2, ISO 27001) keep
+their existing rows unchanged for backward compatibility; new work should use
+the registry ids.
+
 | Profile id | Framework | What Sift can evidence |
 |---|---|---|
 | `pci-dss` | PCI-DSS v4.0 | masking, injection, SSRF, WAF/anti-automation, least privilege, sessions, adversary scanning, pentest |
