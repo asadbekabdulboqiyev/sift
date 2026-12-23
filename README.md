@@ -19,6 +19,47 @@ Sift is a self-hostable Go toolkit that measures a system under load, probes it 
 
 To prove a system is both fast and safe you end up with a load tool, a scanner, a fuzzer and a spreadsheet - and the result is still not evidence: nobody can show what was measured, on which target, with which authority, or that the numbers were not edited afterwards. Sift collapses that into one flow, **measure -> attack -> judge -> seal -> verify**, and produces an artifact a third party can check offline.
 
+## Who Sift helps, and which side it is on
+
+Sift is on the **defenders' and auditors' side**. It is used by the people who
+operate a system to measure it, and by the people who must later trust the
+numbers. It is dual-use software (see [docs/LEGAL-DUAL-USE.md](docs/LEGAL-DUAL-USE.md)):
+it is built and documented for authorized targets only, and it cannot prove
+authorization by itself - that is the operator's legal responsibility. What it
+does do is make every outbound action pass one authorization gate: the target
+must be in scope, private addresses need an authorization entry (or an explicit
+`--allow-private`), and the decision is written to the audit trail.
+
+The evidence flow has four roles:
+
+| Role | Who | What they do |
+|---|---|---|
+| Operator | engineer / tester | runs `run`, `scan`, `audit`, `pentest` against an authorized target |
+| Issuer | the signing key | seals the result into an `ss-cert` certificate (Ed25519) |
+| Officer | quorum member | signs off a release when M-of-N quorum is configured (Shamir break-glass stays with the institution) |
+| Verifier | auditor, regulator, customer | checks the artifact offline with the Go CLI, Python or the Trust Portal - no account, no SaaS |
+
+### Access roles
+
+The dashboard ships a minimal RBAC that is **deny-by-default** and only active
+when RBAC is enabled together with OIDC authentication:
+
+| Role | Built-in permissions |
+|---|---|
+| `admin` | everything (`tests:run`, `tests:view`, `admin:access`, `audit:read`) |
+| `engineer` | `tests:run`, `tests:view` |
+| `viewer` | `tests:view` |
+
+A role's permissions are its explicit configuration entry, or these defaults
+for the three built-in names. Role names come from configuration
+(`--dashboard-auth-rbac subject:role`) or from an explicit OIDC claim map
+(`--dashboard-auth-oidc-role-map claim=value`); a claim value is never a role
+by itself, and a mapping to `admin` is refused. The dashboard also has two
+workspace postures - **The Institution** and **The Operator** - which change
+what is shown, not what is enforced: every security gate stays armed in both.
+The Trust Portal has no accounts at all: it verifies locally in the browser
+and uploads nothing.
+
 ## Quickstart (30 seconds)
 
 ```bash
