@@ -15,6 +15,7 @@ Every document in the repository, one line each.
 - [Coverage](COVERAGE.md) - measured coverage, CI floor, and local coverage commands.
 - [Lint debt triage](LINT-DEBT-TRIAGE.md) - phase-by-phase lint backlog; final state is 0 issues with full-repo lint in CI.
 - [Security audit](SECURITY-AUDIT-2026-11-20.md) - dated security review findings and verification status.
+- [Independent audit scope](AUDIT-SCOPE.md) - the prepared scope for the external ss-cert/v7 + fastclient crypto audit (roadmap 2.5); the audit itself has not been performed.
 - [90-day roadmap](ROADMAP-90D.md) - current focus areas and acceptance checks.
 - [Invention disclosure](INVENTION.md) - technical disclosure and vpmp/v1 claim boundaries.
 - [Legal and dual-use](LEGAL-DUAL-USE.md) - authorized-use boundaries and dual-use considerations.
