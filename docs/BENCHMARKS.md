@@ -53,6 +53,29 @@ The heap and goroutine profiles (taken from the live process through the new
 `docs/proofs/soak-20261222/`. RSS is flat and the live heap does not grow with
 request count.
 
+## 2026-12-23 - separated Docker harness (target and runner in their own containers)
+
+The reproducible harness was finally exercised on a real Docker daemon
+(Docker Desktop, macOS arm64). Target and load generator run in separate
+containers with separate budgets, so the two cannot starve each other:
+
+```bash
+DURATION=30 USERS=50 docker compose -f deploy/docker-compose.bench.yml \
+  up --abort-on-container-exit --exit-code-from runner runner
+```
+
+Target: `examples/demo_server.go` on `/health` (2 CPU, 1 GB). Runner: `sift run`
+(2 CPU, 1 GB). Result: **6.6M requests, 0 errors, 219.1k req/s, p50 197 µs,
+p95 513 µs, p99 703 µs, max 6.15 ms** (HEALTHY). The raw report is written to
+`deploy/reports/` on the host.
+
+Honest notes: these are single-run numbers on one laptop with a desktop Docker
+VM, so they are machine- and daemon-dependent - the point of the run is that
+the harness works end to end and the runner is no longer blocked by the
+authorization gate on its own bridge network (`--allow-private`, which the
+compose file now passes). The loopback table in the README remains the
+cross-tool comparison; this run says nothing about over-the-network load.
+
 ## Reading the results honestly
 
 - **Pacing accuracy (A):** the paced mode held its 300 req/s cap (330

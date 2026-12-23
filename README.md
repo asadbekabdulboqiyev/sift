@@ -15,9 +15,70 @@ Sift is a self-hostable Go toolkit that measures a system under load, probes it 
 
 ---
 
-## The problem
+## What Sift is
 
-To prove a system is both fast and safe you end up with a load tool, a scanner, a fuzzer and a spreadsheet - and the result is still not evidence: nobody can show what was measured, on which target, with which authority, or that the numbers were not edited afterwards. Sift collapses that into one flow, **measure -> attack -> judge -> seal -> verify**, and produces an artifact a third party can check offline.
+Most testing stacks end at a number in a terminal: a throughput figure, a scanner
+list, a spreadsheet. None of it is evidence - nobody can show what was measured,
+on which target, with which authority, or that the numbers were not edited
+afterwards. Sift closes that gap. Every command writes the same
+cryptographically sealed artifact, and anyone can recompute every claim from the
+artifact alone.
+
+One flow: **measure -> attack -> judge -> seal -> verify**.
+
+| You need | Sift gives you |
+|---|---|
+| Throughput and latency under load | HTTP/HTTPS, WebSocket, gRPC, TCP and UDP engines with `steady`, `soak`, `linear-ramp`, `spike`, `wave`, `constant-rps` and `step` profiles, YAML scenarios and SLA gates |
+| To know how it fails under pressure | Bounded load checks, capacity estimates and a breaking-point report inside the same certificate |
+| Security findings, not guesses | Non-destructive MITRE ATT&CK emulation, BOLA/IDOR, business-logic and ISO 8583 fuzzing, GraphQL abuse, DLP, SOAP/WSDL, cookie/SSRF surface discovery |
+| Regulatory evidence | Signed matrices for PCI-DSS, CBU-UZ, DORA, SWIFT CSP, OWASP API Top 10 and ISO 27001 - control status, evidence and proving tests |
+| Protection while you test | `sift shield`, an inline reverse-proxy gateway that blocks race-spend bursts, injection and parameter tampering in real time, can run as a shadow mirror or a decoy honeypot, seals signed forensic receipts and feeds the hash-chained audit trail |
+| A fleet, not a laptop | Distributed master/worker load generation, a real-time web dashboard, and Prometheus/OpenTelemetry endpoints |
+| Proof nobody can quietly edit | Ed25519-sealed certificates (JSON, PKCS#7 PDF, W3C VC 2.0, X.509) verified independently by Go, Python and the browser Trust Portal |
+
+## Quickstart (30 seconds)
+
+```bash
+# One binary, every command: run, replay, scan, dashboard, master, worker.
+go install github.com/asadbekabdulboqiyev/sift/cmd/sift@latest
+
+# Terminal 1 - a local demo target
+go run ./examples/demo_server.go
+
+# Terminal 2 - a load test with an SLA gate (exit code 2 when it fails)
+sift run --url http://127.0.0.1:8080/health --users 100 --duration 30 \
+  --expect-p99-ms 200 --expect-error-rate 1
+
+# Or watch it live in the web dashboard instead of the terminal report
+sift run --url http://127.0.0.1:8080/health --users 50 --duration 60 \
+  --mode dashboard --listen 127.0.0.1:8888
+```
+
+From a checkout, `./scripts/install-local.sh` (or `make install`) also builds the standalone `sift-replay`, `sift-scan`, `sift-dashboard`, `sift-master` and `sift-worker` binaries; release archives ship them too, so existing scripts and Dockerfiles keep working either way.
+
+Try the demos: `make demo-industrial` (offline: `sift doctor` -> sealed adversary report -> `ss-cert/v6` PDF/JSON/W3C VC/X.509 bundle + a tampered copy the verifier refuses), `make demo-verified` (seal, verify, tamper, restore) and `make demo-sla` (SLA gate on/off).
+
+One SLA-gated flow: `./scripts/one-flow.sh --url http://127.0.0.1:8090/health --p99-ms 2000 --error-pct 5` (the sealed bundle is the evidence; it ends with the SLA verdict, the measured p99 and the error rate).
+
+More: [full quick start](docs/QUICKSTART.md) - [every install option](docs/GUIDE-OPS.md#installation).
+
+## Evidence you can verify
+
+- **`ss-cert/v6` certificates** - the default artifact. The signed payload carries
+  the assessment, the envelope identity and the institutional block (X.500 identity,
+  assurance grade, regulatory matrix, Merkle commitment, quorum sign-offs).
+- **Four renderings of the same signed facts** - JSON, an A4 PDF with a PKCS#7
+  signature, a W3C VC 2.0 credential and an X.509 export.
+- **VPMP v1 evidence bundles** - portable bundles for the standalone verifiers
+  (Go, Python and the JavaScript module the Trust Portal runs).
+- **RFC 6962 transparency log** - optional anchoring with inclusion proofs, witness
+  cosignatures, revocation statements and an issuer key chain.
+- **Three independent verifiers** - Go CLI, Python (evidence bundles) and the
+  browser Trust Portal (`docs/verify/index.html`, zero backend, Web Crypto only).
+  CI fails when their verdicts disagree.
+- **Offline by construction** - verification needs no network and no account; pin
+  an issuer once with `sift trust add --key <issuer.pub>` and every later check is
+  identity, not just internal consistency.
 
 ## Who Sift helps, and which side it is on
 
@@ -60,42 +121,6 @@ what is shown, not what is enforced: every security gate stays armed in both.
 The Trust Portal has no accounts at all: it verifies locally in the browser
 and uploads nothing.
 
-## Quickstart (30 seconds)
-
-```bash
-# One binary, every command: run, replay, scan, dashboard, master, worker.
-go install github.com/asadbekabdulboqiyev/sift/cmd/sift@latest
-
-# Terminal 1 - a local demo target
-go run ./examples/demo_server.go
-
-# Terminal 2 - a load test with an SLA gate (exit code 2 when it fails)
-sift run --url http://127.0.0.1:8080/health --users 100 --duration 30 \
-  --expect-p99-ms 200 --expect-error-rate 1
-
-# Or watch it live in the web dashboard instead of the terminal report
-sift run --url http://127.0.0.1:8080/health --users 50 --duration 60 \
-  --mode dashboard --listen 127.0.0.1:8888
-```
-
-From a checkout, `./scripts/install-local.sh` (or `make install`) also builds the standalone `sift-replay`, `sift-scan`, `sift-dashboard`, `sift-master` and `sift-worker` binaries; release archives ship them too, so existing scripts and Dockerfiles keep working either way.
-
-Try the demos: `make demo-industrial` (offline: `sift doctor` -> sealed adversary report -> `ss-cert/v6` PDF/JSON/W3C VC/X.509 bundle + a tampered copy the verifier refuses), `make demo-verified` (seal, verify, tamper, restore) and `make demo-sla` (SLA gate on/off).
-
-One SLA-gated flow: `./scripts/one-flow.sh --url http://127.0.0.1:8090/health --p99-ms 2000 --error-pct 5` (the sealed bundle is the evidence; it ends with the SLA verdict, the measured p99 and the error rate).
-
-More: [full quick start](docs/QUICKSTART.md) - [every install option](docs/GUIDE-OPS.md#installation).
-
-## Core features
-
-- **Load & performance** - multi-protocol engine (HTTP/HTTPS, WebSocket, gRPC, TCP, UDP) with `steady`, `soak`, `linear-ramp`, `spike`, `wave`, `constant-rps` and `step` profiles, YAML scenarios, SLA/regression gates and a measured **161,120 req/s** loopback median on an M2 laptop.
-- **Banking & adversary security** - non-destructive MITRE ATT&CK emulation, dual-session BOLA/IDOR, business-logic and ISO 8583 fuzzing, SOAP/WSDL checks, attack-surface drift scheduling, 360 degree audits and a one-command pentest.
-- **Inline API protection** - `sift shield`, a reverse-proxy gateway that blocks race-spend bursts, injection and parameter tampering in real time, can run as a shadow mirror or a decoy honeypot, seals signed forensic receipts and feeds the hash-chained audit trail.
-- **Zero-config audit autopilot** - `sift audit https://bank.example` runs read-only BAS, BOLA/business-logic probes and a bounded load check, then writes a complete `ss-cert/v6` bundle with no complex flags.
-- **Institutional evidence** - VPMP v1 bundles, `ss-cert/v6` certificates (PDF PKCS#7, W3C VC 2.0, X.509) and an RFC 6962 transparency log with revocation and issuer statements, verified independently by Go, Python and the browser Trust Portal.
-- **Sovereign & HA operations** - M-of-N quorum, Shamir break-glass, air-gap dial guard, mlock, Vault/KMS/HSM signers, PostgreSQL + S3 HA storage, a distributed kill switch, LDAP/SAML SSO, SIEM, SMTP/HMAC alerting and `sift doctor`.
-- **Fleet & dashboard** - distributed master/worker load generation, a real-time web dashboard, and Prometheus/OpenTelemetry endpoints.
-
 ## Architecture
 
 ```
@@ -120,14 +145,19 @@ More: [full quick start](docs/QUICKSTART.md) - [every install option](docs/GUIDE
 
 The CLI and the dashboard are two front ends over the same APIs; enterprise state (quorum, trust, the shared emergency latch, HA storage) lives in the Sift home directory or PostgreSQL.
 
-## Quality status
+## Compliance matrices
 
-- **Lint:** 0 issues from `golangci-lint run ./...`; the whole repository is linted on every CI run.
-- **Coverage:** 79.0% overall, 80.2% excluding generated `.pb.go` files; CI floor is 75%.
-- **Vulnerabilities:** 0 from `govulncheck` in reachable code.
-- **CI:** 16 jobs, all actions SHA-pinned, with a single `ci-ok` aggregate.
-- **Fuzzing:** 25 coverage-guided targets over every parser that reads untrusted bytes.
-- **Independent verifiers:** Go, Python and JavaScript check the same evidence; CI fails when their verdicts disagree.
+`Sift audit <url> --compliance-profile <id>[,<id>...]` attaches one or more
+signed matrices to the certificate: `pci-dss`, `cbu-uz`, `dora`, `swift-csp`,
+`owasp-api-top10`, `iso27001`. `--tls` adds the transport stage (protocol, cipher,
+certificate chain and expiry), and `--evidence-index <path>` writes the
+machine-readable control -> status -> evidence -> proving-test index.
+`Sift pentest --compliance-profile` renders the same registry into the pentest
+report.
+
+These mappings are Sift's conservative reading of public requirements, not a
+certification and not a QSA opinion; statuses stay `NOT_TESTED` unless a stage
+actually measured them. Details: [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
 
 ## Benchmarks
 
@@ -142,13 +172,50 @@ Loopback smoke on an Apple M2 (client and target share the machine - direction, 
 | k6 | 103,820 | 0 |
 | Locust | 3,961 | 0 |
 
-A reproducible Docker-based harness separates the target and the runner: [deploy/docker-compose.bench.yml](deploy/README.md). Methodology and history: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+A reproducible Docker-based harness separates the target and the runner:
+[deploy/docker-compose.bench.yml](deploy/README.md) (target and runner each get
+their own CPU/memory budget, so a saturated target cannot starve the load
+generator). Methodology and history: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+## Quality status
+
+- **Lint:** 0 issues from `golangci-lint run ./...`; the whole repository is linted on every CI run.
+- **Coverage:** 79.0% overall, 80.2% excluding generated `.pb.go` files; CI floor is 75%.
+- **Vulnerabilities:** 0 from `govulncheck` in reachable code.
+- **CI:** 16 jobs, all actions SHA-pinned, with a single `ci-ok` aggregate.
+- **Fuzzing:** 25 coverage-guided targets over every parser that reads untrusted bytes.
+- **Independent verifiers:** Go, Python and JavaScript check the same evidence; CI fails when their verdicts disagree.
+- **Reproducible builds:** `bash scripts/repro-build.sh` builds twice and compares; releases ship signed SPDX and CycloneDX SBOMs.
+
+## Operations
+
+Sift is built to run where the evidence matters: Docker and Kubernetes (Helm
+charts, CRDs, an operator, HPA), PostgreSQL + S3 for HA storage, Vault/KMS/HSM
+signers, LDAP/SAML SSO, SIEM export, SMTP/HMAC alerting, a distributed kill
+switch, air-gap dial guard and `sift doctor` for a health check. Deployment
+guides: [docs/GUIDE-OPS.md](docs/GUIDE-OPS.md), [docs/K8S.md](docs/K8S.md),
+[docs/DEPLOY-REMOTE.md](docs/DEPLOY-REMOTE.md).
 
 ## Requirements
 
 - Linux, macOS or Windows; Go 1.26.12+ only for source builds.
 - Raised file-descriptor limits for high-concurrency tests (`ulimit -n`).
 - Explicit authorization for every target. Optional feature dependencies (Docker, kubectl/Helm, Node.js, Chrome/Chromium) are listed in [docs/GUIDE-OPS.md](docs/GUIDE-OPS.md#system-requirements).
+
+## Honest limits
+
+Sift states what it has not proven, in the product and here:
+
+- Loopback benchmark numbers measure client overhead on a shared CPU; they are
+  not over-the-network lab results.
+- Compliance mappings are Sift's reading of the requirements. They are not a
+  certification, and no QSA or regulator has reviewed them.
+- The independent audit of the `ss-cert/v7` proofs and the `fastclient` crypto
+  is prepared but **not yet performed**: [docs/AUDIT-SCOPE.md](docs/AUDIT-SCOPE.md).
+- The browser Trust Portal verifies the embedded certificate; it does not
+  re-check the printed page text of a PDF, and it does not re-render the v6 page
+  (the stored body is cryptographically bound to the signed document hash
+  instead). The Go verifier covers the full PDF.
 
 ## Documentation
 
