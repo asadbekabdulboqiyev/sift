@@ -296,8 +296,7 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 	ended := time.Now().UTC()
 	findings = normalizeFindings(findings)
 	counts := countFindings(findings)
-	risk := proreport.ScoreForFindings(counts.Critical, counts.High, counts.Medium, counts.Low)
-	grade := certificate.AssuranceGrade(risk)
+	risk, grade := auditRiskAndGrade(counts)
 	verdict := proreport.VerdictFor(counts.Critical, counts.High, counts.Medium, counts.Low)
 	duration := ended.Sub(started)
 	if duration <= 0 {
@@ -681,6 +680,17 @@ func latestCertHash() string {
 		return fmt.Sprintf("%x", sum[:])
 	}
 	return ""
+}
+
+// auditRiskAndGrade turns the finding counts into the certificate's risk value
+// (0 best) and its grade. Assessment.RiskScore is a RISK value everywhere the
+// certificate layer reads it (AssuranceGrade, the v6 gauges, the PDF), while
+// ScoreForFindings is a security score (100 = clean): the inversion happens
+// here, once. Feeding the security score to the risk ladder signed a clean
+// audit with "grade F · risk 100/100".
+func auditRiskAndGrade(counts certificate.Counts) (int, string) {
+	risk := 100 - proreport.ScoreForFindings(counts.Critical, counts.High, counts.Medium, counts.Low)
+	return risk, certificate.AssuranceGrade(risk)
 }
 
 func countFindings(findings []certificate.Finding) certificate.Counts {

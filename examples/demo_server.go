@@ -126,6 +126,13 @@ func main() {
 	log.Printf("demo target listening on %q (slow=%v)", safeAddr, slowEndpoint) // #nosec G706 -- demo logs sanitized operator-provided address
 	// Every request echoes the epoch code and counts as an arrival.
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The headers that are honest for a plain-HTTP demo: no HSTS and no
+		// HTTPS redirect (there is no TLS here), and no rate limiting (this
+		// target exists to be loaded).
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+		w.Header().Set("Referrer-Policy", "no-referrer")
 		if !strings.HasPrefix(r.URL.Path, "/__sift/") {
 			w.Header().Set("X-Sift-Nonce", witness.observe())
 		}
