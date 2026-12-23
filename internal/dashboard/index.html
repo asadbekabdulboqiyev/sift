@@ -97,7 +97,8 @@
     </div>
   </div>
 
-  <main class="main" id="main">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <main class="main" id="main" tabindex="-1">
   <section class="view" id="viewOverview" aria-label="Overview">
 
   <!-- Institutional CISO Overview: the banking posture leads the home view.
@@ -1879,6 +1880,7 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
   <div class="footer">
     Sift &middot; real-time WebSocket monitoring &middot; <a href="https://github.com/asadbekabdulboqiyev/sift" target="_blank" rel="noopener noreferrer">GitHub</a>
     <span class="footer-hint"><kbd>S</kbd> start &middot; <kbd>E</kbd> stop &middot; <kbd>Esc</kbd> cancel confirm</span>
+    <button type="button" class="shortcuts-trigger" id="shortcutsTrigger" aria-haspopup="dialog" aria-controls="shortcutsModal" aria-expanded="false" title="Keyboard shortcuts (?)">?</button>
     <span class="ops-links hidden" id="opsLinks" aria-label="Public operations endpoints">
       <a href="/healthz" target="_blank" rel="noopener">healthz</a>
       <a href="/metrics" target="_blank" rel="noopener">metrics</a>
@@ -1886,8 +1888,41 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
   </div>
   </div><!-- /shell -->
 
+  <!-- Keyboard shortcuts help overlay. -->
+  <div class="shortcuts-modal" id="shortcutsModal" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle" hidden>
+    <div class="shortcuts-backdrop" id="shortcutsBackdrop" aria-hidden="true"></div>
+    <div class="shortcuts-panel">
+      <div class="shortcuts-head">
+        <div>
+          <p class="page-kicker">Help</p>
+          <h2 class="shortcuts-title" id="shortcutsTitle">Keyboard shortcuts</h2>
+          <p class="shortcuts-sub">Only shortcuts that exist in the current dashboard build.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="shortcutsClose">Close</button>
+      </div>
+      <table class="shortcuts-table">
+        <thead><tr><th>Keys</th><th>Action</th></tr></thead>
+        <tbody>
+          <tr><td class="shortcuts-kbd"><kbd>Alt</kbd> + <kbd>M</kbd></td><td>Open or close the seat picker.</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>1</kbd> / <kbd>2</kbd> (in picker)</td><td>Select The Institution / The Operator.</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>Enter</kbd> (in picker)</td><td>Continue with the selected seat.</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>Alt</kbd> + <kbd>1</kbd>..<kbd>5</kbd></td><td>Switch view: Overview, Banking Scanners, Certificates, History, Insights.</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>Alt</kbd> + <kbd>A</kbd></td><td>Open Admin &amp; Diagnostics (when the admin area is revealed).</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>1</kbd>..<kbd>5</kbd> / <kbd>A</kbd></td><td>Switch views when focus is not in an input (A only after admin reveal).</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>S</kbd></td><td>Start a run (when focus is not in an input).</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>E</kbd> or <kbd>X</kbd></td><td>Stop a run (two-step confirm).</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>Esc</kbd></td><td>Cancel stop confirmation, or close the seat/shortcuts overlay.</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>?</kbd></td><td>Open this shortcuts help.</td></tr>
+        </tbody>
+      </table>
+      <div class="shortcuts-foot">
+        <button type="button" class="btn btn-primary btn-sm" id="shortcutsOk">Got it</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Workspace role picker: two collectible vertical cards. Opened by the
-       top-left trigger, Alt+M, or on first launch. The choice is a UI posture
+       top-left trigger, Alt+M, or on every page load. The choice is a UI posture
        only - every security gate stays armed in both roles. -->
   <div class="role-modal" id="rolePicker" role="dialog" aria-modal="true" aria-labelledby="rolePickerTitle" hidden>
     <div class="role-modal-backdrop" id="rolePickerBackdrop" aria-hidden="true"></div>
@@ -1895,7 +1930,8 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
       <header class="role-modal-head">
         <p class="page-kicker">Workspace</p>
         <h2 class="role-modal-title" id="rolePickerTitle">Choose your seat</h2>
-        <p class="role-modal-sub">Two postures, one console. <kbd>Alt</kbd>+<kbd>M</kbd> reopens this at any time.</p>
+        <p class="role-modal-sub">Two postures, one console. <kbd>1</kbd>/<kbd>2</kbd> selects, <kbd>Enter</kbd> continues, <kbd>Alt</kbd>+<kbd>M</kbd> reopens at any time.</p>
+        <p class="role-modal-identity" id="rolePickerIdentity" aria-live="polite" hidden></p>
       </header>
       <div class="role-cards" role="group" aria-label="Workspace roles">
         <article class="role-card selected" data-vibe="institutional" data-role="banking" id="roleCardInstitution" tabindex="0" role="button" aria-pressed="true" aria-label="Select The Institution, institutional banking mode">
@@ -2086,7 +2122,10 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
       </div>
       <footer class="role-modal-foot">
         <span class="role-modal-note">Selection is saved on this machine. Every security gate stays armed in both postures.</span>
-        <button type="button" class="btn btn-ghost btn-sm" id="rolePickerClose">Close</button>
+        <div class="role-modal-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="rolePickerClose">Close</button>
+          <button type="button" class="btn btn-primary btn-sm" id="rolePickerContinue">Continue as Institution</button>
+        </div>
       </footer>
     </div>
   </div>

@@ -122,6 +122,8 @@ func (s *Server) ApplyAuth(opt AuthOptions) *Auth {
 		},
 	})
 	s.auth = a
+	s.SetRBACEnabled(opt.RBACEnabled)
+	s.SetPermissionReporter(a.EffectivePermissions)
 	s.SetAuthMiddleware(a.Middleware)
 	return a
 }

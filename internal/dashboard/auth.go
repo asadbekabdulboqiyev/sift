@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -248,9 +249,21 @@ func (a *Auth) Middleware(next http.Handler) http.Handler {
 		// disclose control-plane state. Exempting safe methods by verb used to
 		// let any authenticated principal reach the admin and audit surfaces
 		// without the corresponding permission.
-		if a.rbacEnabled {
+		//
+		// GET /api/me is exempt: it only returns the caller's own identity/roles
+		// and never discloses other principals or control-plane state, so any
+		// authenticated caller may read it (needed for clients to discover their
+		// own permissions). Authentication, rate limiting and CSRF still apply,
+		// and the exemption is limited to the GET identity read - other methods
+		// stay subject to the normal permission check.
+		// Merge subject-mapped RBAC roles with token/session roles so both the
+		// permission check and downstream consumers (e.g. /api/me, audit) see the
+		// full effective role set. This mirrors rbacAllowed's merge.
+		effectiveRoles := a.effectiveRoles(subject, roles)
+
+		if a.rbacEnabled && (r.Method != http.MethodGet || r.URL.Path != "/api/me") {
 			perm := permForPath(r.URL.Path, r.Method)
-			if !a.rbacAllowed(subject, roles, perm) {
+			if !a.rbacAllowedRoles(effectiveRoles, perm) {
 				http.Error(w, "rbac: permission denied", http.StatusForbidden)
 				return
 			}
@@ -261,7 +274,7 @@ func (a *Auth) Middleware(next http.Handler) http.Handler {
 			return
 		}
 
-		ctx := WithPrincipalAndRoles(r.Context(), subject, roles)
+		ctx := WithPrincipalAndRoles(r.Context(), subject, effectiveRoles)
 		if tenantID != "" {
 			ctx = tenant.WithContext(ctx, tenantID)
 		}
@@ -475,16 +488,29 @@ func (a *Auth) matchMTLS(r *http.Request) (string, bool) {
 	return "", false
 }
 
+// effectiveRoles merges subject-mapped RBAC roles with roles carried by the
+// authenticated credential (OIDC claim / SSO session) into one set. Subject
+// mapping is the source of truth for static bearer/API-key auth; token roles
+// carry directory/IdP group mappings.
+func (a *Auth) effectiveRoles(subject string, roles []string) []string {
+	subjectRoles := a.rbacRoles[subject]
+	out := make([]string, 0, len(subjectRoles)+len(roles))
+	out = append(out, subjectRoles...)
+	out = append(out, roles...)
+	return out
+}
+
 // rbacAllowed reports whether the subject with given roles may perform perm.
 func (a *Auth) rbacAllowed(subject string, roles []string, perm string) bool {
 	if !a.rbacEnabled {
 		return true
 	}
-	subjectRoles := a.rbacRoles[subject]
-	userRoles := make([]string, 0, len(subjectRoles)+len(roles))
-	userRoles = append(userRoles, subjectRoles...)
-	userRoles = append(userRoles, roles...)
-	for _, rName := range userRoles {
+	return a.rbacAllowedRoles(a.effectiveRoles(subject, roles), perm)
+}
+
+// rbacAllowedRoles reports whether any of the given roles grants perm.
+func (a *Auth) rbacAllowedRoles(roles []string, perm string) bool {
+	for _, rName := range roles {
 		// RBACRoles is overloaded in existing configs: subject->roles and
 		// role-name->permissions. Prefer explicit permission entries for a role
 		// name when present; fall back to built-in defaults for standard roles.
@@ -498,6 +524,22 @@ func (a *Auth) rbacAllowed(subject string, roles []string, perm string) bool {
 		}
 	}
 	return false
+}
+
+// EffectivePermissions reports the known permission constants the subject
+// (with the given token/session roles) is actually granted by this Auth's RBAC
+// policy. It uses the exact same decision path as enforcement (rbacAllowed),
+// so callers (e.g. /api/me) cannot advertise a permission the middleware would
+// deny or hide one it would allow. The result is sorted and deduped.
+func (a *Auth) EffectivePermissions(subject string, roles []string) []string {
+	out := make([]string, 0, len(meKnownPermissions))
+	for _, p := range meKnownPermissions {
+		if a.rbacAllowed(subject, roles, p) {
+			out = append(out, p)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // permForPath maps a request to the permission required to authorize it.

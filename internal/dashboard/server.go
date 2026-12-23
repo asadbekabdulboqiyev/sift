@@ -94,6 +94,14 @@ type Server struct {
 	tracingMiddleware func(http.Handler) http.Handler
 	auth              *Auth
 
+	// rbacEnabled mirrors the auth middleware's RBAC flag so handlers can
+	// report it (e.g. /api/me) without depending on the Auth internals.
+	rbacEnabled bool
+	// permissionReporter, when set, reports the permissions the enforcing auth
+	// middleware would actually grant a caller. It must mirror rbacAllowed's
+	// decision logic so /api/me and the server never disagree.
+	permissionReporter func(subject string, roles []string) []string
+
 	attestMu   sync.RWMutex
 	attestInfo AttestationInfo
 
@@ -232,6 +240,22 @@ func (s *Server) SetHealthHandlers(live, ready http.Handler) {
 // leaves the server open, which is only appropriate on a loopback bind.
 func (s *Server) SetAuthMiddleware(mw func(http.Handler) http.Handler) {
 	s.authMiddleware = mw
+}
+
+// SetRBACEnabled records whether RBAC is enforced by the auth middleware. It
+// is used by handlers that report the caller's effective permissions (e.g.
+// /api/me) and is independent of the middleware itself.
+func (s *Server) SetRBACEnabled(enabled bool) {
+	s.rbacEnabled = enabled
+}
+
+// SetPermissionReporter installs the function /api/me uses to report the
+// caller's effective permissions. It should delegate to the enforcing Auth's
+// decision logic (rbacAllowed) so the UI and server can never disagree. A nil
+// reporter means "unknown" and /api/me omits the permissions field rather than
+// guessing.
+func (s *Server) SetPermissionReporter(fn func(subject string, roles []string) []string) {
+	s.permissionReporter = fn
 }
 
 // SetEnterpriseGate installs the license gate consulted before any route

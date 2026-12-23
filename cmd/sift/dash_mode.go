@@ -280,6 +280,7 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 	case dashAuth.HasCredentials():
 		auth = srv.ApplyAuth(dashAuth)
 		defer auth.Close()
+		srv.SetRBACEnabled(dashAuth.RBACEnabled)
 		fmt.Printf("  🔒 Control API protected (tokens=%d api-keys=%d origins=%d oidc=%t rbac=%t)\n",
 			len(dashAuth.Tokens), len(dashAuth.APIKeyHashes), len(dashAuth.AllowedOrigins),
 			dashAuth.OIDCIssuer != "", dashAuth.RBACEnabled)

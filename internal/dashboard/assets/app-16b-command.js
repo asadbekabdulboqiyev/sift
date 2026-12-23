@@ -29,8 +29,12 @@
   var rolePicker = document.getElementById('rolePicker');
   var roleCards = Array.prototype.slice.call(document.querySelectorAll('.role-card'));
   var roleCloseBtn = document.getElementById('rolePickerClose');
+  var roleContinueBtn = document.getElementById('rolePickerContinue');
   var roleBackdrop = document.getElementById('rolePickerBackdrop');
+  var roleIdentity = document.getElementById('rolePickerIdentity');
   var lastRoleFocus = null;
+  var roleDismissedThisSession = false;
+  var roleMeState = { loaded: false, rbacEnabled: false, permissions: [] };
 
   // The operator seat leads with the direct runner: remember where the run
   // console lives so switching back to the institution restores it exactly.
@@ -60,6 +64,19 @@
   function modeFromRole(role) { return role === 'standalone' ? 'standalone' : 'banking'; }
   function vibeFromMode(m) { return m === 'standalone' ? 'standalone' : 'institutional'; }
 
+  function seatName(mode) { return mode === 'standalone' ? 'Operator' : 'Institution'; }
+
+  function currentRoleMode() {
+    var sel = rolePicker ? rolePicker.querySelector('.role-card.selected') : null;
+    if (sel) return modeFromRole(sel.getAttribute('data-role'));
+    return app && app.getAttribute('data-mode') === 'standalone' ? 'standalone' : 'banking';
+  }
+
+  function updateContinueLabel() {
+    if (!roleContinueBtn) return;
+    roleContinueBtn.textContent = 'Continue as ' + seatName(currentRoleMode());
+  }
+
   function applyMode(mode, persist) {
     var m = mode === 'standalone' ? 'standalone' : 'banking';
     var vibe = vibeFromMode(m);
@@ -75,6 +92,7 @@
       c.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     placeRunner(m);
+    updateContinueLabel();
     if (persist) {
       try {
         localStorage.setItem(MODE_KEY, m);
@@ -83,10 +101,25 @@
     }
   }
 
+  function selectRoleCard(card, persist) {
+    if (!card) return;
+    var m = modeFromRole(card.getAttribute('data-role'));
+    applyMode(m, !!persist);
+  }
+
   function rolePickerOpen() { return !!rolePicker && !rolePicker.hidden; }
 
-  function openRolePicker() {
+  function roleInputFocused(target) {
+    var t = target || document.activeElement;
+    if (!t || !t.tagName) return false;
+    var tag = t.tagName.toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!t.isContentEditable;
+  }
+
+  function openRolePicker(opts) {
+    opts = opts || {};
     if (!rolePicker || rolePickerOpen()) return;
+    if (roleDismissedThisSession && !opts.manual) return;
     lastRoleFocus = document.activeElement;
     rolePicker.hidden = false;
     document.body.classList.add('role-open');
@@ -94,20 +127,31 @@
     if (typeof syncOnboarding === 'function') syncOnboarding();
     var sel = rolePicker.querySelector('.role-card.selected') || roleCards[0];
     if (sel) sel.focus();
+    updateContinueLabel();
   }
 
-  function closeRolePicker() {
+  function closeRolePicker(opts) {
+    opts = opts || {};
     if (!rolePickerOpen()) return;
+    roleDismissedThisSession = true;
     rolePicker.hidden = true;
     document.body.classList.remove('role-open');
     // A dismissed picker gives the onboarding panel its chance back.
     if (typeof syncOnboarding === 'function') syncOnboarding();
-    if (lastRoleFocus && lastRoleFocus.focus) lastRoleFocus.focus();
+    var focusBack = opts.focusBack !== false;
+    if (focusBack && lastRoleFocus && lastRoleFocus.focus) lastRoleFocus.focus();
   }
 
   function chooseRole(card) {
     if (!card) return;
-    applyMode(modeFromRole(card.getAttribute('data-role')), true);
+    selectRoleCard(card, true);
+    closeRolePicker();
+  }
+
+  function confirmRoleSelection() {
+    if (!rolePickerOpen()) return;
+    var sel = rolePicker.querySelector('.role-card.selected') || roleCards[0];
+    if (sel) selectRoleCard(sel, true);
     closeRolePicker();
   }
 
@@ -119,22 +163,106 @@
         chooseRole(card);
       }
     });
+    card.addEventListener('focus', function () { selectRoleCard(card, false); });
   });
-  if (roleTrigger) roleTrigger.addEventListener('click', openRolePicker);
-  if (roleCloseBtn) roleCloseBtn.addEventListener('click', closeRolePicker);
-  if (roleBackdrop) roleBackdrop.addEventListener('click', closeRolePicker);
+  if (roleTrigger) roleTrigger.addEventListener('click', function () { openRolePicker({ manual: true }); });
+  if (roleCloseBtn) roleCloseBtn.addEventListener('click', function () { closeRolePicker(); });
+  if (roleContinueBtn) roleContinueBtn.addEventListener('click', confirmRoleSelection);
+  if (roleBackdrop) roleBackdrop.addEventListener('click', function () { closeRolePicker(); });
   document.addEventListener('keydown', function (ev) {
     // Alt+M toggles the role picker; Escape dismisses it.
     if (ev.altKey && !ev.ctrlKey && !ev.metaKey && (ev.key === 'm' || ev.key === 'M')) {
       ev.preventDefault();
-      if (rolePickerOpen()) closeRolePicker(); else openRolePicker();
+      if (rolePickerOpen()) closeRolePicker(); else openRolePicker({ manual: true });
       return;
     }
-    if (ev.key === 'Escape' && rolePickerOpen()) {
+    if (!rolePickerOpen()) return;
+    if (ev.key === 'Escape') {
       ev.preventDefault();
+      ev.stopPropagation();
       closeRolePicker();
+      return;
     }
-  });
+    if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (roleInputFocused(ev.target)) return;
+    if (ev.key === '1') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      selectRoleCard(roleCards[0], true);
+      if (roleCards[0] && roleCards[0].focus) roleCards[0].focus();
+      return;
+    }
+    if (ev.key === '2') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      selectRoleCard(roleCards[1], true);
+      if (roleCards[1] && roleCards[1].focus) roleCards[1].focus();
+      return;
+    }
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      confirmRoleSelection();
+    }
+  }, true);
+
+  function escapeRoleText(s) { return String(s == null ? '' : s); }
+
+  function renderRoleIdentity() {
+    if (!roleIdentity) return;
+    if (!roleMeState.loaded) {
+      roleIdentity.textContent = '';
+      roleIdentity.hidden = true;
+      return;
+    }
+    roleIdentity.hidden = false;
+    if (!roleMeState.rbacEnabled) {
+      roleIdentity.textContent = 'Local session - RBAC is not configured.';
+      roleIdentity.className = 'role-modal-identity';
+      return;
+    }
+    var subject = escapeRoleText(roleMeState.subject || 'unknown');
+    var roles = Array.isArray(roleMeState.roles) ? roleMeState.roles.filter(Boolean) : [];
+    var rolesText = roles.length ? roles.join(', ') : 'no roles - most actions will be denied';
+    roleIdentity.textContent = 'Signed in as ' + subject + ' - roles: ' + rolesText + '. Permissions are enforced server-side.';
+    roleIdentity.className = 'role-modal-identity' + (!roles.length ? ' is-warn' : '');
+  }
+
+  function applyRolePermissions() {
+    var adminLink = document.getElementById('navAdmin');
+    if (!adminLink) return;
+    var deny = roleMeState.loaded && roleMeState.rbacEnabled && roleMeState.permissions.indexOf('admin:access') < 0;
+    if (deny) {
+      adminLink.setAttribute('aria-disabled', 'true');
+      adminLink.setAttribute('title', 'Admin access requires the admin role.');
+      adminLink.classList.add('is-disabled');
+      adminLink.tabIndex = -1;
+    } else {
+      adminLink.removeAttribute('aria-disabled');
+      adminLink.removeAttribute('title');
+      adminLink.classList.remove('is-disabled');
+      adminLink.tabIndex = 0;
+    }
+  }
+
+  function fetchRoleIdentity() {
+    return fetch(API + '/api/me', { cache: 'no-store', headers: { Accept: 'application/json' } })
+      .then(function (r) {
+        if (!r.ok) return null;
+        return r.json().catch(function () { return null; });
+      })
+      .then(function (d) {
+        if (!d || typeof d !== 'object') return;
+        roleMeState.loaded = true;
+        roleMeState.rbacEnabled = !!d.rbac_enabled;
+        roleMeState.subject = d.subject || '';
+        roleMeState.roles = Array.isArray(d.roles) ? d.roles : [];
+        roleMeState.permissions = Array.isArray(d.permissions) ? d.permissions : [];
+        renderRoleIdentity();
+        applyRolePermissions();
+      })
+      .catch(function () {});
+  }
 
   var savedMode = '';
   try {
@@ -149,12 +277,11 @@
   }
   if (savedMode) {
     applyMode(savedMode, false);
-  } else {
-    // First open (or a dismissed picker): ask for the seat immediately,
-    // before any network round trip, so the role question is the first
-    // thing on screen and cannot be lost to a slow or failed /api/version.
-    openRolePicker();
   }
+  // Open on every page load (not only first run). The saved seat is preselected
+  // above so continuing is one Enter. Do not reopen after a session dismissal.
+  openRolePicker();
+  fetchRoleIdentity();
   fetch(API + '/api/version', { cache: 'no-store' })
     .then(function (r) { return r.json(); })
     .then(function (d) {

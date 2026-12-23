@@ -14,6 +14,7 @@ func coreRoutes() []appRoute {
 		{path: "/api/auth/saml/acs", handler: (*Server).handleAuthSAMLACS},
 
 		{path: "/ws", handler: (*Server).handleWebSocket},
+		{path: "/api/me", handler: (*Server).handleMe},
 		{path: "/api/snapshot", handler: (*Server).handleSnapshot},
 		{path: "/api/run", handler: (*Server).handleRunAPI},
 		{path: "/api/history", handler: (*Server).handleHistory},

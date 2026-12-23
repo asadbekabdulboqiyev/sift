@@ -64,11 +64,67 @@ function showView(id, opts) {
   else adminStop();
 }
 
+function wireShortcutsHelp() {
+  var modal = document.getElementById('shortcutsModal');
+  var trigger = document.getElementById('shortcutsTrigger');
+  var closeBtn = document.getElementById('shortcutsClose');
+  var okBtn = document.getElementById('shortcutsOk');
+  var backdrop = document.getElementById('shortcutsBackdrop');
+  if (!modal) return;
+  var lastFocus = null;
+
+  function isOpen() { return !modal.hidden; }
+  function open() {
+    if (isOpen()) return;
+    lastFocus = document.activeElement;
+    modal.hidden = false;
+    if (trigger) trigger.setAttribute('aria-expanded', 'true');
+    var target = closeBtn || okBtn;
+    if (target && target.focus) target.focus();
+  }
+  function close() {
+    if (!isOpen()) return;
+    modal.hidden = true;
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+
+  if (trigger) trigger.addEventListener('click', function () { if (isOpen()) close(); else open(); });
+  if (closeBtn) closeBtn.addEventListener('click', close);
+  if (okBtn) okBtn.addEventListener('click', close);
+  if (backdrop) backdrop.addEventListener('click', close);
+
+  document.addEventListener('keydown', function (ev) {
+    var t = ev.target;
+    var tag = t && t.tagName ? t.tagName.toUpperCase() : '';
+    var typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!(t && t.isContentEditable);
+    if (ev.key === 'Escape' && isOpen()) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      close();
+      return;
+    }
+    if (isOpen()) return;
+    if (typing || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (ev.key === '?' || (ev.key === '/' && ev.shiftKey)) {
+      // Avoid opening when role picker is open (it has its own key handling).
+      var rolePicker = document.getElementById('rolePicker');
+      if (rolePicker && !rolePicker.hidden) return;
+      ev.preventDefault();
+      open();
+    }
+  });
+
+  // Expose for other modules that need to avoid conflicting with it.
+  window.__shortcutsHelpOpen = isOpen;
+}
+
 function wireNav() {
   var links = document.querySelectorAll('.sb-link[data-view]');
   for (var i = 0; i < links.length; i++) {
     links[i].addEventListener('click', function(ev) {
       ev.preventDefault();
+      if (this.getAttribute('aria-disabled') === 'true') return;
       showView(this.getAttribute('data-view'));
     });
   }
@@ -100,9 +156,18 @@ function wireNav() {
     var map = { '1': 'viewOverview', '2': 'viewSecurity', '3': 'viewCertificate', '4': 'viewHistory', '5': 'viewInsights', 'a': 'viewAdmin' };
     var id = map[String(ev.key).toLowerCase()];
     if (!id) return;
+    if (id === 'viewAdmin') {
+      var nav = document.getElementById('navAdmin');
+      if (nav && nav.getAttribute('aria-disabled') === 'true') {
+        ev.preventDefault();
+        return;
+      }
+    }
     ev.preventDefault();
     showView(id);
   });
+
+  wireShortcutsHelp();
 }
 
 /* ==========================================================================
