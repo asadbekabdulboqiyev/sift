@@ -133,6 +133,12 @@ func main() {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		if r.Method == http.MethodTrace {
+			w.Header().Set("Allow", "GET, HEAD, POST, OPTIONS")
+			http.Error(w, "TRACE is not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		if !strings.HasPrefix(r.URL.Path, "/__sift/") {
 			w.Header().Set("X-Sift-Nonce", witness.observe())
 		}
