@@ -2354,9 +2354,13 @@ export async function verifyCertificate(cert) {
     // signed document_sha and the seal must still display the signed values.
     // The renderer is a byte-exact port of the Go one for the signed body.
     const storedHtml = String(cert.html || '');
-    // ss-cert/v6: the Swiss-Banking layout is not ported to JS yet, so there is
-    // no byte-exact re-render to compare against. The stored body stays bound:
-    // its SHA-256 must equal the signed document_sha (checked above).
+    // ss-cert/v6: no re-render comparison, by design rather than for lack of a
+    // port. The v6 layout is NOT frozen: certificates signed by earlier Sift
+    // versions carry earlier layouts (the checked-in v6 fixture is one), so a
+    // byte-exact comparison against today's renderer would mark valid
+    // certificates INVALID. Go's verifyV6 does not re-render either. The
+    // stored body stays bound: its SHA-256 must equal the signed
+    // document_sha (checked above), and the seal is checked separately below.
     if (cert.version !== V6 && storedHtml && storedHtml !== renderCertificateHTML(cert)) {
       if (documentSHA(renderCertificateHTML(cert)) !== cert.assessment?.document_sha) {
         fail('document-render', 'rendered document does not match the sealed certificate — the page was altered after signing');
