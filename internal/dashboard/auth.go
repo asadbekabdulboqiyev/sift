@@ -491,12 +491,25 @@ func (a *Auth) matchMTLS(r *http.Request) (string, bool) {
 // effectiveRoles merges subject-mapped RBAC roles with roles carried by the
 // authenticated credential (OIDC claim / SSO session) into one set. Subject
 // mapping is the source of truth for static bearer/API-key auth; token roles
-// carry directory/IdP group mappings.
+// carry directory/IdP group mappings. The result is deduped (subject roles
+// first) because callers may pass roles that already went through this merge,
+// and /api/me reports the set verbatim.
 func (a *Auth) effectiveRoles(subject string, roles []string) []string {
 	subjectRoles := a.rbacRoles[subject]
 	out := make([]string, 0, len(subjectRoles)+len(roles))
-	out = append(out, subjectRoles...)
-	out = append(out, roles...)
+	seen := make(map[string]struct{}, len(subjectRoles)+len(roles))
+	for _, group := range [][]string{subjectRoles, roles} {
+		for _, r := range group {
+			if r == "" {
+				continue
+			}
+			if _, dup := seen[r]; dup {
+				continue
+			}
+			seen[r] = struct{}{}
+			out = append(out, r)
+		}
+	}
 	return out
 }
 

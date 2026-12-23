@@ -206,7 +206,9 @@
     }
   }, true);
 
-  function escapeRoleText(s) { return String(s == null ? '' : s); }
+  function roleText(s) { return String(s == null ? '' : s); }
+
+  function pageRbacEnabled() { return document.body.getAttribute('data-rbac-enabled') === 'true'; }
 
   function renderRoleIdentity() {
     if (!roleIdentity) return;
@@ -221,7 +223,7 @@
       roleIdentity.className = 'role-modal-identity';
       return;
     }
-    var subject = escapeRoleText(roleMeState.subject || 'unknown');
+    var subject = roleText(roleMeState.subject || 'unknown');
     var roles = Array.isArray(roleMeState.roles) ? roleMeState.roles.filter(Boolean) : [];
     var rolesText = roles.length ? roles.join(', ') : 'no roles - most actions will be denied';
     roleIdentity.textContent = 'Signed in as ' + subject + ' - roles: ' + rolesText + '. Permissions are enforced server-side.';
@@ -231,10 +233,14 @@
   function applyRolePermissions() {
     var adminLink = document.getElementById('navAdmin');
     if (!adminLink) return;
-    var deny = roleMeState.loaded && roleMeState.rbacEnabled && roleMeState.permissions.indexOf('admin:access') < 0;
+    // Until /api/me answers, mirror the RBAC posture the server rendered into
+    // the page: when roles are enforced but the caller's permissions are still
+    // unknown, keep the admin entry disabled (fail closed).
+    var rbacEnabled = roleMeState.loaded ? roleMeState.rbacEnabled : pageRbacEnabled();
+    var deny = rbacEnabled && roleMeState.permissions.indexOf('admin:access') < 0;
     if (deny) {
       adminLink.setAttribute('aria-disabled', 'true');
-      adminLink.setAttribute('title', 'Admin access requires the admin role.');
+      adminLink.setAttribute('title', roleMeState.loaded ? 'Admin access requires the admin role.' : 'Admin access requires a signed-in session with admin:access.');
       adminLink.classList.add('is-disabled');
       adminLink.tabIndex = -1;
     } else {
@@ -252,7 +258,7 @@
         return r.json().catch(function () { return null; });
       })
       .then(function (d) {
-        if (!d || typeof d !== 'object') return;
+        if (!d || typeof d !== 'object') { applyRolePermissions(); return; }
         roleMeState.loaded = true;
         roleMeState.rbacEnabled = !!d.rbac_enabled;
         roleMeState.subject = d.subject || '';
@@ -261,7 +267,7 @@
         renderRoleIdentity();
         applyRolePermissions();
       })
-      .catch(function () {});
+      .catch(function () { applyRolePermissions(); });
   }
 
   var savedMode = '';
@@ -281,6 +287,7 @@
   // Open on every page load (not only first run). The saved seat is preselected
   // above so continuing is one Enter. Do not reopen after a session dismissal.
   openRolePicker();
+  applyRolePermissions();
   fetchRoleIdentity();
   fetch(API + '/api/version', { cache: 'no-store' })
     .then(function (r) { return r.json(); })

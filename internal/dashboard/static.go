@@ -66,6 +66,14 @@ func (s *Server) serveIndexHTML(w http.ResponseWriter) {
 	html := string(loadDashboardAsset("index.html", dashboardHTML))
 	html = strings.Replace(html, `href="/style.css"`, fmt.Sprintf(`href="/style.css?v=%s"`, v), 1)
 	html = strings.Replace(html, `src="/app.js"`, fmt.Sprintf(`src="/app.js?v=%s"`, v), 1)
+	if s.rbacEnabled {
+		// Mirror the server's RBAC posture into the shell so the UI can fail
+		// closed from the first paint: if /api/me is unreachable (proxy,
+		// transient error, credential the browser cannot attach) the frontend
+		// still knows roles are enforced and keeps admin entries disabled
+		// instead of showing what a roleless principal may not use.
+		html = strings.Replace(html, "<body", `<body data-rbac-enabled="true"`, 1)
+	}
 	_, _ = w.Write([]byte(html))
 }
 
