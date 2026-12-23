@@ -29,12 +29,12 @@ replay · `cmd/sift-scan` deep scanner · `api` public Go library API.
 - twin: capacity digital twin · baseline: signed baselines and drift
 - browserload: browser load · fastclient: plaintext HTTP/1.1 client
 - fingerprint: TLS masquerade · http3: QUIC probing · httpclient: client setup
-- replay: HAR/PCAP replay · evidence: run-to-attestation bridge
+- replay: HAR/PCAP replay · evidence: run-to-attestation bridge · audit360: sealed audit report
 - scanner (+ core, http, security, tls, waf, owasp, graphql, fapi, soap, templates, bankdlp, bizlogic, bola, racespend, wssec, crawl, auth, browser): security probes
 - pentest: attack-surface discovery · adversary: MITRE ATT&CK emulation
 - shield: protection proxy · verigate: demo-store WAF middleware
 - guardproxy: loopback forward proxy · guard: air-gap enforcement · gate: authorization decision point
-- authz: policy + hash-chained audit log · adminlock: local admin bypass · rbac: roles
+- authz: policy + hash-chained audit log · auditdb: Postgres audit store · adminlock: local admin bypass · rbac: roles
 - oidc / saml / ldap: identity providers · memguard: secret buffers · secrets: env refs
 - hostxray: host observability · xray: host/kernel correlation · drift: surface drift
 - attest: ss-cert canonical JSON, Merkle, v6/v7 proofs, v7-pqc/v7-zk, keypairs/signers

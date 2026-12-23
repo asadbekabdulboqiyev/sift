@@ -409,6 +409,8 @@ func auditUsage() {
     --authorized <ticket>           authorization ticket id (required for non-loopback targets)
     --out-dir ./audit-out           output directory
     --timeout 90s                   overall timeout
+    --pqc                          also seal an ss-cert/v7-pqc proof of the certificate
+    --zk-redact <spec>             attach a redacted ZK-audit proof: name=op:bound,...
     --json                          machine-readable summary
 
   show    [--log PATH] [--limit N]   print recorded decisions

@@ -55,6 +55,7 @@ Core measurement:
 - `http3` - HTTP/3 (QUIC) probing · `httpclient` - shared client setup.
 - `replay` - HAR/PCAP capture replay.
 - `evidence` - connects a live run to the attestation layer.
+- `audit360` - sealed 360-degree audit report.
 
 Security scanning:
 - `scanner` - probe core and guard; subpackages: `core` primitives, `http`,
@@ -69,6 +70,7 @@ Security scanning:
 - `guard` - air-gap enforcement for every socket.
 - `gate` - the single authorization decision point for outbound traffic.
 - `authz` - policy evaluation plus the hash-chained audit log.
+- `auditdb` - Postgres-backed audit-log store.
 - `adminlock` - local admin code and temporary bypass.
 - `rbac` - role helpers · `oidc`, `saml`, `ldap` - identity providers.
 - `memguard` - pinned, wiped secret buffers · `secrets` - env-referenced values.

@@ -1,8 +1,7 @@
 package sbom
 
 // sbom_test.go - the CycloneDX generator and the PQC-sealed attestation.
-// Ported from the aegis-core supplychain tests, minus the binary-forensics
-// cases that stay exclusive to AEGIS-CORE.
+// Binary-forensics cases are out of scope for this package.
 
 import (
 	"crypto/rand"

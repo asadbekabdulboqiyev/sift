@@ -13,6 +13,7 @@ This product includes software developed by the following third-party projects:
 * github.com/chromedp/cdproto
 * github.com/chromedp/chromedp
 * github.com/chromedp/sysutil
+* github.com/cloudflare/circl
 * github.com/go-logr/logr
 * github.com/go-logr/stdr
 * github.com/go-json-experiment/json
