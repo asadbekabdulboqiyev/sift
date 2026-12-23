@@ -28,6 +28,12 @@ This document outlines minimal, factual considerations. It does not constitute l
 regulatory matrices to the signed ss-cert/v6 certificate. Rows carry their
 own framework name, so one certificate can cover several standards.
 
+`Sift audit --tls` adds the TLS configuration probe as its own stage: protocol
+version, cipher suite, certificate chain and expiry. Its findings carry
+CWE-295/298/326/327, so the cryptography rows of the profiles above can become
+a measured FAIL instead of NOT_TESTED. The stage is opt-in: an audit without
+the flag produces exactly the same signed output as before.
+
 | Profile id | Framework | What Sift can evidence |
 |---|---|---|
 | `pci-dss` | PCI-DSS v4.0 | masking, injection, SSRF, WAF/anti-automation, least privilege, sessions, adversary scanning, pentest |

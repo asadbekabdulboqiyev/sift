@@ -9,6 +9,13 @@ a promise of future work.
 
 ### Added
 
+- **`sift audit --tls`** (`cmd/sift/cmd_audit_tls.go`): an opt-in TLS stage
+  that probes the target's protocol version, cipher suite, certificate chain
+  and expiry and records each issue as a finding (`TLS-*` ids, CWE-295/298/
+  326/327), so the compliance matrices can measure the cryptography rows
+  instead of reporting them NOT_TESTED. Off by default: an existing audit
+  invocation produces the same signed output.
+
 - **CycloneDX SBOM on releases** (`.goreleaser.yaml`, `scripts/release-local.sh`):
   releases now attach a CycloneDX document next to the SPDX ones, signed with
   the same cosign key as every other SBOM - the remaining half of roadmap 5.3.
@@ -56,6 +63,12 @@ a promise of future work.
 
 ### Fixed
 
+- **`scanner.ScanSSL` dialed a URL target verbatim** (`internal/scanner/
+  sslscan.go`): `AllowInsecureSSLForTarget` documents that it accepts a URL or
+  host[:port], but the scan itself only normalized the opt-out key, so
+  `ScanSSL("https://host:port")` tried to look up `https://host:port` as a
+  hostname. The scan now uses the same `normalizeSSLTarget` as the opt-out
+  (`TestSSLScanAcceptsAURLTarget`).
 - **The Trust Portal now verifies current Sift evidence end to end**
   (`web/trust-portal`, deployed at `docs/verify/index.html`): sealed PDFs were
   rejected ("no VPMP attestation") because the extractor only knew VPMP

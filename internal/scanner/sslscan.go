@@ -150,7 +150,9 @@ func ScanSSLWithControl(ctx context.Context, target string, control func(network
 // ScanSSLWithOptions is ScanSSLWithControl with an explicit SSL configuration.
 // It is the single implementation; the legacy entry points only supply SSLDefault.
 func ScanSSLWithOptions(ctx context.Context, target string, control func(network, address string, c syscall.RawConn) error, opts SSLOptions) *SSLResult {
-	host, port, err := net.SplitHostPort(target)
+	// Accept what the rest of the package accepts: a URL or host[:port]. The
+	// same normalization keys the one-shot lab opt-out, so both halves agree.
+	host, port, err := net.SplitHostPort(normalizeSSLTarget(target))
 	if err != nil {
 		host = target
 		port = "443"

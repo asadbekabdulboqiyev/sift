@@ -69,3 +69,23 @@ func TestTLSVersionSupport(t *testing.T) {
 		}
 	}
 }
+
+func TestSSLScanAcceptsAURLTarget(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer srv.Close()
+
+	// AllowInsecureSSLForTarget documents that it accepts a URL; the scan it
+	// is consumed by must normalize the same way, or the opt-out silently
+	// misses and the handshake aborts on the self-signed certificate.
+	AllowInsecureSSLForTarget(srv.URL)
+	res := ScanSSLWithControl(context.Background(), srv.URL, nil)
+	if res.Version == "" {
+		t.Fatalf("a URL target did not reach the TLS handshake: %v", res.Issues)
+	}
+	if !res.InsecureTLS {
+		t.Error("the one-shot opt-out registered for this URL was not consumed by the scan")
+	}
+	if len(res.Issues) == 0 || !strings.Contains(strings.Join(res.Issues, "; "), "not trusted") {
+		t.Errorf("the self-signed chain was not diagnosed: %v", res.Issues)
+	}
+}

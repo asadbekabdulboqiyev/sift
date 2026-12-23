@@ -64,12 +64,12 @@ external engagement) with its acceptance criterion.
       disagree.
 - [x] **4.2** `docs/CBU-UZ-MAPPING.md`: the Central Bank requirements, same
       three columns (same generator and drift test).
-- [ ] **4.3** Machine-checked evidence index (test name -> control) emitted by
-      `Sift certificate --v6` so a regulator sees only what ran. *Partial:*
-      the signed v6 matrix already carries per-control status + evidence
-      (matched findings, stages that ran or did not) and the mapping docs now
-      carry the test -> control half; emitting both from the certificate in
-      one index is what remains.
+- [x] **4.3** Machine-checked evidence index (test name -> control) emitted by
+      `Sift certificate --v6` so a regulator sees only what ran. The signed v6
+      matrix carries per-control status + evidence (matched findings, stages
+      that ran or did not), the mapping docs carry the test -> control half,
+      and `--evidence-index <path>` writes both from the certificate in one
+      index (`sift-evidence-index/v1`, tested by `TestCertificateCLIEvidenceIndex`).
 
 ## Stream 5 - Product hardening (+2)
 

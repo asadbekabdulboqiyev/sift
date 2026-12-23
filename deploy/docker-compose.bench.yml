@@ -43,6 +43,7 @@ services:
       bash -c "go build -o /tmp/sift ./cmd/sift &&
       /tmp/sift run --url http://target:8080/health
       --users ${USERS:-100} --duration ${DURATION:-60}
+      --allow-private
       --report-dir /reports --name docker-bench ${EXTRA_ARGS:-}"
     volumes:
       - ..:/src:ro

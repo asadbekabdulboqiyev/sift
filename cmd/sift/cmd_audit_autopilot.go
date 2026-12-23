@@ -40,6 +40,7 @@ type auditAutopilotOptions struct {
 	auditPath         string
 	policyPath        string
 	complianceProfile string
+	tls               bool
 }
 
 type auditAutopilotSummary struct {
@@ -66,6 +67,7 @@ func cmdAuditAutopilot(args []string) {
 	fs.StringVar(&o.policyPath, "policy", "", "authorization policy JSON")
 	fs.StringVar(&o.auditPath, "audit-log", "", "audit log path")
 	fs.StringVar(&o.complianceProfile, "compliance-profile", "", "regulatory matrix profile(s), comma-separated: cbu-uz, pci-dss, dora, swift-csp, owasp-api-top10, iso27001")
+	fs.BoolVar(&o.tls, "tls", false, "run the TLS configuration stage (https targets): protocol, cipher and certificate checks")
 	// Accept but ignore common authz flags for parity.
 	var allowPrivate bool
 	var webhook string
@@ -150,6 +152,8 @@ Runs a safe, read-only audit autopilot and emits a ss-cert/v6 certificate bundle
   --compliance-profile <id>[,<id>...]  attach one or more regulatory matrices
                          to the certificate: cbu-uz, pci-dss, dora, swift-csp,
                          owasp-api-top10, iso27001
+  --tls                  also probe the TLS configuration (https targets):
+                         protocol version, cipher suite, certificate chain
   --json                 machine-readable summary
 `)
 }
@@ -262,6 +266,21 @@ func runAuditAutopilot(o auditAutopilotOptions, g gateOptions) (auditAutopilotSu
 		if loadCap != nil {
 			cap = loadCap
 			covered = append(covered, "load")
+		}
+	}
+
+	// e. TLS configuration (opt-in). Off by default so an existing audit
+	// invocation keeps producing the same signed output; the stage probes the
+	// transport only when the operator asks for it.
+	if o.tls {
+		if !auditTLSEnabled(o.target) {
+			fmt.Fprintln(os.Stderr, "    [tls] TLS configuration skipped: the target is not https")
+		} else {
+			fmt.Fprintln(os.Stderr, "    [tls] TLS configuration (protocol, cipher, certificate)")
+			if tlsFindings, tlsRan := runAuditTLS(ctx, o.target, authz.DialControl(outcome.ClassValue)); tlsRan {
+				findings = append(findings, tlsFindings...)
+				covered = append(covered, "tls")
+			}
 		}
 	}
 
