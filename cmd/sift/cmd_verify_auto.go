@@ -145,7 +145,10 @@ func autoVerify(path string, expectKey, crlPath string) {
 		sum = autoVerifyJSON(path, trim, expectKey, crlPath)
 		if sum.format == "" {
 			// A vpmp evidence bundle: hand off to the established verifier.
-			os.Args = []string{"verify", "--bundle", path}
+			// Keep argv[0]: cmdVerify parses os.Args[2:], so dropping the
+			// program name made "--bundle" the positional file and sent the
+			// command back into auto-detection (unbounded recursion).
+			os.Args = []string{os.Args[0], "verify", "--bundle", path}
 			cmdVerify()
 			return
 		}
@@ -256,11 +259,19 @@ func autoVerifyJSON(path string, raw []byte, expectKey, crlPath string) verifySu
 		return autoVerifyVC(path, raw, expectKey)
 	}
 	// vpmp evidence bundle: leave the format empty so the caller routes it.
+	// The documented discriminator is the "format" member (vpmp/v1); the
+	// manifest/schema_version keys are older shapes kept for compatibility.
 	if _, hasManifest := probe["manifest"]; hasManifest {
 		return verifySummary{}
 	}
 	if _, hasSchema := probe["schema_version"]; hasSchema {
 		return verifySummary{}
+	}
+	if f, ok := probe["format"]; ok {
+		var formatID string
+		if json.Unmarshal(f, &formatID) == nil && strings.EqualFold(strings.TrimSpace(formatID), "vpmp/v1") {
+			return verifySummary{}
+		}
 	}
 	return verifySummary{file: path, format: "JSON", reason: "no certificate, credential or evidence bundle shape was recognized"}
 }

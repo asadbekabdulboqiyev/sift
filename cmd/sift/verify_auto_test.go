@@ -262,3 +262,25 @@ func TestUIDashboardArgvKeepsListenFlag(t *testing.T) {
 		}
 	}
 }
+
+// TestVerifyAutoRoutesVPMPBundle: the documented vpmp/v1 discriminator is the
+// "format" member, so a bundle without the older manifest/schema_version keys
+// must still reach the bundle verifier instead of "shape not recognized".
+func TestVerifyAutoRoutesVPMPBundle(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "web", "trust-portal", "sample", "sift-demo-certificate.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := writeTemp(t, "bundle.json", raw)
+	res := driveCommand(t, "", cmdVerify, "verify", path)
+	out := res.stdout + res.stderr
+	if strings.Contains(out, "no certificate, credential or evidence bundle shape was recognized") {
+		t.Fatalf("a vpmp/v1 bundle was not routed to the bundle verifier: %s", out)
+	}
+	// The bundle verifier runs (and fails closed: the demo issuer is not in
+	// this test's trust store). Either its trust message or its format line
+	// proves the routing; the auto-detect summary never mentions a trust anchor.
+	if !strings.Contains(out, "trust anchor") && !strings.Contains(out, "vpmp/v1") {
+		t.Fatalf("the bundle verifier did not run: stdout=%q stderr=%q code=%d", res.stdout, res.stderr, res.code)
+	}
+}
