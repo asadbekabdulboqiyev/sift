@@ -67,12 +67,22 @@ type Profile struct {
 	// StopOnCrash ends a staircase run after the first held stage that crosses
 	// a crash threshold, instead of continuing to hammer a site that already
 	// fell over. Only meaningful with the step profile.
-	StopOnCrash bool  `yaml:"stop_on_crash" json:"stop_on_crash"`
-	RPS         int   `yaml:"rps" json:"rps"`
-	TargetRPS   int   `yaml:"target_rps" json:"target_rps"`
-	Timeout     int   `yaml:"timeout" json:"timeout"`
-	KeepAlive   *bool `yaml:"keep_alive" json:"keep_alive"`
-	Gate        bool  `yaml:"gate" json:"gate"`
+	StopOnCrash bool `yaml:"stop_on_crash" json:"stop_on_crash"`
+	// CapacitySearch enables AIMD+binary-search convergence for breaking-point
+	// mode. When set on a step profile with StopOnCrash, the engine probes up
+	// with additive increase, backs off multiplicatively on a crash, then
+	// binary-searches the safe/broken bracket to converge on the exact
+	// concurrency threshold (within SearchAccuracy).
+	CapacitySearch bool `yaml:"capacity_search" json:"capacity_search"`
+	// SearchAccuracy is the target relative convergence interval for the
+	// breaking-point binary search. 0.02 means converge within ±2%%. Zero uses
+	// the default (0.02).
+	SearchAccuracy float64 `yaml:"search_accuracy" json:"search_accuracy"`
+	RPS            int     `yaml:"rps" json:"rps"`
+	TargetRPS      int     `yaml:"target_rps" json:"target_rps"`
+	Timeout        int     `yaml:"timeout" json:"timeout"`
+	KeepAlive      *bool   `yaml:"keep_alive" json:"keep_alive"`
+	Gate           bool    `yaml:"gate" json:"gate"`
 	// CoordinatedOmission enables Gil Tene's coordinated-omission correction
 	// for paced runs: when the generator falls behind its own arrival schedule
 	// (every virtual user blocked on a slow response), the accumulated skew is
@@ -359,6 +369,20 @@ func (p *Profile) Normalize() error {
 	}
 	if p.StopOnCrash && p.Type != ProfileStep {
 		return fmt.Errorf("stop_on_crash is only valid with the step profile")
+	}
+	if p.CapacitySearch {
+		if p.Type != ProfileStep {
+			return fmt.Errorf("capacity_search is only valid with the step profile")
+		}
+		if !p.StopOnCrash {
+			p.StopOnCrash = true
+		}
+		if p.SearchAccuracy < 0 || p.SearchAccuracy > 1 {
+			return fmt.Errorf("search_accuracy (%.4f) must be between 0 and 1", p.SearchAccuracy)
+		}
+		if p.SearchAccuracy == 0 {
+			p.SearchAccuracy = 0.02
+		}
 	}
 
 	// The staircase plan determines the concurrency ceiling and the run

@@ -404,6 +404,12 @@ func runLightweightOWASP(ctx context.Context, targetURL string, control func(net
 	if err != nil {
 		return nil, true, "Lightweight OWASP stage skipped: invalid target URL."
 	}
+	// Baseline response-fingerprinting (status + body entropy + structural diff)
+	// before vuln/logic checks: noisy endpoints make differential findings
+	// unreliable, so fail closed to avoid false positives.
+	if noisy, reason := baselineNoisyForURL(ctx, targetURL, control); noisy {
+		return nil, true, "Lightweight OWASP stage skipped: baseline response is noisy (" + reason + ")."
+	}
 	guard, err := scanner.NewGuard(scanner.GuardConfig{
 		Allow:       []string{host},
 		Intrusive:   false, // 360° lightweight stage never sends payloads

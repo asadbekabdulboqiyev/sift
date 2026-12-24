@@ -107,6 +107,7 @@ github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdul
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/revocation
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/scanner
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp
+github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/scanner/core
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/scanner/owasp
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/sealqr
 github.com/asadbekabdulboqiyev/sift/internal/audit360 -> github.com/asadbekabdulboqiyev/sift/internal/shared
@@ -191,6 +192,7 @@ github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulbo
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/httpclient
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/metrics
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/otel
+github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/report
 github.com/asadbekabdulboqiyev/sift/internal/engine -> github.com/asadbekabdulboqiyev/sift/internal/scanner/racespend
 github.com/asadbekabdulboqiyev/sift/internal/evidence -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/evidence -> github.com/asadbekabdulboqiyev/sift/internal/config

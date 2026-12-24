@@ -69,13 +69,20 @@ func measureStage(samples []metrics.TimelineSample, startSec, endSec, stage, use
 	return m, true
 }
 
+// staircaseProfile is the minimal interface the stage-boundary watcher needs.
+// *stepProfile and *dynamicStepProfile both implement it.
+type staircaseProfile interface {
+	stepSnapshot() (steps []int, stepDur time.Duration)
+}
+
 // stageBoundaryStop walks every staircase boundary the elapsed time has
 // passed, measures the stage that just completed and stops when the observer
 // vetoes it. checked is the number of stages already decided; it only advances
 // for stages that were actually held to completion, so a late timeline sample
 // is retried on the next tick instead of being skipped.
-func stageBoundaryStop(step *stepProfile, observer func(StageMeasurement) bool, samples []metrics.TimelineSample, checked *int) bool {
-	stepSec := int(step.stepDur / time.Second)
+func stageBoundaryStop(step staircaseProfile, observer func(StageMeasurement) bool, samples []metrics.TimelineSample, checked *int) bool {
+	steps, stepDur := step.stepSnapshot()
+	stepSec := int(stepDur / time.Second)
 	if stepSec <= 0 {
 		return false
 	}
@@ -84,8 +91,8 @@ func stageBoundaryStop(step *stepProfile, observer func(StageMeasurement) bool, 
 	// gating on the wall clock as well made the decision wait for the next
 	// tick after the sample landed, so a crashing stage could run a whole
 	// extra second before the stop. Read the samples instead of the clock.
-	for *checked < len(step.steps) {
-		m, complete := measureStage(samples, *checked*stepSec, (*checked+1)*stepSec, *checked+1, step.steps[*checked])
+	for *checked < len(steps) {
+		m, complete := measureStage(samples, *checked*stepSec, (*checked+1)*stepSec, *checked+1, steps[*checked])
 		if !complete {
 			break
 		}

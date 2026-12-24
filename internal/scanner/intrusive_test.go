@@ -865,9 +865,9 @@ func TestIntrusiveBooleanSQLi(t *testing.T) {
 		if !strings.Contains(v.Evidence, intrusiveSQLiQuoteTrue) || !strings.Contains(v.Evidence, intrusiveSQLiNumTrue) {
 			t.Errorf("Evidence should list both payload pairs: %q", v.Evidence)
 		}
-		// Exactly the two payload pairs plus the mandatory control pair.
-		if got := rec.count(); got != intrusiveSQLiRequests {
-			t.Errorf("sent %d requests, want %d (2 pairs + the control pair)", got, intrusiveSQLiRequests)
+		// Baseline fingerprint (2) + the two payload pairs + the mandatory control pair.
+		if got := rec.count(); got != intrusiveSQLiRequests+2 {
+			t.Errorf("sent %d requests, want %d (2 baseline + 2 pairs + the control pair)", got, intrusiveSQLiRequests+2)
 		}
 	})
 
@@ -976,8 +976,8 @@ func TestIntrusiveTimeBasedSQLi(t *testing.T) {
 			t.Errorf("Evidence must state the 2s cap on what was sent: %q", v.Evidence)
 		}
 
-		// Bounded work: 3 baseline samples + 3 repeats per payload family.
-		wantRequests := intrusiveTimeBaselineN + 2*intrusiveTimeRepeats
+		// Bounded work: 2 baseline fingerprints + 3 baseline samples + 3 repeats per payload family.
+		wantRequests := 2 + intrusiveTimeBaselineN + 2*intrusiveTimeRepeats
 		if got := rec.count() - mark; got != wantRequests {
 			t.Errorf("the time probe sent %d requests, want %d", got, wantRequests)
 		}
@@ -1046,8 +1046,10 @@ func TestIntrusiveTimeBasedSQLi(t *testing.T) {
 		if got == 0 {
 			t.Fatal("the time-based probe sent nothing at all")
 		}
-		if got > intrusiveTimeMaxRequests {
-			t.Errorf("the time-based probe sent %d requests, over its cap of %d", got, intrusiveTimeMaxRequests)
+		// +2 baseline fingerprint fetches per endpoint are allowed on top of
+		// the probe family's own cap.
+		if got > intrusiveTimeMaxRequests+2 {
+			t.Errorf("the time-based probe sent %d requests, over its cap of %d (+2 baseline)", got, intrusiveTimeMaxRequests+2)
 		}
 	})
 }
@@ -1214,8 +1216,15 @@ func TestIntrusiveSSRFIndicators(t *testing.T) {
 		if len(findings) != 0 {
 			t.Errorf("got %d findings for a parameter name that is not URL-shaped, want 0", len(findings))
 		}
-		if got := rec.count(); got != 0 {
-			t.Errorf("a non-URL-shaped parameter caused %d requests, want 0", got)
+		// Baseline fingerprinting fetches the endpoint twice (no payload) before
+		// vuln checks; SSRF probe itself must not fire for non-URL-shaped params.
+		if got := rec.count(); got != 2 {
+			t.Errorf("a non-URL-shaped parameter caused %d requests, want 2 baseline-only requests", got)
+		}
+		for _, r := range rec.list() {
+			if strings.Contains(r.url, "127.0.0.1") || strings.Contains(strings.ToLower(r.url), "canary") {
+				t.Errorf("SSRF payload was sent despite non-URL-shaped param: %s", r.url)
+			}
 		}
 	})
 

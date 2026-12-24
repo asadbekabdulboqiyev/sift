@@ -292,9 +292,18 @@ func (i *IntrusiveScanner) ScanAll(ctx context.Context) []Vulnerability {
 	if len(i.Enabled()) == 0 || ctx.Err() != nil {
 		return findings
 	}
+	needsBaseline := i.needsBaseline()
 	for _, ep := range i.endpoints() {
 		if i.gateClosed || ctx.Err() != nil {
 			break
+		}
+		if needsBaseline {
+			if noisy, _ := i.isNoisyBaseline(ctx, ep); noisy {
+				// Baseline response fingerprinting (status + entropy + structural
+				// diff): unstable/noisy endpoints make differential vuln checks
+				// unreliable, so fail closed to avoid false positives.
+				continue
+			}
 		}
 		findings = append(findings, i.scanCRLFInjection(ctx, ep)...)
 		findings = append(findings, i.scanBooleanSQLi(ctx, ep)...)
@@ -313,6 +322,27 @@ func (i *IntrusiveScanner) ScanAll(ctx context.Context) []Vulnerability {
 		findings = append(findings, i.scanWriteMethods(ctx)...)
 	}
 	return findings
+}
+
+func (i *IntrusiveScanner) needsBaseline() bool {
+	o := i.opts
+	return o.CRLFInjection || o.BooleanSQLi || o.TimeBasedSQLi || o.PathTraversal ||
+		o.SSRFIndicators || o.SSTI || o.CommandInjection || o.XXE ||
+		o.LDAPInjection || o.XPathInjection || o.NoSQLInjection || o.HostHeader
+}
+
+// isNoisyBaseline fetches the endpoint twice (no payload) and reports whether
+// the baseline response is too unstable for differential vuln/logic checks.
+func (i *IntrusiveScanner) isNoisyBaseline(ctx context.Context, ep intrusiveEndpoint) (bool, string) {
+	a, ok1 := i.fetch(ctx, http.MethodGet, ep.asIs(), nil, 0)
+	b, ok2 := i.fetch(ctx, http.MethodGet, ep.asIs(), nil, 0)
+	if !ok1 || !ok2 {
+		return true, "baseline unavailable"
+	}
+	fa := FingerprintResponse(a.status, a.body)
+	fb := FingerprintResponse(b.status, b.body)
+	n := EvaluateBaseline(fa, fb)
+	return n.Noisy, n.Reason
 }
 
 // ── endpoint and parameter model ─────────────────────────────────────────────

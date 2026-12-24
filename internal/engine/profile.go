@@ -133,6 +133,10 @@ func (p *stepProfile) Duration() time.Duration {
 	return p.dur
 }
 
+func (p *stepProfile) stepSnapshot() ([]int, time.Duration) {
+	return p.steps, p.stepDur
+}
+
 // waveProfile ramps virtual users up and down following a sine wave with the
 // configured period, oscillating between a low and the full user count.
 type waveProfile struct {

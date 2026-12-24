@@ -42,6 +42,7 @@ type runOptions struct {
 	stages             int
 	findLimit          bool
 	stopOnCrash        bool
+	capacitySearch     bool
 	rps                int
 	arrivalRate        int
 	timeout            int
@@ -130,6 +131,7 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.BoolVar(&o.findLimit, "find-limit", false, "double the users from --users until the site breaks; implies --profile step and stops after the first crashing stage")
 	fs.IntVar(&o.stages, "stages", 8, "number of doubling stages for --find-limit")
 	fs.BoolVar(&o.stopOnCrash, "stop-on-crash", false, "with --profile step: stop after the first stage that crosses a crash threshold")
+	fs.BoolVar(&o.capacitySearch, "capacity-search", false, "with --profile step --stop-on-crash: converge on the exact breaking threshold with AIMD+binary search (within ±2%%)")
 	fs.IntVar(&o.users, "users", 10, "concurrent virtual users")
 	fs.IntVar(&o.duration, "duration", 30, "test duration in seconds")
 	fs.IntVar(&o.rampUp, "ramp-up", 0, "ramp-up duration in seconds")
@@ -298,6 +300,7 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 		o.steps = config.FindLimitSteps(start, o.stages)
 		o.profile = config.ProfileStep
 		o.stopOnCrash = true
+		o.capacitySearch = true
 	}
 	if o.stepsRaw != "" {
 		steps, err := parseSteps(o.stepsRaw)
@@ -376,6 +379,17 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 		if o.stopOnCrash {
 			scenario.Profile.StopOnCrash = true
 		}
+		if o.capacitySearch {
+			scenario.Profile.CapacitySearch = true
+			scenario.Profile.StopOnCrash = true
+		}
+		if err := scenario.Profile.Normalize(); err != nil {
+			fatal(err)
+		}
+	}
+	if o.capacitySearch && len(o.steps) == 0 {
+		scenario.Profile.CapacitySearch = true
+		scenario.Profile.StopOnCrash = true
 		if err := scenario.Profile.Normalize(); err != nil {
 			fatal(err)
 		}

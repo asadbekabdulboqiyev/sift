@@ -29,8 +29,8 @@ One flow: **measure -> attack -> judge -> seal -> verify**.
 | You need | Sift gives you |
 |---|---|
 | Throughput and latency under load | HTTP/HTTPS, WebSocket, gRPC, TCP and UDP engines with `steady`, `soak`, `linear-ramp`, `spike`, `wave`, `constant-rps` and `step` profiles, YAML scenarios and SLA gates |
-| To know how it fails under pressure | Bounded load checks, capacity estimates and a breaking-point report inside the same certificate |
-| Security findings, not guesses | Non-destructive MITRE ATT&CK emulation, BOLA/IDOR, business-logic and ISO 8583 fuzzing, GraphQL abuse, DLP, SOAP/WSDL, cookie/SSRF surface discovery |
+| To know how it fails under pressure | Bounded load checks, AIMD+binary-search breaking-point convergence (±2%% threshold) and capacity estimates inside the same certificate |
+| Security findings, not guesses | Non-destructive MITRE ATT&CK emulation, BOLA/IDOR, business-logic and ISO 8583 fuzzing, GraphQL abuse, DLP, SOAP/WSDL, cookie/SSRF surface discovery with baseline response-fingerprinting (status + entropy + structural diff) to suppress noisy false positives |
 | Regulatory evidence | Signed matrices for PCI-DSS, CBU-UZ, DORA, SWIFT CSP, OWASP API Top 10 and ISO 27001 - control status, evidence and proving tests |
 | Protection while you test | `sift shield`, an inline reverse-proxy gateway that blocks race-spend bursts, injection and parameter tampering in real time, can run as a shadow mirror or a decoy honeypot, seals signed forensic receipts and feeds the hash-chained audit trail |
 | A fleet, not a laptop | Distributed master/worker load generation, a real-time web dashboard, and Prometheus/OpenTelemetry endpoints |

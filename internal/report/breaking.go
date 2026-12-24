@@ -100,6 +100,10 @@ type BreakingPoint struct {
 	MeasuredCrashRPS   float64      `json:"measured_crash_rps,omitempty"`
 	MeasuredCrashStage int          `json:"measured_crash_stage,omitempty"`
 	NoCrashUpToUsers   int64        `json:"no_crash_up_to_users,omitempty"`
+	// Inflection records the AIMD+binary-search convergence result when a
+	// breaking-point search was used. It carries the exact observed inflection
+	// telemetry that is sealed into ss-cert/v7-pqc evidence.
+	Inflection *CapacityInflection `json:"inflection,omitempty"`
 }
 
 // CapacityPlan is the staircase a run followed. It is copied into the
@@ -107,6 +111,25 @@ type BreakingPoint struct {
 type CapacityPlan struct {
 	Steps        []int `json:"steps"`
 	StepDuration int   `json:"step_duration"`
+}
+
+// CapacityInflection is the exact breaking-point inflection found by the
+// AIMD+binary-search capacity convergence mode. It is reported as measured
+// telemetry (not a model extrapolation) and is sealed into ss-cert/v7-pqc
+// run evidence when present.
+type CapacityInflection struct {
+	Mode               string  `json:"mode"` // aimd_binary_search
+	Converged          bool    `json:"converged"`
+	AccuracyTarget     float64 `json:"accuracy_target"`
+	Accuracy           float64 `json:"accuracy"`
+	Iterations         int     `json:"iterations"`
+	SafeUsers          int64   `json:"safe_users"`
+	BrokenUsers        int64   `json:"broken_users"`
+	InflectionUsers    int64   `json:"inflection_users"`
+	InflectionRPS      float64 `json:"inflection_rps"`
+	InflectionP99MS    float64 `json:"inflection_p99_ms"`
+	InflectionErrorPct float64 `json:"inflection_error_rate_pct"`
+	Reason             string  `json:"reason,omitempty"`
 }
 
 // StagePoint is one held stage of a staircase run.

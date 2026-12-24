@@ -225,6 +225,17 @@ func executeRun(ctx context.Context, o *runOptions, eng *engine.Engine) (*report
 	}
 
 	r := report.Build(telemetry, o.scenario)
+	if inf := eng.CapacityInflection(); inf != nil {
+		if r.BreakingPoint == nil {
+			r.BreakingPoint = report.Forecast(r)
+		}
+		r.BreakingPoint.Inflection = inf
+		if inf.Converged && inf.BrokenUsers > 0 {
+			r.BreakingPoint.Verdict = fmt.Sprintf("AIMD+binary search converged: breaks at ~%d users (p99 %.0f ms, errors %.2f%%), safe up to %d users (±%.0f%%).", inf.InflectionUsers, inf.InflectionP99MS, inf.InflectionErrorPct, inf.SafeUsers, inf.AccuracyTarget*100)
+		} else if inf.Converged {
+			r.BreakingPoint.Verdict = fmt.Sprintf("AIMD+binary search: no break observed up to %d users (±%.0f%% target).", inf.SafeUsers, inf.AccuracyTarget*100)
+		}
+	}
 	if o.xrayDeep {
 		verdict := deepVerdict(r.Timeline, xrayDeltas, probeEvents, probeStatus, r.RPS)
 		r.XRayDeep = &verdict

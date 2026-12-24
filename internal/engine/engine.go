@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"github.com/asadbekabdulboqiyev/sift/internal/report"
 	"io"
 	"net"
 	"net/http"
@@ -138,6 +139,12 @@ func (e *Engine) Telemetry() *metrics.Telemetry {
 	return e.telemetry
 }
 
+// CapacityInflection returns the AIMD+binary-search inflection telemetry for
+// the last run, or nil when capacity search mode was not used.
+func (e *Engine) CapacityInflection() *report.CapacityInflection {
+	return e.capacityInflection
+}
+
 // runGatedOnce parks the virtual user on the start gate and fires exactly
 // one iteration the instant the gate opens — the race-condition primitive:
 // N requests hit the target as close to simultaneously as the scheduler
@@ -254,6 +261,9 @@ type Engine struct {
 	// are set in Run before any worker starts; nil disables inspection.
 	responseDLP func(sample []byte)
 	dlpSeen     atomic.Uint64
+
+	// capacityInflection holds the AIMD+binary-search result for the last run.
+	capacityInflection *report.CapacityInflection
 }
 
 // New builds an Engine without a dial-time authorization hook. It keeps the
@@ -384,6 +394,15 @@ func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, 
 		out = io.Discard
 	}
 
+	// Breaking-point search: swap in a dynamic AIMD+binary-search staircase.
+	origProfile := e.profile
+	searchProfile, searchState := e.configureCapacitySearch()
+	if searchProfile != nil {
+		e.profile = searchProfile
+		defer func() { e.profile = origProfile }()
+	}
+	e.capacityInflection = nil
+
 	ctx, runSpan := otel.StartSpan(ctx, "engine.run")
 	defer runSpan.End()
 	runSpan.SetString("engine.target", e.preWarmTargetURL())
@@ -413,6 +432,15 @@ func (e *Engine) Run(ctx context.Context, opts RunOptions) (*metrics.Telemetry, 
 	}
 
 	e.stageObserver = opts.StageObserver
+	if searchState != nil && searchProfile != nil {
+		baseObs := e.stageObserver
+		obs, done := e.wrapCapacitySearchObserver(searchState, searchProfile, baseObs)
+		e.stageObserver = obs
+		defer func() {
+			inf := done()
+			e.capacityInflection = &inf
+		}()
+	}
 	e.capture = opts.Capture
 	e.pool = opts.Pool
 	e.samples = opts.Samples
@@ -564,10 +592,11 @@ func (e *Engine) controller(ctx context.Context, tel *metrics.Telemetry, stageOb
 	defer ticker.Stop()
 	// Staircase early stop: at each stage boundary measure the stage that just
 	// finished and let the observer decide whether the site already broke.
-	step, isStep := e.profile.(*stepProfile)
+	stair, isStair := e.profile.(staircaseProfile)
 	stepSec := 0
-	if isStep {
-		stepSec = int(step.stepDur / time.Second)
+	if isStair {
+		_, sd := stair.stepSnapshot()
+		stepSec = int(sd / time.Second)
 	}
 	checkedStage := 0
 	for {
@@ -576,8 +605,8 @@ func (e *Engine) controller(ctx context.Context, tel *metrics.Telemetry, stageOb
 			return
 		case <-ticker.C:
 			elapsed := time.Since(tel.Start)
-			if isStep && stageObserver != nil && stepSec > 0 {
-				if stageBoundaryStop(step, stageObserver, tel.Timeline.Snapshot(), &checkedStage) {
+			if isStair && stageObserver != nil && stepSec > 0 {
+				if stageBoundaryStop(stair, stageObserver, tel.Timeline.Snapshot(), &checkedStage) {
 					e.stopFlag().mark(fmt.Sprintf("breaking point reached at stage %d", checkedStage))
 					return
 				}

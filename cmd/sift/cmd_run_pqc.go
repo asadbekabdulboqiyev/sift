@@ -59,6 +59,30 @@ func runSealedClaims(r *report.Report) []attest.Claim {
 		}
 		claims = append(claims, attest.Claim{Name: "sla:check:" + s.Metric, Value: verdict})
 	}
+	if r.BreakingPoint != nil {
+		bp := r.BreakingPoint
+		claims = append(claims,
+			attest.Claim{Name: "capacity:status", Value: bp.Status},
+			attest.Claim{Name: "capacity:max_safe_users", Value: strconv.FormatInt(bp.MaxSafeUsers, 10)},
+			attest.Claim{Name: "capacity:crash_users", Value: strconv.FormatInt(bp.EstimatedCrashUsers, 10)},
+		)
+		if bp.Inflection != nil {
+			inf := bp.Inflection
+			claims = append(claims,
+				attest.Claim{Name: "capacity:inflection:mode", Value: inf.Mode},
+				attest.Claim{Name: "capacity:inflection:converged", Value: strconv.FormatBool(inf.Converged)},
+				attest.Claim{Name: "capacity:inflection:accuracy_target", Value: strconv.FormatFloat(inf.AccuracyTarget, 'f', 4, 64)},
+				attest.Claim{Name: "capacity:inflection:accuracy", Value: strconv.FormatFloat(inf.Accuracy, 'f', 4, 64)},
+				attest.Claim{Name: "capacity:inflection:iterations", Value: strconv.Itoa(inf.Iterations)},
+				attest.Claim{Name: "capacity:inflection:safe_users", Value: strconv.FormatInt(inf.SafeUsers, 10)},
+				attest.Claim{Name: "capacity:inflection:broken_users", Value: strconv.FormatInt(inf.BrokenUsers, 10)},
+				attest.Claim{Name: "capacity:inflection:users", Value: strconv.FormatInt(inf.InflectionUsers, 10)},
+				attest.Claim{Name: "capacity:inflection:rps", Value: strconv.FormatFloat(inf.InflectionRPS, 'f', 2, 64)},
+				attest.Claim{Name: "capacity:inflection:p99_ms", Value: strconv.FormatFloat(inf.InflectionP99MS, 'f', 2, 64)},
+				attest.Claim{Name: "capacity:inflection:error_rate_pct", Value: strconv.FormatFloat(inf.InflectionErrorPct, 'f', 2, 64)},
+			)
+		}
+	}
 	return claims
 }
 
