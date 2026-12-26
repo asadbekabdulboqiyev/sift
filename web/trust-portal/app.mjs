@@ -2339,6 +2339,20 @@ function init() {
     }
   });
 
+  const loadValidDemoBtn = $('loadValidDemo');
+  if (loadValidDemoBtn) loadValidDemoBtn.addEventListener('click', async () => {
+    const tgl = $('tamperToggle'); if (tgl) tgl.checked = false;
+    const b = $('loadSample'); if (b) b.click();
+  });
+  const loadTamperedDemoBtn = $('loadTamperedDemo');
+  if (loadTamperedDemoBtn) loadTamperedDemoBtn.addEventListener('click', async () => {
+    const b = $('loadSample'); if (b) b.click();
+    setTimeout(() => {
+      const tgl = $('tamperToggle');
+      if (tgl && !tgl.checked) { tgl.checked = true; tgl.dispatchEvent(new Event('change')); }
+    }, 250);
+  });
+
   $('tamperToggle').addEventListener('change', async (e) => {
     if (!state.originalBundle) return;
     if (e.target.checked) {

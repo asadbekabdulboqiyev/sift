@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/asadbekabdulboqiyev/sift/internal/openapiimport"
 	"context"
 	"flag"
 	"fmt"
@@ -109,6 +110,9 @@ type runOptions struct {
 	otelEndpoint string
 	otelSample   float64
 
+	openapiSpec          string
+	openapiBOLA          bool
+
 	scenario *config.Scenario
 }
 
@@ -120,6 +124,8 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.Usage = func() {}     // usage dumps are handled explicitly below
 	fs.StringVar(&o.configPath, "config", "", "YAML/JSON scenario file")
 	fs.StringVar(&o.configPath, "c", "", "shorthand for --config")
+	fs.StringVar(&o.openapiSpec, "openapi", "", "OpenAPI 3.x/Swagger spec (json/yaml) to auto-generate scenario")
+	fs.BoolVar(&o.openapiBOLA, "bola", false, "With --openapi: add basic BOLA/IDOR id-swap check (teaser)")
 	fs.StringVar(&o.url, "url", "", "target URL (quick mode)")
 	fs.StringVar(&o.method, "method", "GET", "HTTP method (quick mode)")
 	fs.StringVar(&o.data, "data", "", "request body (quick mode)")
@@ -321,7 +327,54 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 	}
 
 	var scenario *config.Scenario
-	if o.configPath != "" {
+	if o.openapiSpec != "" {
+		if o.configPath != "" {
+			fatal(fmt.Errorf("use either --config or --openapi, not both"))
+		}
+		spec, err := openapiimport.Load(o.openapiSpec)
+		if err != nil { fatal(err) }
+		base := spec.BaseURL(strings.TrimRight(o.url, "/"))
+		if base == "" {
+			fatal(fmt.Errorf("--openapi requires a base URL (set servers[0].url in spec or pass --url)"))
+		}
+		eps := spec.Endpoints()
+		if len(eps) == 0 { fatal(fmt.Errorf("openapi spec has no usable HTTP endpoints")) }
+		sc := &config.Scenario{Name: o.name, BaseURL: base}
+		for i, ep := range eps {
+			p := openapiimport.SubstitutePathParams(ep.Path, "1")
+			name := fmt.Sprintf("%s %s", strings.ToLower(ep.Method), ep.Path)
+			step := config.Step{Name: name, Type: "http", Method: ep.Method, URL: base + p, Timeout: o.timeout}
+			if step.Timeout <= 0 { step.Timeout = 10 }
+			if ep.Method == "POST" || ep.Method == "PUT" || ep.Method == "PATCH" {
+				step.Headers = map[string]string{"Content-Type":"application/json"}
+				step.Body = "{}"
+			}
+			
+			_ = i
+			sc.Steps = append(sc.Steps, step)
+			if len(sc.Steps) >= 25 { break } // keep quick-runner lightweight
+		}
+		if o.openapiBOLA {
+			// teaser: basic BOLA/IDOR id-swap check against first parameterized GET endpoint
+			for _, ep := range eps {
+				if ep.Method == "GET" && ep.HasID {
+					p1 := openapiimport.SubstitutePathParams(ep.Path, "1")
+					p2 := openapiimport.SubstitutePathParams(ep.Path, "2")
+					sc.Steps = append(sc.Steps, config.Step{Name: "BOLA teaser " + ep.Path, Type: "http", Method: "GET", URL: base + p2, Timeout: 10, Headers: map[string]string{"X-Sift-BOLA-Teaser":"1"}})
+					_ = p1
+					fmt.Println("BOLA teaser: will probe id-swap on", ep.Method, ep.Path, "(single-pair teaser; full multi-role BOLA in AEGIS-CORE)")
+					break
+				}
+			}
+		}
+		// set defaults
+		if o.profile == "" { o.profile = "steady" }
+		if o.users <= 0 { o.users = 1 }
+		if o.duration <= 0 { o.duration = 10 }
+		sc.Profile = config.Profile{Type: o.profile, Users: o.users, Duration: o.duration, RampUp: o.rampUp, RPS: o.rps, TargetRPS: o.targetRPS}
+		if err := sc.Profile.Normalize(); err != nil { fatal(err) }
+		scenario = sc
+	} else if o.configPath != "" {
 		sc, err := config.Load(o.configPath)
 		if err != nil {
 			fatal(err)

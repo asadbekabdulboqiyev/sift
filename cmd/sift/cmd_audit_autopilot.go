@@ -25,6 +25,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 	"github.com/asadbekabdulboqiyev/sift/internal/compliance"
 	"github.com/asadbekabdulboqiyev/sift/internal/guard"
+	"github.com/asadbekabdulboqiyev/sift/internal/sarifexport"
 	proreport "github.com/asadbekabdulboqiyev/sift/internal/report"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner/bizlogic"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner/bola"
@@ -43,6 +44,8 @@ type auditAutopilotOptions struct {
 	tls               bool
 	pqc               bool
 	zkRedact          string
+	format            string
+	sarifOut          string
 }
 
 type auditAutopilotSummary struct {
@@ -67,6 +70,8 @@ func cmdAuditAutopilot(args []string) {
 	fs.StringVar(&o.outDir, "out-dir", "./audit-out", "output directory")
 	fs.DurationVar(&o.timeout, "timeout", 90*time.Second, "overall timeout")
 	fs.BoolVar(&o.jsonOut, "json", false, "machine-readable summary")
+	fs.StringVar(&o.format, "format", "", "Output format: json, sarif")
+	fs.StringVar(&o.sarifOut, "sarif-out", "", "Write SARIF 2.1.0 report to this file")
 	fs.StringVar(&o.policyPath, "policy", "", "authorization policy JSON")
 	fs.StringVar(&o.auditPath, "audit-log", "", "audit log path")
 	fs.StringVar(&o.complianceProfile, "compliance-profile", "", "regulatory matrix profile(s), comma-separated: cbu-uz, pci-dss, dora, swift-csp, owasp-api-top10, iso27001")
@@ -88,7 +93,7 @@ func cmdAuditAutopilot(args []string) {
 			// flags with values
 			if !strings.Contains(a, "=") {
 				switch a {
-				case "--authorized", "--out-dir", "--timeout", "--policy", "--audit-log", "--notify-webhook", "--compliance-profile", "--zk-redact":
+				case "--authorized", "--out-dir", "--timeout", "--policy", "--audit-log", "--notify-webhook", "--compliance-profile", "--zk-redact", "--format", "--sarif-out":
 					if i+1 < len(args) {
 						i++
 						flags = append(flags, args[i])
@@ -122,7 +127,12 @@ func cmdAuditAutopilot(args []string) {
 	if err != nil {
 		fatal(err)
 	}
-	if o.jsonOut {
+	if strings.EqualFold(o.format, "sarif") || o.sarifOut != "" {
+		if o.sarifOut == "" { o.sarifOut = filepath.Join(o.outDir, "sift-audit.sarif") }
+		if err := writeAuditSARIF(summary.Certificate, o.sarifOut, o.target); err != nil { fatal(err) }
+		fmt.Printf("  sarif    %s\n", o.sarifOut)
+	}
+	if o.jsonOut || strings.EqualFold(o.format, "json") {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(summary)
@@ -857,4 +867,24 @@ func percentileMS(values []time.Duration, p float64) float64 {
 
 func round2(v float64) float64 {
 	return float64(int(v*100+0.5)) / 100
+}
+
+
+func writeAuditSARIF(certPath, outPath, target string) error {
+	b, err := os.ReadFile(certPath)
+	if err != nil { return err }
+	var cert certificate.Certificate
+	if err := json.Unmarshal(b, &cert); err != nil { return err }
+	findings := make([]sarifexport.Finding, 0, len(cert.Assessment.Findings))
+	for _, f := range cert.Assessment.Findings {
+		id := f.ID
+		if strings.TrimSpace(id) == "" { id = "SIFT.AUDIT.FINDING" }
+		desc := f.Evidence
+		if desc == "" { desc = f.Impact }
+		rem := f.Remediation
+		if rem == "" { rem = f.RemediationSummary }
+		findings = append(findings, sarifexport.Finding{RuleID: id, Severity: f.Severity, Title: f.Title, Description: desc, Remediation: rem, Location: target})
+	}
+	doc := sarifexport.Build("sift-audit", "ss-cert-v6", findings)
+	return sarifexport.WriteFile(outPath, doc)
 }

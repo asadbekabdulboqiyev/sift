@@ -36,6 +36,7 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/s
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/memguard
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/metrics
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/metrics/exporter
+github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/openapiimport
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/otel
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/pentest
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/probe
@@ -45,6 +46,7 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/s
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/remediate
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/report
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/revocation
+github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/sarifexport
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/sbom
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/scanner/bankdlp
@@ -314,6 +316,7 @@ github.com/asadbekabdulboqiyev/sift/internal/subcmd/replaycmd -> github.com/asad
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/replaycmd -> github.com/asadbekabdulboqiyev/sift/internal/version
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/cliux
+github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/sarifexport
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/scanner
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/version

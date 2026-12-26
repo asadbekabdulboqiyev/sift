@@ -122,8 +122,10 @@ func TestReadmePointsAtTheCurrentVersion(t *testing.T) {
 	}
 	readme := string(raw)
 
-	if badge := "Version-" + ver + "-green.svg"; !strings.Contains(readme, badge) {
-		t.Errorf("README badge is not %q — the badge shows a version that is not the release", badge)
+	badge := "Version-" + ver + "-green.svg"
+	badgeEscaped := "Version-" + strings.ReplaceAll(ver, "-", "--") + "-green.svg" // shields.io literal hyphen
+	if !strings.Contains(readme, badge) && !strings.Contains(readme, badgeEscaped) {
+		t.Errorf("README badge is not %q (or shields-escaped %q) — the badge shows a version that is not the release", badge, badgeEscaped)
 	}
 	tag := "v" + ver
 	if !strings.Contains(readme, tag) {

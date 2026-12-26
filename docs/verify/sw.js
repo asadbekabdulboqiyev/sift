@@ -3,7 +3,7 @@
 // so a demo never shows yesterday's verifier; the cache is the offline
 // fallback. The cache name carries the verifier hash, so every new build
 // installs beside the old cache and deletes it on activate.
-const CACHE = 'sift-portal-92020e3cc8c1c5cb';
+const CACHE = 'sift-portal-cc387e2140b29923';
 const ASSETS = ['./', 'manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

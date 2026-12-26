@@ -3,7 +3,7 @@
 [![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-3.0.1-sovereign-apex-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v3.0.1-sovereign-apex)
+[![Version](https://img.shields.io/badge/Version-3.0.1--sovereign--apex-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v3.0.1-sovereign-apex)
 
 **Verifiable load & security evidence for systems you own.**
 
@@ -37,6 +37,17 @@ One flow: **measure -> attack -> judge -> seal -> verify**.
 | Proof nobody can quietly edit | Ed25519-sealed certificates (JSON, PKCS#7 PDF, W3C VC 2.0, X.509) verified independently by Go, Python and the browser Trust Portal |
 
 ## Quickstart (30 seconds)
+
+```bash
+# 1) Scan and emit SARIF (shows in GitHub Security tab)
+sift scan -target example.com -all --format sarif --sarif-out sift-scan.sarif
+
+# 2) Zero-config OpenAPI quick run (no YAML authoring)
+sift run --openapi ./openapi.yaml --url https://api.example.com --users 5 --duration 15
+
+# 3) Basic OpenAPI BOLA/IDOR teaser (full multi-role suite in AEGIS-CORE)
+sift pentest --openapi ./openapi.yaml --target https://api.example.com --bola
+```
 
 ```bash
 # One binary, every command: run, replay, scan, dashboard, master, worker.
@@ -274,12 +285,16 @@ here; the defense, kernel and cluster modules live in the commercial
 
 | Capability | Sift (Apache-2.0, this repo) | AEGIS-CORE (commercial) |
 |---|---|---|
+| SARIF 2.1.0 export + GitHub Action gate (Security tab / PR summary) | Yes - `sift scan/audit --format sarif` + `.github/actions/sift-gate` | Yes |
+| Zero-config OpenAPI 3.x/Swagger quick-run (`run`/`pentest`) | Yes - `--openapi spec.yaml` (+ basic single-pair BOLA teaser) | Yes (full stateful multi-role BOLA/BFLA/auth-flow suite) |
+| Offline Trust Portal (GitHub Pages, WebCrypto, no backend) | Yes - `docs/verify/` with 1-click valid/tampered demo | Yes |
 | Hybrid post-quantum seal: `Ed25519 + ML-DSA-65 + SLH-DSA` | Yes - `--pqc` (`ss-cert/v7-pqc`) | Yes |
 | Redacted ZK-audit proofs: P-256 Pedersen commitments + NIZK | Yes - `--zk-redact` (`ss-cert/v7-zk`) | Yes |
 | PQC-signed CycloneDX 1.5 SBOM | Yes - `sift sbom --pqc` | Yes |
-| Kernel-bypass `AF_XDP` dataplane | - | Yes |
-| `eBPF` Active Shield | - | Yes |
-| `SCADA/OT` protocol support | - | Yes |
+| Headless browser CDP PoCs / visual proof | - | Yes |
+| eBPF/AF_XDP kernel bypass + Active Shield | - | Yes |
+| Multi-tenant RBAC / enterprise governance / `.aegispack` | - | Yes |
+| 6-section CISO PDF / institutional assurance report | - | Yes |
 | M-of-N quorum orchestration | Open sign-off baseline (`sift quorum`) | Hardened orchestration |
 | Distributed Swarm control plane | Open master/worker mode | Yes |
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-McFehiE/KLltH3Fj+nHlwpGGjsJEM+AYDnCVucgYsRY='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-dEzMTf8EGs86phomBzFtc4eN5riZ58OYa6TkUz0MSO0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
 <meta http-equiv="Referrer-Policy" content="no-referrer">
 <title>Sift Trust Portal — Cryptographic Verifier</title>
 <meta name="description" content="A zero-backend, offline verifier for Sift VPMP v1 certificates: canonical SHA-256 digest, Ed25519 signature, RFC 6962 Merkle proofs and trust pinning, entirely in your browser.">
@@ -717,6 +717,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
       <div class="btn-row">
         <button class="btn primary" id="loadSample" type="button" data-i18n="demo.load">Load sample certificate</button>
         <button class="btn" id="loadCertSample" type="button" data-i18n="demo.loadCert">Load sample audit certificate</button>
+        <button class="btn" id="loadValidDemo" type="button">Load Valid Sample</button>
+        <button class="btn" id="loadTamperedDemo" type="button">Load Tampered Sample</button>
       </div>
       <div class="toggle-row">
         <label class="switch">
@@ -826,7 +828,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     </div>
     <div class="colophon-hashes">
       <span><span data-i18n="footer.module">Verifier module SHA-256</span>: <code>cddf9169b62c7c66e9f9bc0dd8b18e7080e85771116ee1f9b43942fe83c4c892</code></span>
-      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>1ce1319560ef879f6026a6abb42bea4107d27b764d6c653a75f9dd8ed8e047da</code></span>
+      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>e198bf17f1fe9931d5d58c757004501e71daa05459677587a17affa4c923f61a</code></span>
     </div>
   </footer>
 
@@ -20246,6 +20248,20 @@ function init() {
     } catch (e) {
       $('demoNote').textContent = String(e?.message || e);
     }
+  });
+
+  const loadValidDemoBtn = $('loadValidDemo');
+  if (loadValidDemoBtn) loadValidDemoBtn.addEventListener('click', async () => {
+    const tgl = $('tamperToggle'); if (tgl) tgl.checked = false;
+    const b = $('loadSample'); if (b) b.click();
+  });
+  const loadTamperedDemoBtn = $('loadTamperedDemo');
+  if (loadTamperedDemoBtn) loadTamperedDemoBtn.addEventListener('click', async () => {
+    const b = $('loadSample'); if (b) b.click();
+    setTimeout(() => {
+      const tgl = $('tamperToggle');
+      if (tgl && !tgl.checked) { tgl.checked = true; tgl.dispatchEvent(new Event('change')); }
+    }, 250);
   });
 
   $('tamperToggle').addEventListener('change', async (e) => {

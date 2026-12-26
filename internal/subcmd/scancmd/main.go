@@ -28,6 +28,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner"
 	"github.com/asadbekabdulboqiyev/sift/internal/shared"
 	"github.com/asadbekabdulboqiyev/sift/internal/version"
+	"github.com/asadbekabdulboqiyev/sift/internal/sarifexport"
 )
 
 // version is stamped at build time: go build -ldflags "-X buildVersion=0.18.1"
@@ -92,6 +93,8 @@ func Run(args []string) {
 	target := fs.String("target", "", "Target host to scan (e.g. example.com or example.com:9999)")
 	port := fs.Int("port", 443, "Target port (ignored if --target already carries a port)")
 	outputJSON := fs.String("output-json", "", "Export results to JSON file")
+	format := fs.String("format", "", "Output format: json, sarif")
+	sarifOut := fs.String("sarif-out", "", "Write SARIF 2.1.0 report to this file")
 	scanAll := fs.Bool("all", false, "Run all scans (TLS + HTTP + WAF + Security)")
 	tlsOnly := fs.Bool("tls", false, "TLS scan only")
 	httpOnly := fs.Bool("http", false, "HTTP fingerprint only")
@@ -494,6 +497,10 @@ Examples:
 	fmt.Println("═══════════════════════════════════════════════════════════════")
 
 	// Export JSON
+	wantJSON := *outputJSON != "" || strings.EqualFold(*format, "json")
+	if wantJSON && *outputJSON == "" {
+		*outputJSON = "sift-scan-report.json"
+	}
 	if *outputJSON != "" {
 		f, err := os.Create(*outputJSON)
 		if err != nil {
@@ -518,6 +525,22 @@ Examples:
 			os.Exit(1)
 		}
 		fmt.Printf("\n  JSON report: %s\n", *outputJSON)
+	}
+
+	// Export SARIF
+	wantSARIF := strings.EqualFold(*format, "sarif") || *sarifOut != ""
+	if wantSARIF {
+		if *sarifOut == "" { *sarifOut = "sift-scan.sarif" }
+		findings := make([]sarifexport.Finding, 0, len(result.Vulns))
+		for _, v := range result.Vulns {
+			findings = append(findings, sarifexport.Finding{RuleID: v.ID, Severity: v.Severity, Title: v.Title, Description: v.Description, Remediation: v.Remediation, Location: result.Target})
+		}
+		doc := sarifexport.Build("sift-scan", version.Full(), findings)
+		if err := sarifexport.WriteFile(*sarifOut, doc); err != nil {
+			fmt.Fprintf(os.Stderr, "  ⚠ Failed to write SARIF: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("  SARIF report: %s\n", *sarifOut)
 	}
 }
 
