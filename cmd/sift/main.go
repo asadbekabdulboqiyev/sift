@@ -204,7 +204,7 @@ func main() {
 			cmdIssuer()
 			return
 		case "quorum":
-			requireEnterprise(license.FeatureQuorum, cmdQuorum)
+			cmdQuorum()
 			return
 		case "intel":
 			cmdIntel()
@@ -373,7 +373,6 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    autopilot   Closed defense loop: discover, virtual-patch, remediate, attest
    translog    Append-only signed evidence log (RFC 6962): append|sth|prove|verify|consistency|anchor|verify-anchor|anchors|witness|cosign-verify|entries
    issuer      Manage issuer statement chains: init|rotate|verify|show
-   quorum      M-of-N cryptographic approval: request|approve|status|list
    intel       Signed offline intelligence bundles: import
    iso8583     ISO 8583 card-switch message engine: decode|fuzz
    license     Offline Enterprise license: status | activate | verify

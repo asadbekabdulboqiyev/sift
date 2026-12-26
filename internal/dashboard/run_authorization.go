@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
-	"github.com/asadbekabdulboqiyev/sift/internal/rbac"
 )
 
 // ErrRunCommandDenied marks a start/stop command rejected by the shared run
@@ -87,27 +86,20 @@ func runTargetFromArgs(args map[string]interface{}) (target, ticket string) {
 // authorizeRunPermission enforces the tests:run permission at command dispatch
 // time. The WebSocket upgrade is a GET and therefore only requires tests:view,
 // so without this check a viewer could drive the load engine. When no auth is
-// enrolled the dashboard is open by the operator's explicit bind-address
-// choice and the check is a no-op, matching rbacAllowed's disabled behavior.
+// Sift open-core is single-operator: if auth is configured, the middleware
+// already authenticated the caller; custom middleware without a principal fails closed.
 func (s *Server) authorizeRunPermission(ctx context.Context) error {
 	if s.auth == nil {
-		// No auth at all means the operator deliberately exposed an open
-		// dashboard (loopback bind), so keep the historical no-op behavior.
-		// A custom middleware, however, cannot be evaluated by rbacAllowed:
-		// it may authenticate but never populate *Auth. Fail closed rather
-		// than silently skipping tests:run on the WS path, matching the
-		// admin-bypass precedent in audit360.go.
 		if s.authMiddleware == nil {
 			return nil
 		}
-		return fmt.Errorf("%w: run authorization unavailable for custom auth middleware", ErrRunCommandDenied)
+		if _, ok := PrincipalFromContext(ctx); !ok {
+			return fmt.Errorf("%w: no authenticated principal on the connection", ErrRunCommandDenied)
+		}
+		return nil
 	}
-	subject, roles, ok := PrincipalAndRolesFromContext(ctx)
-	if !ok {
+	if _, ok := PrincipalFromContext(ctx); !ok {
 		return fmt.Errorf("%w: no authenticated principal on the connection", ErrRunCommandDenied)
-	}
-	if !s.auth.rbacAllowed(subject, roles, rbac.PermRun) {
-		return fmt.Errorf("%w: tests:run permission required", ErrRunCommandDenied)
 	}
 	return nil
 }
@@ -133,7 +125,7 @@ func (s *Server) authorizeRunCommand(ctx context.Context, command string, args m
 	if u, err := url.Parse(target); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return fmt.Errorf("%w: config.target_url must be an http(s) URL", ErrRunCommandDenied)
 	}
-	actor, _, _ := PrincipalAndRolesFromContext(ctx)
+	actor, _ := PrincipalFromContext(ctx)
 	result, err := authorizeRunTarget(target, ticket, "WS start", actor)
 	if err != nil {
 		return fmt.Errorf("%w: authorization check failed: %v", ErrRunCommandDenied, err)

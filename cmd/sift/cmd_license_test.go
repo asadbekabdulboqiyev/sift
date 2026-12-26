@@ -174,9 +174,4 @@ func TestEnterpriseGate(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("licensed iso8583 exit %d: %s", res.code, res.stderr)
 	}
-	// A license that unlocks one feature does not unlock another.
-	res = runCLIInProcess(t, "quorum", "status", "--id", "none")
-	if res.code != 1 || !strings.Contains(res.stderr, "Enterprise feature") {
-		t.Fatalf("quorum was not gated: exit %d, stderr %s", res.code, res.stderr)
-	}
 }

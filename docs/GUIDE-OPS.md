@@ -236,7 +236,7 @@ helm upgrade --install sift deploy/charts/sift \
 Before deploying:
 - Review chart values (`deploy/charts/sift/values.yaml`)
 - Configure images, resources, security context, networking, and ingress/TLS as needed
-- Validate RBAC/CRD/operator requirements for your environment
+- Validate CRD/operator requirements for your environment
 - Consult `docs/K8S.md`, `docs/DISTRIBUTED.md`, and `docs/DEPLOYMENT-HARDENING.md`
 
 ### systemd (Distributed Worker)

@@ -427,7 +427,7 @@ Deliver a **narrow, safe, Linux-first diagnostic slice** that helps explain late
 2. **Correlation transport contract:** extend distributed gRPC APIs vs introduce a dedicated observability ingestion endpoint/protocol.
 3. **Trace propagation depth:** how consistently Sift can attach trace/run identifiers across all protocols/scenario step types in v0.15+.
 4. **Evidence model boundary:** whether host summaries become first-class VPMP artifacts or remain auxiliary signed/hashed attachments.
-5. **Default privacy posture for multi-tenant/enterprise environments:** tenant labels, hashing strategy, and RBAC integration requirements.
+5. **Default privacy posture for multi-tenant/enterprise environments:** tenant labels, hashing strategy, and enterprise RBAC integration requirements (AEGIS-CORE).
 6. **Support baseline:** minimum kernel/distribution versions for "supported" MVP vs "experimental".
 
 ---

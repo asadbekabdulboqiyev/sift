@@ -96,10 +96,6 @@ type runOptions struct {
 	dashAuthTokens      stringListFlags
 	dashAuthAPIKeys     stringListFlags
 	dashAuthOrigins     stringListFlags
-	dashAuthOIDC        stringListFlags
-	dashAuthRBAC        stringListFlags
-	dashAuthOIDCRoleMap stringListFlags
-	dashAuthRBACEnabled bool
 	dashAuthRateLimit   float64
 	dashAuthBurst       int
 	dashAuthProxy       bool
@@ -111,7 +107,6 @@ type runOptions struct {
 	otelSample   float64
 
 	openapiSpec          string
-	openapiBOLA          bool
 
 	scenario *config.Scenario
 }
@@ -125,7 +120,6 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.StringVar(&o.configPath, "config", "", "YAML/JSON scenario file")
 	fs.StringVar(&o.configPath, "c", "", "shorthand for --config")
 	fs.StringVar(&o.openapiSpec, "openapi", "", "OpenAPI 3.x/Swagger spec (json/yaml) to auto-generate scenario")
-	fs.BoolVar(&o.openapiBOLA, "bola", false, "With --openapi: add basic BOLA/IDOR id-swap check (teaser)")
 	fs.StringVar(&o.url, "url", "", "target URL (quick mode)")
 	fs.StringVar(&o.method, "method", "GET", "HTTP method (quick mode)")
 	fs.StringVar(&o.data, "data", "", "request body (quick mode)")
@@ -208,13 +202,9 @@ func addRunDashboardFlags(fs *flag.FlagSet, o *runOptions) {
 	fs.Var(&o.dashAuthTokens, "dashboard-auth-token", "bearer token required for the dashboard control API (repeatable)")
 	fs.Var(&o.dashAuthAPIKeys, "dashboard-auth-api-key", "SHA-256 hex of an accepted dashboard API key (repeatable)")
 	fs.Var(&o.dashAuthOrigins, "dashboard-auth-origin", "allowed origin for state-changing requests (repeatable; CSRF)")
-	fs.Var(&o.dashAuthOIDC, "dashboard-auth-oidc", "OIDC issuer:client_id pairs for ID token verification (repeatable; last valid pair wins)")
-	fs.Var(&o.dashAuthRBAC, "dashboard-auth-rbac", "subject:role1,role2 role assignments (repeatable; requires --dashboard-auth-oidc)")
-	fs.Var(&o.dashAuthOIDCRoleMap, "dashboard-auth-oidc-role-map", "OIDC claim value=local role mapping for claim-derived roles (repeatable; admin targets refused; empty map ignores all claim roles)")
 	fs.Float64Var(&o.dashAuthRateLimit, "dashboard-auth-rate-limit", 0, "per-client-IP request rate limit (0 = disabled)")
 	fs.IntVar(&o.dashAuthBurst, "dashboard-auth-rate-burst", 0, "rate limiter bucket capacity (default 1)")
 	fs.BoolVar(&o.dashAuthProxy, "dashboard-auth-trust-proxy", false, "honor X-Forwarded-For / X-Real-IP for the limiter (only behind a trusted proxy)")
-	fs.BoolVar(&o.dashAuthRBACEnabled, "dashboard-auth-rbac-enabled", false, "enable role-based access control for dashboard endpoints")
 	fs.BoolVar(&o.dashAuthInsecure, "dashboard-insecure", false, "acknowledge running the unauthenticated dashboard control API on a non-loopback address (demo only)")
 	fs.StringVar(&o.dashMode, "dashboard-mode", "banking", "operating posture shown by the dashboard UI: banking (all institutional capabilities, default) or standalone (light single-operator view)")
 }
@@ -354,19 +344,8 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 			sc.Steps = append(sc.Steps, step)
 			if len(sc.Steps) >= 25 { break } // keep quick-runner lightweight
 		}
-		if o.openapiBOLA {
-			// teaser: basic BOLA/IDOR id-swap check against first parameterized GET endpoint
-			for _, ep := range eps {
-				if ep.Method == "GET" && ep.HasID {
-					p1 := openapiimport.SubstitutePathParams(ep.Path, "1")
-					p2 := openapiimport.SubstitutePathParams(ep.Path, "2")
-					sc.Steps = append(sc.Steps, config.Step{Name: "BOLA teaser " + ep.Path, Type: "http", Method: "GET", URL: base + p2, Timeout: 10, Headers: map[string]string{"X-Sift-BOLA-Teaser":"1"}})
-					_ = p1
-					fmt.Println("BOLA teaser: will probe id-swap on", ep.Method, ep.Path, "(single-pair teaser; full multi-role BOLA in AEGIS-CORE)")
-					break
-				}
-			}
-		}
+		// Sift open-core keeps OpenAPI mode safe (discovery/load/SLA prep only).
+		// Active BOLA/race/exploitation is exclusive to AEGIS-CORE.
 		// set defaults
 		if o.profile == "" { o.profile = "steady" }
 		if o.users <= 0 { o.users = 1 }

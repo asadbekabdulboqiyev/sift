@@ -395,7 +395,7 @@ Sift v0.15 already presents the core ingredients this workflow needs:
 - **Evidence and trust primitives:** VPMP v1 concepts, `internal/attest` bundle/signature/verification logic, evidence sealing patterns, `sift verify`/certificate flows.
 - **Authorized, auditable operations:** policy-driven authorization and hash-chained audit posture (`docs/AUTHORIZATION.md`) aligned with enterprise-grade accountability.
 - **Security assessment outputs:** `scan`/`pentest` workflows and reporting surfaces that can be packaged as submission artifacts.
-- **Operational direction:** roadmap themes around worker trust/attestation hardening, OIDC/RBAC integration depth, and compliance-oriented documentation all support a staged triage platform.
+- **Operational direction:** roadmap themes around worker trust/attestation hardening, enterprise auth/governance (AEGIS-CORE exclusive) depth, and compliance-oriented documentation all support a staged triage platform.
 
 **Practical fit assessment:** this proposal is a **natural v0.15-adjacent extension path** (design + MVP conventions + verification integration) that leverages existing strengths without requiring Sift to become a payout oracle or to weaken its evidence-honest/security posture. Near-term implementation should prioritize manifest/verification ergonomics and human triage auditability; any ledger/escrow work should remain a separately governed later phase.
 

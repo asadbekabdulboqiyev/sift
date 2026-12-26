@@ -112,11 +112,9 @@ func (s *Server) handleAudit360Start(w http.ResponseWriter, r *http.Request) {
 	}
 
 	demoURL := s.demoStoreTargetURL()
+	// Single-operator open-core: local unauthenticated dashboard keeps local
+	// operator behavior; authenticated remote mode does not grant enterprise admin bypass.
 	adminBypass := s.authMiddleware == nil
-	if s.auth != nil {
-		principal, roles, _ := PrincipalAndRolesFromContext(r.Context())
-		adminBypass = s.auth.rbacAllowed(principal, roles, "admin:access")
-	}
 	target, maxDur, mode, err := audit360.ValidateStartRequest(req, demoURL, adminBypass)
 	if err != nil {
 		msg := err.Error()

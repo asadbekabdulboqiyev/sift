@@ -18,7 +18,6 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/evidence"
 	"github.com/asadbekabdulboqiyev/sift/internal/guard"
 	"github.com/asadbekabdulboqiyev/sift/internal/httpclient"
-	"github.com/asadbekabdulboqiyev/sift/internal/quorum"
 	"github.com/asadbekabdulboqiyev/sift/internal/report"
 )
 
@@ -170,28 +169,10 @@ func autoAbortRequested(fs *flag.FlagSet) bool {
 	return found
 }
 
-// requireProductionQuorum gates intrusive runs on M-of-N approval: a run
-// tagged production can never be started unilaterally. It runs after the
-// authorization decision so the target has already been classified.
+// requireProductionQuorum: Sift open-core is single-operator. Multi-user M-of-N
+// quorum governance is exclusive to AEGIS-CORE Enterprise.
 func requireProductionQuorum(o *runOptions) {
-	if !strings.EqualFold(strings.TrimSpace(o.environment), "production") {
-		return
-	}
-	// One approval per distinct target host: a multi-step scenario can dial
-	// several hosts, and an approval for one of them says nothing about the
-	// others.
-	seen := map[string]bool{}
-	for _, target := range scenarioTargets(o.scenario) {
-		res := quorumResource(target)
-		if seen[res] {
-			continue
-		}
-		seen[res] = true
-		requireQuorumStrict(quorum.ActionProductionPentest, res)
-	}
-	if len(seen) == 0 {
-		requireQuorumStrict(quorum.ActionProductionPentest, quorumResource(targetDisplay(o.scenario)))
-	}
+	_ = o
 }
 
 // buildRunGate creates the engine with the socket-level hook. Without it the

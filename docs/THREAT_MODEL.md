@@ -25,7 +25,7 @@ Last updated for the static-analysis triage (`docs/SECURITY-AUDIT.md`,
 | Actor | Trusted for | Not trusted for |
 |---|---|---|
 | Operator | authorizing scans, holding keys | nothing beyond the signed evidence |
-| Dashboard user | role granted by RBAC | other tenants' data |
+| Dashboard user | operator role (Sift single-operator; multi-user RBAC in AEGIS-CORE) | other tenants' data |
 | Target under test | nothing | any input: responses, headers, TLS, certificates |
 | Network attacker | nothing | can reach exposed ports |
 | License issuer | signing licenses | no runtime access |

@@ -52,9 +52,6 @@
         <button class="sb-link" type="button" data-view="viewHistory">
           <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5h6.5L13 6v7.5H3z"/><path d="M9.5 2.5V6H13"/><path d="M5.5 9h5M5.5 11.3h5"/></svg><span class="sb-label">Runs &amp; Reports</span>
         </button>
-        <button class="sb-link sb-link--admin tip tp-58" type="button" data-view="viewAdmin" id="navAdmin" data-tip="Open admin area">
-          <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2.1"/><path d="M8 1.9v1.9M8 12.2v1.9M1.9 8h1.9M12.2 8h1.9M3.7 3.7l1.3 1.3M11 11l1.3 1.3M12.3 3.7 11 5M5 11l-1.3 1.3"/></svg><span class="sb-label">Admin &amp; Diagnostics</span>
-        </button>
       </div>
     </nav>
     <div class="sb-foot" id="sidebar-footer">
@@ -81,7 +78,6 @@
       <span class="cmd-div" aria-hidden="true"></span>
       <span class="posture-pill" id="posturePillSigner"><span class="posture-k">SIGNER</span><span class="posture-v" id="postureSigner">—</span></span>
       <span class="cmd-div" aria-hidden="true"></span>
-      <span class="posture-pill" id="posturePillQuorum"><span class="posture-k">QUORUM</span><span class="posture-v" id="postureQuorum">—</span></span>
       <span class="cmd-div" aria-hidden="true"></span>
       <span class="posture-pill" id="posturePillCircuit"><span class="posture-k">CIRCUIT</span><span class="posture-v" id="postureCircuit">—</span></span>
     </div>
@@ -131,7 +127,7 @@
       </div>
       <div class="bank-kpi">
         <div class="bank-kpi-k">Governance &amp; compliance</div>
-        <div class="bank-kpi-v" id="kpiGovernance">M-of-N Quorum</div>
+        <div class="bank-kpi-v" id="kpiGovernance">Single-Operator</div>
         <div class="bank-kpi-s" id="kpiGovernanceSub">Air-gap &middot; O&rsquo;RQ-547</div>
       </div>
     </div>
@@ -220,11 +216,6 @@
         <div class="ciso-tile-label">SLA pass/fail</div>
         <div class="ciso-tile-value" id="cisoSla">—</div>
         <div class="ciso-tile-sub" id="cisoSlaSub">Last report outcome</div>
-      </div>
-      <div class="ciso-tile">
-        <div class="ciso-tile-label">Quorum approvals</div>
-        <div class="ciso-tile-value" id="cisoQuorum">—</div>
-        <div class="ciso-tile-sub" id="cisoQuorumSub">Pending high-risk actions</div>
       </div>
       <div class="ciso-tile">
         <div class="ciso-tile-label">Sealed certificates</div>
@@ -1777,54 +1768,6 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
     </div>
   </section>
 
-  <section class="view hidden" id="viewAdmin" aria-label="Admin">
-    <div class="page-head">
-      <p class="page-kicker">Local control</p>
-      <h1 class="page-title">Admin</h1>
-      <p class="page-sub">A time-limited switch that lets work run without an authorization ticket on this host. Metadata addresses stay denied.</p>
-    </div>
-
-    <div class="admin-grid">
-      <div class="panel admin-panel">
-        <div class="panel-title"><span class="dot dot-red"></span> <span>Bypass switch</span></div>
-        <p class="admin-note">A time-limited switch that lets work run without an authorization ticket on this host. Metadata addresses stay denied.</p>
-
-        <div class="admin-state" id="adminState">
-          <span class="admin-state-label">State</span>
-          <span class="admin-state-value" id="adminStateValue">checking…</span>
-        </div>
-        <div class="admin-countdown hidden" id="adminCountdown" aria-live="polite"></div>
-
-        <form class="admin-form" id="adminForm" autocomplete="off" novalidate>
-          <div class="field field-sm">
-            <label class="field-label" for="adminCode">Admin code</label>
-            <input id="adminCode" type="text" name="adminCode" placeholder="" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text" aria-describedby="adminCodeHelp">
-            <p class="field-hint" id="adminCodeHelp">Run <code>Sift admin code</code> on this host to display the current admin code, then enter it here. The dashboard never receives or stores the code automatically.</p>
-          </div>
-          <div class="field field-sm">
-            <label class="field-label" for="adminMinutes">Minutes</label>
-            <input id="adminMinutes" type="number" value="15" min="1" max="1440">
-          </div>
-          <button class="btn btn-primary tip tp-58" id="btnAdminUnlock" type="submit" data-tip="Turn bypass ON">Turn bypass ON</button>
-          <button class="btn btn-stop tip tp-58" id="btnAdminLock" type="button" data-tip="Turn OFF">Turn OFF</button>
-        </form>
-
-        <div class="admin-status" id="adminStatus" role="status" aria-live="polite"></div>
-        <div class="admin-warning hidden" id="adminWarning"></div>
-      </div>
-
-      <div class="panel admin-help">
-        <div class="panel-title"><span class="dot dot-yellow"></span> What this does</div>
-        <ul class="admin-list">
-          <li>Every authorization gate on this host allows work while the window is open — no ticket needed.</li>
-          <li>The window expires automatically (15 minutes by default, 24 hours maximum).</li>
-          <li>Cloud instance metadata (169.254.169.254 and friends) stays denied, always.</li>
-          <li>Every unlock and lock is written to the same audit trail as scans: <code>Sift audit show</code>.</li>
-          <li>Turn it off the moment the work is done: this button, or <code>Sift admin lock</code>.</li>
-        </ul>
-      </div>
-    </div>
-  </section>
 
   <section class="view hidden" id="viewHistory" aria-label="Report">
     <div class="page-head">
@@ -1907,7 +1850,6 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
           <tr><td class="shortcuts-kbd"><kbd>1</kbd> / <kbd>2</kbd> (in picker)</td><td>Select The Institution / The Operator.</td></tr>
           <tr><td class="shortcuts-kbd"><kbd>Enter</kbd> (in picker)</td><td>Continue with the selected seat.</td></tr>
           <tr><td class="shortcuts-kbd"><kbd>Alt</kbd> + <kbd>1</kbd>..<kbd>5</kbd></td><td>Switch view: Overview, Banking Scanners, Certificates, History, Insights.</td></tr>
-          <tr><td class="shortcuts-kbd"><kbd>Alt</kbd> + <kbd>A</kbd></td><td>Open Admin &amp; Diagnostics (when the admin area is revealed).</td></tr>
           <tr><td class="shortcuts-kbd"><kbd>1</kbd>..<kbd>5</kbd> / <kbd>A</kbd></td><td>Switch views when focus is not in an input (A only after admin reveal).</td></tr>
           <tr><td class="shortcuts-kbd"><kbd>S</kbd></td><td>Start a run (when focus is not in an input).</td></tr>
           <tr><td class="shortcuts-kbd"><kbd>E</kbd> or <kbd>X</kbd></td><td>Stop a run (two-step confirm).</td></tr>
@@ -2029,7 +1971,6 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
             <h3 class="role-title">The Institution</h3>
             <ul class="role-list">
               <li>Gluttony Shield</li>
-              <li>Quorum Governance</li>
               <li>Banking Engines</li>
               <li>PKCS#7 <code>ss-cert/v6</code></li>
             </ul>

@@ -44,24 +44,6 @@ func (s *flagStrings) Set(v string) error {
 	return nil
 }
 
-// parseOIDCPairs parses issuer:client_id flag values. It splits on the LAST
-// colon so an issuer that is a URL with a port stays intact, e.g.
-// "https://issuer.example.com:8443:client-id" -> issuer "https://...:8443",
-// client "client-id". Malformed entries are skipped; the last valid pair wins.
-// This mirrors dashboardAuthOptions in `sift run --dashboard` so both entry
-// points configure OIDC identically.
-func parseOIDCPairs(entries []string) (issuer, clientID string) {
-	for _, entry := range entries {
-		idx := strings.LastIndex(entry, ":")
-		if idx <= 0 || idx == len(entry)-1 {
-			continue
-		}
-		issuer = strings.TrimSpace(entry[:idx])
-		clientID = strings.TrimSpace(entry[idx+1:])
-	}
-	return issuer, clientID
-}
-
 func isVersionArg(arg string) bool {
 	switch arg {
 	case "version", "--version", "-version", "-v":
@@ -89,20 +71,13 @@ func Run(args []string) {
 		authTokens  flagStrings
 		authAPIKeys flagStrings
 		authOrigins flagStrings
-		authOIDC    flagStrings
-		authRBAC    flagStrings
-		authRoleMap flagStrings
 	)
 	fs.Var(&authTokens, "auth-token", "Bearer token required for the control API (repeatable)")
 	fs.Var(&authAPIKeys, "auth-api-key", "SHA-256 hex of an accepted API key (repeatable)")
 	fs.Var(&authOrigins, "auth-origin", "Allowed origin for state-changing requests (repeatable; CSRF)")
-	fs.Var(&authOIDC, "auth-oidc", "OIDC issuer:client_id pairs for ID token verification (repeatable)")
-	fs.Var(&authRBAC, "auth-rbac", "Subject:role1,role2 role assignments (repeatable; requires -auth-oidc)")
-	fs.Var(&authRoleMap, "auth-oidc-role-map", "OIDC claim value=local role mapping for claim-derived roles (repeatable; admin targets refused; empty map ignores all claim roles)")
 	authRateLimit := fs.Float64("auth-rate-limit", 0, "Per-client-IP request rate limit (0 = disabled)")
 	authRateBurst := fs.Int("auth-rate-burst", 0, "Rate limiter bucket capacity (default 1)")
 	authTrustProxy := fs.Bool("auth-trust-proxy", false, "Honor X-Forwarded-For / X-Real-IP for the limiter (only behind a trusted proxy)")
-	authRBACEnabled := fs.Bool("auth-rbac-enabled", false, "Enable role-based access control for state-changing endpoints")
 	insecure := fs.Bool("insecure", false, "Acknowledge running the unauthenticated control API on a non-loopback address (demo only)")
 	mode := fs.String("mode", "banking", "Operating posture shown by the UI: banking (all institutional capabilities, default) or standalone (light single-operator view)")
 	enterpriseDSN := fs.String("enterprise-dsn", os.Getenv("SIFT_DATABASE_URL"), "PostgreSQL DSN for enterprise HA state (shared emergency latch; default $SIFT_DATABASE_URL; empty disables)")
@@ -204,8 +179,6 @@ Examples:
 		}
 	})
 
-	oidcIssuer, oidcClientID := parseOIDCPairs(authOIDC)
-
 	authOpts := dashboard.AuthOptions{
 		Tokens:         authTokens,
 		APIKeyHashes:   authAPIKeys,
@@ -214,12 +187,6 @@ Examples:
 		RateLimitBurst: *authRateBurst,
 		TrustProxy:     *authTrustProxy,
 		AllowAnonymous: *insecure,
-		OIDCIssuer:     oidcIssuer,
-		OIDCClientID:   oidcClientID,
-		OIDCRoleClaim:  "role",
-		OIDCRoleMap:    dashboard.ParseOIDCRoleMap(authRoleMap),
-		RBACEnabled:    *authRBACEnabled,
-		RBACRole:       authRBAC,
 	}
 	// Enterprise SSO (LDAP/SAML) is opt-in through SIFT_* environment
 	// variables; a partial configuration is a startup error, not a downgrade.
@@ -258,11 +225,6 @@ Examples:
 		alerting.Wait()
 	}()
 
-	if err := authOpts.ApplySSOFromEnv(); err != nil {
-		fmt.Fprintln(os.Stderr, "FATAL: SSO configuration:", err)
-		//nolint:gocritic // startup validation; the only pending defer is a best-effort pprof shutdown
-		os.Exit(1)
-	}
 	var auth *dashboard.Auth
 	switch {
 	case authOpts.HasCredentials():

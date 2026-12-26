@@ -8,10 +8,6 @@ func coreRoutes() []appRoute {
 	return []appRoute{
 		// Unauthenticated identity endpoints (exempted in ServeHTTP): they
 		// rate-limit themselves and return bearer sessions, never cookies.
-		{path: "/api/auth/ldap", handler: (*Server).handleAuthLDAP},
-		{path: "/api/auth/saml/start", handler: (*Server).handleAuthSAMLStart},
-		{path: "/api/auth/saml/metadata", handler: (*Server).handleAuthSAMLMetadata},
-		{path: "/api/auth/saml/acs", handler: (*Server).handleAuthSAMLACS},
 
 		{path: "/ws", handler: (*Server).handleWebSocket},
 		{path: "/api/me", handler: (*Server).handleMe},
@@ -43,9 +39,6 @@ func coreRoutes() []appRoute {
 		{path: "/api/support/bundle", handler: (*Server).handleSupportBundle},
 		{path: "/api/support/watchdog", handler: (*Server).handleSupportWatchdog},
 
-		{path: "/api/admin/status", handler: (*Server).handleAdminStatus},
-		{path: "/api/admin/unlock", handler: (*Server).handleAdminUnlock},
-		{path: "/api/admin/lock", handler: (*Server).handleAdminLock},
 		{path: "/api/version", handler: (*Server).handleVersion},
 
 		{path: "/api/demo-store/start", handler: (*Server).handleDemoStoreStart},
@@ -73,10 +66,6 @@ func coreRoutes() []appRoute {
 		{path: "/api/posture", handler: (*Server).handlePosture},
 		{path: "/api/emergency-stop", handler: (*Server).handleEmergencyStop},
 		{path: "/api/circuit", handler: (*Server).handleCircuit},
-		{path: "/api/quorum/list", feature: "quorum", handler: (*Server).handleQuorumList},
-		{path: "/api/quorum/status", feature: "quorum", handler: (*Server).handleQuorumStatus},
-		{path: "/api/quorum/request", feature: "quorum", handler: (*Server).handleQuorumRequest},
-		{path: "/api/quorum/approve", feature: "quorum", handler: (*Server).handleQuorumApprove},
 		{path: "/api/timeline", handler: (*Server).handleTimeline},
 	}
 }

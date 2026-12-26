@@ -26,7 +26,6 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/attest"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/guard"
-	"github.com/asadbekabdulboqiyev/sift/internal/quorum"
 	"github.com/asadbekabdulboqiyev/sift/internal/siem"
 )
 
@@ -104,7 +103,7 @@ func cmdSimulateAttack() {
 	_ = enforceAuthz(authz.OpPentest, []string{target}, os.Args, gateOptions{authorized: authorized})
 
 	if allowState && production {
-		requireQuorumStrict(quorum.ActionProductionPentest, quorumResource(target))
+	// Enterprise quorum governance is exclusive to AEGIS-CORE.
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

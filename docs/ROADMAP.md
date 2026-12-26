@@ -36,8 +36,8 @@ This roadmap is based on current project review findings. Items are grouped by c
 - **Planned improvements:** split/refactor into focused modules (passive/intrusive/cve/owasp/auth/jwt/fuzz/dirbust/graph/websocket/crawl/portscan/sslscan/subdomain/guard/verify/nvd, etc.) while preserving CLI behavior and test parity.
 - **Estimate:** ~6–8 weeks (2 senior engineers). Prioritize incremental refactors with test coverage.
 
-### 2.2 Dashboard OIDC/RBAC integration depth
-- **Current state:** dashboard auth controls exist; OIDC/RBAC integration can be deepened and standardized.
+### 2.2 Enterprise auth/governance depth (AEGIS-CORE exclusive)
+- **Current state:** dashboard auth controls exist; enterprise auth/governance (AEGIS-CORE exclusive) can be deepened and standardized.
 - **Planned improvements:** stronger OIDC broker integration hooks, consistent RBAC policy enforcement, and clearer admin/operator role flows.
 - **Estimate:** ~2 weeks (1 senior + 1 part-time).
 
@@ -82,7 +82,7 @@ Dashboard integration: **Insights** view and APIs for fit/simulate, capability d
 |---|---|
 | Weeks 45–46 | Stabilize flaky tests, improve coverage baseline/docs (completed baseline recorded in `docs/COVERAGE.md`) |
 | Weeks 47–49 | Worker trust/attestation hardening (distributed mode) |
-| Weeks 50–52 | Dashboard OIDC/RBAC integration improvements |
+| Weeks 50–52 | Dashboard enterprise auth/governance (AEGIS-CORE exclusive) improvements |
 | Weeks 53–55 | Scanner depth improvements (headless/authenticated flows) |
 | Weeks 56–57 | HTTP/3 (QUIC) investigation/implementation |
 | Weeks 58–60 | Independent benchmark harness, VPMP spec refinement, maintainer growth |

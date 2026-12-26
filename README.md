@@ -45,8 +45,8 @@ sift scan -target example.com -all --format sarif --sarif-out sift-scan.sarif
 # 2) Zero-config OpenAPI quick run (no YAML authoring)
 sift run --openapi ./openapi.yaml --url https://api.example.com --users 5 --duration 15
 
-# 3) Basic OpenAPI BOLA/IDOR teaser (full multi-role suite in AEGIS-CORE)
-sift pentest --openapi ./openapi.yaml --target https://api.example.com --bola
+# 3) Safe OpenAPI endpoint discovery (no active exploitation; offensive suite in AEGIS-CORE)
+sift pentest --openapi ./openapi.yaml --target https://api.example.com
 ```
 
 ```bash
@@ -102,35 +102,19 @@ does do is make every outbound action pass one authorization gate: the target
 must be in scope, private addresses need an authorization entry (or an explicit
 `--allow-private`), and the decision is written to the audit trail.
 
-The evidence flow has four roles:
+The evidence flow has three roles in Sift open-core:
 
 | Role | Who | What they do |
 |---|---|---|
-| Operator | engineer / tester | runs `run`, `scan`, `audit`, `pentest` against an authorized target |
-| Issuer | the signing key | seals the result into an `ss-cert` certificate (Ed25519) |
-| Officer | quorum member | signs off a release when M-of-N quorum is configured (Shamir break-glass stays with the institution) |
+| Operator | engineer / tester | runs `run`, `scan`, `audit`, `pentest` against an authorized target (single-operator local workflow) |
+| Issuer | the signing key | seals the result into an `ss-cert` certificate (Ed25519/PQC) |
 | Verifier | auditor, regulator, customer | checks the artifact offline with the Go CLI, Python or the Trust Portal - no account, no SaaS |
 
-### Access roles
+### Access model
 
-The dashboard ships a minimal RBAC that is **deny-by-default** and only active
-when RBAC is enabled together with OIDC authentication:
+Sift dashboard is **single-operator** and local-first: Run Console, Live Telemetry/Overview, and Certificate/Evidence Viewer. Optional local auth supports bearer token / API-key hash + origin allowlist for the control API. 
 
-| Role | Built-in permissions |
-|---|---|
-| `admin` | everything (`tests:run`, `tests:view`, `admin:access`, `audit:read`) |
-| `engineer` | `tests:run`, `tests:view` |
-| `viewer` | `tests:view` |
-
-A role's permissions are its explicit configuration entry, or these defaults
-for the three built-in names. Role names come from configuration
-(`--dashboard-auth-rbac subject:role`) or from an explicit OIDC claim map
-(`--dashboard-auth-oidc-role-map claim=value`); a claim value is never a role
-by itself, and a mapping to `admin` is refused. The dashboard also has two
-workspace postures - **The Institution** and **The Operator** - which change
-what is shown, not what is enforced: every security gate stays armed in both.
-The Trust Portal has no accounts at all: it verifies locally in the browser
-and uploads nothing.
+*Multi-user RBAC, OIDC/SSO, M-of-N Quorum, and Enterprise Admin Governance are exclusive to AEGIS-CORE Enterprise.* The Trust Portal has no accounts at all: it verifies locally in the browser and uploads nothing.
 
 ## Architecture
 
@@ -286,7 +270,7 @@ here; the defense, kernel and cluster modules live in the commercial
 | Capability | Sift (Apache-2.0, this repo) | AEGIS-CORE (commercial) |
 |---|---|---|
 | SARIF 2.1.0 export + GitHub Action gate (Security tab / PR summary) | Yes - `sift scan/audit --format sarif` + `.github/actions/sift-gate` | Yes |
-| Zero-config OpenAPI 3.x/Swagger quick-run (`run`/`pentest`) | Yes - `--openapi spec.yaml` (+ basic single-pair BOLA teaser) | Yes (full stateful multi-role BOLA/BFLA/auth-flow suite) |
+| Zero-config OpenAPI 3.x/Swagger quick-run (`run`/`pentest`) | Yes - `--openapi spec.yaml` (safe discovery/schema/load prep only) | Yes (stateful multi-role BOLA/BFLA/auth-flow/race suite) |
 | Offline Trust Portal (GitHub Pages, WebCrypto, no backend) | Yes - `docs/verify/` with 1-click valid/tampered demo | Yes |
 | Hybrid post-quantum seal: `Ed25519 + ML-DSA-65 + SLH-DSA` | Yes - `--pqc` (`ss-cert/v7-pqc`) | Yes |
 | Redacted ZK-audit proofs: P-256 Pedersen commitments + NIZK | Yes - `--zk-redact` (`ss-cert/v7-zk`) | Yes |
