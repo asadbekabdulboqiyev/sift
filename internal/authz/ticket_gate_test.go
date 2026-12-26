@@ -124,3 +124,36 @@ func TestAdminlockPackageRemoved(t *testing.T) {
 		t.Fatal("internal/adminlock package still exists")
 	}
 }
+
+func TestTicketMachineIDMatchAndMismatch(t *testing.T) {
+	priv := withTestTicketKeys(t)
+	dir := t.TempDir()
+	t.Setenv("SIFT_TICKET_LEDGER", filepath.Join(dir, "ledger.json"))
+	now := time.Now().UTC()
+	current := MachineID()
+
+	good := mintTestTicket(t, priv, testAESKeyMu[:], TicketClaims{
+		ID: "00112233445566778899aabbccddee01", Target: "https://client.uz", MaxUses: 2,
+		IssuedAt: now.Add(-time.Hour).Unix(), ExpiresAt: now.Add(24 * time.Hour).Unix(), Client: "Acme", MachineID: current,
+	})
+	if _, err := VerifyTicketToken(good, "https://client.uz", now); err != nil {
+		t.Fatalf("expected matching machine id to pass: %v", err)
+	}
+
+	bad := mintTestTicket(t, priv, testAESKeyMu[:], TicketClaims{
+		ID: "00112233445566778899aabbccddee02", Target: "https://client.uz", MaxUses: 2,
+		IssuedAt: now.Add(-time.Hour).Unix(), ExpiresAt: now.Add(24 * time.Hour).Unix(), Client: "Acme", MachineID: "MACH-deadbeefdeadbeef",
+	})
+	if _, err := VerifyTicketToken(bad, "https://client.uz", now); err == nil {
+		t.Fatal("expected machine id mismatch to fail")
+	}
+
+	// empty machine_id means not node-locked
+	nolock := mintTestTicket(t, priv, testAESKeyMu[:], TicketClaims{
+		ID: "00112233445566778899aabbccddee03", Target: "https://client.uz", MaxUses: 2,
+		IssuedAt: now.Add(-time.Hour).Unix(), ExpiresAt: now.Add(24 * time.Hour).Unix(), Client: "Acme",
+	})
+	if _, err := VerifyTicketToken(nolock, "https://client.uz", now); err != nil {
+		t.Fatalf("expected empty machine id to pass: %v", err)
+	}
+}

@@ -31,6 +31,7 @@ type TicketClaims struct {
 	IssuedAt  int64  `json:"issued_at"`
 	ExpiresAt int64  `json:"expires_at"`
 	Client    string `json:"client"`
+	MachineID string `json:"machine_id,omitempty"`
 }
 
 type ticketLedger struct {
@@ -38,7 +39,7 @@ type ticketLedger struct {
 }
 
 func TicketDenialMessage() string {
-	return "External active testing requires a valid 2-use encrypted Ticket (`--ticket SIFT-TKT.v1...`). Localhost (127.0.0.1) and `--passive` scans remain free. Contact @asadbekabdulboqiyev on Telegram to obtain an authorized domain ticket."
+	return "External active testing requires a valid encrypted Ticket (`--ticket SIFT-TKT.v1...`). Localhost (127.0.0.1) and `--passive` scans remain free. Run `sift id` if node-locking is requested and contact @asadbekabdulboqiyev on Telegram to obtain a ticket."
 }
 
 func VerifyTicketToken(token string, target string, now time.Time) (TicketClaims, error) {
@@ -51,6 +52,12 @@ func VerifyTicketToken(token string, target string, now time.Time) (TicketClaims
 	}
 	if !ticketTargetMatches(claims.Target, target) {
 		return TicketClaims{}, fmt.Errorf("ticket target %q does not match requested target", claims.Target)
+	}
+	if strings.TrimSpace(claims.MachineID) != "" {
+		current := MachineID()
+		if strings.TrimSpace(claims.MachineID) != current {
+			return TicketClaims{}, fmt.Errorf("ticket machine_id mismatch (run `sift id`)")
+		}
 	}
 	return claims, nil
 }

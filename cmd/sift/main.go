@@ -24,7 +24,7 @@ var knownCommands = []string{
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan", "sbom",
 	"authorize", "audit", "healthcheck", "doctor", "keygen", "trust", "verify", "certificate", "remediate", "fix", "autopilot", "support", "watchdog", "audit360", "admin",
-	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack", "shield", "license",
+	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack", "shield", "license", "id",
 	"test", "secure", "evidence", "protect", // alias groups; see commandGroups
 	"help", "version",
 }
@@ -220,6 +220,9 @@ func main() {
 			return
 		case "admin":
 			cmdAdmin()
+			return
+		case "id":
+			cmdID()
 			return
 		case "license":
 			cmdLicense()
