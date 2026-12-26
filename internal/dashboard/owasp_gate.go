@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/asadbekabdulboqiyev/sift/internal/adminlock"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 )
 
@@ -71,18 +70,28 @@ func owaspGate(op authz.Operation, target, ticket string) (owaspGateOutcome, err
 		out.IPs = append(out.IPs, ip.String())
 	}
 
-	// Same two rules as the CLI: metadata stays closed, and an active admin
-	// unlock bypasses the rest with a rule marker the UI and audit trail show.
 	if tgt.Class() == authz.ClassMetadata {
 		out.Allowed = false
 		out.Rule = "metadata-denied"
-		out.Reason = fmt.Sprintf("refusing to send traffic to cloud instance metadata (%s) — this is the credential-theft path and the admin bypass does not unlock it", tgt.Host)
+		out.Reason = fmt.Sprintf("refusing to send traffic to cloud instance metadata (%s) — this is the credential-theft path", tgt.Host)
 		return out, nil
 	}
-	if adminlock.Active() {
+	if tgt.Class() == authz.ClassLoopback {
 		out.Allowed = true
-		out.Rule = "admin-unlock"
-		out.Reason = "admin bypass active — authorization checks temporarily bypassed from this host"
+		out.Rule = "localhost-free"
+		out.Reason = "localhost target is free"
+		return out, nil
+	}
+	// External active runs require encrypted SIFT-TKT.v1 ticket (env SIFT_TICKET).
+	if tok := strings.TrimSpace(os.Getenv("SIFT_TICKET")); tok == "" {
+		out.Allowed = false
+		out.Rule = "ticket-required"
+		out.Reason = authz.TicketDenialMessage() + " (missing ticket)"
+		return out, nil
+	} else if _, err := authz.VerifyTicketToken(tok, target, now); err != nil {
+		out.Allowed = false
+		out.Rule = "ticket-invalid"
+		out.Reason = authz.TicketDenialMessage() + " (" + err.Error() + ")"
 		return out, nil
 	}
 

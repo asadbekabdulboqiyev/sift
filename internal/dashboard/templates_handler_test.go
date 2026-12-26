@@ -63,21 +63,15 @@ func TestTemplatesRunAuthorizedFinding(t *testing.T) {
 	}
 }
 
-func TestTemplatesRunRequiresTicket(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, "<title>Login</title>")
-	}))
-	defer srv.Close()
-
+func TestTemplatesRunRequiresTicketForExternal(t *testing.T) {
 	s := owaspTestServer(t)
-	writeDashboardPolicy(t, "127.0.0.1", "PT-1")
-
-	rec := templatesPost(t, s, srv.URL, "", testLoginTemplate)
+	// External target without ticket must be denied.
+	rec := templatesPost(t, s, "https://93.184.216.34", "", testLoginTemplate)
 	if rec.Code != http.StatusForbidden {
-		t.Fatalf("no-ticket run = %d, want 403\nbody: %s", rec.Code, rec.Body.String())
+		t.Fatalf("no-ticket external run = %d, want 403\nbody: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "denied") {
-		t.Fatalf("body = %s, want denied reason", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), "SIFT-TKT.v1") {
+		t.Fatalf("body = %s, want ticket denial reason", rec.Body.String())
 	}
 }
 

@@ -19,7 +19,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/asadbekabdulboqiyev/sift/internal/adminlock"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 )
 
@@ -35,26 +34,14 @@ type Config struct {
 	Webhook      string
 	AllowPrivate bool
 	Authorized   string
+	Ticket       string
+	Passive      bool
 
 	// StrictAudit makes an unwritable audit log a hard failure. cmd/sift keeps
 	// the historical warn-and-continue behaviour; replay must never run
 	// without a record of what it sent, so it sets this to true.
 	StrictAudit bool
-
-	// AdminBypass resolves the local, time-limited admin unlock. nil means
-	// "ask the real store". Tests pin it so host state cannot decide a case.
-	AdminBypass func() bool
 }
-
-// Bypass resolves the admin-unlock seam, defaulting to the host store.
-func (c Config) Bypass() bool {
-	if c.AdminBypass != nil {
-		return c.AdminBypass()
-	}
-	return adminlock.Active()
-}
-
-func (c Config) bypassActive() bool { return c.Bypass() }
 
 func (c Config) policyPath() string {
 	if p := strings.TrimSpace(c.PolicyPath); p != "" {
@@ -120,6 +107,9 @@ type Outcome struct {
 	// ApprovedIPs are the addresses of the targets that were allowed. The
 	// replay CLI builds its non-nil socket control from exactly this set.
 	ApprovedIPs []net.IP
+
+	TicketID        string
+	TicketRemaining int
 }
 
 // Bindings points at the storage for the five shared flags. It lets a caller
@@ -196,10 +186,6 @@ func Evaluate(op authz.Operation, targets []string, c Config) (Outcome, error) {
 
 	out := Outcome{Allowed: true, Targets: targets}
 	worst := authz.ClassPublic
-	// The admin bypass is a local, time-limited override. It never unlocks
-	// cloud instance metadata: that path hands out credentials and stays
-	// closed no matter what the operator toggled on.
-	bypass := c.bypassActive()
 	now := time.Now()
 
 	for _, raw := range targets {
@@ -213,57 +199,43 @@ func Evaluate(op authz.Operation, targets []string, c Config) (Outcome, error) {
 		worst = authz.Worst(worst, tgt.Class())
 
 		var d authz.Decision
+		// Encrypted 2-use ticket gate for external active runs.
+		// Localhost (loopback) is always free. Passive mode is free.
+		ticketRequired := tgt.Class() != authz.ClassLoopback && !c.Passive
+		var ticketClaims authz.TicketClaims
+		var ticketErr error
+		if ticketRequired {
+			if strings.TrimSpace(c.Ticket) == "" {
+				ticketErr = fmt.Errorf("missing ticket")
+			} else {
+				ticketClaims, ticketErr = authz.VerifyTicketToken(c.Ticket, raw, now)
+				if ticketErr == nil {
+					out.TicketID = ticketClaims.ID
+				}
+			}
+		}
 		switch {
 		case tgt.Class() == authz.ClassMetadata:
 			// Instance metadata hands out temporary IAM credentials to
-			// anything that can reach it. No bypass, ticket or wildcard
-			// opens it.
+			// anything that can reach it. No ticket opens it.
 			d = authz.Decision{Class: tgt.Class(),
-				Reason: fmt.Sprintf("refusing to send traffic to cloud instance metadata (%s) — this is the credential-theft path and the admin bypass does not unlock it", tgt.Host)}
+				Reason: fmt.Sprintf("refusing to send traffic to cloud instance metadata (%s) — this is the credential-theft path", tgt.Host)}
 		case authz.IsReplayOperation(op) && neverApprovedReplayClass(tgt.Class()):
 			// Replay resends captured headers verbatim. Carrier-grade NAT,
 			// link-local, multicast and reserved addresses are never a
-			// legitimate replay destination, even with an admin unlock.
+			// legitimate replay destination.
 			d = authz.Decision{Class: tgt.Class(),
 				Reason: fmt.Sprintf("refusing to replay to %s target (%s)", tgt.Class(), tgt.Host)}
-		case bypass:
-			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "admin-unlock",
-				Reason: "admin bypass active — authorization checks temporarily bypassed from this host"}
-		case authz.IsReplayOperation(op):
-			// Replay is as sensitive as a pentest for non-public targets:
-			// it re-sends captured Authorization/Cookie/X-Api-Key headers.
-			// A ticket must name the target; --allow-private alone does not
-			// authorize a replay against the runner's own network.
-			switch tgt.Class() {
-			case authz.ClassLoopback, authz.ClassPrivate:
-				d = replayTicketDecision(c, pol, tgt, now)
-			default:
-				// Public destinations follow the ordinary policy, including
-				// strict mode and explicit allow-list rules.
-				d = pol.Check(tgt, authz.OpLoadTest, now)
-			}
-		case op == authz.OpPentest:
-			// Offensive operation: an approval entry must exist in the policy
-			// AND the operator must name its ticket. Neither alone is enough.
-			if strings.TrimSpace(c.Authorized) == "" {
-				d = authz.Decision{Class: tgt.Class(),
-					Reason: fmt.Sprintf("pentest against %s requires --authorized <ticket> naming an entry approved with `authorize add`", tgt.Host)}
-			} else if pat, ok := pol.AuthorizedBy(tgt, c.Authorized, now); ok {
-				d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: pat,
-					Reason: fmt.Sprintf("authorization ticket %q (%s)", c.Authorized, pat)}
-			} else {
-				d = authz.Decision{Class: tgt.Class(),
-					Reason: fmt.Sprintf("no active authorization with ticket %q covers %s", c.Authorized, tgt.Host)}
-			}
-		case strings.TrimSpace(c.Authorized) != "":
-			// The operator named a ticket: it must actually cover the target.
-			if pat, ok := pol.AuthorizedBy(tgt, c.Authorized, now); ok {
-				d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: pat,
-					Reason: fmt.Sprintf("authorization ticket %q (%s)", c.Authorized, pat)}
-			} else {
-				d = authz.Decision{Class: tgt.Class(),
-					Reason: fmt.Sprintf("no active authorization with ticket %q covers %s", c.Authorized, tgt.Host)}
-			}
+		case tgt.Class() == authz.ClassLoopback:
+			// localhost / 127.0.0.1 / ::1 are always free.
+			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "localhost-free",
+				Reason: "localhost target is free"}
+		case ticketRequired && ticketErr != nil:
+			d = authz.Decision{Class: tgt.Class(), Reason: authz.TicketDenialMessage() + " (" + ticketErr.Error() + ")"}
+		case ticketRequired:
+			// Ticket verified (not consumed here; Enforce consumes on execution).
+			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "encrypted-ticket",
+				Reason: fmt.Sprintf("valid encrypted ticket for %s", ticketClaims.Target)}
 		default:
 			d = pol.Check(tgt, op, now)
 		}
@@ -338,12 +310,16 @@ func Enforce(op authz.Operation, targets, argv []string, c Config, h Hooks) Outc
 	out := Decision(op, targets, argv, c, h)
 
 	if out.Allowed {
-		if out.Rule == "admin-unlock" {
-			_, _ = fmt.Fprintln(h.stderr(), "════════════════════════════════════════════════════════════════")
-			_, _ = fmt.Fprintln(h.stderr(), " WARNING: ADMIN BYPASS ACTIVE — authorization checks are OFF")
-			_, _ = fmt.Fprintln(h.stderr(), " This run was allowed by the local admin unlock, not by a ticket.")
-			_, _ = fmt.Fprintln(h.stderr(), " Restore the gate now:  Sift admin lock")
-			_, _ = fmt.Fprintln(h.stderr(), "════════════════════════════════════════════════════════════════")
+		if out.TicketID != "" {
+			claims, remaining, err := authz.ConsumeTicket(c.Ticket, targets[0], time.Now())
+			if err != nil {
+				_, _ = fmt.Fprintln(h.stderr(), authz.TicketDenialMessage()+" ("+err.Error()+")")
+				h.exit(DeniedExitCode)
+				return Outcome{}
+			}
+			out.TicketID = claims.ID
+			out.TicketRemaining = remaining
+			_, _ = fmt.Fprintf(h.stderr(), "  ticket accepted (%d/%d uses left)\n", remaining, claims.MaxUses)
 		}
 		if out.Rule != "" {
 			_, _ = fmt.Fprintf(h.stderr(), "authorization: ok (class=%s, rule=%s)\n", out.Class, out.Rule)
@@ -388,10 +364,7 @@ func PrintDenial(targets []string, out Outcome, h Hooks) {
 	w := h.stderr()
 	_, _ = fmt.Fprintf(w, "\nBLOCKED by authorization policy\n")
 	_, _ = fmt.Fprintf(w, "  target: %s\n", strings.Join(targets, ", "))
-	_, _ = fmt.Fprintf(w, "  reason: %s\n\n", out.Reason)
-	_, _ = fmt.Fprintln(w, "To authorize a test, have the approver add an entry:")
-	_, _ = fmt.Fprintln(w, "  Sift authorize add --pattern <host-or-ip> --approver <name> --ticket <id>")
-	_, _ = fmt.Fprintln(w, "then re-run with --authorized <id>.")
+	_, _ = fmt.Fprintf(w, "  reason: %s\n", out.Reason)
 }
 
 // Record appends one hash-chained audit entry and, when configured, notifies a

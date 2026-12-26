@@ -1,6 +1,7 @@
 package replaycmd
 
 import (
+	"strings"
 	"flag"
 	"io"
 	"os"
@@ -9,11 +10,8 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/version"
 )
 
-var (
-	// replayAdminBypass is a seam for in-process tests: nil means "ask the real
-	// admin lock store" through the shared gate.
-	replayAdminBypass func() bool
 
+var (
 	// replayGateConfig is rebound on every main() invocation so tests that run
 	// the CLI repeatedly never inherit flags from the previous run.
 	replayGateConfig gate.Config
@@ -23,17 +21,17 @@ var (
 // StrictAudit because a run that resends captured credentials must never be
 // allowed when its decision cannot be recorded.
 func bindReplayGateFlags(fs *flag.FlagSet) {
-	replayGateConfig = gate.Config{
-		StrictAudit: true,
-		AdminBypass: replayAdminBypass,
-	}
+	replayGateConfig = gate.Config{StrictAudit: true}
 	gate.AddFlags(fs, &replayGateConfig)
+	fs.StringVar(&replayGateConfig.Ticket, "ticket", "", "encrypted SIFT-TKT.v1 authorization ticket (or env SIFT_TICKET)")
 }
 
 func currentReplayGateConfig() gate.Config {
 	cfg := replayGateConfig
 	cfg.StrictAudit = true
-	cfg.AdminBypass = replayAdminBypass
+	if strings.TrimSpace(cfg.Ticket) == "" {
+		cfg.Ticket = strings.TrimSpace(os.Getenv("SIFT_TICKET"))
+	}
 	return cfg
 }
 

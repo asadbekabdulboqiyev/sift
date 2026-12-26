@@ -78,8 +78,6 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift-scan -> github.com/asadbekabdulboqi
 github.com/asadbekabdulboqiyev/sift/cmd/sift-worker -> github.com/asadbekabdulboqiyev/sift/internal/subcmd/workercmd
 github.com/asadbekabdulboqiyev/sift/examples -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/examples/demo_store -> github.com/asadbekabdulboqiyev/sift/internal/verigate
-github.com/asadbekabdulboqiyev/sift/internal/adminlock -> github.com/asadbekabdulboqiyev/sift/internal/authz
-github.com/asadbekabdulboqiyev/sift/internal/adminlock -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/adversary -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/adversary -> github.com/asadbekabdulboqiyev/sift/internal/guard
 github.com/asadbekabdulboqiyev/sift/internal/alertwire -> github.com/asadbekabdulboqiyev/sift/internal/alerting
@@ -130,7 +128,6 @@ github.com/asadbekabdulboqiyev/sift/internal/certificate -> github.com/asadbekab
 github.com/asadbekabdulboqiyev/sift/internal/compliance -> github.com/asadbekabdulboqiyev/sift/internal/certificate
 github.com/asadbekabdulboqiyev/sift/internal/config -> github.com/asadbekabdulboqiyev/sift/internal/fingerprint
 github.com/asadbekabdulboqiyev/sift/internal/config -> github.com/asadbekabdulboqiyev/sift/internal/secrets
-github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/adminlock
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/adversary
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/app
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/attest
@@ -190,7 +187,6 @@ github.com/asadbekabdulboqiyev/sift/internal/evidence -> github.com/asadbekabdul
 github.com/asadbekabdulboqiyev/sift/internal/evidence -> github.com/asadbekabdulboqiyev/sift/internal/engine
 github.com/asadbekabdulboqiyev/sift/internal/evidence -> github.com/asadbekabdulboqiyev/sift/internal/honesty
 github.com/asadbekabdulboqiyev/sift/internal/evidence -> github.com/asadbekabdulboqiyev/sift/internal/shared
-github.com/asadbekabdulboqiyev/sift/internal/gate -> github.com/asadbekabdulboqiyev/sift/internal/adminlock
 github.com/asadbekabdulboqiyev/sift/internal/gate -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/guardproxy -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/hostxray -> github.com/asadbekabdulboqiyev/sift/internal/shared

@@ -126,7 +126,7 @@ func TestCLIInvalidPortInTargetIsUsageError(t *testing.T) {
 }
 
 func TestCLIInvalidEnableIsUsageError(t *testing.T) {
-	res := runScan(t, nil, "-target", "example.com", "-enable", "nope")
+	res := runScan(t, nil, "-target", "127.0.0.1", "-enable", "nope")
 	if res.code != usageExitCode {
 		t.Fatalf("exit = %d, want %d", res.code, usageExitCode)
 	}
@@ -136,7 +136,7 @@ func TestCLIInvalidEnableIsUsageError(t *testing.T) {
 }
 
 func TestCLIInvalidScopePatternIsUsageError(t *testing.T) {
-	res := runScan(t, nil, "-target", "example.com", "-allow", "*")
+	res := runScan(t, nil, "-target", "127.0.0.1", "-allow", "*")
 	if res.code != usageExitCode {
 		t.Fatalf("exit = %d, want %d (stderr %q)", res.code, usageExitCode, res.stderr)
 	}
@@ -146,7 +146,7 @@ func TestCLIInvalidScopePatternIsUsageError(t *testing.T) {
 }
 
 func TestCLIDryRunSendsNothing(t *testing.T) {
-	res := runScan(t, nil, "-target", "example.com", "-owasp", "-dry-run")
+	res := runScan(t, nil, "-target", "127.0.0.1", "-owasp", "-dry-run")
 	if res.code != 0 {
 		t.Fatalf("exit = %d (stderr %q)", res.code, res.stderr)
 	}
@@ -162,7 +162,7 @@ func TestCLIDryRunSendsNothing(t *testing.T) {
 }
 
 func TestCLIAllowAllScope(t *testing.T) {
-	res := runScan(t, nil, "-target", "example.com", "-port", "1", "-allow-all", "-tls", "-dry-run")
+	res := runScan(t, nil, "-target", "127.0.0.1", "-port", "1", "-allow-all", "-tls", "-dry-run")
 	if res.code != 0 {
 		t.Fatalf("exit = %d (stderr %q)", res.code, res.stderr)
 	}
@@ -172,77 +172,32 @@ func TestCLIAllowAllScope(t *testing.T) {
 }
 
 func TestCLIExplicitAllowScope(t *testing.T) {
-	res := runScan(t, nil, "-target", "example.com", "-allow", "example.com", "-allow", "*.example.org",
+	res := runScan(t, nil, "-target", "127.0.0.1", "-allow", "127.0.0.1", "-allow", "*.example.org",
 		"-tls", "-dry-run")
 	if res.code != 0 {
 		t.Fatalf("exit = %d (stderr %q)", res.code, res.stderr)
 	}
-	if !strings.Contains(res.stdout, "scope: example.com, *.example.org (from --allow)") {
+	if !strings.Contains(res.stdout, "scope: 127.0.0.1, *.example.org (from --allow)") {
 		t.Errorf("stdout missing explicit scope line: %q", res.stdout)
 	}
 }
 
-func TestCLIStrictPolicyDenies(t *testing.T) {
-	dir := t.TempDir()
-	policy := filepath.Join(dir, "policy.json")
-	if err := os.WriteFile(policy, []byte(`{"mode":1}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	res := runScan(t, nil, "-target", "127.0.0.1", "-port", "1", "-tls", "-policy", policy)
-	if res.code != authzDeniedExitCode {
-		t.Fatalf("exit = %d, want %d (stderr %q)", res.code, authzDeniedExitCode, res.stderr)
-	}
-	if !strings.Contains(res.stderr, "BLOCKED by authorization policy") {
-		t.Errorf("stderr = %q", res.stderr)
-	}
-	if !strings.Contains(res.stderr, "Sift authorize add") {
-		t.Error("denial should explain how to authorize")
-	}
-}
-
-func TestCLITicketAuthorization(t *testing.T) {
-	dir := t.TempDir()
-	policy := filepath.Join(dir, "policy.json")
-	body := `{"mode":1,"rules":[{"pattern":"127.0.0.1","approver":"sec","ticket":"T-1"}]}`
-	if err := os.WriteFile(policy, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	audit := filepath.Join(dir, "audit.log")
-
-	res := runScan(t, nil, "-target", "127.0.0.1", "-port", "1", "-tls", "-dry-run",
-		"-policy", policy, "-authorized", "T-1", "-audit-log", audit)
+func TestCLILocalhostFree(t *testing.T) {
+	res := runScan(t, nil, "-target", "127.0.0.1", "-port", "1", "-tls", "-dry-run")
 	if res.code != 0 {
 		t.Fatalf("exit = %d (stderr %q)", res.code, res.stderr)
 	}
 	if !strings.Contains(res.stderr, "authorization: ok") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
-
-	data, err := os.ReadFile(audit)
-	if err != nil {
-		t.Fatalf("audit log: %v", err)
-	}
-	if !strings.Contains(string(data), `"action":"scan"`) || !strings.Contains(string(data), `"allowed":true`) ||
-		!strings.Contains(string(data), "T-1") {
-		t.Errorf("audit log = %s", data)
-	}
 }
 
-func TestCLITicketMismatchDenies(t *testing.T) {
-	dir := t.TempDir()
-	policy := filepath.Join(dir, "policy.json")
-	body := `{"mode":1,"rules":[{"pattern":"127.0.0.1","approver":"sec","ticket":"T-1"}]}`
-	if err := os.WriteFile(policy, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	res := runScan(t, nil, "-target", "127.0.0.1", "-port", "1", "-tls",
-		"-policy", policy, "-authorized", "T-OTHER")
+func TestCLIExternalActiveDeniedWithoutTicket(t *testing.T) {
+	res := runScan(t, nil, "-target", "8.8.8.8", "-port", "443", "-tls")
 	if res.code != authzDeniedExitCode {
 		t.Fatalf("exit = %d, want %d (stderr %q)", res.code, authzDeniedExitCode, res.stderr)
 	}
-	if !strings.Contains(res.stderr, "no active authorization with ticket") {
+	if !strings.Contains(res.stderr, "SIFT-TKT.v1") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
 }

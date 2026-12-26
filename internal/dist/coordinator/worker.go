@@ -44,12 +44,11 @@ type WorkerConfig struct {
 	// the approved class. The master gates too, but a master must never
 	// be able to make a worker dial metadata/private space on its own
 	// say-so — the worker is the last line, like every other entry point.
-	// Zero values mean: default policy path, no allow-private, real
-	// admin-unlock state.
+	// Zero values mean: default policy path, no allow-private.
 	PolicyPath   string
 	AllowPrivate bool
 	Authorized   string
-	AdminBypass  func() bool
+	Ticket       string
 }
 
 type runContext struct {
@@ -197,7 +196,7 @@ func (w *Worker) handleStartRun(start *distproto.StartRun, stream distproto.Mast
 		PolicyPath:   w.cfg.PolicyPath,
 		AllowPrivate: w.cfg.AllowPrivate,
 		Authorized:   w.cfg.Authorized,
-		AdminBypass:  w.cfg.AdminBypass,
+		Ticket:       w.cfg.Ticket,
 	})
 	if gerr != nil {
 		w.sendFailure(stream, start.RunId, "authorization check failed: "+gerr.Error())

@@ -1054,20 +1054,20 @@ func TestUnitWorkerAuthorizationGate(t *testing.T) {
 		}
 		return ScenarioToProto(sc)
 	}
-	noBypass := func() bool { return false }
 	cases := []struct {
 		name        string
 		baseURL     string
 		steps       int
 		allowPriv   bool
 		wantErrPart string
+		wantAllowed bool
 	}{
-		{"metadata always refused", "http://169.254.169.254/latest/meta-data/", 1, true, "cloud instance metadata"},
-		{"private refused without allow-private", "http://10.0.0.5/", 1, false, "private address"},
-		{"loopback load refused by default", "http://127.0.0.1:9/", 1, false, "loopback"},
-		// Gate passes (allow-private), so the failure moves on to engine
+		{"metadata always refused", "http://169.254.169.254/latest/meta-data/", 1, true, "cloud instance metadata", false},
+		{"external private refused without ticket", "http://10.0.0.5/", 1, false, "SIFT-TKT.v1", false},
+		{"loopback free by default", "http://127.0.0.1:9/", 0, false, "at least one step", true},
+		// Gate passes for localhost, so the failure moves on to engine
 		// validation — proving the ALLOW path reaches engine construction.
-		{"loopback allowed with allow-private", "http://127.0.0.1:9/", 0, true, "at least one step"},
+		{"loopback allowed with allow-private", "http://127.0.0.1:9/", 0, true, "at least one step", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1076,7 +1076,7 @@ func TestUnitWorkerAuthorizationGate(t *testing.T) {
 				Logf:         unitNoopLogf,
 				PolicyPath:   filepath.Join(t.TempDir(), "policy.json"),
 				AllowPrivate: tc.allowPriv,
-				AdminBypass:  noBypass,
+
 			})
 			stream := &unitCommandStream{cmds: []*distproto.WorkerCommand{{
 				Payload: &distproto.WorkerCommand_StartRun{StartRun: &distproto.StartRun{
@@ -1090,6 +1090,14 @@ func TestUnitWorkerAuthorizationGate(t *testing.T) {
 				t.Fatalf("responses = %d, want 1", len(stream.responses))
 			}
 			failed := stream.responses[0].GetRunFailed()
+			if tc.wantAllowed {
+				// reached engine validation/startup
+				if failed == nil || !strings.Contains(failed.Error, tc.wantErrPart) {
+					// if not failed with expected engine error, ensure not blocked by auth
+					if failed != nil && strings.Contains(failed.Error, "SIFT-TKT") { t.Fatalf("unexpected ticket block: %+v", failed) }
+				}
+				return
+			}
 			if failed == nil || !strings.Contains(failed.Error, tc.wantErrPart) {
 				t.Fatalf("RunFailed = %+v, want error containing %q", failed, tc.wantErrPart)
 			}

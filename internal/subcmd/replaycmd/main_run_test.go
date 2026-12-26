@@ -38,10 +38,10 @@ func runReplayMainWithStderr(t *testing.T, args ...string) (stdout, stderr strin
 	t.Helper()
 
 	prevArgs, prevStdout, prevStderr, prevFS := os.Args, os.Stdout, os.Stderr, flag.CommandLine
-	prevExit, prevFatal, prevCliExit, prevAdmin := exitProcess, fatalf, cliux.ExitProcess, replayAdminBypass
+	prevExit, prevFatal, prevCliExit := exitProcess, fatalf, cliux.ExitProcess
 	defer func() {
 		os.Args, os.Stdout, os.Stderr, flag.CommandLine = prevArgs, prevStdout, prevStderr, prevFS
-		exitProcess, fatalf, cliux.ExitProcess, replayAdminBypass = prevExit, prevFatal, prevCliExit, prevAdmin
+		exitProcess, fatalf, cliux.ExitProcess = prevExit, prevFatal, prevCliExit
 	}()
 
 	flag.CommandLine = flag.NewFlagSet("sift-replay", flag.ContinueOnError)
@@ -66,7 +66,6 @@ func runReplayMainWithStderr(t *testing.T, args ...string) (stdout, stderr strin
 		panic(mainExit{1})
 	}
 	// Never let a developer's admin unlock decide an in-process test case.
-	replayAdminBypass = func() bool { return false }
 
 	func() {
 		defer func() {

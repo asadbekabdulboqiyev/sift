@@ -123,6 +123,7 @@ func Run(args []string) {
 
 	// Authorization gate (OpScan).
 	authorized := fs.String("authorized", "", "Authorization ticket id naming an entry approved with `authorize add`")
+	ticket := fs.String("ticket", "", "Encrypted SIFT-TKT.v1 authorization ticket (or env SIFT_TICKET)")
 	policyPath := fs.String("policy", "", "Authorization policy JSON (default ~/.Sift/authz.json)")
 	auditLog := fs.String("audit-log", "", "Append-only audit log path; when set, the authorization decision is recorded")
 
@@ -257,6 +258,8 @@ Examples:
 		policyPath: *policyPath,
 		auditPath:  *auditLog,
 		authorized: *authorized,
+		ticket:     *ticket,
+		passive:    *passiveEnabled,
 	})
 	if authzErr != nil {
 		fatal(authzErr)

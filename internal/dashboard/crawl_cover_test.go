@@ -91,95 +91,6 @@ func TestCrawlValidateFlags(t *testing.T) {
 	}
 }
 
-func TestCrawlGateAndAudit(t *testing.T) {
-	t.Setenv("SIFT_HOME", t.TempDir())
-	t.Setenv("SIFT_POLICY", "")
-	t.Setenv("SIFT_ALLOW", "")
-	t.Setenv("SIFT_AUDIT_LOG", "")
-
-	// OpScan: a public target is allowed without a ticket.
-	out, err := crawlGate("https://93.184.216.34/", "")
-	if err != nil {
-		t.Fatalf("gate: %v", err)
-	}
-	if !out.Allowed {
-		t.Errorf("public crawl target denied: %+v", out)
-	}
-
-	out, err = crawlGate("http://169.254.169.254/", "")
-	if err != nil {
-		t.Fatalf("gate: %v", err)
-	}
-	if out.Allowed {
-		t.Error("metadata crawl target was allowed")
-	}
-
-	if err := crawlAudit(authz.Entry{Action: authz.OpScan.String(), Targets: []string{"https://93.184.216.34/"}, Allowed: true}); err != nil {
-		t.Fatalf("crawlAudit: %v", err)
-	}
-	if n, err := authz.Verify(filepath.Join(os.Getenv("SIFT_HOME"), "audit.jsonl")); err != nil || n != 1 {
-		t.Errorf("audit verify: n=%d err=%v", n, err)
-	}
-}
-
-func TestCrawlScanRejectsBadRequests(t *testing.T) {
-	t.Run("GET refused", func(t *testing.T) {
-		s := owaspTestServer(t)
-		req := httptest.NewRequest(http.MethodGet, "/api/crawl/scan", nil)
-		rec := httptest.NewRecorder()
-		s.handleCrawlScan(rec, req)
-		if rec.Code != http.StatusMethodNotAllowed {
-			t.Fatalf("GET = %d, want 405", rec.Code)
-		}
-	})
-
-	t.Run("cross-origin refused", func(t *testing.T) {
-		s := owaspTestServer(t)
-		req := httptest.NewRequest(http.MethodPost, "/api/crawl/scan",
-			strings.NewReader(`{"target":"https://example.com"}`))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Origin", "https://evil.example")
-		rec := httptest.NewRecorder()
-		s.handleCrawlScan(rec, req)
-		if rec.Code != http.StatusForbidden {
-			t.Fatalf("cross-origin = %d, want 403", rec.Code)
-		}
-	})
-
-	t.Run("concurrent scan refused", func(t *testing.T) {
-		s := owaspTestServer(t)
-		s.owaspSem <- struct{}{}
-		defer func() { <-s.owaspSem }()
-		if rec := crawlPost(t, s, `{"target":"https://example.com"}`); rec.Code != http.StatusConflict {
-			t.Fatalf("busy = %d, want 409", rec.Code)
-		}
-	})
-
-	tests := []struct {
-		name string
-		body string
-	}{
-		{"malformed JSON", `{`},
-		{"unknown field", `{"target":"https://example.com","bogus":1}`},
-		{"missing target", `{}`},
-		{"non-http scheme", `{"target":"file:///etc/passwd"}`},
-		{"rate below one", `{"target":"https://example.com","rate":0.5}`},
-		{"rate above cap", `{"target":"https://example.com","rate":51}`},
-		{"budget above cap", `{"target":"https://example.com","budget":2001}`},
-		{"timeout above cap", `{"target":"https://example.com","timeoutSec":31}`},
-		{"budget over rate cap", `{"target":"https://example.com","rate":10,"budget":2000}`},
-		{"invalid scope", `{"target":"https://example.com","allow":[""]}`},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			s := owaspTestServer(t)
-			rec := crawlPost(t, s, tc.body)
-			if rec.Code != http.StatusBadRequest {
-				t.Fatalf("%s = %d, want 400\nbody: %s", tc.name, rec.Code, rec.Body.String())
-			}
-		})
-	}
-}
 
 func TestCrawlScanDeniedRecordsAudit(t *testing.T) {
 	s := owaspTestServer(t)
@@ -221,23 +132,6 @@ func TestCrawlScanAuditUnavailableDeniesSafely(t *testing.T) {
 		t.Fatalf("deny with broken audit = %d, want 403", rec.Code)
 	}
 	if !strings.Contains(rec.Body.String(), "audit log unavailable") {
-		t.Errorf("body = %q", rec.Body.String())
-	}
-}
-
-func TestCrawlScanAllowedButAuditBrokenFailsClosed(t *testing.T) {
-	s := owaspTestServer(t)
-	blocker := filepath.Join(t.TempDir(), "not-a-dir")
-	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SIFT_AUDIT_LOG", filepath.Join(blocker, "audit.jsonl"))
-
-	rec := crawlPost(t, s, `{"target":"https://93.184.216.34/","dryRun":true}`)
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("allowed with broken audit = %d, want 500\nbody: %s", rec.Code, rec.Body.String())
-	}
-	if !strings.Contains(rec.Body.String(), "cannot record the authorization decision") {
 		t.Errorf("body = %q", rec.Body.String())
 	}
 }

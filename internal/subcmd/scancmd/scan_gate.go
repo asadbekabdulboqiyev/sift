@@ -22,6 +22,8 @@ type scanGateOptions struct {
 	policyPath string
 	auditPath  string
 	authorized string
+	ticket     string
+	passive    bool
 }
 
 // enforceScanAuthz classifies the target, applies the policy, records an audit
@@ -57,17 +59,27 @@ func enforceScanAuthz(targetURL string, opts scanGateOptions) (authz.Class, bool
 
 	now := time.Now()
 	var d authz.Decision
-	if strings.TrimSpace(opts.authorized) != "" {
-		// The operator named a ticket: it must actually cover the target.
-		if pat, ok := pol.AuthorizedBy(tgt, opts.authorized, now); ok {
-			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: pat,
-				Reason: fmt.Sprintf("authorization ticket %q (%s)", opts.authorized, pat)}
+	ticket := strings.TrimSpace(opts.ticket)
+	if ticket == "" {
+		ticket = strings.TrimSpace(os.Getenv("SIFT_TICKET"))
+	}
+	switch {
+	case tgt.Class() == authz.ClassMetadata:
+		d = authz.Decision{Class: tgt.Class(), Reason: "refusing to send traffic to cloud instance metadata — credential-theft path"}
+	case tgt.Class() == authz.ClassLoopback:
+		d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "localhost-free", Reason: "localhost target is free"}
+	case opts.passive:
+		d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "passive-free", Reason: "passive scan is free"}
+	case ticket == "":
+		d = authz.Decision{Class: tgt.Class(), Reason: authz.TicketDenialMessage() + " (missing ticket)"}
+	default:
+		claims, remaining, err := authz.ConsumeTicket(ticket, targetURL, now)
+		if err != nil {
+			d = authz.Decision{Class: tgt.Class(), Reason: authz.TicketDenialMessage() + " (" + err.Error() + ")"}
 		} else {
-			d = authz.Decision{Class: tgt.Class(),
-				Reason: fmt.Sprintf("no active authorization with ticket %q covers %s", opts.authorized, tgt.Host)}
+			fmt.Fprintf(os.Stderr, "  ticket accepted (%d/%d uses left)\n", remaining, claims.MaxUses)
+			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "encrypted-ticket", Reason: "valid encrypted ticket for " + claims.Target}
 		}
-	} else {
-		d = pol.Check(tgt, authz.OpScan, now)
 	}
 
 	ips := make([]string, 0, len(tgt.IPs))
@@ -100,10 +112,7 @@ func enforceScanAuthz(targetURL string, opts scanGateOptions) (authz.Class, bool
 
 	fmt.Fprintf(os.Stderr, "\nBLOCKED by authorization policy\n")
 	fmt.Fprintf(os.Stderr, "  target: %s\n", targetURL)
-	fmt.Fprintf(os.Stderr, "  reason: %s\n\n", d.Reason)
-	fmt.Fprintln(os.Stderr, "To authorize a test, have the approver add an entry:")
-	fmt.Fprintln(os.Stderr, "  Sift authorize add --pattern <host-or-ip> --approver <name> --ticket <id>")
-	fmt.Fprintln(os.Stderr, "then re-run with --authorized <id>.")
+	fmt.Fprintf(os.Stderr, "  reason: %s\n", d.Reason)
 	return authz.ClassPublic, false, nil
 }
 

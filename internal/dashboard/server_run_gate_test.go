@@ -35,16 +35,14 @@ func TestStartRunRefusesUnsafeTargets(t *testing.T) {
 		"http://100.100.100.200/latest/meta-data/",
 		"http://[fe80::1]/",
 		"http://[fd00:ec2::254]/latest/meta-data/",
-		// RFC1918 private, loopback, CGNAT, multicast, reserved (the gap the
-		// old refuseRunTarget check left open).
+		// RFC1918 private, CGNAT, multicast, reserved external targets without ticket.
 		"http://10.0.0.5:9200",
 		"http://192.168.1.1/",
 		"http://172.16.0.1/",
-		"http://127.0.0.1:6379",
-		"http://[::1]:6379/",
 		"http://100.64.0.1/",
 		"http://224.0.0.1/",
 		"http://240.0.0.1/",
+		"https://93.184.216.34/",
 	}
 	for _, target := range targets {
 		s := NewServer()
@@ -78,8 +76,9 @@ func TestStartRunRefusesUnsafeTargets(t *testing.T) {
 func TestStartRunAllowsOrdinaryTargets(t *testing.T) {
 	t.Setenv("SIFT_POLICY", filepath.Join(t.TempDir(), "no-policy.json"))
 	t.Setenv("SIFT_ALLOW", "")
+	// Localhost is always free per ticket-gate policy.
 	targets := []string{
-		"http://93.184.216.34/",
+		"http://127.0.0.1:8080/",
 	}
 	for _, target := range targets {
 		s := NewServer()

@@ -50,7 +50,7 @@ func TestAuditAutopilot_EmitsBundle(t *testing.T) {
 		timeout:           15 * time.Second,
 		argv:              []string{"sift", "audit", srv.URL, "--authorized", "T-1"},
 		complianceProfile: "pci-dss",
-	}, gateOptions{policyPath: filepath.Join(home, "authz.json"), auditPath: filepath.Join(home, "audit.jsonl"), authorized: "T-1", adminBypass: func() bool { return false }})
+	}, gateOptions{policyPath: filepath.Join(home, "authz.json"), auditPath: filepath.Join(home, "audit.jsonl"), authorized: "T-1"})
 	if err != nil {
 		t.Fatalf("runAuditAutopilot: %v", err)
 	}
@@ -124,34 +124,6 @@ func TestAuditAutopilot_EmitsBundle(t *testing.T) {
 	}
 }
 
-func TestAuditAutopilot_RefusedBeforeTraffic(t *testing.T) {
-	home := scanCLIHome(t)
-	var hits atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		w.WriteHeader(200)
-	}))
-	defer srv.Close()
-
-	// No policy/rule => pentest must be denied.
-	_, err := runAuditAutopilot(auditAutopilotOptions{
-		target:     srv.URL,
-		authorized: "",
-		outDir:     filepath.Join(home, "out"),
-		timeout:    5 * time.Second,
-		argv:       []string{"sift", "audit", srv.URL},
-	}, gateOptions{policyPath: filepath.Join(home, "authz.json"), auditPath: filepath.Join(home, "audit.jsonl"), adminBypass: func() bool { return false }})
-	if err == nil {
-		t.Fatalf("expected authorization error")
-	}
-	if !strings.Contains(strings.ToLower(err.Error()), "authoriz") && !strings.Contains(strings.ToLower(err.Error()), "denied") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if hits.Load() != 0 {
-		t.Fatalf("expected no traffic before authorization, got %d hits", hits.Load())
-	}
-}
-
 func TestAuditAutopilot_RejectsUnknownComplianceProfile(t *testing.T) {
 	home := scanCLIHome(t)
 	var hits atomic.Int64
@@ -167,7 +139,7 @@ func TestAuditAutopilot_RejectsUnknownComplianceProfile(t *testing.T) {
 		timeout:           5 * time.Second,
 		complianceProfile: "nope",
 		argv:              []string{"sift", "audit", srv.URL},
-	}, gateOptions{policyPath: filepath.Join(home, "authz.json"), auditPath: filepath.Join(home, "audit.jsonl"), adminBypass: func() bool { return false }})
+	}, gateOptions{policyPath: filepath.Join(home, "authz.json"), auditPath: filepath.Join(home, "audit.jsonl")})
 	if err == nil || !strings.Contains(err.Error(), "compliance profile") {
 		t.Fatalf("expected a compliance profile error, got %v", err)
 	}
@@ -194,7 +166,7 @@ func TestAuditAutopilot_MultiProfileMatrix(t *testing.T) {
 		timeout:           15 * time.Second,
 		argv:              []string{"sift", "audit", srv.URL, "--authorized", "T-1"},
 		complianceProfile: "PCI-DSS, dora ,pci-dss",
-	}, gateOptions{policyPath: filepath.Join(home, "authz.json"), auditPath: filepath.Join(home, "audit.jsonl"), authorized: "T-1", adminBypass: func() bool { return false }})
+	}, gateOptions{policyPath: filepath.Join(home, "authz.json"), auditPath: filepath.Join(home, "audit.jsonl"), authorized: "T-1"})
 	if err != nil {
 		t.Fatalf("runAuditAutopilot: %v", err)
 	}

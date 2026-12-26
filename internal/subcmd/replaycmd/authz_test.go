@@ -28,19 +28,17 @@ func testReplayGate(t *testing.T, rules ...authz.Rule) gate.Config {
 		PolicyPath:  policyPath,
 		AuditPath:   filepath.Join(dir, "audit.jsonl"),
 		StrictAudit: true,
-		AdminBypass: func() bool { return false },
 	}
 }
 
 func pinReplayGate(t *testing.T, cfg gate.Config) {
 	t.Helper()
-	prevCfg, prevBypass := replayGateConfig, replayAdminBypass
+	prevCfg := replayGateConfig
 	prevExit, prevFatal := exitProcess, fatalf
 	t.Cleanup(func() {
-		replayGateConfig, replayAdminBypass = prevCfg, prevBypass
+		replayGateConfig = prevCfg
 		exitProcess, fatalf = prevExit, prevFatal
 	})
-	replayAdminBypass = cfg.AdminBypass
 	replayGateConfig = cfg
 	// A denial in a unit test must fail the test, not terminate the runner.
 	exitProcess = func(c int) { panic(mainExit{c}) }
@@ -93,49 +91,6 @@ func TestReplayDialControl(t *testing.T) {
 // TestReplayGateRefusesMetadataAndUnticketedLoopback covers the two capture
 // cases that must never leave the machine: HAR entries pointing at instance
 // metadata, and entries pointing at the runner itself without a ticket.
-func TestReplayGateRefusesMetadataAndUnticketedLoopback(t *testing.T) {
-	cfg := testReplayGate(t)
-	for _, target := range []string{
-		"http://169.254.169.254/latest/meta-data",
-		"http://metadata.google.internal/",
-	} {
-		out, err := gate.Evaluate(authz.OpReplay, []string{target}, cfg)
-		if err != nil {
-			t.Fatalf("%s: %v", target, err)
-		}
-		if out.Allowed {
-			t.Errorf("%s was allowed", target)
-		}
-		if !strings.Contains(strings.ToLower(out.Reason), "metadata") {
-			t.Errorf("%s reason does not name metadata: %q", target, out.Reason)
-		}
-	}
-
-	out, err := gate.Evaluate(authz.OpReplay, []string{"http://127.0.0.1:8080/api"}, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out.Allowed {
-		t.Fatal("unticketed loopback replay was allowed")
-	}
-	if !strings.Contains(out.Reason, "--authorized") {
-		t.Errorf("reason does not explain the ticket requirement: %q", out.Reason)
-	}
-
-	// Even the local admin unlock never opens the credential-theft path.
-	cfg.AdminBypass = func() bool { return true }
-	out, err = gate.Evaluate(authz.OpReplay, []string{"http://169.254.169.254/"}, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out.Allowed {
-		t.Fatal("admin bypass unlocked instance metadata")
-	}
-}
-
-// repoFile resolves rel from the repository root (the first directory above
-// the test that holds go.mod), so the check keeps working wherever the files
-// sit in the tree.
 func repoFile(t *testing.T, rel string) string {
 	t.Helper()
 	dir, err := os.Getwd()

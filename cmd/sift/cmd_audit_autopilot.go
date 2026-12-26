@@ -34,6 +34,7 @@ import (
 type auditAutopilotOptions struct {
 	target            string
 	authorized        string
+	ticket            string
 	outDir            string
 	timeout           time.Duration
 	jsonOut           bool
@@ -67,6 +68,7 @@ func cmdAuditAutopilot(args []string) {
 	fs.SetOutput(io.Discard)
 	var o auditAutopilotOptions
 	fs.StringVar(&o.authorized, "authorized", "", "authorization ticket id")
+	fs.StringVar(&o.ticket, "ticket", "", "encrypted SIFT-TKT.v1 authorization ticket (or env SIFT_TICKET)")
 	fs.StringVar(&o.outDir, "out-dir", "./audit-out", "output directory")
 	fs.DurationVar(&o.timeout, "timeout", 90*time.Second, "overall timeout")
 	fs.BoolVar(&o.jsonOut, "json", false, "machine-readable summary")
@@ -93,7 +95,7 @@ func cmdAuditAutopilot(args []string) {
 			// flags with values
 			if !strings.Contains(a, "=") {
 				switch a {
-				case "--authorized", "--out-dir", "--timeout", "--policy", "--audit-log", "--notify-webhook", "--compliance-profile", "--zk-redact", "--format", "--sarif-out":
+				case "--authorized", "--ticket", "--out-dir", "--timeout", "--policy", "--audit-log", "--notify-webhook", "--compliance-profile", "--zk-redact", "--format", "--sarif-out":
 					if i+1 < len(args) {
 						i++
 						flags = append(flags, args[i])
@@ -123,6 +125,7 @@ func cmdAuditAutopilot(args []string) {
 		webhook:      webhook,
 		allowPrivate: allowPrivate,
 		authorized:   o.authorized,
+		ticket:       o.ticket,
 	})
 	if err != nil {
 		fatal(err)

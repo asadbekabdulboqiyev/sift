@@ -102,38 +102,6 @@ func adversaryRunToCompletion(t *testing.T, s *Server, id string) (adversaryStat
 	}
 }
 
-func TestAdversaryStartAuthorization(t *testing.T) {
-	s, target := adversaryTestEnv(t)
-
-	rec := adversaryStart(t, s, fmt.Sprintf(`{"target":%q}`, target.URL), "")
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("start without ticket = %d, want 403 (body %s)", rec.Code, rec.Body.String())
-	}
-	var deny owaspDeny
-	if err := json.Unmarshal(rec.Body.Bytes(), &deny); err != nil {
-		t.Fatalf("decode deny: %v (body %s)", err, rec.Body.String())
-	}
-	if !deny.Denied || deny.OK || deny.Reason == "" {
-		t.Fatalf("deny body = %+v, want denied=true, ok=false, reason set", deny)
-	}
-
-	rec = adversaryStart(t, s, fmt.Sprintf(`{"target":%q,"authorized":"TICKET-1"}`, target.URL), "")
-	if rec.Code != http.StatusAccepted {
-		t.Fatalf("start with ticket = %d, want 202 (body %s)", rec.Code, rec.Body.String())
-	}
-	var started struct {
-		JobID  string `json:"job_id"`
-		Target string `json:"target"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &started); err != nil {
-		t.Fatalf("decode start: %v (body %s)", err, rec.Body.String())
-	}
-	if started.JobID == "" || started.Target != target.URL {
-		t.Fatalf("start response = %+v, want job_id and target %q", started, target.URL)
-	}
-	adversaryRunToCompletion(t, s, started.JobID) // release the semaphore before test end
-}
-
 func TestAdversaryLiveJobEndToEnd(t *testing.T) {
 	s, target := adversaryTestEnv(t)
 	rec := adversaryStart(t, s, fmt.Sprintf(`{"target":%q,"authorized":"TICKET-1","persona":"banking-insider"}`, target.URL), "")

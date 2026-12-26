@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/asadbekabdulboqiyev/sift/internal/adminlock"
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/config"
 )
@@ -158,9 +157,6 @@ func refuseRunTarget(raw string) (authz.Class, string, bool, error) {
 	case authz.ClassMetadata:
 		return tgt.Class(), tgt.Host, true, nil
 	case authz.ClassLinkLocal:
-		if adminlock.Active() {
-			return tgt.Class(), tgt.Host, false, nil
-		}
 		return tgt.Class(), tgt.Host, true, nil
 	}
 	return tgt.Class(), tgt.Host, false, nil

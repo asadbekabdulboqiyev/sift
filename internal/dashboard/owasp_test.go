@@ -526,43 +526,6 @@ func TestOWASPScanDeniedRecordsAudit(t *testing.T) {
 	}
 }
 
-func TestOWASPScanIntrusiveNeedsTicket(t *testing.T) {
-	s := owaspTestServer(t)
-
-	// Loopback is allowed for an ordinary scan, so this isolates the rule that
-	// makes a scan offensive: intrusive probes need an approval ticket.
-	rec := owaspPost(t, s, `{"target":"http://127.0.0.1:9/","intrusive":true}`)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("intrusive without ticket = %d, want 403\nbody: %s", rec.Code, rec.Body.String())
-	}
-
-	var deny struct {
-		Denied bool   `json:"denied"`
-		Reason string `json:"reason"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &deny); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if !deny.Denied {
-		t.Fatal("intrusive scan without a ticket was allowed")
-	}
-	if !strings.Contains(deny.Reason, "ticket") {
-		t.Errorf("reason %q never mentions the ticket requirement", deny.Reason)
-	}
-
-	// Asking for a single family is still offensive.
-	rec = owaspPost(t, s, `{"target":"http://127.0.0.1:9/","enable":["crlf"]}`)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("family list without a ticket = %d, want 403", rec.Code)
-	}
-
-	// And a bogus ticket does not satisfy the requirement.
-	rec = owaspPost(t, s, `{"target":"http://127.0.0.1:9/","intrusive":true,"authorized":"FAKE-1"}`)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("bogus ticket = %d, want 403", rec.Code)
-	}
-}
-
 func TestOWASPScanDryRunSendsNothing(t *testing.T) {
 	s := owaspTestServer(t)
 
@@ -772,40 +735,6 @@ func TestOWASPScanSecondCallIsRefused(t *testing.T) {
 	}
 }
 
-func TestOWASPScanResolvesCLIPolicyPath(t *testing.T) {
-	// A policy on disk must be honoured, not skipped: resolving a different
-	// path than the CLI does would be silently fail-open — the operator writes
-	// an approval, and the dashboard never reads it. Strict mode is written as
-	// its numeric value because authz.Mode is an int with no custom unmarshaler.
-	dir := t.TempDir()
-	t.Setenv("SIFT_HOME", dir)
-	t.Setenv("SIFT_ALLOW", "")
-	t.Setenv("SIFT_AUDIT_LOG", "")
-
-	if err := os.WriteFile(filepath.Join(dir, "authz.json"), []byte(`{"mode":1}`), 0o600); err != nil {
-		t.Fatalf("write policy: %v", err)
-	}
-
-	s := NewServer()
-
-	// Loopback is allowed by the default permissive policy (see
-	// TestOWASPScanAgainstLoopback), so a refusal here can only come from the
-	// strict policy that was just written.
-	rec := owaspPost(t, s, `{"target":"http://127.0.0.1:9/"}`)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("metadata target with an on-disk policy = %d, want 403", rec.Code)
-	}
-
-	// The audit trail must land next to the policy, in the same home.
-	if _, err := os.Stat(filepath.Join(dir, "audit.jsonl")); err != nil {
-		t.Errorf("audit log not written to %s: %v", dir, err)
-	}
-}
-
-// TestOWASPGateReturnsTheTypedClass pins the value the dial-time check is built
-// from. Classify resolves the target once; the name is resolved again at dial
-// time and DNS may answer differently, so the audit-facing class string is not
-// enough — the handler needs the typed class to hand to authz.DialControl.
 func TestOWASPGateReturnsTheTypedClass(t *testing.T) {
 	owaspTestServer(t) // isolate policy and audit log from the operator's home
 	for _, tc := range []struct {

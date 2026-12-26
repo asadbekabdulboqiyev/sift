@@ -24,7 +24,6 @@ func startWorker(t *testing.T, cfg WorkerConfig) (string, *grpc.Server) {
 	if cfg.PolicyPath == "" {
 		cfg.PolicyPath = filepath.Join(t.TempDir(), "policy.json")
 		cfg.AllowPrivate = true
-		cfg.AdminBypass = func() bool { return false }
 	}
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

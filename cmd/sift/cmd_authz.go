@@ -28,26 +28,23 @@ type gateOptions struct {
 	webhook      string
 	allowPrivate bool
 	authorized   string
+	ticket       string
 	airGapped    bool
-
-	// adminBypass reports whether the local, time-limited admin unlock is
-	// active. nil means "ask the real adminlock store".
-	//
-	// It is a field rather than a direct adminlock.Active() call so tests can
-	// pin it: the gate's behaviour must be a function of its inputs, never of
-	// whatever unlock happens to be open on the machine running the tests.
-	adminBypass func() bool
 }
 
 // gateConfig projects this CLI's option struct onto the shared gate config.
 func (g gateOptions) gateConfig() gate.Config {
+	ticket := strings.TrimSpace(g.ticket)
+	if ticket == "" {
+		ticket = strings.TrimSpace(os.Getenv("SIFT_TICKET"))
+	}
 	return gate.Config{
 		PolicyPath:   g.policyPath,
 		AuditPath:    g.auditPath,
 		Webhook:      g.webhook,
 		AllowPrivate: g.allowPrivate,
 		Authorized:   g.authorized,
-		AdminBypass:  g.adminBypass,
+		Ticket:       ticket,
 	}
 }
 
@@ -69,6 +66,7 @@ func addAuthzFlags(fs *flag.FlagSet, g *gateOptions) {
 		AuditPath:    &g.auditPath,
 		Webhook:      &g.webhook,
 	})
+	fs.StringVar(&g.ticket, "ticket", "", "encrypted SIFT-TKT.v1 authorization ticket (or env SIFT_TICKET)")
 }
 
 // configHome returns the directory holding Sift's local state.
