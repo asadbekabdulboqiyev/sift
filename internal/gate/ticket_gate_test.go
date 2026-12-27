@@ -104,3 +104,16 @@ func TestExternalPassiveScanAllowedWithoutTicket(t *testing.T) {
 		t.Fatalf("passive external scan should be allowed: %+v", out)
 	}
 }
+
+func TestLoadTestUsers50FreeOver50RequiresTicket(t *testing.T) {
+	// <=50 users to localhost is free
+	out, err := Evaluate(authz.OpLoadTest, []string{"http://127.0.0.1:8080"}, Config{LoadUsers: 50})
+	if err != nil { t.Fatal(err) }
+	if !out.Allowed { t.Fatalf("50 users localhost should be free: %+v", out) }
+
+	// >50 users requires ticket even on localhost
+	out, err = Evaluate(authz.OpLoadTest, []string{"http://127.0.0.1:8080"}, Config{LoadUsers: 51})
+	if err != nil { t.Fatal(err) }
+	if out.Allowed { t.Fatalf("51 users should require ticket: %+v", out) }
+	if !containsStr(out.Reason, "SIFT-TKT.v1") { t.Fatalf("reason: %s", out.Reason) }
+}

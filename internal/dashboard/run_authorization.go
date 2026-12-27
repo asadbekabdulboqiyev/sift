@@ -30,6 +30,10 @@ type RunAuthorization struct {
 // this one function so a browser client cannot pick a weaker gate. An audit
 // write failure fails closed: an incomplete trail must never approve a run.
 func authorizeRunTarget(target, ticket, source, actor string) (RunAuthorization, error) {
+	return authorizeRunTargetWithUsers(target, ticket, source, actor, 0)
+}
+
+func authorizeRunTargetWithUsers(target, ticket, source, actor string, users int) (RunAuthorization, error) {
 	// Build the audit entry once so both a completed decision and a failed
 	// policy lookup leave the same attributable trail. When actor is empty
 	// (no auth enrolled) authz falls back to the process user.
@@ -37,9 +41,9 @@ func authorizeRunTarget(target, ticket, source, actor string) (RunAuthorization,
 		Action:  authz.OpLoadTest.String(),
 		Targets: []string{target},
 		Actor:   actor,
-		Argv:    []string{"Sift dashboard", source},
+		Argv:    []string{"Sift dashboard", source, fmt.Sprintf("users=%d", users)},
 	}
-	decision, err := owaspGate(authz.OpLoadTest, target, ticket)
+	decision, err := owaspGateLoadTest(target, ticket, users)
 	if err != nil {
 		// A failed gate check is still an attempt: record it as denied
 		// rather than dropping the event on the floor. Fail closed in all
@@ -73,14 +77,23 @@ func authorizeRunTarget(target, ticket, source, actor string) (RunAuthorization,
 // from args["config"]["target_url"], so this is the only shape that may be
 // gated: accepting a different field would let a caller pass the gate with one
 // value while the engine starts against another.
-func runTargetFromArgs(args map[string]interface{}) (target, ticket string) {
+func runTargetFromArgs(args map[string]interface{}) (target, ticket string, users int) {
 	cfg, ok := args["config"].(map[string]interface{})
 	if !ok {
-		return "", ""
+		return "", "", 0
 	}
 	target, _ = cfg["target_url"].(string)
-	ticket, _ = cfg["authorized"].(string)
-	return strings.TrimSpace(target), strings.TrimSpace(ticket)
+	ticket, _ = cfg["ticket"].(string)
+	if strings.TrimSpace(ticket) == "" {
+		ticket, _ = cfg["authorized"].(string)
+	}
+	switch v := cfg["users"].(type) {
+	case float64:
+		users = int(v)
+	case int:
+		users = v
+	}
+	return strings.TrimSpace(target), strings.TrimSpace(ticket), users
 }
 
 // authorizeRunPermission enforces the tests:run permission at command dispatch
@@ -118,7 +131,7 @@ func (s *Server) authorizeRunCommand(ctx context.Context, command string, args m
 		return nil
 	}
 
-	target, ticket := runTargetFromArgs(args)
+	target, ticket, users := runTargetFromArgs(args)
 	if target == "" {
 		return fmt.Errorf("%w: start requires config.target_url (use POST /api/run/start)", ErrRunCommandDenied)
 	}
@@ -126,7 +139,7 @@ func (s *Server) authorizeRunCommand(ctx context.Context, command string, args m
 		return fmt.Errorf("%w: config.target_url must be an http(s) URL", ErrRunCommandDenied)
 	}
 	actor, _ := PrincipalFromContext(ctx)
-	result, err := authorizeRunTarget(target, ticket, "WS start", actor)
+	result, err := authorizeRunTargetWithUsers(target, ticket, "WS start", actor, users)
 	if err != nil {
 		return fmt.Errorf("%w: authorization check failed: %v", ErrRunCommandDenied, err)
 	}

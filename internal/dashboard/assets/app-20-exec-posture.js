@@ -322,9 +322,26 @@
   }
 
   /* ----- Emergency stop ----- */
+  function syncEmergencyStopState() {
+    var btn = byId('btnEmergencyStop');
+    if (!btn) return;
+    if (btn.classList.contains('is-latched')) { btn.disabled = false; btn.classList.remove('is-idle'); return; }
+    fetchJSON('/api/run').then(function (st) {
+      var active = !!(st && (st.status === 'running' || st.status === 'starting'));
+      btn.disabled = !active;
+      btn.classList.toggle('is-idle', !active);
+      btn.title = active ? 'Stop the active run immediately' : 'No active run';
+    }).catch(function () {
+      if (!btn.classList.contains('is-latched')) { btn.disabled = true; btn.classList.add('is-idle'); btn.title = 'No active run'; }
+    });
+  }
+
   function initEmergencyStop() {
     var btn = byId('btnEmergencyStop');
     if (!btn) return;
+    btn.disabled = true;
+    btn.classList.add('is-idle');
+    btn.title = 'No active run';
     btn.addEventListener('click', function () {
       if (btn.disabled) return;
       // While latched the same button is the explicit operator reset.
@@ -356,6 +373,8 @@
         btn.title = 'Emergency stop failed: the dashboard did not confirm it';
       });
     });
+    syncEmergencyStopState();
+    setInterval(syncEmergencyStopState, 2000);
   }
 
   function start() {

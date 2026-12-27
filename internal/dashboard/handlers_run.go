@@ -79,20 +79,19 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "users, duration_seconds, and rate_limit must be non-negative"})
 		return
 	}
-	if runCfg.Users > config.MaxUsers || runCfg.DurationSeconds > config.MaxDurationSeconds || runCfg.RateLimit > config.MaxRPS {
+	if runCfg.Users > config.MaxUsers || runCfg.DurationSeconds > config.MaxDurationSeconds || runCfg.RateLimit > config.MaxRPS || runCfg.RPS > config.MaxRPS {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "users, duration_seconds, or rate_limit exceeds allowed maximum"})
 		return
 	}
-	// The browser is not a back door around the CLI's authorization layer. The
-	// shared gate applies the full OpLoadTest policy and audit trail here and on
-	// the WebSocket command path, so neither entry point can pick a weaker
-	// check. The default policy denies private, loopback, CGNAT, multicast and
-	// reserved targets - not just metadata/link-local. An operator can still
-	// authorize a specific target with a named ticket, exactly like the CLI.
+	// The browser is not a back door around the CLI's authorization layer.
 	actor, _ := PrincipalFromContext(r.Context())
-	decision, err := authorizeRunTarget(runCfg.TargetURL, runCfg.Authorized, "POST /api/run/start", actor)
+	ticket := strings.TrimSpace(runCfg.Ticket)
+	if ticket == "" {
+		ticket = strings.TrimSpace(runCfg.Authorized)
+	}
+	decision, err := authorizeRunTargetWithUsers(runCfg.TargetURL, ticket, "POST /api/run/start", actor, runCfg.Users)
 	if err != nil {
 		// A failed check or an incomplete audit trail fails closed.
 		w.Header().Set("Content-Type", "application/json")

@@ -4309,6 +4309,15 @@ html[data-theme="light"] .ciso-live-dot { box-shadow: 0 0 0 4px var(--primary-di
 }
 .emergency-stop:hover { background: var(--crit-soft); border-color: var(--crit-soft); }
 .emergency-stop:focus-visible { outline: 2px solid var(--crit-soft); outline-offset: 2px; }
+.emergency-stop:disabled,
+.emergency-stop.is-idle {
+  opacity: .45;
+  cursor: not-allowed;
+  filter: grayscale(.35);
+  background: var(--bg-elevated);
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+}
 .emergency-stop.is-latched {
   background: transparent;
   border-color: var(--status-crit);

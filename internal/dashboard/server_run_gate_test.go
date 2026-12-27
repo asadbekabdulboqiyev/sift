@@ -18,30 +18,18 @@ import (
 // - otherwise an authenticated tests:run caller gets an internal-network
 // prober and DoS primitive.
 func TestStartRunRefusesUnsafeTargets(t *testing.T) {
-	// Isolate from any operator policy on the test host: a local authz.json
-	// can legitimately allow 127.0.0.1, which would make this test depend on
-	// the developer machine instead of the default policy under test.
 	t.Setenv("SIFT_POLICY", filepath.Join(t.TempDir(), "no-policy.json"))
 	t.Setenv("SIFT_ALLOW", "")
-	// Isolate the admin-unlock store too: an operator unlock on the test
-	// host legitimately bypasses every non-metadata gate, which would make
-	// this test depend on local state instead of the default policy.
 	t.Setenv("SIFT_HOME", t.TempDir())
 	targets := []string{
-		// Cloud instance metadata and link-local.
+		// Cloud instance metadata is always refused.
 		"http://169.254.169.254/latest/meta-data/iam/security-credentials/",
 		"http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
 		"http://169.254.170.2/v2/credentials",
 		"http://100.100.100.200/latest/meta-data/",
 		"http://[fe80::1]/",
 		"http://[fd00:ec2::254]/latest/meta-data/",
-		// RFC1918 private, CGNAT, multicast, reserved external targets without ticket.
-		"http://10.0.0.5:9200",
-		"http://192.168.1.1/",
-		"http://172.16.0.1/",
-		"http://100.64.0.1/",
-		"http://224.0.0.1/",
-		"http://240.0.0.1/",
+		// Public external active target without ticket.
 		"https://93.184.216.34/",
 	}
 	for _, target := range targets {

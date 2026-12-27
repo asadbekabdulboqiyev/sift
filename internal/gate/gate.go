@@ -36,6 +36,10 @@ type Config struct {
 	Authorized   string
 	Ticket       string
 	Passive      bool
+	// LoadUsers is the planned concurrent virtual users for OpLoadTest.
+	// Safe-point rule: <=50 users on loopback/safe-bounded targets is free;
+	// >50 users requires a valid ticket.
+	LoadUsers int
 
 	// StrictAudit makes an unwritable audit log a hard failure. cmd/sift keeps
 	// the historical warn-and-continue behaviour; replay must never run
@@ -199,9 +203,18 @@ func Evaluate(op authz.Operation, targets []string, c Config) (Outcome, error) {
 		worst = authz.Worst(worst, tgt.Class())
 
 		var d authz.Decision
-		// Encrypted 2-use ticket gate for external active runs.
-		// Localhost (loopback) is always free. Passive mode is free.
-		ticketRequired := tgt.Class() != authz.ClassLoopback && !c.Passive
+		// Encrypted ticket gate.
+		// Localhost is always free for low-risk runs. Passive mode is free.
+		// Load-test safe point: <=50 users on loopback/safe-bounded local targets free;
+		// >50 users requires ticket.
+		safeBoundedLoad := op == authz.OpLoadTest && c.LoadUsers > 0 && c.LoadUsers <= 50 && (tgt.Class() == authz.ClassLoopback || tgt.Class() == authz.ClassPrivate)
+		ticketRequired := !c.Passive && tgt.Class() != authz.ClassLoopback
+		if op == authz.OpLoadTest && c.LoadUsers > 50 {
+			ticketRequired = !c.Passive
+		}
+		if safeBoundedLoad {
+			ticketRequired = false
+		}
 		var ticketClaims authz.TicketClaims
 		var ticketErr error
 		if ticketRequired {
@@ -226,10 +239,13 @@ func Evaluate(op authz.Operation, targets []string, c Config) (Outcome, error) {
 			// legitimate replay destination.
 			d = authz.Decision{Class: tgt.Class(),
 				Reason: fmt.Sprintf("refusing to replay to %s target (%s)", tgt.Class(), tgt.Host)}
-		case tgt.Class() == authz.ClassLoopback:
-			// localhost / 127.0.0.1 / ::1 are always free.
+		case tgt.Class() == authz.ClassLoopback && !(op == authz.OpLoadTest && c.LoadUsers > 50):
+			// localhost / 127.0.0.1 / ::1 are always free (except high-volume load tests).
 			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "localhost-free",
 				Reason: "localhost target is free"}
+		case safeBoundedLoad:
+			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "safe-load-free",
+				Reason: fmt.Sprintf("safe bounded load test allowed (%d users <= 50)", c.LoadUsers)}
 		case ticketRequired && ticketErr != nil:
 			d = authz.Decision{Class: tgt.Class(), Reason: authz.TicketDenialMessage() + " (" + ticketErr.Error() + ")"}
 		case ticketRequired:

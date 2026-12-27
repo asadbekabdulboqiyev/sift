@@ -30,6 +30,7 @@ type gateOptions struct {
 	authorized   string
 	ticket       string
 	airGapped    bool
+	loadUsers    int
 }
 
 // gateConfig projects this CLI's option struct onto the shared gate config.
@@ -45,6 +46,7 @@ func (g gateOptions) gateConfig() gate.Config {
 		AllowPrivate: g.allowPrivate,
 		Authorized:   g.authorized,
 		Ticket:       ticket,
+		LoadUsers:    g.loadUsers,
 	}
 }
 

@@ -120,6 +120,10 @@ func cmdRun() {
 // cmdRun and re-applied at dial time in buildRunGate: a DNS answer that changes
 // after classification must not send traffic to a more restrictive network.
 func authorizeRun(scenario *config.Scenario, o *runOptions) authzOutcome {
+	o.authzOpts.loadUsers = o.users
+	if scenario != nil && scenario.Profile.Users > o.authzOpts.loadUsers {
+		o.authzOpts.loadUsers = scenario.Profile.Users
+	}
 	authDecision := enforceAuthz(authz.OpLoadTest, scenarioTargets(scenario), os.Args, o.authzOpts)
 	return authDecision
 }

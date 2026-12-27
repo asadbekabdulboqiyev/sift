@@ -96,6 +96,17 @@ func verifyCertificateFile(path string, quiet bool, trustPath string, requireAnc
 	if kerr != nil {
 		fatal(kerr)
 	}
+	// Auto-discover revocation proof/list when not explicitly provided.
+	if strings.TrimSpace(revocationPath) == "" {
+		if p := path + ".revoked.json"; fileExists(p) {
+			revocationPath = p
+		}
+	}
+	if strings.TrimSpace(statusListPath) == "" {
+		for _, p := range []string{filepath.Join(filepath.Dir(path), "revocations.json"), filepath.Join(filepath.Dir(path), "status-list.json")} {
+			if fileExists(p) { statusListPath = p; break }
+		}
+	}
 	rev := checkCertificateRevocation(c, revocationPath, logKey, witnessKey)
 	if rev.Present && rev.Error != "" {
 		fmt.Fprintln(os.Stderr, "warning: revocation proof ignored:", rev.Error)
@@ -320,6 +331,16 @@ func verifyCertificatePDFFile(path string, data []byte, store *attest.TrustStore
 	logKey, witnessKey, kerr := loadTransparencyPins(logKeyFile, witnessKeyFile)
 	if kerr != nil {
 		fatal(kerr)
+	}
+	if strings.TrimSpace(revocationPath) == "" {
+		if p := path + ".revoked.json"; fileExists(p) {
+			revocationPath = p
+		}
+	}
+	if strings.TrimSpace(statusListPath) == "" {
+		for _, p := range []string{filepath.Join(filepath.Dir(path), "revocations.json"), filepath.Join(filepath.Dir(path), "status-list.json")} {
+			if fileExists(p) { statusListPath = p; break }
+		}
 	}
 	rev := checkCertificateRevocation(res.Certificate, revocationPath, logKey, witnessKey)
 	if rev.Present && rev.Error != "" {
@@ -824,6 +845,12 @@ func verifyRevocationProof(p *revocation.Proof, kind, id string, payload []byte,
 }
 
 // certificateVerifyReport fills the fields shared by the JSON and PDF reports.
+func fileExists(path string) bool {
+	if strings.TrimSpace(path) == "" { return false }
+	_, err := os.Stat(path)
+	return err == nil
+}
+
 func certificateVerifyReport(path string, c *certificate.Certificate, check certificate.TrustCheck, verifyErr error, st transparency.Status, tr transparency.Config, rev revocationVerdict, iv issuerVerdict) certificateVerifyJSON {
 	out := certificateVerifyJSON{
 		Valid:             verifyErr == nil && tr.OK(st) && !rev.Revoked && (iv.Error == "" || iv.Verified),
