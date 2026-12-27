@@ -14,17 +14,21 @@
    ACTIONS
    ========================================================================== */
 function collectConfig() {
+  var rps = parseInt(elementValue('inpRps', '0'), 10) || 0;
   return {
     target_url: elementValue('inpUrl').trim() || 'http://localhost:8080/health',
     users: parseInt(elementValue('inpUsers', '10'), 10) || 10,
     duration_seconds: parseInt(elementValue('inpDuration', '30'), 10) || 30,
     method: elementValue('inpMethod', 'GET') || 'GET',
-    rate_limit: parseInt(elementValue('inpRate', '0'), 10) || 0,
+    rate_limit: parseInt(elementValue('inpRate', '0'), 10) || rps || 0,
+    rps: rps,
     profile: elementValue('inpProfile', 'steady') || 'steady',
     find_limit: !!(document.getElementById('inpFindLimit') && document.getElementById('inpFindLimit').checked),
     tls_fingerprint: elementValue('inpFingerprint'),
     protocol: elementValue('inpProtocol') || '',
-    insecure_skip_verify: !!(document.getElementById('inpInsecureSkipVerify') && document.getElementById('inpInsecureSkipVerify').checked)
+    insecure_skip_verify: !!(document.getElementById('inpInsecureSkipVerify') && document.getElementById('inpInsecureSkipVerify').checked),
+    ticket: (elementValue('inpRunTicket', '') || '').trim(),
+    authorized: (elementValue('inpRunTicket', '') || '').trim()
   };
 }
 

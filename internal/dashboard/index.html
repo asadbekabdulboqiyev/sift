@@ -686,7 +686,15 @@
         <label class="field-label" for="inpUsers">Users</label>
         <input id="inpUsers" type="number" value="10" min="1" max="100000" title="Number of virtual users (concurrent connections)" aria-describedby="hintUsers">
         <input class="slider" id="rngUsers" type="range" min="1" max="500" step="1" value="10" title="Drag to adjust the number of virtual users" aria-label="Virtual users slider">
-        <span class="field-hint" id="hintUsers">10 users</span>
+        <span class="field-hint" id="hintUsers">10 users (<=50 free on localhost/safe targets)</span>
+      </div>
+      <div class="field field-compact">
+        <label class="field-label" for="inpRps">Target RPS (optional)</label>
+        <input id="inpRps" type="number" value="" min="0" max="1000000" placeholder="0 = unlimited" title="Optional requests-per-second limit">
+      </div>
+      <div class="field" id="runTicketField">
+        <label class="field-label" for="inpRunTicket">Authorization Ticket (SIFT-TKT.v1...)</label>
+        <input id="inpRunTicket" type="text" placeholder="SIFT-TKT.v1..." spellcheck="false" title="Required for external active runs or >50 users">
       </div>
       <div class="field field-num">
         <label class="field-label" for="inpDuration">Duration</label>
