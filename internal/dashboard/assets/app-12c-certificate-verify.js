@@ -46,7 +46,9 @@ function certVerifyFile(file) {
       if (qrWrap) qrWrap.classList.add('hidden');
       if (res.valid) {
         verdict.className = 'cert-verdict ok';
-        verdict.textContent = 'VALID — signature and bound document hash match (certificate not edited after signing).';
+        var trust = res.issuer_trust || res.trust || '';
+        var badge = (trust === 'pinned' || trust === 'TRUSTED') ? 'VALID (PINNED)' : 'VALID';
+        verdict.textContent = badge + ' — signature and bound document hash match (certificate not edited after signing).';
         certAppendFact(facts, 'Certificate ID', res.certificate_id);
         certAppendFact(facts, 'Target', res.target);
         certAppendFact(facts, 'Grade', res.grade);
@@ -71,7 +73,7 @@ function certVerifyFile(file) {
         toast('Certificate verified — VALID', 'ok');
       } else if (res.revoked) {
         verdict.className = 'cert-verdict bad';
-        verdict.textContent = 'REVOKED \u2014 ' + (res.reason || 'certificate has been revoked');
+        verdict.textContent = 'REVOKED — ' + (res.reason || 'certificate has been revoked');
         certAppendFact(facts, 'Certificate ID', res.certificate_id);
         certAppendFact(facts, 'Status', 'REVOKED');
         if (res.revoked_at) certAppendFact(facts, 'Revoked at', res.revoked_at);

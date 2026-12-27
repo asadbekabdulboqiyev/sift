@@ -72,6 +72,10 @@ func cmdTrust() {
 		trustRemove(args)
 	case "check":
 		trustCheck(args)
+	case "revoke":
+		// Convenience alias: certificate revocation is the canonical flow.
+		os.Args = append([]string{os.Args[0], "certificate", "revoke"}, args...)
+		cmdCertificateRevoke()
 	case "help", "--help", "-h":
 		trustUsage()
 	case "path":
