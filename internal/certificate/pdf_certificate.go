@@ -72,7 +72,7 @@ func PDFLines(a Assessment, cert *Certificate) []string {
 		"Sift - Security Assessment Certificate (" + format + ")",
 		"",
 		"Target: " + pdfTextOrDash(a.Target),
-		"Grade: " + pdfTextOrDash(a.Grade) + "   Verdict: " + pdfTextOrDash(a.Verdict) + "   Risk: " + fmt.Sprintf("%d", a.RiskScore) + "/100",
+		"Grade: " + pdfTextOrDash(AssuranceGradeFor(a)) + "   Verdict: " + pdfTextOrDash(a.Verdict) + "   Risk: " + fmt.Sprintf("%d", a.RiskScore) + "/100",
 		fmt.Sprintf("Findings: %d (critical %d, high %d, medium %d, low %d, info %d)", total, a.Counts.Critical, a.Counts.High, a.Counts.Medium, a.Counts.Low, a.Counts.Info),
 		"Scope: " + pdfTextOrDash(a.Scope),
 		"Started: " + pdfTextTime(a.Started) + "   Ended: " + pdfTextTime(a.Ended),

@@ -332,6 +332,38 @@ func rerenderAfterProof(cert *certificate.Certificate) {
 
 // handleCertificateDownload returns a stored certificate in the requested
 // format: json (default), html or pdf.
+
+func (s *Server) handleCertificateRenderPDF(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeCertificateJSONError(w, http.StatusMethodNotAllowed, "POST required")
+		return
+	}
+	if !sameOrigin(r) {
+		writeCertificateJSONError(w, http.StatusForbidden, "cross-origin requests are not allowed")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	var cert certificate.Certificate
+	if err := json.NewDecoder(r.Body).Decode(&cert); err != nil {
+		writeCertificateJSONError(w, http.StatusBadRequest, "invalid certificate JSON")
+		return
+	}
+	if strings.TrimSpace(cert.CertificateID) == "" {
+		writeCertificateJSONError(w, http.StatusBadRequest, "certificate_id is required")
+		return
+	}
+	pdf, err := certToPDF(&cert)
+	if err != nil {
+		log.Printf("dashboard: render certificate PDF: %v", err)
+		writeCertificateJSONError(w, http.StatusInternalServerError, "unable to render certificate PDF")
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+cert.CertificateID+`.pdf"`)
+	_, _ = w.Write(pdf)
+}
+
 func (s *Server) handleCertificateDownload(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)

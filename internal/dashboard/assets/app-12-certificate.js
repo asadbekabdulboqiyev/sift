@@ -715,12 +715,30 @@ function certDownloadClient(cert, format) {
     return;
   }
   if (format === 'pdf') {
-    // PDF rendering is server-side; prefer API when possible.
     if (certState.certId) {
       certDownloadApi(certState.certId, 'pdf');
       return;
     }
-    toast('PDF download requires a stored certificate ID', 'error');
+    // Fallback: render PDF server-side from the certificate JSON.
+    fetch(API + '/api/certificate/render-pdf', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/pdf' },
+      body: JSON.stringify(cert)
+    }).then(function(r){
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.blob();
+    }).then(function(blob){
+      var a = document.createElement('a');
+      var href = URL.createObjectURL(blob);
+      a.href = href;
+      a.download = id + '.pdf';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function(){ URL.revokeObjectURL(href); }, 2000);
+    }).catch(function(err){
+      if (typeof toast === 'function') toast('PDF download failed: ' + (err && err.message ? err.message : 'unknown error'), 'error');
+    });
+    return;
   }
 }
 
