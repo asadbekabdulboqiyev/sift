@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
-	"github.com/asadbekabdulboqiyev/sift/internal/config"
 )
 
 func (s *Server) handleSnapshot(w http.ResponseWriter, r *http.Request) {
@@ -79,10 +78,10 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "users, duration_seconds, and rate_limit must be non-negative"})
 		return
 	}
-	if runCfg.Users > config.MaxUsers || runCfg.DurationSeconds > config.MaxDurationSeconds || runCfg.RateLimit > config.MaxRPS || runCfg.RPS > config.MaxRPS {
+	if runCfg.Users > 50 || runCfg.DurationSeconds > 60 || runCfg.RateLimit > 100 || runCfg.RPS > 100 {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "users, duration_seconds, or rate_limit exceeds allowed maximum"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "Sift open-core cap: max_users <= 50, max_rps <= 100, max_duration <= 60s. Need higher throughput (AF_XDP scale), stateful BOLA/Race, Browser PoCs, RBAC, or 6-section CISO PDFs? Use AEGIS-CORE Enterprise."})
 		return
 	}
 	// The browser is not a back door around the CLI's authorization layer.

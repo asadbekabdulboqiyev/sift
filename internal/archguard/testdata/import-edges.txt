@@ -135,7 +135,6 @@ github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdu
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/bankfleet
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/certificate
-github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/config
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/demostore
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/engine
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/evidence

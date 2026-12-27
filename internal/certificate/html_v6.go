@@ -21,10 +21,10 @@ import (
 func v6HTML(s string) string { return html.EscapeString(v6Latin(s)) }
 
 const v6Style = `
-/* A4 landscape is the minimum, not a cap: a 24-row compliance matrix plus the
+/* A4 portrait is the minimum, not a cap: a 24-row compliance matrix plus the
    seal does not fit 210mm, and clipping the signed matrix (or pushing the seal
    off the page) is worse than flowing onto a second printed page. */
-.sheet.v6 { position: relative; overflow: hidden; height: auto; min-height: 210mm;
+.sheet.v6 { position: relative; overflow: hidden; height: auto; min-height: 297mm;
   display: flex; flex-direction: column; }
 /* The v4 gold frame (::after) is inset for a sheet with an 88mm navy rail:
    on v6 it drew a stray vertical line at 93mm and a top rule across the

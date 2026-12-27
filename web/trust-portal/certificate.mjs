@@ -762,7 +762,7 @@ function annexNote(has) {
 // (A4 landscape, engraved rail, compact seal, one sheet per annex chunk).
 
 const V4_STYLE = `
-  @page { size: A4 landscape; margin: 0; }
+  @page { size: A4 portrait; margin: 0; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: #dfe3ea; }
   body {
@@ -771,7 +771,7 @@ const V4_STYLE = `
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .sheet {
-    position: relative; width: 297mm; height: 210mm; margin: 8mm auto;
+    position: relative; width: 210mm; max-width: 794px; min-height: 297mm; margin: 8mm auto;
     background: #fbf8ef; color: #0b1f3a; overflow: hidden;
     break-after: page; page-break-after: always;
   }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-dEzMTf8EGs86phomBzFtc4eN5riZ58OYa6TkUz0MSO0='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-vEDIoVGWI2sjFNsIVvcsoLSZgM1UE7jIUqc0n1/uCFk=' 'sha256-6xU6HIwUK9vlX/jL8CgLo4BdSV+NPQ4LuX/BwN2QhgU='; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'self'; form-action 'none';">
 <meta http-equiv="Referrer-Policy" content="no-referrer">
 <title>Sift Trust Portal — Cryptographic Verifier</title>
 <meta name="description" content="A zero-backend, offline verifier for Sift VPMP v1 certificates: canonical SHA-256 digest, Ed25519 signature, RFC 6962 Merkle proofs and trust pinning, entirely in your browser.">
@@ -214,6 +214,12 @@ body {
 .verdict[data-state="invalid"] .verdict-badge,
 .verdict[data-state="detached-invalid"] .verdict-badge,
 .verdict[data-state="error"] .verdict-badge { color: var(--bad); border-color: var(--bad-line); background: var(--bad-bg); }
+.verdict[data-state="revoked"] { border-left-color: #b91c1c; background: #fff5f5; }
+.verdict[data-state="expired"] { border-left-color: #b45309; background: #fffbeb; }
+.verdict[data-state="revoked"] .seal { color: #b91c1c; }
+.verdict[data-state="expired"] .seal { color: #b45309; }
+.verdict[data-state="revoked"] .verdict-badge { color: #fff; border-color: #b91c1c; background: #dc2626; font-weight: 800; letter-spacing: .04em; }
+.verdict[data-state="expired"] .verdict-badge { color: #7c2d12; border-color: #f59e0b; background: #fde68a; font-weight: 800; letter-spacing: .04em; }
 
 .verdict-title {
   font-family: var(--mono); font-size: clamp(21px, 3.2vw, 30px); font-weight: 700;
@@ -828,7 +834,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     </div>
     <div class="colophon-hashes">
       <span><span data-i18n="footer.module">Verifier module SHA-256</span>: <code>cddf9169b62c7c66e9f9bc0dd8b18e7080e85771116ee1f9b43942fe83c4c892</code></span>
-      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>e198bf17f1fe9931d5d58c757004501e71daa05459677587a17affa4c923f61a</code></span>
+      <span><span data-i18n="footer.page">Page interface SHA-256</span>: <code>1999577c1c7c14ab9e59e216f499e097502368e4983665ff81b3891b7482a698</code></span>
     </div>
   </footer>
 
@@ -14775,7 +14781,7 @@ function annexNote(has) {
 // (A4 landscape, engraved rail, compact seal, one sheet per annex chunk).
 
 const V4_STYLE = `
-  @page { size: A4 landscape; margin: 0; }
+  @page { size: A4 portrait; margin: 0; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; background: #dfe3ea; }
   body {
@@ -14784,7 +14790,7 @@ const V4_STYLE = `
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .sheet {
-    position: relative; width: 297mm; height: 210mm; margin: 8mm auto;
+    position: relative; width: 210mm; max-width: 794px; min-height: 297mm; margin: 8mm auto;
     background: #fbf8ef; color: #0b1f3a; overflow: hidden;
     break-after: page; page-break-after: always;
   }
@@ -18659,6 +18665,18 @@ async function handleCertificate(cert) {
     result.revoked = true;
     result.errors.push({ name: 'revoked', detail });
   }
+  const lifecycle = certificateLifecycle(cert);
+  if (lifecycle.badge === 'EXPIRED') {
+    const detail = `certificate expired at ${lifecycle.expiresAt || cert?.institutional?.not_after || 'end of validity window'}`;
+    result.checks.push({ name: 'expired', ok: false, detail });
+    result.valid = false;
+    result.expired = true;
+    result.errors.push({ name: 'expired', detail });
+  } else if (lifecycle.badge === 'EXPIRING SOON') {
+    result.checks.push({ name: 'expired', ok: true, detail: `not expired (${lifecycle.daysLeft} days left)` });
+  } else if (lifecycle.expiresAt) {
+    result.checks.push({ name: 'expired', ok: true, detail: `not expired (ends ${lifecycle.expiresAt})` });
+  }
   // Mirror Go's VerifyWithTrust: evaluate the store at the certificate's own
   // signing time (now when signed_at does not parse), so a retired or
   // out-of-window key is not shown as trust.
@@ -18683,15 +18701,26 @@ function renderCertificate() {
   const s = state.cert;
   if (!s) return;
   const { cert, result } = s;
-  const stateName = result.valid ? (s.pinned ? (s.demo ? 'demo' : 'verified') : 'unpinned') : 'invalid';
-  const revoked = !!result.revoked;
-  const verdict = $('verdict');
-  verdict.dataset.state = stateName;
-  $('verdictSeal').innerHTML = sealSvg(stateName);
-  $('verdictBadge').textContent = t(state.lang, revoked ? 'cert.revoked' : `cert.${stateName}`);
-  $('verdictTitle').textContent = t(state.lang, revoked ? 'cert.revokedTitle' : `cert.${stateName}Title`);
-  $('verdictSub').textContent = t(state.lang, revoked ? 'cert.revokedSub' : `cert.${stateName}Sub`);
   const lifecycle = certificateLifecycle(cert);
+  const expired = lifecycle.badge === 'EXPIRED';
+  const revoked = !!result.revoked || lifecycle.badge === 'REVOKED';
+  const stateName = (result.valid && !expired) ? (s.pinned ? (s.demo ? 'demo' : 'verified') : 'unpinned') : 'invalid';
+  const verdict = $('verdict');
+  verdict.dataset.state = revoked ? 'revoked' : (expired ? 'expired' : stateName);
+  $('verdictSeal').innerHTML = sealSvg((revoked || expired) ? 'invalid' : stateName);
+  if (revoked) {
+    $('verdictBadge').textContent = t(state.lang, 'cert.revoked');
+    $('verdictTitle').textContent = t(state.lang, 'cert.revokedTitle');
+    $('verdictSub').textContent = t(state.lang, 'cert.revokedSub');
+  } else if (expired) {
+    $('verdictBadge').textContent = 'EXPIRED';
+    $('verdictTitle').textContent = 'CERTIFICATE EXPIRED';
+    $('verdictSub').textContent = 'This certificate is outside its signed validity window and must not be trusted as current.';
+  } else {
+    $('verdictBadge').textContent = t(state.lang, `cert.${stateName}`);
+    $('verdictTitle').textContent = t(state.lang, `cert.${stateName}Title`);
+    $('verdictSub').textContent = t(state.lang, `cert.${stateName}Sub`);
+  }
   if (lifecycle.badge === 'EXPIRING SOON') {
     $('verdictSub').textContent += ` · ${t(state.lang, 'cert.expiring')} (${lifecycle.daysLeft} days left)`;
   }

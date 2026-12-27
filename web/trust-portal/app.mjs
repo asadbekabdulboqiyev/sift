@@ -748,6 +748,18 @@ async function handleCertificate(cert) {
     result.revoked = true;
     result.errors.push({ name: 'revoked', detail });
   }
+  const lifecycle = certificateLifecycle(cert);
+  if (lifecycle.badge === 'EXPIRED') {
+    const detail = `certificate expired at ${lifecycle.expiresAt || cert?.institutional?.not_after || 'end of validity window'}`;
+    result.checks.push({ name: 'expired', ok: false, detail });
+    result.valid = false;
+    result.expired = true;
+    result.errors.push({ name: 'expired', detail });
+  } else if (lifecycle.badge === 'EXPIRING SOON') {
+    result.checks.push({ name: 'expired', ok: true, detail: `not expired (${lifecycle.daysLeft} days left)` });
+  } else if (lifecycle.expiresAt) {
+    result.checks.push({ name: 'expired', ok: true, detail: `not expired (ends ${lifecycle.expiresAt})` });
+  }
   // Mirror Go's VerifyWithTrust: evaluate the store at the certificate's own
   // signing time (now when signed_at does not parse), so a retired or
   // out-of-window key is not shown as trust.
@@ -772,15 +784,26 @@ function renderCertificate() {
   const s = state.cert;
   if (!s) return;
   const { cert, result } = s;
-  const stateName = result.valid ? (s.pinned ? (s.demo ? 'demo' : 'verified') : 'unpinned') : 'invalid';
-  const revoked = !!result.revoked;
-  const verdict = $('verdict');
-  verdict.dataset.state = stateName;
-  $('verdictSeal').innerHTML = sealSvg(stateName);
-  $('verdictBadge').textContent = t(state.lang, revoked ? 'cert.revoked' : `cert.${stateName}`);
-  $('verdictTitle').textContent = t(state.lang, revoked ? 'cert.revokedTitle' : `cert.${stateName}Title`);
-  $('verdictSub').textContent = t(state.lang, revoked ? 'cert.revokedSub' : `cert.${stateName}Sub`);
   const lifecycle = certificateLifecycle(cert);
+  const expired = lifecycle.badge === 'EXPIRED';
+  const revoked = !!result.revoked || lifecycle.badge === 'REVOKED';
+  const stateName = (result.valid && !expired) ? (s.pinned ? (s.demo ? 'demo' : 'verified') : 'unpinned') : 'invalid';
+  const verdict = $('verdict');
+  verdict.dataset.state = revoked ? 'revoked' : (expired ? 'expired' : stateName);
+  $('verdictSeal').innerHTML = sealSvg((revoked || expired) ? 'invalid' : stateName);
+  if (revoked) {
+    $('verdictBadge').textContent = t(state.lang, 'cert.revoked');
+    $('verdictTitle').textContent = t(state.lang, 'cert.revokedTitle');
+    $('verdictSub').textContent = t(state.lang, 'cert.revokedSub');
+  } else if (expired) {
+    $('verdictBadge').textContent = 'EXPIRED';
+    $('verdictTitle').textContent = 'CERTIFICATE EXPIRED';
+    $('verdictSub').textContent = 'This certificate is outside its signed validity window and must not be trusted as current.';
+  } else {
+    $('verdictBadge').textContent = t(state.lang, `cert.${stateName}`);
+    $('verdictTitle').textContent = t(state.lang, `cert.${stateName}Title`);
+    $('verdictSub').textContent = t(state.lang, `cert.${stateName}Sub`);
+  }
   if (lifecycle.badge === 'EXPIRING SOON') {
     $('verdictSub').textContent += ` · ${t(state.lang, 'cert.expiring')} (${lifecycle.daysLeft} days left)`;
   }

@@ -73,42 +73,31 @@ One SLA-gated flow: `./scripts/one-flow.sh --url http://127.0.0.1:8090/health --
 
 More: [full quick start](docs/QUICKSTART.md) - [every install option](docs/GUIDE-OPS.md#installation).
 
-## Authorization Tickets & Free Tiers
+## Self-Serve Domain Verification & Free Tiers
 
-Sift is open-core and safe-by-default. Active external testing is gated by an encrypted, offline-verifiable ticket; local/passive/offline workflows stay free.
+Sift is 100% self-serve open-core. No founder-issued domain proofs, no manual approval.
 
-### Free (no ticket)
-- `localhost` / `127.0.0.1` / `::1` targets — always free.
-- Offline commands — always free: `verify`, `sbom`, `certificate`, `id`, Trust Portal.
-- External `--passive` scans — free (read-only TLS/HTTP header checks, no active probing/load):
+**Free (no proof required):**
+- Localhost and private RFC1918 targets (`127.0.0.1`, `localhost`, `::1`, `10.*`, `172.16-31.*`, `192.168.*`)
+- Offline commands: `verify`, `sbom`, `certificate`, `360`, Trust Portal
+- External public targets in passive mode: `sift scan --passive --target https://example.com`
 
-```bash
-sift scan --target example.com --passive
-```
+**Public external active runs (self-serve domain ownership proof):**
+Before active load/audit scans against a public domain, prove you control it by adding ONE of:
 
-### Requires encrypted ticket (external active runs)
-Active commands against external targets (`run`, `audit`, `pentest`, active `scan`) require a valid `SIFT-TKT.v1` ticket:
+1. HTTPS file: `https://<host>/.well-known/sift-verify.txt`
+   - content: `sift-authorized=true` (or your host token shown by Sift)
+2. DNS TXT record: `_sift-verify.<domain>` with the token/value shown by Sift
 
-```bash
-# show your stable machine fingerprint (for node-locked tickets)
-sift id
+Sift checks proof automatically. If missing, it fails closed and prints exact instructions.
 
-# inspect a ticket without consuming a use
-sift ticket inspect --ticket SIFT-TKT.v1...
+**Open-core safety caps (Sift):**
+- `max_users <= 50`
+- `max_rps <= 100`
+- `max_duration <= 60s`
 
-# run an authorized external active scan
-sift scan --target https://target.example --ticket SIFT-TKT.v1...
-# or: export SIFT_TICKET=SIFT-TKT.v1...
-```
+Need higher throughput (AF_XDP scale), stateful BOLA/Race, Browser PoCs, RBAC, or 6-section CISO PDFs? Use **AEGIS-CORE Enterprise**.
 
-Tickets are Ed25519-signed and AES-256-GCM encrypted. Sift verifies the signature, decrypts the payload, checks expiry/target/machine binding, and tracks local uses in `~/.sift/ticket-ledger.json` (default 2 uses). When a ticket is invalid/expired/exhausted/mismatched, Sift fails closed.
-
-### Request a ticket
-1. Run `sift id` and copy your `MACH-...` value (only if node-locking is requested).
-2. Send the target domain/scope, requested duration, and your `sift id` to Telegram: [@asadbekabdulboqiyev](https://t.me/asadbekabdulboqiyev).
-3. You receive a `SIFT-TKT.v1...` token.
-
-> Legal note: a ticket is a **technical rate/scope control** and does **not** replace written legal authorization from the target owner. See [DISCLAIMER.md](DISCLAIMER.md).
 
 ## Evidence you can verify
 

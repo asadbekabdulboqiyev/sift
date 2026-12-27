@@ -273,6 +273,12 @@ type Certificate struct {
 // Callers fill in the scanner-specific slices before calling Sign.
 func NewFromPentest(target, scope, issuer, toolVersion string, risk int, grade, verdict string,
 	counts Counts, owaspPass int, started, ended, duration string) Assessment {
+	if strings.TrimSpace(grade) == "" {
+		grade = AssuranceGrade(risk)
+	} else {
+		// Canonicalize to the assurance-grade contract for the risk score.
+		grade = AssuranceGradeFor(Assessment{RiskScore: risk, Grade: grade})
+	}
 	return Assessment{
 		Tool:        "Sift",
 		ToolVersion: toolVersion,

@@ -2423,11 +2423,14 @@ kbd {
   color: var(--text-2);
 }
 .cert-html-frame {
-  width: 100%;
-  height: 460px;
+  display:block;
+  width: min(100%, 794px);
+  height: 1123px;
+  max-height: 85vh;
+  margin: 0 auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--bg-surface);
+  background: #eceff2;
 }
 .cert-help {
   margin-bottom: 20px;
@@ -5188,3 +5191,13 @@ body.role-open { overflow: hidden; }
   background: transparent; color: var(--text-secondary); cursor: pointer;
 }
 .shortcuts-trigger:hover { color: var(--text-primary); border-color: var(--border-strong); }
+
+/* Runs compact table */
+.runs-compact { width:100%; border-collapse: collapse; font-size: 12px; }
+.runs-compact th, .runs-compact td { padding: 6px 8px; border-bottom: 1px solid var(--border-subtle); text-align:left; vertical-align: middle; }
+.runs-compact th { color: var(--text-muted); font-weight:600; font-size:11px; }
+.runs-compact tr.is-active { background: var(--bg-elevated); }
+.runs-compact .runs-actions { white-space: nowrap; }
+.btn-xs { padding: 2px 6px; font-size: 10px; line-height: 1.4; }
+.proof-badge{display:inline-block;padding:6px 10px;border-radius:999px;font-size:12px;border:1px solid var(--border-subtle);background:var(--bg-elevated);color:var(--text-secondary);}
+.proof-badge--local{color:var(--status-pass);border-color:color-mix(in srgb,var(--status-pass) 40%, var(--border-subtle));}

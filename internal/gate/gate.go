@@ -34,12 +34,13 @@ type Config struct {
 	Webhook      string
 	AllowPrivate bool
 	Authorized   string
-	Ticket       string
+	Ticket       string // deprecated: ignored; self-serve domain proof is used
 	Passive      bool
 	// LoadUsers is the planned concurrent virtual users for OpLoadTest.
-	// Safe-point rule: <=50 users on loopback/safe-bounded targets is free;
-	// >50 users requires a valid ticket.
 	LoadUsers int
+	// RPS and DurationSeconds are used for open-core safety caps.
+	RPS             int
+	DurationSeconds int
 
 	// StrictAudit makes an unwritable audit log a hard failure. cmd/sift keeps
 	// the historical warn-and-continue behaviour; replay must never run
@@ -203,55 +204,47 @@ func Evaluate(op authz.Operation, targets []string, c Config) (Outcome, error) {
 		worst = authz.Worst(worst, tgt.Class())
 
 		var d authz.Decision
-		// Encrypted ticket gate.
-		// Localhost is always free for low-risk runs. Passive mode is free.
-		// Load-test safe point: <=50 users on loopback/safe-bounded local targets free;
-		// >50 users requires ticket.
-		safeBoundedLoad := op == authz.OpLoadTest && c.LoadUsers > 0 && c.LoadUsers <= 50 && (tgt.Class() == authz.ClassLoopback || tgt.Class() == authz.ClassPrivate)
-		ticketRequired := !c.Passive && tgt.Class() != authz.ClassLoopback
-		if op == authz.OpLoadTest && c.LoadUsers > 50 {
-			ticketRequired = !c.Passive
-		}
-		if safeBoundedLoad {
-			ticketRequired = false
-		}
-		var ticketClaims authz.TicketClaims
-		var ticketErr error
-		if ticketRequired {
-			if strings.TrimSpace(c.Ticket) == "" {
-				ticketErr = fmt.Errorf("missing ticket")
-			} else {
-				ticketClaims, ticketErr = authz.VerifyTicketToken(c.Ticket, raw, now)
-				if ticketErr == nil {
-					out.TicketID = ticketClaims.ID
-				}
+		isLocalFree := tgt.Class() == authz.ClassLoopback || tgt.Class() == authz.ClassPrivate
+		// Hard open-core safety caps for load tests.
+		if op == authz.OpLoadTest {
+			if c.LoadUsers > 50 {
+				d = authz.Decision{Class: tgt.Class(), Reason: "Sift open-core cap: max_users <= 50. Need higher throughput (AF_XDP scale), stateful BOLA/Race, Browser PoCs, RBAC, or 6-section CISO PDFs? Use AEGIS-CORE Enterprise."}
+			} else if c.RPS > 100 {
+				d = authz.Decision{Class: tgt.Class(), Reason: "Sift open-core cap: max_rps <= 100. Need higher throughput (AF_XDP scale), stateful BOLA/Race, Browser PoCs, RBAC, or 6-section CISO PDFs? Use AEGIS-CORE Enterprise."}
+			} else if c.DurationSeconds > 60 {
+				d = authz.Decision{Class: tgt.Class(), Reason: "Sift open-core cap: max_duration <= 60s. Need higher throughput (AF_XDP scale), stateful BOLA/Race, Browser PoCs, RBAC, or 6-section CISO PDFs? Use AEGIS-CORE Enterprise."}
 			}
 		}
+
+		proofRequired := d.Reason == "" && !c.Passive && !isLocalFree
+		// Public external active runs require self-serve domain ownership proof.
+		// Loopback/private RFC1918 and passive scans are free.
+		var proofErr error
+		if proofRequired {
+			proofErr = authz.VerifyDomainOwnershipProof(ctx, raw)
+		}
 		switch {
+		case d.Reason != "":
+			// cap denial already set
 		case tgt.Class() == authz.ClassMetadata:
 			// Instance metadata hands out temporary IAM credentials to
-			// anything that can reach it. No ticket opens it.
+			// anything that can reach it. No proof opens it.
 			d = authz.Decision{Class: tgt.Class(),
 				Reason: fmt.Sprintf("refusing to send traffic to cloud instance metadata (%s) — this is the credential-theft path", tgt.Host)}
 		case authz.IsReplayOperation(op) && neverApprovedReplayClass(tgt.Class()):
-			// Replay resends captured headers verbatim. Carrier-grade NAT,
-			// link-local, multicast and reserved addresses are never a
-			// legitimate replay destination.
 			d = authz.Decision{Class: tgt.Class(),
 				Reason: fmt.Sprintf("refusing to replay to %s target (%s)", tgt.Class(), tgt.Host)}
-		case tgt.Class() == authz.ClassLoopback && !(op == authz.OpLoadTest && c.LoadUsers > 50):
-			// localhost / 127.0.0.1 / ::1 are always free (except high-volume load tests).
-			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "localhost-free",
-				Reason: "localhost target is free"}
-		case safeBoundedLoad:
-			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "safe-load-free",
-				Reason: fmt.Sprintf("safe bounded load test allowed (%d users <= 50)", c.LoadUsers)}
-		case ticketRequired && ticketErr != nil:
-			d = authz.Decision{Class: tgt.Class(), Reason: authz.TicketDenialMessage() + " (" + ticketErr.Error() + ")"}
-		case ticketRequired:
-			// Ticket verified (not consumed here; Enforce consumes on execution).
-			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "encrypted-ticket",
-				Reason: fmt.Sprintf("valid encrypted ticket for %s", ticketClaims.Target)}
+		case isLocalFree:
+			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "local-free",
+				Reason: "loopback/private RFC1918 target is free"}
+		case c.Passive:
+			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "passive-free",
+				Reason: "passive external scan is free (no active load)"}
+		case proofRequired && proofErr != nil:
+			d = authz.Decision{Class: tgt.Class(), Reason: proofErr.Error()}
+		case proofRequired:
+			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "domain-proof",
+				Reason: fmt.Sprintf("domain ownership proof verified for %s", tgt.Host)}
 		default:
 			d = pol.Check(tgt, op, now)
 		}
@@ -326,17 +319,6 @@ func Enforce(op authz.Operation, targets, argv []string, c Config, h Hooks) Outc
 	out := Decision(op, targets, argv, c, h)
 
 	if out.Allowed {
-		if out.TicketID != "" {
-			claims, remaining, err := authz.ConsumeTicket(c.Ticket, targets[0], time.Now())
-			if err != nil {
-				_, _ = fmt.Fprintln(h.stderr(), authz.TicketDenialMessage()+" ("+err.Error()+")")
-				h.exit(DeniedExitCode)
-				return Outcome{}
-			}
-			out.TicketID = claims.ID
-			out.TicketRemaining = remaining
-			_, _ = fmt.Fprintf(h.stderr(), "  ticket accepted (%d/%d uses left)\n", remaining, claims.MaxUses)
-		}
 		if out.Rule != "" {
 			_, _ = fmt.Fprintf(h.stderr(), "authorization: ok (class=%s, rule=%s)\n", out.Class, out.Rule)
 		} else {

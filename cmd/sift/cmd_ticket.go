@@ -31,7 +31,7 @@ func cmdTicket() {
 func cmdTicketInspect(args []string) {
 	fs := flag.NewFlagSet("ticket inspect", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	ticket := fs.String("ticket", strings.TrimSpace(os.Getenv("SIFT_TICKET")), "SIFT-TKT.v1 ticket (or env SIFT_TICKET)")
+	ticket := fs.String("ticket", strings.TrimSpace(os.Getenv("SIFT_TICKET")), "deprecated (ignored)")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	if err := fs.Parse(args); err != nil {
 		exitProcess(2)
@@ -97,10 +97,10 @@ func usageTicket() {
 	fmt.Fprint(os.Stderr, `usage: sift ticket <inspect> [flags]
 
 Commands:
-  inspect   Verify/decrypt a SIFT-TKT.v1 ticket and show local remaining uses (no use consumed)
+  inspect   Deprecated: self-serve domain proof is used instead of tickets
 
 Examples:
-  sift ticket inspect --ticket SIFT-TKT.v1...
-  SIFT_TICKET=SIFT-TKT.v1... sift ticket inspect --json
+  sift ticket inspect (deprecated)
+  sift ticket inspect --json (deprecated)
 `)
 }

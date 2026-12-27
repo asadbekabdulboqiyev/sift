@@ -27,8 +27,8 @@ function collectConfig() {
     tls_fingerprint: elementValue('inpFingerprint'),
     protocol: elementValue('inpProtocol') || '',
     insecure_skip_verify: !!(document.getElementById('inpInsecureSkipVerify') && document.getElementById('inpInsecureSkipVerify').checked),
-    ticket: (elementValue('inpRunTicket', '') || '').trim(),
-    authorized: (elementValue('inpRunTicket', '') || '').trim()
+    ticket: '',
+    authorized: '' 
   };
 }
 

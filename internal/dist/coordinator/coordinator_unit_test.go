@@ -1063,7 +1063,7 @@ func TestUnitWorkerAuthorizationGate(t *testing.T) {
 		wantAllowed bool
 	}{
 		{"metadata always refused", "http://169.254.169.254/latest/meta-data/", 1, true, "cloud instance metadata", false},
-		{"external private refused without ticket", "http://10.0.0.5/", 1, false, "SIFT-TKT.v1", false},
+		{"public external refused without domain proof", "https://93.184.216.34/", 1, false, ".well-known/sift-verify.txt", false},
 		{"loopback free by default", "http://127.0.0.1:9/", 0, false, "at least one step", true},
 		// Gate passes for localhost, so the failure moves on to engine
 		// validation — proving the ALLOW path reaches engine construction.
@@ -1094,7 +1094,7 @@ func TestUnitWorkerAuthorizationGate(t *testing.T) {
 				// reached engine validation/startup
 				if failed == nil || !strings.Contains(failed.Error, tc.wantErrPart) {
 					// if not failed with expected engine error, ensure not blocked by auth
-					if failed != nil && strings.Contains(failed.Error, "SIFT-TKT") { t.Fatalf("unexpected ticket block: %+v", failed) }
+					if failed != nil && strings.Contains(failed.Error, ".well-known/sift-verify.txt") { t.Fatalf("unexpected domain-proof block: %+v", failed) }
 				}
 				return
 			}

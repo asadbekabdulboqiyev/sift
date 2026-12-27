@@ -68,7 +68,7 @@ func addAuthzFlags(fs *flag.FlagSet, g *gateOptions) {
 		AuditPath:    &g.auditPath,
 		Webhook:      &g.webhook,
 	})
-	fs.StringVar(&g.ticket, "ticket", "", "encrypted SIFT-TKT.v1 authorization ticket (or env SIFT_TICKET)")
+	fs.StringVar(&g.ticket, "ticket", "", "deprecated (ignored): self-serve domain proof is used for public active targets")
 }
 
 // configHome returns the directory holding Sift's local state.

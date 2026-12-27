@@ -686,15 +686,17 @@
         <label class="field-label" for="inpUsers">Users</label>
         <input id="inpUsers" type="number" value="10" min="1" max="100000" title="Number of virtual users (concurrent connections)" aria-describedby="hintUsers">
         <input class="slider" id="rngUsers" type="range" min="1" max="500" step="1" value="10" title="Drag to adjust the number of virtual users" aria-label="Virtual users slider">
-        <span class="field-hint" id="hintUsers">10 users (<=50 free on localhost/safe targets)</span>
+        <span class="field-hint" id="hintUsers">10 users (open-core cap: 50)</span>
       </div>
       <div class="field field-compact">
         <label class="field-label" for="inpRps">Target RPS (optional)</label>
-        <input id="inpRps" type="number" value="" min="0" max="1000000" placeholder="0 = unlimited" title="Optional requests-per-second limit">
+        <input id="inpRps" type="number" value="" min="0" max="100" placeholder="0 = unlimited (max 100)" title="Optional requests-per-second limit (open-core max 100)">
+        <span class="field-hint">Open-core cap: max 100 RPS</span>
       </div>
-      <div class="field" id="runTicketField">
-        <label class="field-label" for="inpRunTicket">Authorization Ticket (SIFT-TKT.v1...)</label>
-        <input id="inpRunTicket" type="text" placeholder="SIFT-TKT.v1..." spellcheck="false" title="Required for external active runs or >50 users">
+      <div class="field" id="runDomainProofField">
+        <label class="field-label">Domain Verification Status</label>
+        <div id="runDomainProofStatus" class="proof-badge proof-badge--local">Local/private targets: no proof required</div>
+        <span class="field-hint">Public active targets require <code>https://&lt;host&gt;/.well-known/sift-verify.txt</code> with <code>sift-authorized=true</code> (or DNS TXT <code>_sift-verify.&lt;domain&gt;</code>). Passive scans are free.</span>
       </div>
       <div class="field field-num">
         <label class="field-label" for="inpDuration">Duration</label>
@@ -1797,13 +1799,19 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
     </div>
   </div>
 
-  <!-- Latest run report -->
+  <!-- Runs & Reports -->
   <div class="history-section hidden" id="historySection">
     <div class="panel">
-      <div class="panel-title"><span class="dot dot-orange"></span> Latest Run Report</div>
-      <div id="historyBody" class="report-view">
-        <div class="empty-note">No run report yet — start a run from Overview.</div>
+      <div class="panel-title"><span class="dot dot-orange"></span> Runs &amp; Reports</div>
+      <div class="table-wrap">
+        <table class="runs-compact">
+          <thead><tr><th>Target</th><th>Status</th><th>RPS / p99</th><th>Grade / Risk</th><th>Actions</th></tr></thead>
+          <tbody id="runsTableBody">
+            <tr><td colspan="5" class="empty-note">No runs yet — start a run from Overview.</td></tr>
+          </tbody>
+        </table>
       </div>
+      <div id="historyBody" class="report-view" style="margin-top:10px"></div>
     </div>
   </div>
 

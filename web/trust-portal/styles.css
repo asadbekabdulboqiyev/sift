@@ -201,6 +201,12 @@ body {
 .verdict[data-state="invalid"] .verdict-badge,
 .verdict[data-state="detached-invalid"] .verdict-badge,
 .verdict[data-state="error"] .verdict-badge { color: var(--bad); border-color: var(--bad-line); background: var(--bad-bg); }
+.verdict[data-state="revoked"] { border-left-color: #b91c1c; background: #fff5f5; }
+.verdict[data-state="expired"] { border-left-color: #b45309; background: #fffbeb; }
+.verdict[data-state="revoked"] .seal { color: #b91c1c; }
+.verdict[data-state="expired"] .seal { color: #b45309; }
+.verdict[data-state="revoked"] .verdict-badge { color: #fff; border-color: #b91c1c; background: #dc2626; font-weight: 800; letter-spacing: .04em; }
+.verdict[data-state="expired"] .verdict-badge { color: #7c2d12; border-color: #f59e0b; background: #fde68a; font-weight: 800; letter-spacing: .04em; }
 
 .verdict-title {
   font-family: var(--mono); font-size: clamp(21px, 3.2vw, 30px); font-weight: 700;
