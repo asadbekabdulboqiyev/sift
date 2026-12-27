@@ -78,3 +78,29 @@ func TestEncryptedTicketTwoUsesThenBlocks(t *testing.T) {
 	// Simpler: test through authz package directly here by constructing token using known test approach.
 	t.Skip("covered by internal/authz ticket tests")
 }
+
+func TestExternalActiveOpsBlockedWithoutTicket(t *testing.T) {
+	ops := []authz.Operation{authz.OpLoadTest, authz.OpScan, authz.OpPentest, authz.OpReplay}
+	for _, op := range ops {
+		out, err := Evaluate(op, []string{"https://93.184.216.34"}, Config{})
+		if err != nil {
+			t.Fatalf("op=%v err=%v", op, err)
+		}
+		if out.Allowed {
+			t.Fatalf("op=%v should be blocked without ticket", op)
+		}
+		if !containsStr(out.Reason, "SIFT-TKT.v1") {
+			t.Fatalf("op=%v reason=%q", op, out.Reason)
+		}
+	}
+}
+
+func TestExternalPassiveScanAllowedWithoutTicket(t *testing.T) {
+	out, err := Evaluate(authz.OpScan, []string{"https://93.184.216.34"}, Config{Passive: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.Allowed {
+		t.Fatalf("passive external scan should be allowed: %+v", out)
+	}
+}

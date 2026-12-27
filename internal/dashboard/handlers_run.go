@@ -139,8 +139,7 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 
 // refuseRunTarget classifies a load-test target and reports whether the
 // dashboard must refuse to send traffic to it. Instance metadata is always
-// refused (the admin unlock does not open it); link-local is refused unless an
-// operator deliberately unlocked the admin bypass, matching owaspGate.
+// refused; link-local/metadata are always refused.
 //
 // Classification errors are returned separately from the refusal decision.
 // Literal addresses and the well-known metadata hostnames classify without

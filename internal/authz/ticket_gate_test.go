@@ -157,3 +157,58 @@ func TestTicketMachineIDMatchAndMismatch(t *testing.T) {
 		t.Fatalf("expected empty machine id to pass: %v", err)
 	}
 }
+
+func TestInspectTicketDoesNotConsume(t *testing.T) {
+	priv := withTestTicketKeys(t)
+	dir := t.TempDir()
+	t.Setenv("SIFT_TICKET_LEDGER", filepath.Join(dir, "ledger.json"))
+	now := time.Now().UTC()
+	tok := mintTestTicket(t, priv, testAESKeyMu[:], TicketClaims{
+		ID: "00112233445566778899aabbccddee10", Target: "https://client.uz", MaxUses: 2,
+		IssuedAt: now.Add(-time.Hour).Unix(), ExpiresAt: now.Add(24 * time.Hour).Unix(), Client: "Acme",
+	})
+
+	ins, err := InspectTicket(tok, now)
+	if err != nil {
+		t.Fatalf("inspect: %v", err)
+	}
+	if !ins.SignatureValid || ins.Expired || ins.Remaining != 2 || ins.Uses != 0 {
+		t.Fatalf("unexpected inspection: %+v", ins)
+	}
+	// inspect again - should still not consume
+	ins2, err := InspectTicket(tok, now)
+	if err != nil {
+		t.Fatalf("inspect2: %v", err)
+	}
+	if ins2.Remaining != 2 || ins2.Uses != 0 {
+		t.Fatalf("inspect consumed uses: %+v", ins2)
+	}
+}
+
+func TestLedgerCorruptionRecoveryFallback(t *testing.T) {
+	priv := withTestTicketKeys(t)
+	dir := t.TempDir()
+	ledger := filepath.Join(dir, "ledger.json")
+	t.Setenv("SIFT_TICKET_LEDGER", ledger)
+	now := time.Now().UTC()
+	tok := mintTestTicket(t, priv, testAESKeyMu[:], TicketClaims{
+		ID: "00112233445566778899aabbccddee11", Target: "https://client.uz", MaxUses: 2,
+		IssuedAt: now.Add(-time.Hour).Unix(), ExpiresAt: now.Add(24 * time.Hour).Unix(), Client: "Acme",
+	})
+	// corrupt ledger
+	if err := os.WriteFile(ledger, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, remaining, err := ConsumeTicket(tok, "https://client.uz", now)
+	if err != nil {
+		t.Fatalf("consume after corruption should recover: %v", err)
+	}
+	if remaining != 1 {
+		t.Fatalf("remaining=%d want 1", remaining)
+	}
+	// corrupt file should have been moved aside
+	matches, _ := filepath.Glob(ledger + ".corrupt-*")
+	if len(matches) == 0 {
+		t.Fatalf("expected corrupt backup file")
+	}
+}

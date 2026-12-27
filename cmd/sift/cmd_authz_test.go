@@ -14,19 +14,8 @@ func testGate(t *testing.T) gateOptions {
 	return gateOptions{
 		policyPath: filepath.Join(dir, "authz.json"),
 		auditPath:  filepath.Join(dir, "audit.jsonl"),
-		// Pin the admin unlock off. Without this, a bypass open on the machine
-		// running the tests would let private targets through and the gate
-		// tests would fail for reasons that have nothing to do with the code.
-		
 	}
 }
-
-// TestGateAdminBypassAllowsPrivate covers the other half of the seam: when the
-// local unlock is active, the gate steps aside for a private target. Metadata
-// stays closed regardless (covered by TestGateBlocksMetadata).
-
-// TestGateAdminBypassNeverUnlocksMetadata pins the documented exception: the
-// bypass must never unlock the cloud metadata credential path.
 
 // IP literals are used throughout so the tests never touch DNS.
 const (

@@ -73,6 +73,43 @@ One SLA-gated flow: `./scripts/one-flow.sh --url http://127.0.0.1:8090/health --
 
 More: [full quick start](docs/QUICKSTART.md) - [every install option](docs/GUIDE-OPS.md#installation).
 
+## Authorization Tickets & Free Tiers
+
+Sift is open-core and safe-by-default. Active external testing is gated by an encrypted, offline-verifiable ticket; local/passive/offline workflows stay free.
+
+### Free (no ticket)
+- `localhost` / `127.0.0.1` / `::1` targets — always free.
+- Offline commands — always free: `verify`, `sbom`, `certificate`, `id`, Trust Portal.
+- External `--passive` scans — free (read-only TLS/HTTP header checks, no active probing/load):
+
+```bash
+sift scan --target example.com --passive
+```
+
+### Requires encrypted ticket (external active runs)
+Active commands against external targets (`run`, `audit`, `pentest`, active `scan`) require a valid `SIFT-TKT.v1` ticket:
+
+```bash
+# show your stable machine fingerprint (for node-locked tickets)
+sift id
+
+# inspect a ticket without consuming a use
+sift ticket inspect --ticket SIFT-TKT.v1...
+
+# run an authorized external active scan
+sift scan --target https://target.example --ticket SIFT-TKT.v1...
+# or: export SIFT_TICKET=SIFT-TKT.v1...
+```
+
+Tickets are Ed25519-signed and AES-256-GCM encrypted. Sift verifies the signature, decrypts the payload, checks expiry/target/machine binding, and tracks local uses in `~/.sift/ticket-ledger.json` (default 2 uses). When a ticket is invalid/expired/exhausted/mismatched, Sift fails closed.
+
+### Request a ticket
+1. Run `sift id` and copy your `MACH-...` value (only if node-locking is requested).
+2. Send the target domain/scope, requested duration, and your `sift id` to Telegram: [@asadbekabdulboqiyev](https://t.me/asadbekabdulboqiyev).
+3. You receive a `SIFT-TKT.v1...` token.
+
+> Legal note: a ticket is a **technical rate/scope control** and does **not** replace written legal authorization from the target owner. See [DISCLAIMER.md](DISCLAIMER.md).
+
 ## Evidence you can verify
 
 - **`ss-cert/v6` certificates** - the default artifact. The signed payload carries

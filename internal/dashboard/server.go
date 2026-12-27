@@ -163,7 +163,6 @@ func NewServer() *Server {
 		history:      make([]HistoryEntry, 0),
 		version:      "dev",
 		// Demo store defaults to protection OFF for a smooth demo.
-		// Protection can be toggled from the store's /admin control plane.
 		store: demostore.New(demostore.Options{}),
 	}
 }

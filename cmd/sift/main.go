@@ -23,8 +23,8 @@ var knownCommands = []string{
 	"pentest", "simulate", "xray", "fuzz-logic",
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan", "sbom",
-	"authorize", "audit", "healthcheck", "doctor", "keygen", "trust", "verify", "certificate", "remediate", "fix", "autopilot", "support", "watchdog", "audit360", "admin",
-	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack", "shield", "license", "id",
+	"authorize", "audit", "healthcheck", "doctor", "keygen", "trust", "verify", "certificate", "remediate", "fix", "autopilot", "support", "watchdog", "audit360",
+	"baseline", "translog", "issuer", "quorum", "intel", "iso8583", "simulate-attack", "shield", "license", "id", "ticket", "admin",
 	"test", "secure", "evidence", "protect", // alias groups; see commandGroups
 	"help", "version",
 }
@@ -224,6 +224,9 @@ func main() {
 		case "id":
 			cmdID()
 			return
+		case "ticket":
+			cmdTicket()
+			return
 		case "license":
 			cmdLicense()
 			return
@@ -367,8 +370,9 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    worker      Distributed mode — worker node
    watchdog    Supervise a child process with backoff restarts and recovery events
    doctor      Pre-flight bank deployment diagnostics (limits, keys, clock, services)
-   admin       Local admin area: code, status, unlock/lock the bypass switch
    support     Self-diagnostics and a secret-scrubbed support bundle
+   id          Show stable machine fingerprint (for node-locked tickets)
+   ticket      Inspect an encrypted SIFT-TKT.v1 ticket (no use consumed)
 
  Advanced/Experimental
    remediate   Map report findings to virtual patches and Go/Java/Node/Python fixes

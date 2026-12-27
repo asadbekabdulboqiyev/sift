@@ -62,6 +62,70 @@ func VerifyTicketToken(token string, target string, now time.Time) (TicketClaims
 	return claims, nil
 }
 
+// TicketInspection is a safe, non-consuming view of a ticket.
+type TicketInspection struct {
+	Claims         TicketClaims
+	SignatureValid bool
+	Expired        bool
+	MachineMatch   bool
+	MachineCurrent string
+	Uses           int
+	Remaining      int
+}
+
+// InspectTicket verifies/decrypts a ticket and reports local ledger usage without consuming a use.
+func InspectTicket(token string, now time.Time) (TicketInspection, error) {
+	claims, err := parseTicket(token)
+	if err != nil {
+		return TicketInspection{}, err
+	}
+	used, err := ReadTicketUses(claims.ID)
+	if err != nil {
+		return TicketInspection{}, err
+	}
+	remaining := claims.MaxUses - used
+	if remaining < 0 {
+		remaining = 0
+	}
+	current := MachineID()
+	machineMatch := strings.TrimSpace(claims.MachineID) == "" || strings.TrimSpace(claims.MachineID) == current
+	return TicketInspection{
+		Claims:         claims,
+		SignatureValid: true,
+		Expired:        now.Unix() >= claims.ExpiresAt,
+		MachineMatch:   machineMatch,
+		MachineCurrent: current,
+		Uses:           used,
+		Remaining:      remaining,
+	}, nil
+}
+
+// ReadTicketUses returns locally recorded uses for a ticket id (no increment).
+func ReadTicketUses(ticketID string) (int, error) {
+	path, err := ticketLedgerPath()
+	if err != nil {
+		return 0, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return 0, err
+	}
+	lockPath := path + ".lock"
+	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return 0, err
+	}
+	defer lock.Close()
+	if err := lockTicketFile(lock); err != nil {
+		return 0, err
+	}
+	defer unlockTicketFile(lock)
+	led, err := readTicketLedger(path)
+	if err != nil {
+		return 0, err
+	}
+	return led.Uses[ticketID], nil
+}
+
 // ConsumeTicket verifies the ticket and atomically consumes one local use.
 // It returns claims, remaining uses, and error.
 func ConsumeTicket(token string, target string, now time.Time) (TicketClaims, int, error) {
@@ -221,7 +285,10 @@ func readTicketLedger(path string) (ticketLedger, error) {
 		return led, nil
 	}
 	if err := json.Unmarshal(b, &led); err != nil {
-		return led, err
+		// Corruption recovery: preserve bad file for inspection, start fresh ledger.
+		bad := path + ".corrupt-" + time.Now().UTC().Format("20060102T150405Z")
+		_ = os.Rename(path, bad)
+		return ticketLedger{Uses: map[string]int{}}, nil
 	}
 	if led.Uses == nil {
 		led.Uses = map[string]int{}
@@ -235,11 +302,43 @@ func writeTicketLedger(path string, led ticketLedger) error {
 		return err
 	}
 	b = append(b, '\n')
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".ticket-ledger-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	tmpName := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpName)
+		}
+	}()
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(b); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	cleanup = false
+	// Best-effort dir sync for durability.
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
+	return nil
 }
 
 // IsLocalhostTarget reports whether target is localhost/loopback.
