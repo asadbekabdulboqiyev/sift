@@ -121,6 +121,13 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 				if v := getI(argv, "duration_seconds"); v > 0 {
 					cfg.DurationSeconds = v
 				}
+				if v := getI(argv, "rps"); v > 0 {
+					cfg.RPS = v
+					cfg.RateLimit = v
+				} else if v := getI(argv, "rate_limit"); v > 0 {
+					cfg.RateLimit = v
+					cfg.RPS = v
+				}
 				if v := getS(argv, "method"); v != "" {
 					cfg.Method = v
 				}
@@ -148,10 +155,16 @@ func runWithDashboard(scenario *config.Scenario, dashListen, reportDir string, d
 			if cfg.Protocol == "http3" {
 				stepType = "http3"
 			}
+			profile := "steady"
+			targetRPS := 0
+			if cfg.RPS > 0 {
+				profile = "constant-rps"
+				targetRPS = cfg.RPS
+			}
 			sc, err := quickScenarioTyped(
 				scenario.Name, cfg.TargetURL, cfg.Method, "", headerFlags{},
-				"steady", cfg.Users, cfg.DurationSeconds,
-				0, 0, 0, 0, 0, 0, 0, scenario.Profile.Timeout, true, stepType,
+				profile, cfg.Users, cfg.DurationSeconds,
+				0, 0, 0, 0, 0, 0, targetRPS, scenario.Profile.Timeout, true, stepType,
 			)
 			if err != nil {
 				bridge.RunFailed(err)
