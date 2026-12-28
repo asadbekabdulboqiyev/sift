@@ -11,7 +11,7 @@
    ========================================================================== */
 
 /* ==========================================================================
-   ADMIN PAGE — status, unlock, lock, countdown
+   ADMIN PAGE — disabled in open-core build (authorization always enforced)
    ========================================================================== */
 var adminStatusTimer = null;
 var adminTickTimer = null;
@@ -32,59 +32,30 @@ function adminWarning(msg) {
   else { el.textContent = ''; el.classList.add('hidden'); }
 }
 
-function adminRenderStatus(st) {
+function adminRenderStatus(_st) {
   var value = document.getElementById('adminStateValue');
   var countdown = document.getElementById('adminCountdown');
-  if (!value) return;
-  if (st && st.active) {
-    value.textContent = 'ON — authorization bypassed';
-    value.className = 'admin-state-value on';
-    // seconds_left is authoritative; expires_at is only a fallback, and a
-    // malformed timestamp must not leak NaN into the countdown.
-    var exp = (typeof st.seconds_left === 'number' && isFinite(st.seconds_left))
-      ? Date.now() + st.seconds_left * 1000
-      : Date.parse(st.expires_at || '');
-    adminExpiresMs = isFinite(exp) && exp > 0 ? exp : 0;
-    if (adminExpiresMs > Date.now()) adminExpiryRefetch = false;
-    if (countdown) countdown.classList.remove('hidden');
-    adminTick();
-  } else {
+  if (value) {
     value.textContent = 'OFF — authorization enforced';
     value.className = 'admin-state-value off';
-    adminExpiresMs = 0;
-    adminExpiryRefetch = false;
-    if (countdown) { countdown.classList.add('hidden'); countdown.textContent = ''; }
   }
+  adminExpiresMs = 0;
+  adminExpiryRefetch = false;
+  if (countdown) { countdown.classList.add('hidden'); countdown.textContent = ''; }
 }
 
 function adminTick() {
   var countdown = document.getElementById('adminCountdown');
-  if (!countdown) return;
-  if (!adminExpiresMs) { countdown.classList.add('hidden'); return; }
-  var left = Math.max(0, Math.round((adminExpiresMs - Date.now()) / 1000));
-  if (left <= 0) {
-    countdown.textContent = 'Bypass expired — authorization is enforced again.';
-    countdown.classList.remove('hidden');
-    // Ask the server once, not every second, so a stale status cannot turn
-    // this into a request storm while the bypass winds down.
-    if (!adminExpiryRefetch) {
-      adminExpiryRefetch = true;
-      adminFetchStatus();
-    }
-    return;
-  }
-  var m = Math.floor(left / 60);
-  var s = left % 60;
-  countdown.textContent = 'Bypass active — ' + m + 'm ' + (s < 10 ? '0' : '') + s + 's left';
-  countdown.classList.remove('hidden');
+  if (countdown) { countdown.classList.add('hidden'); countdown.textContent = ''; }
 }
 
 function adminFetchStatus() {
   adminSetStatus('Admin bypass controls are disabled in this build. Authorization remains enforced.', '');
-  adminRenderStatus({active:false});
+  adminRenderStatus({ active: false });
 }
 
 function adminStart() {
+  adminStop();
   adminFetchStatus();
 }
 
@@ -96,27 +67,21 @@ function adminStop() {
 function wireAdmin() {
   var form = document.getElementById('adminForm');
   var lock = document.getElementById('btnAdminLock');
-  if (form && form.dataset.wired !== '1') { form.dataset.wired = '1'; form.addEventListener('submit', function(ev) {
-    ev.preventDefault();
-    adminSetStatus('Admin bypass controls are disabled in this build. Authorization remains enforced.', 'bad');
-    adminWarning('Admin bypass is OFF. Authorization is enforced.');
-    return;
-    var minutes = parseInt((document.getElementById('adminMinutes') || {}).value || '15', 10);
-    if (!minutes || minutes < 1) minutes = 15;
-    var codeInput = document.getElementById('adminCode');
-    var code = ((codeInput || {}).value || '').trim();
-    if (!code) {
-      adminSetStatus('Enter the admin code shown by `Sift admin code`.', 'bad');
+  if (form && form.dataset.wired !== '1') {
+    form.dataset.wired = '1';
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      adminSetStatus('Admin bypass controls are disabled in this build. Authorization remains enforced.', 'bad');
       adminWarning('Admin bypass is OFF. Authorization is enforced.');
-      return;
-    }
-
-  }); }
-
-  if (lock && lock.dataset.wired !== '1') { lock.dataset.wired = '1'; lock.addEventListener('click', function() {
-    adminSetStatus('Admin bypass controls are disabled in this build. Authorization remains enforced.', 'bad');
-    adminWarning('Admin bypass is OFF. Authorization is enforced.');
-  }); }
+    });
+  }
+  if (lock && lock.dataset.wired !== '1') {
+    lock.dataset.wired = '1';
+    lock.addEventListener('click', function () {
+      adminSetStatus('Admin bypass controls are disabled in this build. Authorization remains enforced.', 'bad');
+      adminWarning('Admin bypass is OFF. Authorization is enforced.');
+    });
+  }
 }
 
 /* ---- Boot the shell ---- */

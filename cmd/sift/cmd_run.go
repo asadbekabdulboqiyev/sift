@@ -124,6 +124,25 @@ func authorizeRun(scenario *config.Scenario, o *runOptions) authzOutcome {
 	if scenario != nil && scenario.Profile.Users > o.authzOpts.loadUsers {
 		o.authzOpts.loadUsers = scenario.Profile.Users
 	}
+	// Propagate rate/duration so public-target open-core caps are enforced in CLI gate.
+	dur := o.duration
+	rps := o.rps
+	if o.targetRPS > rps {
+		rps = o.targetRPS
+	}
+	if scenario != nil {
+		if scenario.Profile.Duration > dur {
+			dur = scenario.Profile.Duration
+		}
+		if scenario.Profile.RPS > rps {
+			rps = scenario.Profile.RPS
+		}
+		if scenario.Profile.TargetRPS > rps {
+			rps = scenario.Profile.TargetRPS
+		}
+	}
+	o.authzOpts.durationSeconds = dur
+	o.authzOpts.rps = rps
 	authDecision := enforceAuthz(authz.OpLoadTest, scenarioTargets(scenario), os.Args, o.authzOpts)
 	return authDecision
 }

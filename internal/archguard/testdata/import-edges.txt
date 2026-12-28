@@ -187,6 +187,7 @@ github.com/asadbekabdulboqiyev/sift/internal/evidence -> github.com/asadbekabdul
 github.com/asadbekabdulboqiyev/sift/internal/evidence -> github.com/asadbekabdulboqiyev/sift/internal/honesty
 github.com/asadbekabdulboqiyev/sift/internal/evidence -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/gate -> github.com/asadbekabdulboqiyev/sift/internal/authz
+github.com/asadbekabdulboqiyev/sift/internal/gate -> github.com/asadbekabdulboqiyev/sift/internal/guard
 github.com/asadbekabdulboqiyev/sift/internal/guardproxy -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/hostxray -> github.com/asadbekabdulboqiyev/sift/internal/shared
 github.com/asadbekabdulboqiyev/sift/internal/issuer -> github.com/asadbekabdulboqiyev/sift/internal/attest
@@ -300,6 +301,7 @@ github.com/asadbekabdulboqiyev/sift/internal/subcmd/replaycmd -> github.com/asad
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/replaycmd -> github.com/asadbekabdulboqiyev/sift/internal/version
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/authz
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/cliux
+github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/remediate
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/sarifexport
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/scanner
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/shared

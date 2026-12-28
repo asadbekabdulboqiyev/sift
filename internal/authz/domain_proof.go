@@ -16,7 +16,7 @@ import (
 const (
 	DomainProofPath      = "/.well-known/sift-verify.txt"
 	DomainProofDNSPrefix = "_sift-verify."
-	DomainProofValue     = "sift-authorized=true"
+	DomainProofValue     = "sift-authorized=true" // legacy constant; verification requires host-specific token
 )
 
 // DomainProofToken is the deterministic token a domain owner can publish.
@@ -61,9 +61,14 @@ func VerifyDomainOwnershipProof(ctx context.Context, target string) error {
 }
 
 func checkWellKnown(ctx context.Context, rawTarget, host, token string) error {
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	urls := []string{}
-	// Prefer the exact target origin first (supports httptest/local ports).
+	// Prefer the exact target origin first (supports explicit ports).
 	if u, err := url.Parse(strings.TrimSpace(rawTarget)); err == nil && u.Scheme != "" && u.Host != "" {
 		urls = append(urls, u.Scheme+"://"+u.Host+DomainProofPath)
 	}
@@ -73,7 +78,9 @@ func checkWellKnown(ctx context.Context, rawTarget, host, token string) error {
 	)
 	seen := map[string]bool{}
 	for _, endpoint := range urls {
-		if seen[endpoint] { continue }
+		if seen[endpoint] {
+			continue
+		}
 		seen[endpoint] = true
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 		if err != nil {
@@ -88,8 +95,7 @@ func checkWellKnown(ctx context.Context, rawTarget, host, token string) error {
 		if resp.StatusCode != http.StatusOK {
 			continue
 		}
-		text := strings.ToLower(string(body))
-		if strings.Contains(text, DomainProofValue) || strings.Contains(text, strings.ToLower(token)) || strings.Contains(text, "sift-verify="+strings.ToLower(token)) {
+		if proofBodyMatchesToken(body, token) {
 			return nil
 		}
 	}
@@ -102,14 +108,33 @@ func checkDNSTXT(ctx context.Context, host, token string) error {
 	if err != nil || len(recs) == 0 {
 		return fmt.Errorf("no dns txt proof")
 	}
-	want := strings.ToLower(token)
+	want := strings.ToLower(strings.TrimSpace(token))
 	for _, r := range recs {
 		v := strings.ToLower(strings.TrimSpace(r))
-		if v == DomainProofValue || v == want || v == "sift-verify="+want || strings.Contains(v, want) {
+		if v == want || v == "sift-verify="+want {
 			return nil
 		}
 	}
 	return fmt.Errorf("dns txt mismatch")
+}
+
+func proofBodyMatchesToken(body []byte, token string) bool {
+	want := strings.ToLower(strings.TrimSpace(token))
+	if want == "" {
+		return false
+	}
+	// Accept exact token or exact sift-verify=<token> as the full body or as a single line.
+	text := strings.TrimSpace(strings.ToLower(string(body)))
+	if text == want || text == "sift-verify="+want {
+		return true
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(string(body), "\r\n", "\n"), "\n") {
+		v := strings.ToLower(strings.TrimSpace(line))
+		if v == want || v == "sift-verify="+want {
+			return true
+		}
+	}
+	return false
 }
 
 func DomainProofInstructions(host, token string) string {
@@ -117,11 +142,10 @@ func DomainProofInstructions(host, token string) string {
 		"Target %s is a public external host. Sift requires self-serve domain ownership proof before active testing.\n"+
 			"Add ONE of the following (no founder approval needed):\n"+
 			"1) HTTPS file: https://%s%s\n"+
-			"   Content: %s\n"+
-			"   (or include token: %s)\n"+
+			"   Content (exact): %s\n"+
 			"2) DNS TXT record: %s%s\n"+
-			"   Value: %s\n"+
+			"   Value (exact): %s\n"+
 			"Loopback/private RFC1918 targets and --passive scans are free and do not require proof.",
-		host, host, DomainProofPath, DomainProofValue, token, DomainProofDNSPrefix, host, token,
+		host, host, DomainProofPath, token, DomainProofDNSPrefix, host, token,
 	)
 }

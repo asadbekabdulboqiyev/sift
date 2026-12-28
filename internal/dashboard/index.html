@@ -696,7 +696,7 @@
       <div class="field" id="runDomainProofField">
         <label class="field-label">Domain Verification Status</label>
         <div id="runDomainProofStatus" class="proof-badge proof-badge--local">Local/private targets: no proof required</div>
-        <span class="field-hint">Public active targets require <code>https://&lt;host&gt;/.well-known/sift-verify.txt</code> with <code>sift-authorized=true</code> (or DNS TXT <code>_sift-verify.&lt;domain&gt;</code>). Passive scans are free.</span>
+        <span class="field-hint">Public active targets require self-serve domain proof: <code>https://&lt;host&gt;/.well-known/sift-verify.txt</code> containing the exact host-specific token (or DNS TXT <code>_sift-verify.&lt;domain&gt;</code> with that token). Passive scans are free.</span>
       </div>
       <div class="field field-num">
         <label class="field-label" for="inpDuration">Duration</label>

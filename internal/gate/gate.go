@@ -206,8 +206,9 @@ func Evaluate(op authz.Operation, targets []string, c Config) (Outcome, error) {
 
 		var d authz.Decision
 		isLocalFree := tgt.Class() == authz.ClassLoopback || tgt.Class() == authz.ClassPrivate
-		// Hard open-core safety caps for load tests.
-		if op == authz.OpLoadTest {
+		// Hard open-core safety caps for public external load tests.
+		// Loopback/private RFC1918 targets remain unrestricted for local benchmarking.
+		if op == authz.OpLoadTest && !isLocalFree {
 			if c.LoadUsers > guard.PublicMaxUsers() {
 				d = authz.Decision{Class: tgt.Class(), Reason: fmt.Sprintf("Sift open-core cap: max_users <= %d for public targets.", guard.PublicMaxUsers())}
 			} else if c.RPS > guard.PublicMaxRPS() {

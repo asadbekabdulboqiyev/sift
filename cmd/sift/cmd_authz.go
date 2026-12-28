@@ -23,14 +23,16 @@ const authzDeniedExitCode = gate.DeniedExitCode
 
 // gateOptions is the CLI surface of the authorization layer.
 type gateOptions struct {
-	policyPath   string
-	auditPath    string
-	webhook      string
-	allowPrivate bool
-	authorized   string
-	ticket       string
-	airGapped    bool
-	loadUsers    int
+	policyPath      string
+	auditPath       string
+	webhook         string
+	allowPrivate    bool
+	authorized      string
+	ticket          string
+	airGapped       bool
+	loadUsers       int
+	rps             int
+	durationSeconds int
 }
 
 // gateConfig projects this CLI's option struct onto the shared gate config.
@@ -40,13 +42,15 @@ func (g gateOptions) gateConfig() gate.Config {
 		ticket = strings.TrimSpace(os.Getenv("SIFT_TICKET"))
 	}
 	return gate.Config{
-		PolicyPath:   g.policyPath,
-		AuditPath:    g.auditPath,
-		Webhook:      g.webhook,
-		AllowPrivate: g.allowPrivate,
-		Authorized:   g.authorized,
-		Ticket:       ticket,
-		LoadUsers:    g.loadUsers,
+		PolicyPath:      g.policyPath,
+		AuditPath:       g.auditPath,
+		Webhook:         g.webhook,
+		AllowPrivate:    g.allowPrivate,
+		Authorized:      g.authorized,
+		Ticket:          ticket,
+		LoadUsers:       g.loadUsers,
+		RPS:             g.rps,
+		DurationSeconds: g.durationSeconds,
 	}
 }
 
