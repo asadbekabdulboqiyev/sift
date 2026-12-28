@@ -32,11 +32,10 @@ const (
 	// instead of extrapolated from a single operating point.
 	ProfileStep = "step"
 
-	// Default caps (safety for open-core/public APIs). AEGIS-CORE enterprise
-	// binary may lift these via DisableLimits().
-	DefaultMaxUsers           = 100_000
-	DefaultMaxRPS             = 1_000_000
-	DefaultMaxDurationSeconds = 7 * 24 * 60 * 60 // 7 days
+	// Safety caps for scenario normalization.
+	MaxUsers           = 100_000
+	MaxRPS             = 1_000_000
+	MaxDurationSeconds = 7 * 24 * 60 * 60 // 7 days
 	// MaxTimeoutSeconds caps per-request/per-step timeouts accepted by Normalize and public APIs.
 	MaxTimeoutSeconds = 5 * 60 // 5 minutes
 
@@ -45,23 +44,6 @@ const (
 	// reported without ever materializing the whole file.
 	maxScenarioFileBytes = 8 << 20 // 8 MiB
 )
-
-var (
-	// MaxUsers caps virtual users accepted by Normalize and public APIs.
-	MaxUsers = DefaultMaxUsers
-	// MaxRPS caps RPS/target-rps values accepted by Normalize and public APIs.
-	MaxRPS = DefaultMaxRPS
-	// MaxDurationSeconds caps test durations accepted by Normalize and public APIs.
-	MaxDurationSeconds = DefaultMaxDurationSeconds
-)
-
-// DisableLimits removes open-core throughput/duration caps for enterprise
-// AEGIS-CORE deployments. Explicit authorization checks remain mandatory.
-func DisableLimits() {
-	MaxUsers = 100_000_000
-	MaxRPS = 100_000_000
-	MaxDurationSeconds = 365 * 24 * 60 * 60 // 1 year
-}
 
 // Profile is the load-shape configuration of a scenario: user count,
 // duration, pacing and protocol options.

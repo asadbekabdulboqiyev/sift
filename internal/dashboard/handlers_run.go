@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/asadbekabdulboqiyev/sift/internal/guard"
 	"net/http"
 	"net/url"
 	"strings"
@@ -78,10 +79,10 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "users, duration_seconds, and rate_limit must be non-negative"})
 		return
 	}
-	if runCfg.Users > 50 || runCfg.DurationSeconds > 60 || runCfg.RateLimit > 100 || runCfg.RPS > 100 {
+	if runCfg.Users > guard.PublicMaxUsers() || runCfg.DurationSeconds > guard.PublicMaxDurationSeconds() || runCfg.RateLimit > guard.PublicMaxRPS() || runCfg.RPS > guard.PublicMaxRPS() {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "Sift open-core cap: max_users <= 50, max_rps <= 100, max_duration <= 60s. Need higher throughput (AF_XDP scale), stateful BOLA/Race, Browser PoCs, RBAC, or 6-section CISO PDFs? Use AEGIS-CORE Enterprise."})
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": fmt.Sprintf("Sift open-core cap: max_users <= %d, max_rps <= %d, max_duration <= %ds for public targets.", guard.PublicMaxUsers(), guard.PublicMaxRPS(), guard.PublicMaxDurationSeconds())})
 		return
 	}
 	// The browser is not a back door around the CLI's authorization layer.

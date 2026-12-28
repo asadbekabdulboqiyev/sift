@@ -13,6 +13,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"github.com/asadbekabdulboqiyev/sift/internal/guard"
 	"io"
 	"net"
 	"os"
@@ -207,12 +208,12 @@ func Evaluate(op authz.Operation, targets []string, c Config) (Outcome, error) {
 		isLocalFree := tgt.Class() == authz.ClassLoopback || tgt.Class() == authz.ClassPrivate
 		// Hard open-core safety caps for load tests.
 		if op == authz.OpLoadTest {
-			if c.LoadUsers > 50 {
-				d = authz.Decision{Class: tgt.Class(), Reason: "Sift open-core cap: max_users <= 50. Need higher throughput (AF_XDP scale), stateful BOLA/Race, Browser PoCs, RBAC, or 6-section CISO PDFs? Use AEGIS-CORE Enterprise."}
-			} else if c.RPS > 100 {
-				d = authz.Decision{Class: tgt.Class(), Reason: "Sift open-core cap: max_rps <= 100. Need higher throughput (AF_XDP scale), stateful BOLA/Race, Browser PoCs, RBAC, or 6-section CISO PDFs? Use AEGIS-CORE Enterprise."}
-			} else if c.DurationSeconds > 60 {
-				d = authz.Decision{Class: tgt.Class(), Reason: "Sift open-core cap: max_duration <= 60s. Need higher throughput (AF_XDP scale), stateful BOLA/Race, Browser PoCs, RBAC, or 6-section CISO PDFs? Use AEGIS-CORE Enterprise."}
+			if c.LoadUsers > guard.PublicMaxUsers() {
+				d = authz.Decision{Class: tgt.Class(), Reason: fmt.Sprintf("Sift open-core cap: max_users <= %d for public targets.", guard.PublicMaxUsers())}
+			} else if c.RPS > guard.PublicMaxRPS() {
+				d = authz.Decision{Class: tgt.Class(), Reason: fmt.Sprintf("Sift open-core cap: max_rps <= %d for public targets.", guard.PublicMaxRPS())}
+			} else if c.DurationSeconds > guard.PublicMaxDurationSeconds() {
+				d = authz.Decision{Class: tgt.Class(), Reason: fmt.Sprintf("Sift open-core cap: max_duration <= %ds for public targets.", guard.PublicMaxDurationSeconds())}
 			}
 		}
 
