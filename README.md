@@ -96,6 +96,16 @@ sift run -c examples/presets/auth-jwt-hardening.yaml
 sift run -c examples/presets/fintech-idempotency.yaml
 ```
 
+## Local Dashboard (UI)
+
+```bash
+sift ui          # open local CISO console
+sift dashboard   # start dashboard server
+sift serve       # alias for dashboard
+```
+
+Runs locally on `127.0.0.1` and provides live run/scan monitoring, findings with remediation snippets, and certificate verification/inspection.
+
 ## GitHub Actions (SARIF)
 
 ```yaml
