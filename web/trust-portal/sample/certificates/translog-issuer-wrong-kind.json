@@ -1,0 +1,45 @@
+{
+  "statement": {
+    "version": "sift-issuer/v2",
+    "issuer": "Sift Demo Issuer",
+    "sequence": 0,
+    "keys": [
+      {
+        "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+        "status": "active",
+        "not_before": "2026-01-01T00:00:00Z",
+        "not_after": "2027-01-01T00:00:00Z"
+      },
+      {
+        "key": "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
+        "status": "superseded",
+        "not_before": "2025-01-01T00:00:00Z"
+      },
+      {
+        "key": "c6822637c7d310ec57627be00ba259d253749f4aaf644470cffbe53a35f73242",
+        "status": "compromised"
+      }
+    ],
+    "issued_at": "2026-05-01T00:00:00Z",
+    "signer_key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+    "signature": "6ea5d1b601801acc69bd71e21629e90fb1e244e64b9534b3e46c967722d80913e780c3106c165ae62622513d00b07f58bff3b4cf50bb544e4bed76e28af0500c"
+  },
+  "bundle": {
+    "version": "sift-translog-bundle/v1",
+    "anchor": {
+      "kind": "artifact",
+      "id": "Sift Demo Issuer",
+      "sha256": "d3e6b341cf1faebcc88717326cc1ef8dbb2d9b2e54d5df73dcc218a524493e79",
+      "time": "2026-12-14T11:18:09.229899Z"
+    },
+    "leaf_index": 0,
+    "audit_path": null,
+    "tree_head": {
+      "tree_size": 1,
+      "root_hash": "e6b749605f82ff58132b59d388d2bfaba401f917275f044a6a3b21699eee04c5",
+      "timestamp": "2026-12-14T11:18:09.233497Z",
+      "public_key": "9cfc5ea5f5ca5ccdc70ee598c9da1db998f17a1315d2a71a33b4bf3b951a971d",
+      "signature": "8c668b1aee2061c4c69833383039aac2a4cec72cc03d4fe7c29998d956a3fdd526a41b9b2bda16acc4d399abb3872f91f319525d42d3b2ae47191bd09821d701"
+    }
+  }
+}

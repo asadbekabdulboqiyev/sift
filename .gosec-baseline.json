@@ -1,0 +1,5 @@
+{
+  "policy": "Ratchet, not a report: a gosec error-level finding outside the G204/G304 allowlist fails the build unless it matches an entry below by (ruleId, file, normalised source line). These entries are frozen debt, not accepted risk - fix them when you touch the code, and do not add to them. Line numbers are deliberately not stored (they move); the occurrence count is, so an extra copy of a known line is still a new finding. Refresh after a reviewed change with: scripts/gosec-ratchet.sh --update gosec.sarif",
+  "generated_by": "scripts/gosec-ratchet.sh --update",
+  "findings": []
+}

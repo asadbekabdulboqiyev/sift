@@ -1,0 +1,70 @@
+# auth-jwt-hardening.yaml
+# Auth/session hardening baseline: login flow + protected endpoint access.
+# Validates latency/error budgets under authenticated traffic.
+#
+# Run:
+#   sift run -c examples/presets/auth-jwt-hardening.yaml
+# Security checks (authorized targets only):
+#   sift scan -target 127.0.0.1:8080
+#   sift pentest --target http://127.0.0.1:8080
+
+name: auth-jwt-hardening
+base_url: http://127.0.0.1:8080
+
+variables:
+  username: demo
+  password: demo
+
+load_profile:
+  type: linear-ramp
+  users: 30
+  duration: 45
+  ramp_up: 15
+  timeout: 5
+
+steps:
+  - name: login
+    type: http
+    method: POST
+    url: /api/login
+    headers:
+      Content-Type: application/json
+      Accept: application/json
+    body: '{"username":"{{username}}","password":"{{password}}"}'
+    extract:
+      - name: token
+        from: json
+        path: token
+    assertions:
+      - type: status
+        value: "200"
+    timeout: 5
+
+  - name: profile-authorized
+    type: http
+    method: GET
+    url: /api/profile
+    headers:
+      Authorization: Bearer {{token}}
+      Accept: application/json
+    assertions:
+      - type: status
+        value: "200"
+    timeout: 5
+
+  - name: profile-missing-token
+    type: http
+    method: GET
+    url: /api/profile
+    headers:
+      Accept: application/json
+    assertions:
+      - type: status
+        value: "401"
+    timeout: 5
+
+sla:
+  max_p99_ms: 400
+  max_avg_ms: 150
+  max_error_rate_pct: 1
+  min_rps: 5

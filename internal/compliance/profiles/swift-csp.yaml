@@ -1,0 +1,27 @@
+# SWIFT Customer Security Programme - Customer Security Controls Framework
+# (CSCF). Only controls a Sift audit can evidence are mapped; architecture and
+# organisational controls stay NOT_TESTED.
+id: swift-csp
+name: SWIFT CSP CSCF
+controls:
+  - id: "1.1"
+    title: SWIFT-related infrastructure segregated from the rest of the network
+  - id: "1.2A"
+    title: Restriction of internet access to the SWIFT infrastructure
+  - id: "2.4A"
+    title: Back-office data flow security (encryption in transit)
+    cwes: ["295", "319", "326", "327"]
+  - id: "2.7A"
+    title: Latest security updates applied to in-scope systems
+    stages: ["bas"]
+  - id: "2.8A"
+    title: All accounts restricted to trusted signers
+  - id: "4.1"
+    title: Passwords kept secret and strong
+    cwes: ["521", "614", "1004"]
+    prefixes: ["SURFACE-COOKIE-"]
+  - id: "4.2"
+    title: Multi-factor authentication for interactive access
+  - id: "7.3A"
+    title: Penetration testing of the SWIFT environment
+    stages: ["bas", "bola", "graphql", "dlp"]

@@ -1,0 +1,33 @@
+# ISO/IEC 27001:2022 Annex A technical controls. Only the technical controls
+# a Sift audit can evidence are mapped; the rest of the management system is
+# out of scope of a scanner.
+id: iso27001
+name: ISO/IEC 27001:2022
+controls:
+  - id: "A.5.15"
+    title: Access control
+    cwes: ["269", "284", "639"]
+    prefixes: ["BOLA-"]
+    stages: ["bola"]
+  - id: "A.8.5"
+    title: Secure authentication
+    cwes: ["287", "306", "521", "614", "1004"]
+    prefixes: ["SURFACE-COOKIE-"]
+  - id: "A.8.8"
+    title: Management of technical vulnerabilities
+    stages: ["bas"]
+  - id: "A.8.9"
+    title: Configuration management
+    prefixes: ["SURFACE-COOKIE-"]
+    stages: ["dlp"]
+  - id: "A.8.24"
+    title: Use of cryptography
+    cwes: ["295", "319", "326", "327"]
+  - id: "A.8.26"
+    title: Application security requirements
+    cwes: ["74", "79", "89", "94", "502", "611"]
+    prefixes: ["GQL-", "WS-"]
+    stages: ["graphql"]
+  - id: "A.8.29"
+    title: Security testing in development and acceptance
+    stages: ["bas", "bola", "graphql", "dlp", "load"]

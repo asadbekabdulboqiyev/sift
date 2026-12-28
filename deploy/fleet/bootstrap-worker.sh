@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+#
+# bootstrap-worker.sh — install + enable a Sift worker on ONE fresh
+# Linux host (Ubuntu/Debian). Idempotent: safe to re-run.
+#
+# Run THIS script ON THE SERVER (as root or via sudo). The companion
+# scripts/deploy-fleet.sh runs it over SSH for a whole fleet at once.
+#
+# Usage (as root):
+#   ./bootstrap-worker.sh Sift-worker-v0.14.0-linux-amd64.tar.gz [HOST_ID]
+#
+# Configuration comes from the environment (defaults in brackets):
+#   SS_ID          worker id                [auto]
+#   SS_LISTEN      gRPC listen address      [0.0.0.0:50061]
+#   SS_ADVERTISE   address announced to master (defaults to SS_LISTEN)
+#   SS_MASTER      master to self-register with (empty => static fleet)
+#   SS_TOKEN       shared control-plane token ("" disables auth)
+#   SS_TOKEN_STDIN set to 1 to read SS_TOKEN from stdin (deploy-fleet.sh does
+#                  this so the secret never enters the remote argv)
+#   SS_MAX_USERS   max virtual users        [200000]
+#   SS_MAX_RUNS    max concurrent runs      [4]
+#
+# It adds an unprivileged `Sift` system user, installs the binary to
+# /usr/local/bin, writes /etc/Sift/worker.env and starts the systemd
+# unit. Firewall note: the worker's gRPC port (default 50061) must be reachable
+# from the master; adjust ufw/cloud security groups accordingly.
+
+set -euo pipefail
+
+# Logging helpers — use common.sh when present (deploy-fleet uploads it next
+# to this file), otherwise fall back to the repo copy or plain echo.
+if [[ -f "$(dirname "$0")/common.sh" ]]; then
+  # shellcheck disable=SC1091 # path is resolved at runtime, next to this script
+  source "$(dirname "$0")/common.sh"
+elif [[ -f /opt/Sift/common.sh ]]; then
+  # shellcheck disable=SC1091 # deployed layout: /opt/Sift/common.sh
+  source /opt/Sift/common.sh
+else
+  log_step() { echo "==> $*"; }
+  log_ok()   { echo "    OK: $*"; }
+  log_warn() { echo "    warning: $*"; }
+  log_err()  { echo "    error: $*" >&2; }
+fi
+
+if [[ $# -lt 1 ]]; then
+  echo "usage: $0 <worker.tar.gz> [HOST_ID]" >&2
+  exit 2
+fi
+
+# deploy-fleet.sh pipes the token on stdin; never put it on the remote
+# argv (`ps` on the host would expose it). Opt-in flag keeps manual runs
+# from blocking on read.
+if [[ "${SS_TOKEN_STDIN:-0}" == "1" ]]; then
+  IFS= read -r SS_TOKEN || true
+  export SS_TOKEN
+fi
+
+TARBALL="$1"
+HOST_ID="${2:-}"
+SS_LISTEN="${SS_LISTEN:-0.0.0.0:50061}"
+SS_ADVERTISE="${SS_ADVERTISE:-$SS_LISTEN}"
+SS_MAX_USERS="${SS_MAX_USERS:-200000}"
+SS_MAX_RUNS="${SS_MAX_RUNS:-4}"
+
+if [[ ! -f "$TARBALL" ]]; then
+  echo "error: tarball not found: $TARBALL" >&2
+  exit 1
+fi
+
+log_step "bootstrapping worker on $(hostname)"
+
+# 1. System user (idempotent)
+if ! id -u Sift >/dev/null 2>&1; then
+  groupadd --system Sift
+  useradd --system --gid Sift --no-create-home --shell /usr/sbin/nologin Sift
+  log_ok "created system user/group: Sift"
+fi
+
+# 2. Binary
+WORK_DIR="$(mktemp -d)"
+trap 'rm -rf "$WORK_DIR"' EXIT
+tar -xzf "$TARBALL" -C "$WORK_DIR"
+BIN_SRC="$(find "$WORK_DIR" -name Sift-worker -type f | head -n1)"
+install -m 0755 "$BIN_SRC" /usr/local/bin/Sift-worker
+log_ok "installed /usr/local/bin/Sift-worker"
+
+# 3. worker.env — SS_ID wins, then the HOST_ID argument, then hostname default.
+SS_ID="${SS_ID:-${HOST_ID:-worker-$(hostname -s)}}"
+mkdir -p /etc/Sift
+ARGS="-listen ${SS_LISTEN} -id ${SS_ID} -max-users ${SS_MAX_USERS} -max-runs ${SS_MAX_RUNS}"
+if [[ -n "$SS_ADVERTISE" && "$SS_ADVERTISE" != "$SS_LISTEN" ]]; then
+  ARGS="${ARGS} -advertise ${SS_ADVERTISE}"
+fi
+if [[ -n "$SS_MASTER" ]]; then
+  ARGS="${ARGS} -master ${SS_MASTER}"
+fi
+# Keep the token OUT of WORKER_ARGS: systemd expands that variable into
+# ExecStart, which would put the secret in the worker's argv and expose it via
+# `ps`. cmd/sift-worker now falls back to SIFT_WORKER_TOKEN when -token is
+# omitted, and the unit already loads this file via EnvironmentFile, so a
+# plain KEY=value line is enough. An explicit -token still wins over the env.
+{
+  printf 'WORKER_ARGS=%s\n' "$ARGS"
+  if [[ -n "${SS_TOKEN:-}" ]]; then
+    printf 'SIFT_WORKER_TOKEN=%s\n' "$SS_TOKEN"
+  fi
+} > /etc/Sift/worker.env
+chmod 600 /etc/Sift/worker.env
+chown root:Sift /etc/Sift/worker.env
+log_ok "wrote /etc/Sift/worker.env"
+
+# 4. systemd unit (installed next to the binary by the packaging scripts, or
+#    fall back to the repo copy if present)
+UNIT=/etc/systemd/system/Sift-worker.service
+if [[ ! -f "$UNIT" ]]; then
+  # The shipped unit is sift-worker.service; the uppercase spelling is the
+  # legacy name and is matched for tarballs built before v0.16.6.
+  LOCAL_UNIT="$(find "$WORK_DIR" -type f \( -name 'sift-worker.service' -o -name 'Sift-worker.service' \) | head -n1)"
+  if [[ -n "$LOCAL_UNIT" ]]; then
+    install -m 0644 "$LOCAL_UNIT" "$UNIT"
+  else
+    echo "error: no systemd unit found in tarball" >&2
+    exit 1
+  fi
+fi
+
+systemctl daemon-reload
+# Idempotent start: never create a duplicate unit (guarded by the ! -f check
+# above) and skip the restart when the worker is already running — re-running
+# the bootstrap then just refreshes the env file and config. Force a restart
+# with SS_FORCE=1.
+if systemctl is-active --quiet Sift-worker.service 2>/dev/null && [[ "${SS_FORCE:-0}" != "1" ]]; then
+  log_ok "Sift-worker.service already active — leaving it running (SS_FORCE=1 to restart)"
+else
+  systemctl enable --now Sift-worker.service
+  systemctl restart Sift-worker.service
+  log_ok "enabled + started Sift-worker.service"
+fi
+
+echo
+echo; log_ok "done. worker status:"
+systemctl --no-pager --lines=5 status Sift-worker.service || true
+echo
+echo "advertised as: ${SS_ADVERTISE}"
+[[ -n "$SS_MASTER" ]] && echo "self-registers with master: ${SS_MASTER}"
+echo "open firewall for inbound TCP to: ${SS_LISTEN}"

@@ -1,0 +1,46 @@
+{
+  "format": "ss-cert/v7",
+  "created_at": "2026-12-21T00:00:00Z",
+  "issuer": "Sift assessment",
+  "root": "4d33f6f9a3b72d5538ac832d8d0bb7181cff40adfed0ec92419e1aa92ff4cf65",
+  "grade": "A",
+  "leaf_count": 6,
+  "disclosed": [
+    {
+      "name": "grade",
+      "value": "A",
+      "index": 3,
+      "salt": "300706f828801380147c5876f71aecef8dbd57433b4c8c546dddf87bdd9e40ab",
+      "proof": [
+        "05745f79eba5cb1a0e16c62c665dc8024ea932830f2685e5480a529c76ca7515",
+        "a977917a953dadfc6eefe56206cbccfd99e7282a1e4af8cb06e50fb03162b5d0",
+        "7bbcb9f7d9a885063039ed42babb4806dbef51f27149948345407d57f9483d36"
+      ]
+    },
+    {
+      "name": "sla:max_safe_rps",
+      "value": "450",
+      "index": 4,
+      "salt": "f28526f458b13b4dbb874d87adba6436314f8621552b9537e86080133ef403f2",
+      "proof": [
+        "2aefda1eefb4637c45e3dec94bb6ac86396353ecb61ed3b01668948ecbbf9c7a",
+        "d16f10c08f4a89556ecfbf28357c8c4637d2e20815c7de5c36a3ac62236d9e05",
+        "58fc0189fdc6679ee8dfae3f9d711be7425072f936f0fcfb3f7b438a8e23f6fe"
+      ]
+    },
+    {
+      "name": "sla:p99_ms",
+      "value": "184",
+      "index": 5,
+      "salt": "697409a71dff70337c1a33455a25bd3ef51acad46810cb991d97a1408d7e4376",
+      "proof": [
+        "8a2ef249b53e2aba82a30bf0caffea266335afe38b759246446872279313c3c4",
+        "d16f10c08f4a89556ecfbf28357c8c4637d2e20815c7de5c36a3ac62236d9e05",
+        "58fc0189fdc6679ee8dfae3f9d711be7425072f936f0fcfb3f7b438a8e23f6fe"
+      ]
+    }
+  ],
+  "key_id": "e37656dd2c13d69aa01c6d5e54c6b55caee457c8f0347c124fde678600c4fbf6",
+  "public_key": "e37656dd2c13d69aa01c6d5e54c6b55caee457c8f0347c124fde678600c4fbf6",
+  "signature": "adeea1aca4fcbbf140d55b4cd59d016c83f9d177a3f4c34c673568258a93ff0d6858fcdb42bd5b71253b87db5975617da1d8d83db87ff0e52bf131d4da215408"
+}

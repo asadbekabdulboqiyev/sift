@@ -1,0 +1,2112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090D16" id="metaThemeColor">
+<meta name="color-scheme" content="dark light" id="metaColorScheme">
+<title>Sift Dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23090D16'/%3E%3Ctext x='16' y='22' font-size='17' font-family='monospace' font-weight='700' text-anchor='middle' fill='%23E2E8F0'%3ES%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<div class="toast-container" id="toasts" aria-live="polite"></div>
+
+<div class="app" id="app">
+  <aside class="sidebar" id="sidebar" aria-label="Dashboard sections">
+    <div class="rail-head">
+      <div class="rail-brand" id="brandLogo" title="Click five times to reveal the admin area">
+        <svg class="rail-shield" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 20 5.8v6.1c0 4.8-3.4 8.4-8 10.1-4.6-1.7-8-5.3-8-10.1V5.8z"/><path d="M8.7 11.9l2.4 2.4 4.4-4.6"/></svg>
+        <span class="rail-wordmark">SIFT</span>
+        <span class="rail-version">v<span id="sbVersion">—</span></span>
+      </div>
+      <button class="rail-toggle" id="railToggle" type="button" aria-label="Collapse navigation" aria-pressed="false" title="Collapse navigation">
+        <svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>
+      </button>
+    </div>
+    <nav class="sb-nav">
+      <div class="nav-group">
+        <span class="nav-group-label">Command</span>
+        <button class="sb-link active" type="button" data-view="viewOverview">
+          <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></svg><span class="sb-label">Executive Overview</span>
+        </button>
+      </div>
+      <div class="nav-group">
+        <span class="nav-group-label">Operations</span>
+        <button class="sb-link" type="button" data-view="viewSecurity">
+          <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5 13.5 3.6v4.1c0 3.2-2.3 5.6-5.5 6.8-3.2-1.2-5.5-3.6-5.5-6.8V3.6z"/><path d="M5.6 8 7.3 9.7 10.6 6.4"/></svg><span class="sb-label">Banking Scanners</span>
+        </button>
+      </div>
+      <div class="nav-group">
+        <span class="nav-group-label">Trust &amp; Compliance</span>
+        <button class="sb-link" type="button" data-view="viewCertificate">
+          <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="6" r="3.8"/><path d="M5.6 9.2 4.2 14.3l3.8-2 3.8 2-1.4-5.1"/></svg><span class="sb-label">Certificates &amp; Trust</span>
+        </button>
+        <button class="sb-link" type="button" data-view="viewInsights">
+          <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v12M4 4.5h8"/><path d="M5 4.5 2.4 9h5.2zM11 4.5 8.4 9h5.2z"/></svg><span class="sb-label">Governance &amp; Insights</span>
+        </button>
+      </div>
+      <div class="nav-group">
+        <span class="nav-group-label">System</span>
+        <button class="sb-link" type="button" data-view="viewHistory">
+          <svg class="sb-ico" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5h6.5L13 6v7.5H3z"/><path d="M9.5 2.5V6H13"/><path d="M5.5 9h5M5.5 11.3h5"/></svg><span class="sb-label">Runs &amp; Reports</span>
+        </button>
+      </div>
+    </nav>
+    <div class="sb-foot" id="sidebar-footer">
+      <span class="conn-label" id="connLabel"><span class="conn-dot connected" id="connDot"></span>Connected</span>
+      <a class="sb-foot-link" href="https://github.com/asadbekabdulboqiyev/sift" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </div>
+  </aside>
+
+  <div class="shell">
+  <div class="header cmdbar">
+    <div class="cmdbar-left">
+      <button type="button" class="role-trigger" id="roleTrigger" aria-haspopup="dialog" aria-controls="rolePicker" title="Switch workspace role (Alt+M)">
+        <span class="role-trigger-seal" id="roleTriggerSeal" aria-hidden="true">I</span>
+        <span class="role-trigger-label" id="roleTriggerLabel">Institution</span>
+        <span class="role-trigger-hint" aria-hidden="true">Alt+M</span>
+      </button>
+      <span class="ws-badge" title="Workspace"><span class="ws-badge-k">WS</span><span class="ws-badge-v" id="postureWorkspace">—</span></span>
+      <span class="badge badge-idle" id="statusBadge" role="status" aria-live="polite">idle</span>
+    </div>
+    <div class="cmdbar-center" role="status" aria-live="polite" aria-label="Executive security posture">
+      <span class="posture-pill" id="posturePillPosture"><span class="posture-k">AIR-GAP</span><span class="posture-v" id="posturePosture">—</span></span>
+      <span class="cmd-div" aria-hidden="true"></span>
+      <span class="posture-pill" id="posturePillCrypto"><span class="posture-k">CRYPTO</span><span class="posture-v" id="postureCrypto">—</span></span>
+      <span class="cmd-div" aria-hidden="true"></span>
+      <span class="posture-pill" id="posturePillSigner"><span class="posture-k">SIGNER</span><span class="posture-v" id="postureSigner">—</span></span>
+      <span class="cmd-div" aria-hidden="true"></span>
+      <span class="cmd-div" aria-hidden="true"></span>
+      <span class="posture-pill" id="posturePillCircuit"><span class="posture-k">CIRCUIT</span><span class="posture-v" id="postureCircuit">—</span></span>
+    </div>
+    <div class="cmdbar-right">
+      <button class="theme-seg" id="btnThemeToggle" type="button" aria-pressed="false" aria-label="Switch to light theme" title="Switch theme">
+        <span class="theme-seg-opt theme-seg-dark">Dark</span>
+        <span class="theme-seg-opt theme-seg-light">Light</span>
+        <span class="sr-only theme-toggle-label" id="themeToggleLabel">Light</span>
+      </button>
+      <button class="btn btn-sm emergency-stop" id="btnEmergencyStop" type="button"
+        title="Latch the circuit breaker: every new outbound dial is refused until an operator resets it"
+        aria-label="Emergency stop: halt all outbound traffic">EMERGENCY STOP</button>
+    </div>
+  </div>
+
+  <a class="skip-link" href="#main">Skip to content</a>
+  <main class="main" id="main" tabindex="-1">
+  <section class="view" id="viewOverview" aria-label="Overview">
+
+  <!-- Institutional CISO Overview: the banking posture leads the home view.
+       The mode selector lives in the top command bar; .bank-only blocks hide
+       in Standalone. Every panel is fed by a real endpoint. -->
+  <section class="bank-cmd" id="bankCommandCenter" aria-labelledby="bankCmdTitle">
+    <div class="bank-cmd-head">
+      <div class="bank-cmd-title">
+        <p class="page-kicker">Institutional banking posture</p>
+        <h1 class="page-title" id="bankCmdTitle">Institutional CISO Overview</h1>
+      </div>
+      <span class="bank-posture-tag" id="bankPostureTag">ss-cert/v6 &middot; PKCS#7</span>
+    </div>
+
+    <div class="bank-kpis bank-only">
+      <div class="bank-kpi">
+        <div class="bank-kpi-k">Assurance grade</div>
+        <div class="bank-kpi-v" id="kpiAssurance">&mdash;</div>
+        <div class="bank-kpi-s" id="kpiAssuranceSub">ss-cert/v6 &middot; PKCS#7 + X.509 active</div>
+      </div>
+      <div class="bank-kpi">
+        <div class="bank-kpi-k">Verification suite</div>
+        <div class="bank-kpi-v bank-kpi-engines">BAS &middot; BOLA &middot; Race-Spend &middot; ISO-8583</div>
+        <div class="bank-kpi-s">Adversary, authorization, race and payment engines</div>
+      </div>
+      <div class="bank-kpi">
+        <div class="bank-kpi-k">Inline gateway &amp; circuit</div>
+        <div class="bank-kpi-v bank-kpi-inline"><span>Sift Shield</span><span class="bank-pill ok" id="kpiGuard">CLOSED</span><span class="bank-pill" id="kpiShieldMode">INLINE</span></div>
+        <div class="bank-kpi-s" id="kpiGuardSub">38ms auto-abort &middot; air-gap guarded dials</div>
+      </div>
+      <div class="bank-kpi">
+        <div class="bank-kpi-k">Governance &amp; compliance</div>
+        <div class="bank-kpi-v" id="kpiGovernance">Single-Operator</div>
+        <div class="bank-kpi-s" id="kpiGovernanceSub">Air-gap &middot; O&rsquo;RQ-547</div>
+      </div>
+    </div>
+
+    <div class="bank-launch bank-only">
+      <div class="preset-chips" id="bankPresets" role="group" aria-label="Quick-fill assessment presets">
+        <button type="button" class="preset-chip" data-preset="gql-dlp" aria-pressed="false">Mobile Banking GraphQL+DLP</button>
+        <button type="button" class="preset-chip" data-preset="race-fapi" aria-pressed="false">Payment Gateway Race+FAPI</button>
+        <button type="button" class="preset-chip" data-preset="full360" aria-pressed="false">Full 360&deg; Sovereign Audit</button>
+      </div>
+      <div class="bank-launch-row">
+        <label class="sr-only" for="bankTarget">Target endpoint URL</label>
+        <input id="bankTarget" class="form-input bank-target" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://bank.example">
+        <div class="bank-profiles" role="group" aria-label="Assessment profile">
+          <button type="button" class="bank-profile" data-profile="full360" aria-pressed="false">Full 360&deg; Assurance</button>
+          <button type="button" class="bank-profile active" data-profile="bas" aria-pressed="true">Read-Only BAS Verification</button>
+          <button type="button" class="bank-profile" data-profile="pentest" aria-pressed="false">Banking API &amp; Race Audit</button>
+        </div>
+        <button type="button" class="btn btn-start bank-launch-btn" id="bankLaunchBtn">Start Assessment</button>
+      </div>
+      <div class="bank-launch-meta">
+        <label class="bank-ticket" for="bankTicket">Authorization ticket
+          <input id="bankTicket" class="form-input" type="text" placeholder="TICKET-1" autocomplete="off">
+        </label>
+        <span id="bankLaunchNote" class="bank-launch-note">Every request passes the authorization gate and the dial guard.</span>
+      </div>
+    </div>
+
+    <div class="bank-ops bank-only">
+      <section class="card bank-op bank-audit" aria-labelledby="bankAuditTitle">
+        <div class="bank-audit-head">
+          <div class="card-title" id="bankAuditTitle">Audit stream</div>
+          <span class="bank-audit-live" id="bankAuditCount">live</span>
+        </div>
+        <div class="bank-audit-scroll">
+          <table class="bank-audit">
+            <thead>
+              <tr><th scope="col">Time</th><th scope="col">Source</th><th scope="col">Event</th><th scope="col">Status</th></tr>
+            </thead>
+            <tbody id="bankAuditBody"></tbody>
+          </table>
+        </div>
+        <div class="bank-op-foot" id="bankAuditFoot">Waiting for the first event.</div>
+      </section>
+      <aside class="bank-side">
+        <section class="card bank-op" aria-labelledby="bankCertTitle">
+          <div class="card-title" id="bankCertTitle">Certificate controls</div>
+          <div class="bank-cert-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="bankIssueCert">Generate ss-cert/v6 PDF</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="bankBundleCert">Download Evidence Bundle (.zip)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="bankVerifyCert">Verify Certificate</button>
+          </div>
+          <div class="bank-op-foot" id="bankCertStatus">Run an assessment to have something to certify.</div>
+        </section>
+        <section class="card bank-op" aria-labelledby="bankCircuitTitle">
+          <div class="card-title" id="bankCircuitTitle">Circuit breaker</div>
+          <div class="bank-meter" id="bankErrMeter" role="progressbar" aria-label="Observed error rate against the auto-abort reference" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="bank-meter-fill" id="bankErrFill"></div>
+          </div>
+          <div class="bank-op-row"><span class="bank-op-k">Error rate</span><span id="bankErrLabel">&mdash;</span></div>
+          <div class="bank-op-row"><span class="bank-op-k">State</span><span class="bank-pill ok" id="bankCircuitState">CLOSED</span></div>
+          <div class="bank-op-row"><span class="bank-op-k">Shield mode</span><span id="bankShieldMode">OFFLINE</span></div>
+          <div class="bank-op-row"><span class="bank-op-k">Attacks swallowed</span><span id="bankShieldSwallowed">0 &middot; upstream 100.0%</span></div>
+          <div class="bank-op-row"><span class="bank-op-k">Blocked</span><span id="bankShieldSummary">offline</span></div>
+          <div class="bank-op-foot" id="bankCircuitFoot">Every outbound dial is guarded; the breaker aborts a failing target.</div>
+        </section>
+      </aside>
+    </div>
+  </section>
+  <section class="card ciso-overview bank-only" aria-labelledby="cisoOverviewTitle">
+    <div class="ciso-overview-head">
+      <div>
+        <p class="page-kicker">Executive posture</p>
+        <h2 class="ciso-overview-title" id="cisoOverviewTitle">CISO Executive Overview</h2>
+        <p class="ciso-overview-sub">Live, evidence-backed signals. Unknown values render as <span class="ciso-em">—</span> (never fabricated).</p>
+      </div>
+      <div class="ciso-overview-meta"><span class="ciso-live-dot" aria-hidden="true"></span><span id="cisoOverviewUpdated">Awaiting data</span></div>
+    </div>
+    <div class="ciso-grid">
+      <div class="ciso-tile">
+        <div class="ciso-tile-label">Resilience posture</div>
+        <div class="ciso-tile-value" id="cisoScore">—</div>
+        <div class="ciso-tile-sub" id="cisoScoreSub">Latest sealed audit score</div>
+      </div>
+      <div class="ciso-tile">
+        <div class="ciso-tile-label">SLA pass/fail</div>
+        <div class="ciso-tile-value" id="cisoSla">—</div>
+        <div class="ciso-tile-sub" id="cisoSlaSub">Last report outcome</div>
+      </div>
+      <div class="ciso-tile">
+        <div class="ciso-tile-label">Sealed certificates</div>
+        <div class="ciso-tile-value" id="cisoCerts">—</div>
+        <div class="ciso-tile-sub" id="cisoCertsSub">Recent certificate history</div>
+      </div>
+      <div class="ciso-tile">
+        <div class="ciso-tile-label">SIEM dispatch</div>
+        <div class="ciso-tile-value" id="cisoSiem">—</div>
+        <div class="ciso-tile-sub" id="cisoSiemSub">Security event forwarding</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Bank Microservice Fleet: per-service posture from real evidence. -->
+  <section class="card fleet-card bank-only" aria-labelledby="fleetTitle">
+    <div class="fleet-head">
+      <div>
+        <p class="page-kicker">Banking fleet</p>
+        <h2 class="fleet-title" id="fleetTitle">Bank Microservice Fleet</h2>
+        <p class="fleet-sub">Per-service posture from sealed certificates, the shield snapshot and the last read-only audit. Unknown values render as <span class="ciso-em">&mdash;</span>, never as a pass.</p>
+      </div>
+      <button class="btn btn-primary btn-sm" id="btnFleetAudit" type="button">Audit Entire Bank Fleet</button>
+    </div>
+    <div class="fleet-table-wrap">
+      <table class="fleet-table">
+        <thead>
+          <tr>
+            <th scope="col">Service</th>
+            <th scope="col">Assurance</th>
+            <th scope="col">Shield policy</th>
+            <th scope="col">DLP</th>
+            <th scope="col">Status</th>
+          </tr>
+        </thead>
+        <tbody id="fleetRows">
+          <tr><td colspan="5" class="fleet-empty">Loading fleet registry&hellip;</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="fleet-out" id="fleetOut" role="status" aria-live="polite"></div>
+  </section>
+
+  <!-- Bank Service Topology & Attack Graph: pure SVG fed by the fleet, shield
+       and BAS feeds. Clicking a node opens the inspector drawer with its
+       evidence, the auto-generated virtual patch and code remediation tabs. -->
+  <section class="card topo-card bank-only" id="topoCard" aria-labelledby="topoTitle">
+    <div class="topo-head">
+      <div>
+        <p class="page-kicker">Attack surface</p>
+        <h2 class="topo-title" id="topoTitle">Bank Service Topology &amp; Attack Graph</h2>
+        <p class="topo-sub">External and mirrored traffic flows through the Gluttony Shield gateway into every bank service. Node health is evidence from the fleet, shield and BAS feeds; a node with no evidence stays neutral, never a fabricated pass.</p>
+      </div>
+      <div class="topo-legend" aria-label="Health legend">
+        <span class="topo-key pass">PASS</span>
+        <span class="topo-key warn">WARN</span>
+        <span class="topo-key crit">CRITICAL</span>
+        <span class="topo-key shielded">SHIELDED</span>
+      </div>
+    </div>
+    <div class="topo-body" id="topoBody">
+      <div class="topo-canvas-wrap">
+        <svg class="topo-svg" id="topoSvg" viewBox="0 0 800 400" role="img" aria-label="Bank service topology and attack graph: external traffic, the shield gateway, five bank services and the WebSocket stream">
+          <g id="topoEdges"></g>
+          <g id="topoNodes"></g>
+        </svg>
+      </div>
+      <aside class="topo-inspector" id="topoInspector" aria-live="polite" hidden>
+        <div class="topo-inspector-head">
+          <div>
+            <div class="topo-inspector-kicker" id="topoInspKicker">Node</div>
+            <h3 class="topo-inspector-title" id="topoInspTitle">Service</h3>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="topoInspClose" aria-label="Close the node inspector">Close</button>
+        </div>
+        <div class="topo-insp-status" id="topoInspStatus">&mdash;</div>
+        <ul class="topo-insp-evidence" id="topoInspEvidence"></ul>
+        <div class="topo-insp-block">
+          <div class="topo-insp-sub">Auto-generated virtual patch</div>
+          <div class="topo-mini-tabs" id="topoVirtualTabs" role="tablist" aria-label="Virtual patch language"></div>
+          <pre class="topo-code" id="topoVirtualCode">Select a node to generate its patch.</pre>
+        </div>
+        <div class="topo-insp-block">
+          <div class="topo-insp-sub">Code remediation</div>
+          <div class="topo-mini-tabs" id="topoCodeTabs" role="tablist" aria-label="Code remediation language"></div>
+          <pre class="topo-code" id="topoCode">Select a node to generate its patch.</pre>
+        </div>
+      </aside>
+    </div>
+    <div class="topo-out" id="topoOut" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="card diagnostics-card" aria-labelledby="diagnosticsTitle">
+    <div class="card-head">
+      <div>
+        <div class="card-title" id="diagnosticsTitle">System Diagnostics</div>
+        <div class="card-subtitle">Local readiness checks and the standalone verification page.</div>
+      </div>
+      <div class="diagnostics-actions">
+        <a class="btn btn-ghost btn-sm" href="/verify" target="_blank" rel="noopener">Open Verify Page</a>
+        <button class="btn btn-ghost btn-sm" id="btnSystemCheck" type="button">Run Diagnostics</button>
+      </div>
+    </div>
+    <div id="systemCheckOut" class="ins-out">Not checked yet.</div>
+  </section>
+
+  <!-- Sift 360° Hero -->
+  <section class="card a360-hero" id="audit360Hero" aria-labelledby="a360Title">
+    <div class="a360-head">
+      <div>
+        <div class="a360-kicker">Full security and performance audit</div>
+        <h2 class="a360-title" id="a360Title">Sift 360° Audit</h2>
+        <p class="a360-sub">Security checks, load test, resilience score, and a verifiable signed report. Use only on targets you are authorized to test.</p>
+      </div>
+      <div class="a360-badge">VPMP v1 attested</div>
+    </div>
+    <form id="audit360Form" class="a360-form" novalidate autocomplete="off">
+      <div class="a360-inline">
+        <label class="sr-only" for="a360Target">Target URL</label>
+        <div class="a360-input-wrap">
+          <input id="a360Target" class="form-input a360-target-input" type="text" inputmode="url" spellcheck="false" autocomplete="off" placeholder="https://example.com" aria-describedby="a360TargetHelp a360Error">
+        </div>
+        <div class="a360-modes" role="group" aria-label="Audit mode">
+          <button type="button" class="btn btn-ghost btn-sm a360-mode tip tp-58" data-mode="passive" id="a360ModePassive" aria-pressed="false" data-tip="Passive: non-intrusive checks only">Passive</button>
+          <button type="button" class="btn btn-ghost btn-sm a360-mode active tip tp-58" data-mode="standard" id="a360ModeStandard" aria-pressed="true" data-tip="Standard: requires authorization, may run load test">Standard</button>
+        </div>
+        <button type="submit" class="btn btn-start a360-start tip tp-58" id="a360StartBtn" data-tip="Start the 1-click Sift 360° audit">
+          <span>Start 360° Audit</span>
+        </button>
+      </div>
+      <label class="a360-check" id="a360AuthWrap">
+        <input id="a360Authorized" type="checkbox">
+        <span>I confirm explicit authorization to test this target.</span>
+      </label>
+      <div class="form-help" id="a360TargetHelp">Enter any <code>http(s)</code> URL you are authorized to test. <strong>Passive</strong>: non-intrusive checks only (no active load). <strong>Standard</strong>: requires authorization confirmation and may run an active load/breaking-point test. Demo targets are available in <strong>Sandbox &amp; Validation Targets</strong>.</div>
+      <p class="field-error" id="a360Error" role="alert"></p>
+      <p id="a360UrlSafetyWarn" class="field-hint warn-box" style="display:none"></p>
+    </form>
+
+    <div class="a360-progress hidden" id="audit360Progress" aria-live="polite">
+      <div class="a360-progress-head">
+        <div class="a360-progress-title">Audit in progress</div>
+        <div class="a360-progress-meta"><span id="a360Pct">0%</span> · <span id="a360StageLabel">Preparing…</span></div>
+      </div>
+      <div class="a360-track" aria-hidden="true"><div class="a360-track-fill" id="a360TrackFill"></div></div>
+      <ol class="a360-stages" id="a360Stages">
+        <li class="a360-stage" data-stage="scan_security"><span class="a360-dot"></span><span class="a360-stage-text"><strong>1. Scanning Security</strong><small id="a360Detail-scan_security">Pending</small></span></li>
+        <li class="a360-stage" data-stage="test_load"><span class="a360-dot"></span><span class="a360-stage-text"><strong>2. Testing Load Limit</strong><small id="a360Detail-test_load">Pending</small></span></li>
+        <li class="a360-stage" data-stage="calculate_resilience"><span class="a360-dot"></span><span class="a360-stage-text"><strong>3. Calculating Resilience</strong><small id="a360Detail-calculate_resilience">Pending</small></span></li>
+        <li class="a360-stage" data-stage="seal_certificate"><span class="a360-dot"></span><span class="a360-stage-text"><strong>4. Sealing VPMP Certificate</strong><small id="a360Detail-seal_certificate">Pending</small></span></li>
+      </ol>
+      <div class="a360-running" id="a360RunningIndicator">
+        <svg class="ld-ekg a360-ekg" viewBox="0 0 64 32" aria-hidden="true"><polyline points="0,16 14,16 20,6 28,26 34,16 64,16"></polyline></svg>
+        <div class="ld-bars a360-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <span>Live analysis running…</span>
+      </div>
+    </div>
+
+    <div class="war-room hidden" id="a360WarRoom" aria-label="Live Cyber-Audit War Room">
+      <div class="wr-head">
+        <div class="wr-title"><span class="wr-live-dot" aria-hidden="true"></span> LIVE CYBER-AUDIT WAR ROOM</div>
+        <div class="wr-status wr-status--live" id="wrStatus">LIVE</div>
+      </div>
+      <div class="wr-plain-summary" id="wrPlainSummary">Watching live — what we find and how the site copes will appear here in plain words.</div>
+      <div class="wr-focus-hint">Click a panel (or its Focus pill) to expand it full-width — everything else blurs back. Esc or ✕ to exit.</div>
+      <div class="wr-grid">
+        <section class="wr-panel" data-wr-panel="threat" aria-labelledby="wrThreatTitle">
+          <div class="wr-panel-head"><h4 id="wrThreatTitle">Threat Feed &amp; Attack Graph</h4><span class="wr-head-right"><span class="wr-count" id="wrThreatCount">0 paths</span><button type="button" class="wr-focus-btn" data-wr-focus="threat" aria-pressed="false" title="Focus this panel">Focus</button></span></div>
+          <p class="wr-plain-sub">Problems we find that attackers could use. New ones appear live, worst first.</p>
+          <div class="wr-chains" id="wrGraph"></div>
+          <ol class="wr-feed" id="wrFeed" aria-live="polite"></ol>
+        </section>
+        <section class="wr-panel" data-wr-panel="load" aria-labelledby="wrLoadTitle">
+          <div class="wr-panel-head"><h4 id="wrLoadTitle">Load Pulse &amp; Breaking-Point Meter</h4><span class="wr-head-right"><span class="wr-count" id="wrLoadCount">0 pts</span><button type="button" class="wr-focus-btn" data-wr-focus="load" aria-pressed="false" title="Focus this panel">Focus</button></span></div>
+          <p class="wr-plain-sub">How the site copes as more visitors arrive. It "breaks" at the dashed red line (slow or errors spike).</p>
+          <svg class="wr-spark" id="wrSpark" viewBox="0 0 320 90" role="img" aria-label="Live p99 latency and requests-per-second chart">
+            <line id="wrSparkLimit" x1="10" y1="10" x2="310" y2="10" stroke="#dc2626" stroke-opacity=".65" stroke-dasharray="4 4" stroke-width="1"></line>
+            <polyline id="wrSparkRps" fill="none" stroke="#d6ed17" stroke-width="1.6" points=""></polyline>
+            <polyline id="wrSparkP99" fill="none" stroke="#fbbf24" stroke-width="2" points=""></polyline>
+          </svg>
+          <div class="wr-meters">
+            <div class="wr-meter"><span class="wr-meter-label">p99</span><div class="wr-bar"><i id="wrP99Bar"></i></div><span class="wr-meter-val" id="wrP99">0 ms</span></div>
+            <div class="wr-meter"><span class="wr-meter-label">errors</span><div class="wr-bar"><i id="wrErrBar"></i></div><span class="wr-meter-val" id="wrErr">0%</span></div>
+            <div class="wr-meter"><span class="wr-meter-label">rps</span><div class="wr-bar"><i id="wrRpsBar"></i></div><span class="wr-meter-val" id="wrRps">0</span></div>
+            <div class="wr-meter"><span class="wr-meter-label">users</span><div class="wr-bar"><i id="wrUsersBar"></i></div><span class="wr-meter-val" id="wrUsers">0</span></div>
+          </div>
+          <div class="wr-bp" id="wrBp">Breaking point: not reached</div>
+        </section>
+        <section class="wr-panel" data-wr-panel="seal" aria-labelledby="wrSealTitle">
+          <div class="wr-panel-head"><h4 id="wrSealTitle">Cryptographic Seal</h4><span class="wr-head-right"><button type="button" class="wr-focus-btn" data-wr-focus="seal" aria-pressed="false" title="Focus this panel">Focus</button></span></div>
+          <p class="wr-plain-sub">Proof nobody can change this report later: signed, written into a public log, and witnessed.</p>
+          <ol class="wr-seal" id="wrSeal">
+            <li class="wr-seal-step" data-step="signed"><span class="wr-seal-dot" aria-hidden="true"></span><span><strong>Signed</strong><small>Ed25519 signature</small></span></li>
+            <li class="wr-seal-step" data-step="merkle"><span class="wr-seal-dot" aria-hidden="true"></span><span><strong>Merkle Logged</strong><small>STL anchor</small></span></li>
+            <li class="wr-seal-step" data-step="witness"><span class="wr-seal-dot" aria-hidden="true"></span><span><strong>Witness Cosigned</strong><small>Tree head cosignature</small></span></li>
+          </ol>
+          <button type="button" class="btn btn-ghost wr-inspect hidden" id="wrInspect" disabled>Inspect / Verify Certificate</button>
+        </section>
+      </div>
+      <div class="wr-focus-detail hidden" id="wrFocusDetail" role="region" aria-label="Focused panel details">
+        <div class="wr-focus-head"><span id="wrFocusTitle">Focus</span><button type="button" class="wr-focus-close" id="wrFocusClose">Exit focus</button></div>
+        <div class="wr-focus-body" id="wrFocusBody"></div>
+      </div>
+    </div>
+
+    <div class="a360-result hidden" id="audit360Result">
+      <div class="a360-result-head">
+        <div>
+          <div class="a360-kicker">Executive Audit Scorecard</div>
+          <h3 class="a360-result-title">Sift 360° Report</h3>
+          <p class="a360-result-sub" id="a360ResultMeta">—</p>
+        </div>
+        <div class="a360-result-actions">
+          <button type="button" class="btn btn-ghost tip tp-58" id="a360DownloadJsonBtn" data-tip="Download the sealed audit360 report JSON (signed)">Download Signed JSON</button>
+          <button type="button" class="btn btn-ghost tip tp-58" id="a360DownloadHtmlBtn" data-tip="Download a professional signed HTML document">Download Signed HTML</button>
+          <button type="button" class="btn btn-ghost tip tp-58" id="a360DownloadPdfBtn" data-tip="Download a professional signed PDF document">Download Signed PDF</button>
+          <button type="button" class="btn btn-ghost tip tp-58" id="a360DownloadPackBtn" data-tip="Download full evidence pack (JSON/HTML/PDF + verify/gate results)">Download Evidence Pack (.zip)</button>
+          <button type="button" class="btn btn-ghost tip tp-58" id="a360PrintBtn" data-tip="Print or export the verified report">Print / Export</button>
+          <button type="button" class="btn btn-ghost tip tp-58" id="btnA360OpenTrustSnapshot" data-tip="Open one-click executive trust snapshot">Executive Snapshot</button>
+        </div>
+      </div>
+
+      <div id="a360TwinPrediction" class="mini-card mini-card--twin" style="display:none"></div>
+      <div class="card mini-card-block" id="a360SimpleSummary">
+        <div class="mini-card-kicker">Simple summary</div>
+        <div id="a360SimpleSummaryText" class="mini-card-lead">—</div>
+        <div id="a360LevelBar" style="margin-top:10px;display:none">
+          <div class="mini-card-row"><span>Evidence Level</span><span id="a360LevelBarText">—</span></div>
+          <div class="mini-bar"><div id="a360LevelBarFill" class="mini-bar-fill"></div></div>
+        </div>
+        <div id="a360SimpleSummaryFacts" class="mini-facts"></div>
+      </div>
+
+      <div class="a360-trust-panel mini-card-block" id="a360TrustPanel">
+        <div class="trust-head">
+          <div>
+            <div class="a360-card-title" style="margin-bottom:6px">Trust Proof &amp; Independent Verification</div>
+            <div class="mini-card-body" style="max-width:760px;line-height:1.6">
+              This report is cryptographically sealed. Anyone can verify its integrity. If any signed field is changed, verification fails.
+            </div>
+          </div>
+          <div id="a360TrustBadge" class="trust-badge">SIGNED • VERIFIABLE</div>
+        </div>
+        <div class="trust-steps">
+          <div class="mini-card"><div class="mini-card-kicker">Step 1</div><div class="mini-card-title">Open verify page / scan QR</div><div class="mini-card-body">Phone or browser shows VERIFIED.</div></div>
+          <div class="mini-card"><div class="mini-card-kicker">Step 2</div><div class="mini-card-title">Tamper check</div><div class="mini-card-body">Any changed field fails verification.</div></div>
+          <div class="mini-card"><div class="mini-card-kicker">Step 3</div><div class="mini-card-title">Run CI gate</div><div class="mini-card-body">Pass/fail by score + risk + signature.</div></div>
+        </div>
+        <div class="trust-actions">
+          <a id="a360TrustOpenVerify" class="btn btn-ghost" href="#" target="_blank" rel="noopener">Open Verify Page</a>
+          <button type="button" class="btn btn-ghost" id="a360CopyVerifyLink">Copy Verify Link</button>
+          <button type="button" class="btn btn-ghost" id="a360CopyGateCmd">Copy CI Gate Command</button>
+          <button type="button" class="btn btn-ghost" id="a360CopyEvidenceCmd">Copy Verify Command</button>
+          <button type="button" class="btn btn-ghost" id="a360OpenTwin">Open Capacity Prediction</button>
+        </div>
+        <div class="trust-cmds">
+          <div class="mini-card-kicker">Verify URL (for phone/another device, open dashboard on a same-network address, not 127.0.0.1)</div>
+          <code id="a360VerifyUrlText" class="cmd-code">—</code>
+          <div class="mini-card-kicker">CI/CD gate command</div>
+          <code id="a360GateCmdText" class="cmd-code">sift audit360 gate report.json --min-score 80 --max-risk moderate</code>
+        </div>
+      </div>
+
+      <div class="a360-score-grid">
+        <div class="a360-gauge-card">
+          <div class="a360-gauge" id="a360Gauge" aria-label="Resilience score gauge">
+            <svg viewBox="0 0 120 120" class="a360-gauge-svg">
+              <circle cx="60" cy="60" r="50" class="a360-gauge-bg"></circle>
+              <circle cx="60" cy="60" r="50" class="a360-gauge-fg" id="a360GaugeFg"></circle>
+            </svg>
+            <div class="a360-gauge-center">
+              <div class="a360-gauge-score" id="a360Score">—</div>
+              <div class="a360-gauge-label">/100</div>
+            </div>
+          </div>
+          <div class="a360-risk" id="a360Risk">—</div>
+          <div class="a360-risk-note" id="a360RiskNote">Resilience score based on measured security and capacity evidence.</div>
+        </div>
+        <div class="a360-capacity-card">
+          <div class="a360-card-title">Capacity Limit</div>
+          <div class="a360-capacity-main" id="a360CapacityMain">—</div>
+          <div class="a360-capacity-sub" id="a360CapacitySub">—</div>
+          <ul class="a360-notes" id="a360Notes"></ul>
+        </div>
+        <div class="a360-vpmp-card">
+          <div class="a360-card-title">VPMP Attestation</div>
+          <div class="a360-vpmp-badge" id="a360VpmpBadge">
+            <div class="a360-vpmp-seal">VERIFIED</div>
+            <div class="a360-vpmp-id" id="a360CertId">Certificate: —</div>
+            <div class="a360-vpmp-sig" id="a360SigShort">Signature: —</div>
+          </div>
+          <div class="a360-qr-wrap">
+            <div class="a360-qr-label">QR code preview</div>
+            <canvas id="a360Qr" width="132" height="132" class="a360-qr" aria-label="VPMP verification QR preview"></canvas>
+            <div class="a360-qr-hint" id="a360QrHint">Scan with phone to open live verify page (VERIFIED / NOT VERIFIED).</div>
+            <a id="a360VerifyLink" class="btn btn-ghost btn-sm" href="#" target="_blank" rel="noopener" style="margin-top:8px;display:none">Open verify page</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="a360-findings-card">
+        <div class="a360-card-title">Findings, Business Impact & Fix Instructions</div>
+        <div id="a360Findings" class="a360-findings"></div>
+        <div class="asm hidden" id="a360GraphWrap">
+          <div class="asm-head">
+            <div class="a360-subtitle">Attack Surface Graph</div>
+            <div class="asm-legend">
+              <span class="asm-lg asm-lg-crit">Critical</span>
+              <span class="asm-lg asm-lg-high">High</span>
+              <span class="asm-lg asm-lg-med">Medium</span>
+              <span class="asm-lg asm-lg-low">Low / Info</span>
+            </div>
+            <button type="button" class="wr-focus-btn" data-graph-expand="a360GraphWrap" aria-pressed="false" title="Expand the graph full-screen (Esc to exit)">Expand</button>
+          </div>
+          <p class="asm-note">Entry point → weakness → exploit vector → business impact. Click a weakness to inspect its Safe PoC.</p>
+          <div class="asm-canvas" id="a360Graph"></div>
+          <div class="asm-drawer hidden" id="a360PocDrawer"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- First-run onboarding / empty state -->
+  <section class="onboarding hidden" id="onboarding" aria-labelledby="obTitle">
+    <button class="ob-close tip tp-58" id="onboardingClose" type="button" title="Do not show this guide again" aria-label="Dismiss the getting started guide permanently" data-tip="Do not show this guide again">
+      <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+    </button>
+    <div class="ob-body">
+      <div class="ob-kicker">Getting started</div>
+      <h2 class="ob-title" id="obTitle">Run your first load test</h2>
+      <p class="ob-text">Enter a target URL and press <strong>Start</strong>. Live metrics stream into the dashboard over WebSocket while the run is going.</p>
+      <form class="ob-form" id="onboardingForm" novalidate autocomplete="off">
+        <div class="ob-field">
+          <label class="sr-only" for="obUrl">Target URL for the first run</label>
+          <input id="obUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8080/health" title="Full URL of the endpoint you want to load test" aria-describedby="obError">
+          <p class="field-error" id="obError" role="alert"></p>
+        </div>
+        <button class="btn btn-ghost tip tp-58" id="btnLoadDemoOnboarding" type="button" title="Fill in the bundled demo server URL: http://127.0.0.1:8080/health" data-tip="Fill in the bundled demo server URL: http://127.0.0.1:8080/health">Load demo</button>
+        <button class="btn btn-start tip tp-58" id="btnObStart" type="submit" title="Start the first run (keyboard shortcut: S)" data-tip="Start the first run (keyboard shortcut: S)">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/></svg>
+          <span>Start first run</span>
+        </button>
+      </form>
+    </div>
+    <ol class="ob-steps">
+      <li><span class="step-num">1</span><span>Enter a target URL</span></li>
+      <li><span class="step-num">2</span><span>Press Start (or <kbd>S</kbd>)</span></li>
+      <li><span class="step-num">3</span><span>Watch live results</span></li>
+    </ol>
+  </section>
+
+  <!-- Run summary (shown after a run finishes) -->
+  <section class="summary hidden" id="runSummary" role="status" aria-live="polite" aria-labelledby="summaryTitle">
+    <div class="summary-top">
+      <span class="summary-mark" aria-hidden="true">
+        <svg class="ico mark-check" viewBox="0 0 16 16"><path d="M3 8.4l3.3 3.3L13 4.8" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg class="ico mark-x" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>
+      </span>
+      <div class="summary-head">
+        <h2 class="summary-title" id="summaryTitle">Test complete</h2>
+        <p class="summary-note" id="summaryNote"></p>
+      </div>
+      <button class="summary-close tip tp-58" id="summaryClose" type="button" title="Dismiss this summary" aria-label="Dismiss the run summary" data-tip="Dismiss this summary">
+        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="summary-stats" id="summaryStats"></div>
+    <div id="runTwinPrediction" class="ins-out" style="margin-top:12px;display:none"></div>
+    <div class="summary-actions">
+      <button class="btn btn-ghost tip tp-58" id="btnViewReport" type="button" title="Jump to the latest run report" data-tip="Jump to the latest run report">View report</button>
+      <button class="btn btn-start tip tp-58" id="btnRunAgain" type="button" title="Start the same run again (keyboard shortcut: S)" data-tip="Start the same run again (keyboard shortcut: S)">
+        <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/></svg>
+        <span>Run again</span>
+      </button>
+      <button class="btn btn-ghost tip tp-58" id="btnRunBuildSnapshot" type="button" title="Build executive trust snapshot from latest evidence" data-tip="Build executive trust snapshot">Build Executive Snapshot</button>
+    </div>
+  </section>
+
+  <!-- Attestation (shown when a run completed with evidence available) -->
+  <section class="attestation hidden" id="attestationCard" role="region" aria-labelledby="attestTitle">
+    <div class="panel">
+      <div class="panel-title" id="attestTitle"><span class="dot dot-cyan"></span> Attestation</div>
+      <div class="attest-body">
+        <div class="attest-row">
+          <span class="attest-label">Operator key fingerprint (short hex)</span>
+          <span class="attest-value" id="attestFingerprint">—</span>
+        </div>
+        <div class="attest-row">
+          <span class="attest-label">Bundle status</span>
+          <span class="attest-value" id="attestBundleStatus">—</span>
+        </div>
+        <div class="attest-row">
+          <span class="attest-label">Percentiles</span>
+          <span class="attest-value" id="attestPercentiles">—</span>
+        </div>
+        <div class="attest-actions">
+          <button class="btn btn-ghost tip tp-58" id="btnAttestDownloadBundle" type="button" disabled data-tip="Download">Download bundle</button>
+          <button class="btn btn-ghost tip tp-58" id="btnAttestDownloadSamples" type="button" disabled data-tip="Download">Download samples</button>
+          <button class="btn btn-ghost tip tp-58" id="btnAttestVerify" type="button" data-tip="Verify">Verify (server)</button>
+        </div>
+        <div class="attest-status" id="attestVerifyStatus">—</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Transparency log (RFC 6962 Merkle log with signed tree heads) -->
+  <section class="attestation" id="translogCard" role="region" aria-labelledby="translogTitle">
+    <div class="panel">
+      <div class="panel-title" id="translogTitle"><span class="dot dot-cyan"></span> Transparency Log</div>
+      <div class="attest-body">
+        <div class="attest-row">
+          <span class="attest-label">Tree size</span>
+          <span class="attest-value" id="translogSize">—</span>
+        </div>
+        <div class="attest-row">
+          <span class="attest-label">Root hash</span>
+          <span class="attest-value" id="translogRoot">—</span>
+        </div>
+        <div class="attest-row">
+          <span class="attest-label">Tree head signature</span>
+          <span class="attest-value" id="translogSig">—</span>
+        </div>
+        <div class="attest-actions">
+          <input id="translogEvidence" type="text" placeholder="Evidence to append" spellcheck="false" autocomplete="off" aria-label="Evidence to append">
+          <button class="btn btn-ghost" id="btnTranslogAppend" type="button">Append</button>
+        </div>
+        <div class="attest-actions">
+          <input id="translogIndex" type="number" min="0" placeholder="Leaf index" aria-label="Leaf index">
+          <button class="btn btn-ghost" id="btnTranslogProve" type="button">Verify inclusion (browser)</button>
+        </div>
+        <div class="attest-actions">
+          <input id="translogArtifact" type="file" accept=".json,.pdf,.txt,.md" aria-label="Artifact to anchor">
+          <input id="translogKind" type="text" placeholder="kind (certificate)" aria-label="Artifact kind">
+          <input id="translogId" type="text" placeholder="id" aria-label="Artifact id">
+          <button class="btn btn-ghost" id="btnTranslogAnchor" type="button">Anchor</button>
+          <button class="btn btn-ghost" id="btnTranslogVerifyAnchor" type="button">Verify anchored</button>
+          <button class="btn btn-ghost" id="btnTranslogBundle" type="button">Export bundle</button>
+        </div>
+        <div class="attest-actions">
+          <button class="btn btn-ghost" id="btnTranslogWitness" type="button">Witness cosign</button>
+        </div>
+        <div class="attest-status" id="translogStatus">—</div>
+        <div class="attest-status" id="translogAnchorStatus">—</div>
+        <div class="attest-status" id="translogWitnessStatus">—</div>
+      </div>
+    </div>
+  </section>
+
+
+
+
+  <!-- Run console -->
+  <section class="run-console" aria-label="Run configuration and live status">
+    <div class="run-console-head">
+      <div>
+        <p class="run-console-kicker">Run console</p>
+        <h2 class="run-console-title">Configure and monitor a load test</h2>
+      </div>
+    </div>
+
+    <form class="controls" id="controlsForm" novalidate autocomplete="off">
+      <div class="field field-url">
+        <label class="field-label" for="inpUrl">Target URL</label>
+        <input id="inpUrl" placeholder="e.g. http://127.0.0.1:8080/health" value="http://localhost:8080/health" title="Full URL of the endpoint to load test (Enter also starts the run)" spellcheck="false" autocomplete="off" aria-describedby="urlError">
+        <p class="field-error" id="urlError" role="alert"></p>
+      </div>
+      <div class="field field-num">
+        <label class="field-label" for="inpUsers">Users</label>
+        <input id="inpUsers" type="number" value="10" min="1" max="100000" title="Number of virtual users (concurrent connections)" aria-describedby="hintUsers">
+        <input class="slider" id="rngUsers" type="range" min="1" max="500" step="1" value="10" title="Drag to adjust the number of virtual users" aria-label="Virtual users slider">
+        <span class="field-hint" id="hintUsers">10 users (open-core cap: 50)</span>
+      </div>
+      <div class="field field-compact">
+        <label class="field-label" for="inpRps">Target RPS (optional)</label>
+        <input id="inpRps" type="number" value="" min="0" max="100" placeholder="0 = unlimited (max 100)" title="Optional requests-per-second limit (open-core max 100)">
+        <span class="field-hint">Open-core cap: max 100 RPS</span>
+      </div>
+      <div class="field" id="runDomainProofField">
+        <label class="field-label">Domain Verification Status</label>
+        <div id="runDomainProofStatus" class="proof-badge proof-badge--local">Local/private targets: no proof required</div>
+        <span class="field-hint">Public active targets require <code>https://&lt;host&gt;/.well-known/sift-verify.txt</code> with <code>sift-authorized=true</code> (or DNS TXT <code>_sift-verify.&lt;domain&gt;</code>). Passive scans are free.</span>
+      </div>
+      <div class="field field-num">
+        <label class="field-label" for="inpDuration">Duration</label>
+        <input id="inpDuration" type="number" value="30" min="1" max="86400" title="Run duration in seconds" aria-describedby="hintDuration">
+        <input class="slider" id="rngDuration" type="range" min="5" max="300" step="5" value="30" title="Drag to adjust the run duration" aria-label="Duration slider in seconds">
+        <span class="field-hint" id="hintDuration">30s</span>
+      </div>
+      <div class="field field-sm">
+        <label class="field-label" for="inpMethod">Method</label>
+        <select id="inpMethod" title="HTTP method sent to the target" aria-label="HTTP method">
+          <option>GET</option><option>POST</option><option>PUT</option>
+          <option>DELETE</option><option>PATCH</option><option>HEAD</option>
+        </select>
+      </div>
+      <div class="field field-sm">
+        <label class="field-label" for="inpProtocol">Protocol</label>
+        <select id="inpProtocol" title="Load transport (HTTP/3 uses QUIC/UDP and needs an https target)" aria-label="Load protocol">
+          <option value="">HTTP / TCP</option>
+          <option value="http3">HTTP/3 (QUIC)</option>
+        </select>
+      </div>
+      <div class="field field-sm" id="fieldInsecure" hidden>
+        <label class="field-label" for="inpInsecureSkipVerify"><input id="inpInsecureSkipVerify" type="checkbox"> Skip TLS verify</label>
+        <span class="field-hint">self-signed lab targets only</span>
+      </div>
+      <div class="field field-sm">
+        <label class="field-label" for="inpRate">Rate Limit</label>
+        <input id="inpRate" type="number" value="0" min="0" placeholder="req/s" title="Maximum requests per second (0 = unlimited)" aria-label="Rate limit in requests per second">
+      </div>
+      <div class="field">
+        <label class="field-label" for="inpProfile">Profile</label>
+        <select id="inpProfile" title="Load shape applied over the run duration" aria-label="Load profile">
+          <option value="steady">steady</option>
+          <option value="soak">soak</option>
+          <option value="linear-ramp">linear-ramp</option>
+          <option value="spike">spike</option>
+          <option value="wave">wave</option>
+          <option value="constant-rps">constant-rps</option>
+          <option value="step">step (staircase)</option>
+        </select>
+      </div>
+      <div class="field field-sm" id="fieldFindLimit" hidden>
+        <label class="field-label" for="inpFindLimit"><input id="inpFindLimit" type="checkbox"> Find limit automatically</label>
+        <span class="field-hint">double the users from the Users field and stop at the first crash</span>
+      </div>
+      <div class="field">
+        <label class="field-label" for="inpFingerprint">TLS Fingerprint</label>
+        <select id="inpFingerprint" title="TLS client fingerprint used for the requests" aria-label="TLS fingerprint">
+          <option value="">default</option>
+          <option value="chrome">chrome</option>
+          <option value="chrome_120">chrome_120</option>
+          <option value="firefox">firefox</option>
+          <option value="safari">safari</option>
+          <option value="edge">edge</option>
+          <option value="ios">ios</option>
+          <option value="android_okhttp">android_okhttp</option>
+          <option value="golang">golang</option>
+        </select>
+      </div>
+      <div class="controls-actions">
+        <button class="btn btn-start tip tp-58" id="btnStart" type="submit" title="Start the run (keyboard shortcut: S)" data-tip="Start the run (keyboard shortcut: S)">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z" fill="currentColor"/></svg>
+          <span id="btnStartLabel">Start</span>
+        </button>
+        <button class="btn btn-stop tip tp-58" id="btnStop" type="button" disabled title="Stop the running run — press twice to confirm (keyboard shortcut: E)" aria-label="Stop the current run. Press twice to confirm." data-tip="Stop current run">
+          <svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.5" fill="currentColor"/></svg>
+          <span id="btnStopLabel">Stop</span>
+        </button>
+      </div>
+    </form>
+
+    <!-- Operator workspace: the direct runner leads here, with a copy-ready
+         CLI command and direct report export. Hidden in the institutional
+         posture (.op-only); the Fleet/Quorum cards are hidden here instead. -->
+    <div class="runner-tools op-only" id="runnerTools">
+      <div class="preset-chips runner-presets" id="runnerPresets" role="group" aria-label="Quick-fill runner presets">
+        <button type="button" class="preset-chip" data-preset="latency50" aria-pressed="false">Quick Latency Check 50 VU</button>
+        <button type="button" class="preset-chip" data-preset="stress500" aria-pressed="false">Stress 500 VU</button>
+        <button type="button" class="preset-chip" data-preset="readonly" aria-pressed="false">Read-Only Probe</button>
+      </div>
+      <div class="runner-cli">
+        <div class="runner-cli-head">
+          <span class="runner-label">Equivalent CLI command</span>
+          <button class="btn btn-ghost btn-sm" id="btnCopyCli" type="button">Copy</button>
+        </div>
+        <code class="runner-cli-code" id="cliPreview">sift run --url http://localhost:8080/health --users 10 --duration 30</code>
+      </div>
+      <div class="runner-export">
+        <span class="runner-label">Latest completed run</span>
+        <button class="btn btn-ghost btn-sm" id="btnExportJSON" type="button">Export JSON</button>
+        <button class="btn btn-ghost btn-sm" id="btnExportHTML" type="button">Export HTML</button>
+      </div>
+    </div>
+
+    <div class="run-console-status">
+      <div class="progress-wrap">
+        <div class="progress-bar" id="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Run progress">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="progress-text" id="progressText">0% | 0s / 30s</div>
+      </div>
+
+      <div class="stats-strip">
+        <div class="stat-item"><span class="stat-label">Profile</span><span class="stat-value" id="metaProfile">&#8212;</span></div>
+        <div class="stat-item"><span class="stat-label">Rate Limit</span><span class="stat-value" id="metaRate">&#8212;</span></div>
+        <div class="stat-item"><span class="stat-label">TLS Fingerprint</span><span class="stat-value" id="metaFingerprint">&#8212;</span></div>
+        <div class="stat-sep"></div>
+        <div class="stat-item"><span class="stat-label">P50</span><span class="stat-value" id="metaP50">0</span></div>
+        <div class="stat-item"><span class="stat-label">P95</span><span class="stat-value" id="metaP95">0</span></div>
+        <div class="stat-item"><span class="stat-label">P99</span><span class="stat-value" id="metaP99">0</span></div>
+        <div class="stat-item"><span class="stat-label">Avg</span><span class="stat-value" id="metaAvg">0</span></div>
+        <div class="stat-item"><span class="stat-label">Max</span><span class="stat-value" id="metaMax">0</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Metric Cards -->
+  <div class="metrics">
+    <div class="card card--green">
+      <div class="card-header">
+        <div class="card-label">Requests / sec</div>
+        <div class="card-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><path d="M9.2 1.2 3.4 8.9h3.4L6.6 14.8l5.9-7.7H9.1z" fill="currentColor"/></svg></div>
+      </div>
+      <div class="card-value green" id="valRPS">0</div>
+      <div class="card-sub" id="subRPS">0 total requests</div>
+      <canvas class="card-sparkline" id="sparkRPS" height="36" role="img" aria-label="Requests per second sparkline"></canvas>
+    </div>
+    <div class="card card--blue">
+      <div class="card-header">
+        <div class="card-label">Avg Latency</div>
+        <div class="card-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><circle cx="8" cy="8.6" r="5.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 5.4v3.4l2.3 1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M6.2 1.6h3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></div>
+      </div>
+      <div class="card-value blue" id="valAvg">0 <small>ms</small></div>
+      <div class="card-sub" id="subLatency">P50: 0 &middot; P95: 0 &middot; P99: 0 ms</div>
+      <canvas class="card-sparkline" id="sparkLatency" height="36" role="img" aria-label="Average latency sparkline"></canvas>
+    </div>
+    <div class="card card--red">
+      <div class="card-header">
+        <div class="card-label">Error Rate</div>
+        <div class="card-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><path d="M8 2.2 14.6 13.4H1.4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.4v3.1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="11.5" r=".95" fill="currentColor"/></svg></div>
+      </div>
+      <div class="card-value green" id="valErrors">0.00<small>%</small></div>
+      <div class="card-sub" id="subErrors">0 errors / 0 total</div>
+      <canvas class="card-sparkline" id="sparkErrors" height="36" role="img" aria-label="Error rate sparkline"></canvas>
+    </div>
+    <div class="card card--yellow">
+      <div class="card-header">
+        <div class="card-label">Active Users</div>
+        <div class="card-icon" aria-hidden="true"><svg class="ico" viewBox="0 0 16 16"><circle cx="8" cy="5" r="2.8" fill="currentColor"/><path d="M2.6 13.8a5.4 5.4 0 0 1 10.8 0z" fill="currentColor"/></svg></div>
+      </div>
+      <div class="card-value yellow" id="valUsers">0</div>
+      <div class="card-sub" id="subUsers">Max: 100K</div>
+      <canvas class="card-sparkline" id="sparkUsers" height="36" role="img" aria-label="Active users sparkline"></canvas>
+    </div>
+  </div>
+
+  <!-- Charts Row -->
+  <div class="charts-grid">
+    <!-- RPS Timeline Chart -->
+    <div class="panel">
+      <div class="panel-title"><span class="dot"></span> RPS Timeline</div>
+      <canvas class="chart-canvas" id="chartRPS" height="200" role="img" aria-label="Requests per second timeline chart"></canvas>
+    </div>
+    <!-- Status Codes -->
+    <div class="panel">
+      <div class="panel-title"><span class="dot dot-blue"></span> Status Codes</div>
+      <div class="status-bars" id="statusBars">
+        <div class="empty-note">No data yet</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Latency Detail -->
+  <div class="latency-grid">
+    <div class="latency-card">
+      <div class="lc-label">P50 Latency</div>
+      <div class="lc-value lc-green" id="latP50">0</div>
+      <div class="lc-unit">milliseconds</div>
+      <canvas id="chartP50" height="40" role="img" aria-label="P50 latency trend"></canvas>
+    </div>
+    <div class="latency-card">
+      <div class="lc-label">P95 Latency</div>
+      <div class="lc-value lc-yellow" id="latP95">0</div>
+      <div class="lc-unit">milliseconds</div>
+      <canvas id="chartP95" height="40" role="img" aria-label="P95 latency trend"></canvas>
+    </div>
+    <div class="latency-card">
+      <div class="lc-label">P99 Latency</div>
+      <div class="lc-value lc-red" id="latP99">0</div>
+      <div class="lc-unit">milliseconds</div>
+      <canvas id="chartP99" height="40" role="img" aria-label="P99 latency trend"></canvas>
+    </div>
+  </div>
+
+  <!-- Latency Chart -->
+  <div class="panel">
+    <div class="panel-title"><span class="dot dot-cyan"></span> Latency Timeline</div>
+    <canvas class="chart-canvas" id="chartLatency" height="180" role="img" aria-label="Latency percentile timeline chart"></canvas>
+  </div>
+
+  </section><!-- /viewOverview -->
+
+  <section class="view hidden" id="viewSecurity" aria-label="Security scanners">
+    <div class="page-head">
+      <p class="page-kicker">Security testing</p>
+      <h1 class="page-title">Security scanners</h1>
+      <p class="page-sub">Run OWASP checks, pentest, crawling, fuzzing and focused scanners from one place. Each tool enforces scope/authorization gates where applicable.</p>
+    </div>
+
+    <div class="tool-guide" aria-label="Which tool when">
+      <div class="tool-guide-card"><strong>360° Audit</strong><span>Overview — the full picture</span><p>Security checks + load/breaking point + sealed, verifiable report in one run. <em>Strongest for: a complete pre-launch verdict.</em></p></div>
+      <div class="tool-guide-card"><strong>Pentest</strong><span>Deep offensive scan (ticket required)</span><p>OWASP Top 10 plus intrusive families (SQLi, SSRF, traversal, write methods) with a live War Room. <em>Strongest for: an authorized deep assessment.</em></p></div>
+      <div class="tool-guide-card"><strong>OWASP</strong><span>Standard Top-10 baseline</span><p>Fast passive-first category check that reports NOT TESTED instead of pretending PASS. <em>Strongest for: quick routine screening.</em></p></div>
+    </div>
+
+    <nav class="sec-nav" aria-label="Security tools">
+      <a class="sec-chip" href="#owaspSection">OWASP</a>
+      <a class="sec-chip" href="#pentestSection">Pentest</a>
+      <a class="sec-chip" href="#crawlSection">Crawler</a>
+      <a class="sec-chip" href="#fuzzSection">Fuzzer</a>
+      <a class="sec-chip" href="#subdomainSection">Subdomains</a>
+      <a class="sec-chip" href="#portscanSection">Port scan</a>
+      <a class="sec-chip" href="#dirbustSection">Dir bust</a>
+      <a class="sec-chip" href="#sslscanSection">SSL/TLS</a>
+      <a class="sec-chip" href="#jwtSection">JWT</a>
+      <a class="sec-chip" href="#graphqlSection">GraphQL</a>
+      <a class="sec-chip" href="#websocketSection">WebSocket</a>
+      <a class="sec-chip" href="#templatesSection">Templates</a>
+    </nav>
+
+  <!-- OWASP Top 10 Security Scan -->
+  <section class="panel panel--last owasp-panel" id="owaspSection" aria-labelledby="owaspTitle">
+    <div class="panel-title"><span class="dot dot-red"></span> <span id="owaspTitle">OWASP Top 10 Security Scan</span></div>
+    <p class="owasp-note">
+      Runs the OWASP Top 10 checker against a target you are authorized to test.
+      Every probe passes a scope gate first: by default only the host you type is contacted,
+      and intrusive (state-changing) probes stay off until you turn them on.
+      The passive (read-only) check family is on by default.
+      A category whose probes never reached the server is reported <strong>NOT TESTED</strong>, never PASS.
+    </p>
+    <p class="tool-sharh"><strong>Short take:</strong> the honest baseline — fast, passive-first, and it refuses to call an untested category PASS. Start here for routine checks.</p>
+
+    <form class="owasp-form" id="owaspForm" autocomplete="off" novalidate>
+      <div class="field field-url owasp-field">
+        <label class="field-label" for="owaspTarget">Target URL</label>
+        <input id="owaspTarget" type="text" placeholder="https://example.com" spellcheck="false" required>
+      </div>
+      <div class="field owasp-field owasp-field--paths">
+        <label class="field-label" for="owaspPaths">Extra paths (optional, comma separated)</label>
+        <input id="owaspPaths" type="text" placeholder="/, /login" spellcheck="false">
+      </div>
+      <div class="owasp-checks scan-opts" role="group" aria-label="OWASP scan options">
+        <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58 active" id="owaspPassive" aria-pressed="true" data-tip="Passive checks (read-only)">Passive</button>
+        <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58" id="owaspIntrusive" aria-pressed="false" data-tip="Intrusive probes (state-changing)">Intrusive</button>
+        <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58" id="owaspDryRun" aria-pressed="false" data-tip="Dry run (no requests sent)">Dry run</button>
+      </div>
+      <button class="btn btn-primary owasp-run" id="btnOwaspRun" type="submit">
+        <span class="btn-label">Run scan</span>
+      </button>
+    </form>
+
+    <div class="owasp-status" id="owaspStatus" role="status" aria-live="polite"></div>
+
+    <div class="owasp-results hidden" id="owaspResults">
+      <div class="owasp-meta" id="owaspMeta"></div>
+      <div class="table-wrap">
+        <table class="owasp-table">
+          <thead>
+            <tr><th scope="col">ID</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">What we saw</th></tr>
+          </thead>
+          <tbody id="owaspBody"></tbody>
+        </table>
+      </div>
+      <div class="owasp-findings hidden" id="owaspFindingsWrap">
+        <div class="owasp-subtitle">Findings</div>
+        <ul class="owasp-findings" id="owaspFindings"></ul>
+      </div>
+      <div class="asm hidden" id="owaspGraphWrap">
+        <div class="asm-head">
+          <div class="owasp-subtitle">Attack Surface Graph</div>
+          <div class="asm-legend">
+            <span class="asm-lg asm-lg-crit">Critical</span>
+            <span class="asm-lg asm-lg-high">High</span>
+            <span class="asm-lg asm-lg-med">Medium</span>
+            <span class="asm-lg asm-lg-low">Low / Info</span>
+          </div>
+        </div>
+        <p class="asm-note">Entry point → weakness → exploit vector → business impact. Click a weakness to inspect its Safe PoC.</p>
+        <div class="asm-canvas" id="owaspGraph"></div>
+        <div class="asm-drawer hidden" id="owaspPocDrawer"></div>
+      </div>
+      <div class="owasp-gate" id="owaspGate"></div>
+      <ul class="owasp-notes" id="owaspNotes"></ul>
+    </div>
+  </section>
+
+  <!-- Pentest (offensive security scan) -->
+  <section class="panel panel--last pentest-panel" id="pentestSection" aria-labelledby="pentestTitle">
+    <div class="panel-title"><span class="dot dot-red"></span> <span id="pentestTitle">Pentest (offensive scan)</span></div>
+    <p class="pentest-note">
+      Runs the offensive pentest checker against a target you are <strong>authorized to test</strong>.
+      It covers the OWASP Top 10 (A01–A10) plus intrusive families:
+      CRLF injection, SQL injection (boolean and time-based), path traversal,
+      SSRF indicators and write-method probes (PUT/DELETE).
+      <br><br>
+      Every probe passes a scope gate first: by default only the host you type is contacted,
+      and intrusive probes stay off until you turn them on <strong>and</strong> an
+      authorization ticket is active for the target. A category whose probes never
+      reached the server is reported <strong>NOT TESTED</strong>, never PASS.
+    </p>
+    <p class="tool-sharh"><strong>Short take:</strong> the deepest scan we have — intrusive reach with a signed certificate at the end. Slower than OWASP and ticket-gated on purpose; worth it for a serious assessment.</p>
+
+    <form class="pentest-form" id="pentestForm" autocomplete="off" novalidate>
+      <div class="field field-url pentest-field">
+        <label class="field-label" for="pentestTarget">Target URL</label>
+        <input id="pentestTarget" type="text" placeholder="https://example.com" spellcheck="false" required>
+      </div>
+      <div class="field pentest-field pentest-field--depth">
+        <label class="field-label" for="pentestDepth">Depth</label>
+        <select id="pentestDepth" title="How thorough the scan is (quick / standard / deep)" aria-label="Scan depth">
+          <option value="2" selected>2 — standard</option>
+          <option value="1">1 — quick (fewer probes)</option>
+          <option value="3">3 — deep (more endpoints/parameters)</option>
+        </select>
+      </div>
+      <div class="field pentest-field pentest-field--paths">
+        <label class="field-label" for="pentestPaths">Extra paths (optional, comma separated)</label>
+        <input id="pentestPaths" type="text" placeholder="/, /login" spellcheck="false">
+      </div>
+      <div class="field pentest-field pentest-field--ticket">
+        <label class="field-label" for="pentestTicket">Authorization ticket</label>
+        <input id="pentestTicket" type="text" placeholder="e.g. SEC-1042" spellcheck="false" autocomplete="off">
+        <p class="field-hint">Required. Approve the target first: <code>Sift authorize add --pattern &lt;host&gt; --approver &lt;name&gt; --ticket &lt;id&gt;</code></p>
+      </div>
+      <div class="pentest-checks scan-opts" role="group" aria-label="Pentest options">
+        <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58 active" id="pentestPassive" aria-pressed="true" data-tip="Passive checks (read-only)">Passive</button>
+        <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58" id="pentestIntrusive" aria-pressed="false" data-tip="Intrusive probes">Intrusive</button>
+        <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58" id="pentestDryRun" aria-pressed="false" data-tip="Dry run">Dry run</button>
+      </div>
+      <button class="btn btn-primary pentest-run" id="btnPentestRun" type="submit">
+        <span class="btn-label">Run pentest</span>
+      </button>
+    </form>
+
+    <div class="pentest-status" id="pentestStatus" role="status" aria-live="polite"></div>
+    <div class="pt-live hidden" id="pentestLive">
+      <div class="pt-live-head"><span class="pt-live-dot" aria-hidden="true"></span><span class="pt-live-title">Pentest War Room</span><span class="pt-live-count" id="ptLiveCount">0 findings</span><span class="pt-live-status" id="ptLiveStatus">LIVE</span><button type="button" class="btn btn-ghost btn-sm pt-stop hidden" id="ptStopBtn">Stop</button></div>
+      <div class="pt-progress"><i id="ptProgressBar"></i></div>
+      <p class="pt-live-sub">Live view of the pentest — what it's checking right now, and what it finds as it happens.</p>
+      <div class="pt-live-now" id="ptLiveNow">Starting…</div>
+      <div class="pt-stages" id="ptStages"></div>
+      <ol class="pt-feed" id="ptFeed" aria-live="polite"></ol>
+    </div>
+    <div id="pentestUrlSafetyWarn" class="field-hint warn-box" style="display:none"></div>
+
+    <div class="pentest-results hidden" id="pentestResults">
+      <div class="pentest-meta" id="pentestMeta"></div>
+      <div class="table-wrap">
+        <table class="pentest-table">
+          <thead>
+            <tr><th scope="col">ID</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">What we saw</th></tr>
+          </thead>
+          <tbody id="pentestBody"></tbody>
+        </table>
+      </div>
+      <div class="pentest-vulns hidden" id="pentestVulnsWrap">
+        <div class="pentest-subtitle">Vulnerabilities</div>
+        <ul class="pentest-vuln-list" id="pentestVulns"></ul>
+      </div>
+      <div class="asm hidden" id="pentestGraphWrap">
+        <div class="asm-head">
+          <div class="pentest-subtitle">Attack Surface Graph</div>
+          <div class="asm-legend">
+            <span class="asm-lg asm-lg-crit">Critical</span>
+            <span class="asm-lg asm-lg-high">High</span>
+            <span class="asm-lg asm-lg-med">Medium</span>
+            <span class="asm-lg asm-lg-low">Low / Info</span>
+          </div>
+          <button type="button" class="wr-focus-btn" data-graph-expand="pentestGraphWrap" aria-pressed="false" title="Expand the graph full-screen (Esc to exit)">Expand</button>
+        </div>
+        <p class="asm-note">Entry point → weakness → exploit vector → business impact. Click a weakness to inspect its Safe PoC.</p>
+        <div class="asm-canvas" id="pentestGraph"></div>
+        <div class="asm-drawer hidden" id="pocDrawer"></div>
+      </div>
+      <div class="pentest-gate" id="pentestGate"></div>
+      <div class="cert-status" id="pentestCert"></div>
+      <ul class="pentest-notes" id="pentestNotes"></ul>
+    </div>
+  </section>
+
+  <!-- Crawler (katana-like site spider) -->
+  <section class="panel panel--last crawl-panel" id="crawlSection" aria-labelledby="crawlTitle">
+    <div class="panel-title"><span class="dot dot-blue"></span> <span id="crawlTitle">Site Crawler (open pages)</span></div>
+    <p class="crawl-note">
+      Crawls the target like a spider: follows <code>&lt;a href&gt;</code> links and <code>&lt;form&gt;</code>
+      actions, then lists every endpoint discovered (URL, method, parameters, where found).
+      <br><br>
+      By default only the host you type is crawled — offsite links are skipped and redirect
+      hops stay on the original host. Pass <strong>Offsite</strong> to allow following links
+      to other hosts. Every hop passes the same scope gate the scanner uses.
+    </p>
+
+    <form class="crawl-form" id="crawlForm" autocomplete="off" novalidate>
+      <div class="field field-url crawl-field">
+        <label class="field-label" for="crawlTarget">Start URL</label>
+        <input id="crawlTarget" type="text" placeholder="https://example.com" spellcheck="false" required>
+      </div>
+      <div class="field crawl-field crawl-field--depth">
+        <label class="field-label" for="crawlDepth">Max depth</label>
+        <input id="crawlDepth" type="number" value="3" min="1" max="10" title="How many link hops away from the start URL to follow">
+      </div>
+      <div class="field crawl-field crawl-field--pages">
+        <label class="field-label" for="crawlPages">Max pages</label>
+        <input id="crawlPages" type="number" value="100" min="1" max="1000" title="How many pages to fetch at most">
+      </div>
+      <div class="field crawl-field crawl-field--concur">
+        <label class="field-label" for="crawlConcur">Concurrency</label>
+        <input id="crawlConcur" type="number" value="5" min="1" max="20" title="How many pages to fetch at the same time">
+      </div>
+      <div class="crawl-checks scan-opts" role="group" aria-label="Crawl options">
+        <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58" id="crawlOffsite" aria-pressed="false" data-tip="Follow offsite links">Offsite</button>
+        <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58" id="crawlDryRun" aria-pressed="false" data-tip="Dry run">Dry run</button>
+      </div>
+      <button class="btn btn-primary crawl-run" id="btnCrawlRun" type="submit">
+        <span class="btn-label">Start crawl</span>
+      </button>
+    </form>
+
+    <div class="crawl-status" id="crawlStatus" role="status" aria-live="polite"></div>
+
+    <div class="crawl-results hidden" id="crawlResults">
+      <div class="crawl-meta" id="crawlMeta"></div>
+      <div class="crawl-filters" id="crawlFilters" role="group" aria-label="Filter crawl endpoints">
+        <button type="button" class="crawl-filter is-active" data-crawl-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="crawl-filter" data-crawl-filter="ok" aria-pressed="false">200 only</button>
+        <button type="button" class="crawl-filter" data-crawl-filter="hidden" aria-pressed="false">Hidden</button>
+        <button type="button" class="crawl-filter" data-crawl-filter="form" aria-pressed="false">Forms</button>
+        <button type="button" class="crawl-filter" data-crawl-filter="params" aria-pressed="false">With params</button>
+        <span class="crawl-filter-count" id="crawlFilterCount" role="status" aria-live="polite"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="crawl-table">
+          <thead>
+            <tr><th scope="col">URL</th><th scope="col">Method</th><th scope="col">Status</th><th scope="col">Params</th><th scope="col">Kind</th><th scope="col">Found at</th></tr>
+          </thead>
+          <tbody id="crawlBody"></tbody>
+        </table>
+      </div>
+      <div class="crawl-gate" id="crawlGate"></div>
+      <ul class="crawl-notes" id="crawlNotes"></ul>
+    </div>
+  </section>
+
+  <!-- Fuzz (coverage-guided HTTP fuzzer) -->
+  <section class="panel panel--last fuzz-panel" id="fuzzSection" aria-labelledby="fuzzTitle">
+    <div class="panel-title"><span class="dot dot-pink"></span> <span id="fuzzTitle">HTTP Fuzzer</span></div>
+    <p class="fuzz-note">
+      Coverage-guided HTTP fuzzer: mutates paths, query params, headers and bodies,
+      then reports responses that differ from the baseline (new status codes, bodies,
+      headers, 5xx, auth boundaries, slow responses).
+      <br><br>
+      Every mutation passes the scope gate. Intrusive mutations (write methods,
+      traversal, injection-ish strings) stay off unless enabled and authorized.
+    </p>
+
+    <form class="fuzz-form" id="fuzzForm" autocomplete="off" novalidate>
+      <div class="field field-url fuzz-field">
+        <label class="field-label" for="fuzzTarget">Target URL</label>
+        <input id="fuzzTarget" type="text" placeholder="https://example.com/api" spellcheck="false" required>
+      </div>
+      <div class="field fuzz-field fuzz-field--paths">
+        <label class="field-label" for="fuzzPaths">Paths (comma separated)</label>
+        <input id="fuzzPaths" type="text" placeholder="/item/{id}, /search?q=" spellcheck="false">
+      </div>
+      <div class="field fuzz-field fuzz-field--mutations">
+        <label class="field-label" for="fuzzMutations">Mutations per path</label>
+        <input id="fuzzMutations" type="number" value="100" min="1" max="1000">
+      </div>
+      <div class="fuzz-checks scan-opts" role="group" aria-label="Fuzzer options">
+        <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58" id="fuzzIntrusive" aria-pressed="false" data-tip="Enable intrusive mutations">Intrusive</button>
+      </div>
+      <button class="btn btn-primary fuzz-run" id="btnFuzzRun" type="submit">
+        <span class="btn-label">Start fuzz</span>
+      </button>
+    </form>
+
+    <div class="fuzz-status" id="fuzzStatus" role="status" aria-live="polite"></div>
+    <div class="fuzz-results hidden" id="fuzzResults">
+      <div class="fuzz-meta" id="fuzzMeta"></div>
+      <div class="table-wrap">
+        <table class="fuzz-table">
+          <thead>
+            <tr><th scope="col">Method</th><th scope="col">URL</th><th scope="col">Status</th><th scope="col">Body</th><th scope="col">Mutation</th><th scope="col">Reason</th></tr>
+          </thead>
+          <tbody id="fuzzBody"></tbody>
+        </table>
+      </div>
+      <div class="fuzz-gate" id="fuzzGate"></div>
+      <ul class="fuzz-notes" id="fuzzNotes"></ul>
+    </div>
+  </section>
+
+  <!-- Subdomain enumeration -->
+  <section class="panel panel--last subdomain-panel" id="subdomainSection" aria-labelledby="subdomainTitle">
+    <div class="panel-title"><span class="dot dot-indigo"></span> <span id="subdomainTitle">Subdomain Enumeration</span></div>
+    <p class="subdomain-note">
+      Passive subdomain discovery via certificate transparency (crt.sh) and DNS
+      records. No active probing of discovered hosts is performed.
+    </p>
+
+    <form class="subdomain-form" id="subdomainForm" autocomplete="off" novalidate>
+      <div class="field field-url subdomain-field">
+        <label class="field-label" for="subdomainTarget">Target domain</label>
+        <input id="subdomainTarget" type="text" placeholder="example.com" spellcheck="false" required>
+      </div>
+      <button class="btn btn-primary subdomain-run" id="btnSubdomainRun" type="submit">
+        <span class="btn-label">Enumerate</span>
+      </button>
+    </form>
+
+    <div class="subdomain-status" id="subdomainStatus" role="status" aria-live="polite"></div>
+    <div class="subdomain-results hidden" id="subdomainResults">
+      <div class="subdomain-meta" id="subdomainMeta"></div>
+      <div class="table-wrap">
+        <table class="subdomain-table">
+          <thead>
+            <tr><th scope="col">Subdomain</th><th scope="col">IPs</th><th scope="col">Source</th><th scope="col">Methods</th></tr>
+          </thead>
+          <tbody id="subdomainBody"></tbody>
+        </table>
+      </div>
+      <ul class="subdomain-notes" id="subdomainNotes"></ul>
+    </div>
+  </section>
+
+  <!-- Port scan -->
+  <section class="panel panel--last portscan-panel" id="portscanSection" aria-labelledby="portscanTitle">
+    <div class="panel-title"><span class="dot dot-orange"></span> <span id="portscanTitle">Port Scanner</span></div>
+    <p class="portscan-note">
+      TCP service discovery with banner grabbing. Scans a curated set of common
+      ports on the target host and reports open ports, services and banners.
+    </p>
+
+    <form class="portscan-form" id="portscanForm" autocomplete="off" novalidate>
+      <div class="field field-url portscan-field">
+        <label class="field-label" for="portscanTarget">Target host</label>
+        <input id="portscanTarget" type="text" placeholder="example.com" spellcheck="false" required>
+      </div>
+      <div class="field portscan-field portscan-field--ports">
+        <label class="field-label" for="portscanPorts">Ports (comma separated)</label>
+        <input id="portscanPorts" type="text" placeholder="22,80,443,8080,8443" spellcheck="false">
+      </div>
+      <button class="btn btn-primary portscan-run" id="btnPortscanRun" type="submit">
+        <span class="btn-label">Scan ports</span>
+      </button>
+    </form>
+
+    <div class="portscan-status" id="portscanStatus" role="status" aria-live="polite"></div>
+    <div class="portscan-results hidden" id="portscanResults">
+      <div class="portscan-meta" id="portscanMeta"></div>
+      <div class="table-wrap">
+        <table class="portscan-table">
+          <thead>
+            <tr><th scope="col">Port</th><th scope="col">State</th><th scope="col">Service</th><th scope="col">Banner</th></tr>
+          </thead>
+          <tbody id="portscanBody"></tbody>
+        </table>
+      </div>
+      <ul class="portscan-notes" id="portscanNotes"></ul>
+    </div>
+  </section>
+
+  <!-- Dir bust -->
+  <section class="panel panel--last dirbust-panel" id="dirbustSection" aria-labelledby="dirbustTitle">
+    <div class="panel-title"><span class="dot dot-red"></span> <span id="dirbustTitle">Directory Brute-forcer</span></div>
+    <p class="dirbust-note">
+      Guesses common files/directories (/admin, /.env, /.git/, /api, /swagger, ...)
+      and reports any that respond with a non-404 status.
+    </p>
+
+    <form class="dirbust-form" id="dirbustForm" autocomplete="off" novalidate>
+      <div class="field field-url dirbust-field">
+        <label class="field-label" for="dirbustTarget">Target URL</label>
+        <input id="dirbustTarget" type="text" placeholder="https://example.com" spellcheck="false" required>
+      </div>
+      <div class="field dirbust-field dirbust-field--paths">
+        <label class="field-label" for="dirbustPaths">Paths (comma separated)</label>
+        <input id="dirbustPaths" type="text" placeholder="/admin, /.env, /api" spellcheck="false">
+      </div>
+      <button class="btn btn-primary dirbust-run" id="btnDirbustRun" type="submit">
+        <span class="btn-label">Brute-force</span>
+      </button>
+    </form>
+
+    <div class="dirbust-status" id="dirbustStatus" role="status" aria-live="polite"></div>
+    <div class="dirbust-results hidden" id="dirbustResults">
+      <div class="dirbust-meta" id="dirbustMeta"></div>
+      <div class="table-wrap">
+        <table class="dirbust-table">
+          <thead>
+            <tr><th scope="col">URL</th><th scope="col">Status</th><th scope="col">Size</th><th scope="col">Title</th></tr>
+          </thead>
+          <tbody id="dirbustBody"></tbody>
+        </table>
+      </div>
+      <ul class="dirbust-notes" id="dirbustNotes"></ul>
+    </div>
+  </section>
+
+  <!-- SSL/TLS scan -->
+  <section class="panel panel--last sslscan-panel" id="sslscanSection" aria-labelledby="sslscanTitle">
+    <div class="panel-title"><span class="dot dot-yellow"></span> <span id="sslscanTitle">SSL/TLS Analyzer</span></div>
+    <p class="sslscan-note">
+      Inspects the target's TLS configuration: certificate validity, issuer, SANs,
+      expiry, cipher suite and protocol version. Reports weak or expired configs.
+    </p>
+
+    <form class="sslscan-form" id="sslscanForm" autocomplete="off" novalidate>
+      <div class="field field-url sslscan-field">
+        <label class="field-label" for="sslscanTarget">Target host:port</label>
+        <input id="sslscanTarget" type="text" placeholder="example.com:443" spellcheck="false" required>
+      </div>
+      <label class="owasp-check" for="sslscanDeep">
+        <input id="sslscanDeep" type="checkbox"> Probe TLS versions
+      </label>
+      <button class="btn btn-primary sslscan-run" id="btnSSLScanRun" type="submit">
+        <span class="btn-label">Inspect TLS</span>
+      </button>
+    </form>
+
+    <div class="sslscan-status" id="sslscanStatus" role="status" aria-live="polite"></div>
+    <div class="sslscan-results hidden" id="sslscanResults">
+      <div class="sslscan-meta" id="sslscanMeta"></div>
+      <ul class="sslscan-notes" id="sslscanNotes"></ul>
+    </div>
+  </section>
+
+  <!-- JWT analyzer -->
+  <section class="panel panel--last jwt-panel" id="jwtSection" aria-labelledby="jwtTitle">
+    <div class="panel-title"><span class="dot dot-green"></span> <span id="jwtTitle">JWT Analyzer</span></div>
+    <p class="jwt-note">
+      Inspects a JWT for weaknesses: algorithm confusion (alg=none), missing claims,
+      expired tokens, and header injection vectors (kid/jku/x5u/x5c).
+    </p>
+
+    <form class="jwt-form" id="jwtForm" autocomplete="off" novalidate>
+      <div class="field jwt-field">
+        <label class="field-label" for="jwtToken">JWT token</label>
+        <textarea id="jwtToken" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." spellcheck="false" rows="3" required></textarea>
+      </div>
+      <button class="btn btn-primary jwt-run" id="btnJWTRun" type="submit">
+        <span class="btn-label">Analyze</span>
+      </button>
+    </form>
+
+    <div class="jwt-status" id="jwtStatus" role="status" aria-live="polite"></div>
+    <div class="jwt-results hidden" id="jwtResults">
+      <div class="jwt-meta" id="jwtMeta"></div>
+      <ul class="jwt-notes" id="jwtNotes"></ul>
+    </div>
+  </section>
+
+  <!-- GraphQL introspection -->
+  <section class="panel panel--last graphql-panel" id="graphqlSection" aria-labelledby="graphqlTitle">
+    <div class="panel-title"><span class="dot dot-teal"></span> <span id="graphqlTitle">GraphQL Scanner</span></div>
+    <p class="graphql-note">
+      Probes a GraphQL HTTP endpoint for introspection being enabled (schema exposure)
+      and dangerous field names.
+    </p>
+
+    <form class="graphql-form" id="graphqlForm" autocomplete="off" novalidate>
+      <div class="field field-url graphql-field">
+        <label class="field-label" for="graphqlTarget">GraphQL endpoint</label>
+        <input id="graphqlTarget" type="text" placeholder="https://example.com/graphql" spellcheck="false" required>
+      </div>
+      <button class="btn btn-primary graphql-run" id="btnGraphQLRun" type="submit">
+        <span class="btn-label">Probe</span>
+      </button>
+    </form>
+
+    <div class="graphql-status" id="graphqlStatus" role="status" aria-live="polite"></div>
+    <div class="graphql-results hidden" id="graphqlResults">
+      <div class="graphql-meta" id="graphqlMeta"></div>
+      <div class="table-wrap">
+        <table class="graphql-table">
+          <thead>
+            <tr><th scope="col">Type</th></tr>
+          </thead>
+          <tbody id="graphqlBody"></tbody>
+        </table>
+      </div>
+      <ul class="graphql-notes" id="graphqlNotes"></ul>
+    </div>
+  </section>
+
+  <!-- WebSocket security -->
+  <section class="panel panel--last websocket-panel" id="websocketSection" aria-labelledby="websocketTitle">
+    <div class="panel-title"><span class="dot dot-blue"></span> <span id="websocketTitle">WebSocket Tester</span></div>
+    <p class="websocket-note">
+      Connects to a WebSocket endpoint and checks for origin validation,
+      subprotocol negotiation, and unauthenticated message handling.
+    </p>
+
+    <form class="websocket-form" id="websocketForm" autocomplete="off" novalidate>
+      <div class="field field-url websocket-field">
+        <label class="field-label" for="websocketTarget">WebSocket URL</label>
+        <input id="websocketTarget" type="text" placeholder="wss://example.com/ws" spellcheck="false" required>
+      </div>
+      <button class="btn btn-primary websocket-run" id="btnWebSocketRun" type="submit">
+        <span class="btn-label">Test</span>
+      </button>
+    </form>
+
+    <div class="websocket-status" id="websocketStatus" role="status" aria-live="polite"></div>
+    <div class="websocket-results hidden" id="websocketResults">
+      <div class="websocket-meta" id="websocketMeta"></div>
+      <ul class="websocket-notes" id="websocketNotes"></ul>
+    </div>
+  </section>
+
+  <section class="panel fuzz-panel" id="templatesSection" aria-labelledby="templatesTitle">
+    <div class="panel-title"><span class="dot dot-pink"></span> <span id="templatesTitle">Nuclei Templates</span></div>
+    <p class="fuzz-note">
+      Run one Nuclei-compatible YAML detection template through the same
+      authorization gate as pentest. After it finishes, issue a certificate
+      that covers these findings only.
+    </p>
+    <ol class="tmpl-howto">
+      <li>Enter the target URL (and a ticket when the policy requires one).</li>
+      <li>Load a template: pick an example, or <em>Load YAML file…</em> with any file from the nuclei-templates corpus. Writing YAML by hand is optional.</li>
+      <li>Run it, then issue a findings-only certificate if the result matters.</li>
+    </ol>
+
+    <form class="fuzz-form" id="templatesForm" autocomplete="off" novalidate>
+      <div class="field fuzz-field">
+        <label class="field-label" for="tmplTarget">Target URL</label>
+        <input id="tmplTarget" type="text" placeholder="https://example.com" spellcheck="false" required>
+      </div>
+      <div class="field fuzz-field">
+        <label class="field-label" for="tmplAuthorized">Authorization ticket</label>
+        <input id="tmplAuthorized" type="text" placeholder="TICKET-1" spellcheck="false">
+      </div>
+      <div class="field fuzz-field tmpl-source">
+        <label class="field-label" for="tmplExample">Start from a template</label>
+        <select id="tmplExample">
+          <option value="missing-csp" selected>Missing Content-Security-Policy</option>
+          <option value="missing-hsts">Missing Strict-Transport-Security</option>
+          <option value="health-check">Health endpoint responds</option>
+          <option value="security-txt">security.txt published</option>
+          <option value="admin-exposed">Admin panel answers</option>
+          <option value="server-banner">Server banner disclosed</option>
+        </select>
+        <button class="btn btn-ghost btn-sm" id="btnTmplExampleLoad" type="button">Load example</button>
+        <button class="btn btn-ghost btn-sm" id="btnTmplFilePick" type="button">Load YAML file…</button>
+        <input id="tmplFile" type="file" accept=".yaml,.yml,text/yaml" class="hidden">
+      </div>
+      <div class="field fuzz-field fuzz-field--paths">
+        <label class="field-label" for="tmplYAML">Template YAML</label>
+        <textarea id="tmplYAML" rows="12" spellcheck="false"># Example: fires when the target does not send a Content-Security-Policy header.
+# More templates: the projectdiscovery/nuclei-templates corpus, or Sift's own
+# templates/ directory (Sift templates --templates templates).
+id: example-missing-csp
+info:
+  name: Example - missing Content-Security-Policy
+  severity: low
+  cwe: CWE-693
+requests:
+  - path: /
+    matchers:
+      - type: word
+        words: ["content-security-policy"]
+        part: header
+        negative: true</textarea>
+        <p class="form-help">Where to get templates: <code>github.com/projectdiscovery/nuclei-templates</code> or Sift's bundled <code>templates/</code> directory. The YAML is sent as-is; the target and ticket go through the same authorization gate as pentest.</p>
+      </div>
+      <button class="btn btn-primary fuzz-run" id="btnTmplRun" type="submit">
+        <span class="btn-label">Run template</span>
+      </button>
+    </form>
+
+    <div class="fuzz-status" id="tmplStatus" role="status" aria-live="polite"></div>
+    <div class="fuzz-results hidden" id="tmplResults">
+      <div class="fuzz-meta" id="tmplMeta"></div>
+      <ul class="fuzz-notes" id="tmplFindings"></ul>
+      <div class="tmpl-cert">
+        <button class="btn btn-ghost" id="btnTmplCertIssue" type="button">Issue certificate for these findings</button>
+        <span class="tmpl-cert-status" id="tmplCertStatus" role="status" aria-live="polite"></span>
+        <span class="tmpl-cert-actions hidden" id="tmplCertActions">
+          <button class="btn btn-ghost btn-sm" id="btnTmplCertJson" type="button">JSON</button>
+          <button class="btn btn-ghost btn-sm" id="btnTmplCertHtml" type="button">HTML</button>
+          <button class="btn btn-ghost btn-sm" id="btnTmplCertPdf" type="button">PDF</button>
+        </span>
+      </div>
+    </div>
+  </section>
+
+  </section><!-- /viewSecurity -->
+
+  <section class="view hidden" id="viewCertificate" aria-label="Certificate">
+    <div class="page-head">
+      <p class="page-kicker">Attestation</p>
+      <h1 class="page-title">Certificate</h1>
+      <p class="page-sub">Issue, download and verify ss-cert/v1 Ed25519-signed assessment certificates. No flags, no key hunting, no network.</p>
+    </div>
+
+    <div class="cert-tabs" role="tablist" aria-label="Certificate views">
+      <button type="button" role="tab" class="cert-tab active tip tp-58" id="tabCertIssue" data-tip="Issue">Issue</button>
+      <button type="button" role="tab" class="cert-tab tip tp-58" id="tabCertVerify" data-tip="Verify">Verify</button>
+      <button type="button" role="tab" class="cert-tab tip tp-58" id="tabCertHistory" data-tip="History">History</button>
+    </div>
+
+    <!-- Issue: pentest report → signed certificate -->
+    <div role="tabpanel" class="cert-panel active" id="panelCertIssue">
+      <!-- Supplementary trust material is collapsed by default: it is
+           evidence you consult, not the everyday certificate flow. -->
+      <details class="ins-details cert-extra">
+        <summary>Additional information: issuer, trust store, lifecycle</summary>
+      <!-- Issuer identity: the signed key set that explains this dashboard's certificates. -->
+      <div class="panel">
+        <div class="panel-title"><span class="dot dot-blue"></span> <span>Issuer identity</span></div>
+        <div class="cert-facts mt-12" id="issuerFacts"></div>
+        <div class="cert-latest-actions mt-12">
+          <button class="btn btn-ghost" id="btnIssuerPublish" type="button">Publish statement</button>
+          <button class="btn btn-ghost" id="btnIssuerRotate" type="button">Rotate key</button>
+        </div>
+        <div class="cert-status" id="issuerStatus" role="status" aria-live="polite"></div>
+      </div>
+      <!-- Trust store: the issuer keys this verifier accepts, with status and windows. -->
+      <div class="panel">
+        <div class="panel-title"><span class="dot dot-blue"></span> <span>Trust store</span></div>
+        <div class="cert-facts mt-12" id="trustFacts"></div>
+        <div class="cert-field">
+          <label class="field-label" for="trustStatement">Issuer statement (JSON)</label>
+          <textarea id="trustStatement" rows="4" placeholder="Paste issuer.json (one statement, an array, or JSONL)"></textarea>
+        </div>
+        <div class="cert-latest-actions mt-12">
+          <button class="btn btn-ghost" id="btnTrustImport" type="button">Import / pin</button>
+          <button class="btn btn-ghost" id="btnTrustSync" type="button">Sync rotation</button>
+        </div>
+        <div class="cert-status" id="trustStatus" role="status" aria-live="polite"></div>
+      </div>
+      <!-- Unified lifecycle: issued -> anchored -> witness -> trust -> active/revoked. -->
+      <div class="panel">
+        <div class="panel-title"><span class="dot dot-blue"></span> <span>Lifecycle timeline</span></div>
+        <div class="cert-field">
+          <label class="field-label" for="timelineId">Certificate ID</label>
+          <input id="timelineId" type="text" placeholder="ss-cert-…">
+        </div>
+        <div class="cert-latest-actions mt-12">
+          <button class="btn btn-ghost" id="btnTimelineLoad" type="button">Load timeline</button>
+        </div>
+        <ol class="timeline" id="timelineList"></ol>
+        <div class="cert-status" id="timelineStatus" role="status" aria-live="polite"></div>
+      </div>
+      </details>
+      <!-- The last pentest the dashboard ran, ready to certify or open. -->
+      <div class="panel cert-latest hidden" id="certLatest">
+        <div class="panel-title"><span class="dot dot-blue"></span> <span>Latest pentest</span></div>
+        <p class="cert-note" id="certLatestNote"></p>
+        <div class="cert-facts mt-12" id="certLatestFacts"></div>
+        <div class="cert-latest-actions mt-12">
+          <button class="btn btn-primary tip tp-58" id="btnCertLatestIssue" type="button" data-tip="Issue certificate">Issue certificate</button>
+          <button class="btn btn-ghost tip tp-58" id="btnCertLatestView" type="button" data-tip="View certificate">View certificate</button>
+          <button class="btn btn-ghost tip tp-58" id="btnCertLatestPdf" type="button" data-tip="Download">Download PDF</button>
+          <button class="btn btn-ghost tip tp-58" id="btnCertLatestHtml" type="button" data-tip="Download">Download HTML</button>
+          <button class="btn btn-ghost tip tp-58" id="btnCertLatestRevoke" type="button" data-tip="Revoke certificate">Revoke</button>
+        </div>
+        <div class="cert-status" id="certLatestStatus" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="cert-grid">
+        <div class="panel cert-drop-panel">
+          <div class="cert-drop" id="certDrop" tabindex="0" role="button" aria-label="Drop a pentest report or a certificate here, or click to choose a file">
+            <div class="cert-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 20 5.8v6.1c0 4.8-3.4 8.4-8 10.1-4.6-1.7-8-5.3-8-10.1V5.8z"/><path d="M8.5 12.2 11 14.7l4.8-4.8"/></svg></div>
+            <p class="cert-drop-title">Drop a pentest report</p>
+            <p class="cert-drop-sub">A JSON pentest report becomes a signed certificate.</p>
+            <button class="btn btn-primary tip tp-58" id="btnCertPick" type="button" data-tip="Choose file">Choose file</button>
+            <input id="certFile" type="file" accept=".json,application/json" hidden>
+            <div class="cert-field">
+              <label class="field-label" for="certIssuer">Issuer</label>
+              <input id="certIssuer" type="text" placeholder="Sift Security Lab — Asadbek Abdulboqiyev" value="Sift Security Lab — Asadbek Abdulboqiyev">
+            </div>
+            <div class="cert-field">
+              <label class="field-label" for="certExperiment">Experiment / run reference</label>
+              <input id="certExperiment" type="text" placeholder="e.g. pentest-20261108-1200">
+            </div>
+          </div>
+          <div class="cert-status" id="certStatus" role="status" aria-live="polite"></div>
+          <div class="cert-actions hidden" id="certActions">
+            <button class="btn btn-ghost tip tp-58" id="btnCertDownloadJson" type="button" data-tip="Download">Download JSON</button>
+            <button class="btn btn-ghost tip tp-58" id="btnCertDownloadHtml" type="button" data-tip="Download">Download HTML</button>
+            <button class="btn btn-ghost tip tp-58" id="btnCertDownloadPdf" type="button" data-tip="Download">Download PDF</button>
+            <button class="btn btn-ghost tip tp-58" id="btnCertReset" type="button" data-tip="Start">Start over</button>
+          </div>
+        </div>
+
+        <div class="panel cert-result-panel hidden" id="certResult">
+          <div class="panel-title"><span class="dot dot-green"></span> <span id="certResultTitle">Result</span></div>
+          <div class="cert-verdict" id="certVerdict"></div>
+          <div class="cert-facts" id="certFacts"></div>
+          <div class="cert-qr mt-12 hidden" id="certQrWrap">
+            <div class="cert-subtitle">Verification QR</div>
+            <canvas id="certQr" width="132" height="132" class="cert-qr-canvas" aria-label="Certificate verification QR"></canvas>
+            <p class="cert-note" id="certQrHint">Scan to open live verify page (VERIFIED / NOT VERIFIED).</p>
+            <a id="certVerifyLink" class="btn btn-ghost btn-sm" href="#" target="_blank" rel="noopener" style="margin-top:8px;display:none">Open verify page</a>
+          </div>
+          <div class="cert-findings hidden" id="certFindingsWrap">
+            <div class="cert-subtitle">Findings</div>
+            <ul class="cert-findings" id="certFindings"></ul>
+          </div>
+          <div class="cert-html hidden" id="certHtmlWrap">
+            <div class="cert-subtitle">Printable document</div>
+            <iframe class="cert-html-frame" id="certHtmlFrame" title="Printable certificate" sandbox></iframe>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Verify: upload certificate JSON → validity result -->
+    <div role="tabpanel" class="cert-panel hidden" id="panelCertVerify">
+      <div class="panel">
+        <div class="panel-title"><span class="dot dot-blue"></span> Verify certificate</div>
+        <p class="cert-note">Upload a certificate JSON to check its Ed25519 signature and document hash. Any byte-level edit makes it INVALID.</p>
+        <div class="cert-drop" id="certVerifyDrop" tabindex="0" role="button" aria-label="Drop a certificate JSON or PDF to verify">
+          <div class="cert-drop-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></div>
+          <p class="cert-drop-title">Drop certificate JSON or PDF here</p>
+          <p class="cert-drop-sub">cert.json → VALID / INVALID result</p>
+          <button class="btn btn-primary tip tp-58" id="btnCertVerifyPick" type="button" data-tip="Choose file">Choose file</button>
+          <input id="certVerifyFile" type="file" accept=".json,.pdf,.html,application/json,application/pdf,text/html" hidden>
+        </div>
+        <div class="cert-status" id="certVerifyStatus" role="status" aria-live="polite"></div>
+        <div class="cert-result-panel hidden" id="certVerifyResult">
+          <div class="panel-title"><span class="dot dot-green"></span> <span id="certVerifyResultTitle">Verification result</span></div>
+          <div class="cert-verdict" id="certVerifyVerdict"></div>
+          <div class="cert-facts" id="certVerifyFacts"></div>
+          <div class="cert-chain mt-12" id="certVerifyChain"></div>
+          <div class="cert-qr mt-12 hidden" id="certVerifyQrWrap">
+            <div class="cert-subtitle">Verification QR</div>
+            <canvas id="certVerifyQr" width="132" height="132" class="cert-qr-canvas" aria-label="Certificate verification QR"></canvas>
+            <p class="cert-note" id="certVerifyQrHint">Scan to open live verify page (VERIFIED / NOT VERIFIED).</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- History: list of issued certificates -->
+    <div role="tabpanel" class="cert-panel hidden" id="panelCertHistory">
+      <div class="panel">
+        <div class="panel-title"><span class="dot dot-purple"></span> Certificate history</div>
+        <p class="cert-note">Every issued certificate is stored locally and forms a hash chain. <span id="certChainStatus"></span></p>
+        <div class="table-wrap mt-12">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Target</th><th>Grade</th><th>Verdict</th><th>Risk</th><th>Signed at</th><th>Status</th><th>Downloads</th></tr>
+            </thead>
+            <tbody id="certHistoryBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="view hidden" id="viewInsights" aria-label="Insights">
+    <div class="page-head">
+      <p class="page-kicker">5th section — New features</p>
+      <h1 class="page-title">Insights</h1>
+      <p class="page-sub">Capacity prediction from real load-test evidence: estimate safe load, see failure risk, and compare best/likely/worst scenarios. Advanced tools (Host X-Ray, backtesting) remain available below.</p>
+    </div>
+
+    <div class="card ins-hero-card" style="margin-bottom:16px">
+      <div class="card-header"><div><div class="card-title">Executive Trust Snapshot (One-Click) · Evidence Levels</div><div class="card-subtitle">Combines latest 360° audit, pentest, URL safety, and capacity prediction into one shareable summary for managers/clients. Tracks progress to Level 20.</div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-primary btn-sm tip tp-58" id="btnBuildTrustSnapshot" type="button" data-tip="Build snapshot from latest available evidence">Build snapshot</button>
+          <button class="btn btn-ghost btn-sm" id="btnDownloadTrustSnapshot" type="button">Download JSON</button>
+          <button class="btn btn-ghost btn-sm" id="btnDownloadTrustSnapshotHtml" type="button">Download HTML</button>
+          <button class="btn btn-ghost btn-sm" id="btnToggleSnapshotTech" type="button">Simple/Expert</button>
+        </div>
+      </div>
+      <div id="trustSnapshotOut" class="ins-out"><p class="ins-empty">No snapshot yet. Click <strong>Build snapshot</strong> to combine latest evidence.</p></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-header"><div><div class="card-title">Host X-Ray capabilities</div><div class="card-subtitle">Read-only capability detection on the dashboard host. No eBPF programs are loaded and no privileges are requested.</div></div>
+        <button class="btn btn-ghost tip tp-58" id="btnXrayCaps" type="button" data-tip="Refresh">Refresh</button>
+      </div>
+      <div id="xrayCapsOut" class="ins-out">Loading…</div>
+    </div>
+
+    <div class="ins-cols">
+      <div class="card">
+        <div class="card-header"><div><div class="card-title">Breaking Point &amp; Crash Forecast</div><div class="card-subtitle">Computed automatically after every load test from the measured operating point. Safe limit, crash point, headroom and the bottleneck signal, with the projected load-to-crash curve.</div></div></div>
+        <div id="bpOut" class="ins-out"></div>
+      </div>
+    </div>
+
+    <div class="ins-cols" style="margin-top:16px;">
+      <div class="card">
+        <div class="card-header"><div><div class="card-title">Prediction vs actual</div><div class="card-subtitle">Compare model/simulation predictions against measured report evidence (MAE/RMSE/MAPE/error%).</div></div></div>
+        <label class="ins-label" for="twinActualJson">Actual report JSON (measured)</label>
+        <textarea id="twinActualJson" class="ins-textarea" spellcheck="false" placeholder='Paste actual report JSON'></textarea>
+        <label class="ins-label" for="twinCompareExtraJson">Optional manifest/provenance/strict JSON (for compare)</label>
+        <textarea id="twinCompareExtraJson" class="ins-textarea" spellcheck="false" placeholder='{"manifest":{...},"strict_validation":true,"leakage":{...},"split":{...},"dataset":{...}}'></textarea>
+        <div class="ins-actions"><button class="btn btn-primary btn-sm tip tp-58" id="btnTwinCompare" type="button" data-tip="Compare">Compare</button><button class="btn btn-ghost btn-sm tip tp-58" id="btnTwinLoadActualFromLatest" type="button" data-tip="Load">Load latest run</button></div>
+        <p class="ins-note">Uses the latest simulation result if available; otherwise simulates from model + selected scenario. Strict validation requires verifiable manifest/provenance (no fabricated leakage proof).</p>
+        <div id="twinCompareOut" class="ins-out"></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div><div class="card-title">Sensitivity analysis</div><div class="card-subtitle">Quantify impact of concurrency, request complexity, CPU/memory/network/connection proxies (model-based, seeded/deterministic).</div></div></div>
+        <p class="ins-note">Runs against the model from the latest load test and the selected scenario/base settings.</p>
+        <div class="ins-actions"><button class="btn btn-primary btn-sm tip tp-58" id="btnTwinSensitivity" type="button" data-tip="Analyze sensitivity">Analyze sensitivity</button></div>
+        <div id="twinSensitivityOut" class="ins-out"></div>
+      </div>
+    </div>
+
+    <details class="ins-details" style="margin-top:16px">
+      <summary style="cursor:pointer;font-weight:700;padding:10px 0">Advanced tools (validation, backtesting, host X-ray)</summary>
+    <div class="ins-cols" style="margin-top:16px;">
+      <div class="card">
+        <div class="card-header"><div><div class="card-title">Model validation & backtesting</div><div class="card-subtitle">Compute MAE/RMSE/MAPE/error% and detect drift/OOD from paired predicted vs actual samples. Caller must enforce train/validation split and no leakage.</div></div></div>
+        <label class="ins-label" for="twinBacktestJson">Backtest JSON</label>
+        <textarea id="twinBacktestJson" class="ins-textarea" spellcheck="false" placeholder='{"predicted":[...],"actual":[...],"model_range_low":0,"model_range_high":0,"model_version":"...","manifest":{...},"strict_validation":true}'></textarea>
+        <div class="ins-actions"><button class="btn btn-primary btn-sm tip tp-58" id="btnTwinBacktest" type="button" data-tip="Run backtest metrics">Run backtest metrics</button></div>
+        <p class="ins-note">Manifest/provenance and strict flags are accepted in the payload; leakage status is derived from verification and never fabricated.</p>
+        <div id="twinBacktestOut" class="ins-out"></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div><div class="card-title">Resource monitoring evidence</div><div class="card-subtitle">CPU, memory, network, connections, server response time, memory growth. Unavailable metrics are explicitly labeled and never fabricated.</div></div></div>
+        <label class="ins-label" for="resourceAssessJson">Resource evidence JSON (optional fields)</label>
+        <textarea id="resourceAssessJson" class="ins-textarea" spellcheck="false" placeholder='{"cpu":72.5,"memory":64.0,"network":null,"connections":1200,"server_response_time":42.0,"memory_growth":3.2}'></textarea>
+        <p class="ins-note">Provide only supported/measured values. Omitted/null metrics (including memory growth, active connections, server response time when unavailable) are reported as unavailable — never fabricated.</p>
+        <div class="ins-actions"><button class="btn btn-primary btn-sm tip tp-58" id="btnResourceAssess" type="button" data-tip="Assess availability">Assess availability</button></div>
+        <div id="resourceAssessOut" class="ins-out"></div>
+      </div>
+    </div>
+
+    <div class="ins-cols" style="margin-top:16px;">
+      <div class="card">
+        <div class="card-header"><div><div class="card-title">Host X-Ray — correlate</div><div class="card-subtitle">Correlate host samples with workload signals (JSON arrays). Paste data from <code>sift xray collect</code> output and your signal timeline.</div></div></div>
+        <label class="ins-label" for="xraySamplesJson">Samples JSON array</label>
+        <textarea id="xraySamplesJson" class="ins-textarea" spellcheck="false" placeholder='[{"timestamp":"2026-...","cpu":{...},"memory":{...}}]'></textarea>
+        <label class="ins-label" for="xraySignalsJson">Signals JSON array</label>
+        <textarea id="xraySignalsJson" class="ins-textarea" spellcheck="false" placeholder='[{"timestamp":"2026-...","kind":"latency","value_ms":250}]'></textarea>
+        <div class="ins-row"><label class="ins-label" for="xrayWindow">Correlation window (optional, e.g. 30s)</label><input id="xrayWindow" type="text" placeholder="30s"></div>
+        <div class="ins-actions"><button class="btn btn-primary btn-sm tip tp-58" id="btnXrayCorrelate" type="button" data-tip="Correlate">Correlate</button></div>
+        <div id="xrayCorrelateOut" class="ins-out"></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div><div class="card-title">Host X-Ray notes</div><div class="card-subtitle">Advanced evidence tools.</div></div></div>
+        <ul class="ins-notes">
+          <li><strong>X-Ray:</strong> collection is opt-in (<code>sift xray collect --allow</code>); correlation highlights time-aligned host and workload evidence.</li>
+        </ul>
+      </div>
+    </div>
+    </details>
+
+
+    <div class="card" style="margin-top:16px;">
+      <div class="card-header"><div><div class="card-title">How to use Capacity Prediction</div><div class="card-subtitle">Simple flow connected to load testing.</div></div></div>
+      <ul class="ins-notes">
+        <li><strong>Step 1:</strong> Run a load test from the main dashboard.</li>
+        <li><strong>Step 2:</strong> Open Insights and click <em>Predict from latest load test</em>.</li>
+        <li><strong>Step 3:</strong> Read the plain answer: estimated safe load, likely failure risk, and best/likely/worst scenario.</li>
+        <li><strong>Measured check:</strong> Run Sift 360° and click <em>Open Capacity Prediction</em> (or <em>Compare with latest 360° audit</em>) to compare prediction vs measured breaking point.</li>
+        <li><strong>Manual mode:</strong> Load a run, fit a model, then simulate custom scenarios or compare prediction vs actual.</li>
+      </ul>
+    </div>
+
+    <div class="card" style="margin-top:16px;">
+      <div class="card-header"><div><div class="card-title">CLI reference</div><div class="card-subtitle">Authoritative workflows for file-based artifacts, evidence replay, and opt-in host collection.</div></div></div>
+      <pre class="ins-pre"><code>sift simulate fit --report reports/run.json --out reports/twin
+sift simulate run --model reports/twin/twin-model.json --scenario likely --rps 500
+sift simulate compare --model reports/twin/twin-model.json --out reports/twin
+
+sift xray capabilities
+sift xray collect --allow --interval 2s --duration 30s --out reports/xray.jsonl
+sift xray report --input reports/xray.jsonl --signals signals.json --out reports/xray-report.md
+
+</code></pre>
+    </div>
+  </section>
+
+
+  <section class="view hidden" id="viewHistory" aria-label="Report">
+    <div class="page-head">
+      <p class="page-kicker">Runs &amp; fleet</p>
+      <h1 class="page-title">Report</h1>
+      <p class="page-sub">Latest completed run report, shown inline in the dashboard (no report file required).</p>
+    </div>
+
+  <!-- Workers Table -->
+  <div class="workers-section hidden" id="workersSection">
+    <div class="panel">
+      <div class="panel-title"><span class="dot dot-purple"></span> Worker Nodes</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>Address</th><th>Status</th><th>RPS</th><th>Latency</th><th>Errors</th></tr></thead>
+          <tbody id="workersBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Runs & Reports -->
+  <div class="history-section hidden" id="historySection">
+    <div class="panel">
+      <div class="panel-title"><span class="dot dot-orange"></span> Runs &amp; Reports</div>
+      <div class="table-wrap">
+        <table class="runs-compact">
+          <thead><tr><th>Target</th><th>Status</th><th>RPS / p99</th><th>Grade / Risk</th><th>Actions</th></tr></thead>
+          <tbody id="runsTableBody">
+            <tr><td colspan="5" class="empty-note">No runs yet — start a run from Overview.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div id="historyBody" class="report-view" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <!-- Evidence Gate History -->
+  <div class="history-section hidden" id="gateHistorySection">
+    <div class="panel">
+      <div class="panel-title"><span class="dot dot-blue"></span> Evidence Gate History</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>At</th><th>Preset</th><th>Result</th><th>Min Score</th><th>Max Risk</th><th>Disallow Risky URL</th><th>Reasons</th></tr>
+          </thead>
+          <tbody id="gateHistoryBody">
+            <tr><td colspan="7" class="empty-note">No gate evaluations yet — run Executive Snapshot to evaluate.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div style="margin-top:8px"><button type="button" class="btn btn-ghost btn-sm" id="btnRefreshGateHistory">Refresh</button></div>
+    </div>
+  </div>
+
+  </section><!-- /viewHistory -->
+  </main>
+
+  <div class="footer">
+    Sift &middot; real-time WebSocket monitoring &middot; <a href="https://github.com/asadbekabdulboqiyev/sift" target="_blank" rel="noopener noreferrer">GitHub</a>
+    <span class="footer-hint"><kbd>S</kbd> start &middot; <kbd>E</kbd> stop &middot; <kbd>Esc</kbd> cancel confirm</span>
+    <button type="button" class="shortcuts-trigger" id="shortcutsTrigger" aria-haspopup="dialog" aria-controls="shortcutsModal" aria-expanded="false" title="Keyboard shortcuts (?)">?</button>
+    <span class="ops-links hidden" id="opsLinks" aria-label="Public operations endpoints">
+      <a href="/healthz" target="_blank" rel="noopener">healthz</a>
+      <a href="/metrics" target="_blank" rel="noopener">metrics</a>
+    </span>
+  </div>
+  </div><!-- /shell -->
+
+  <!-- Keyboard shortcuts help overlay. -->
+  <div class="shortcuts-modal" id="shortcutsModal" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle" hidden>
+    <div class="shortcuts-backdrop" id="shortcutsBackdrop" aria-hidden="true"></div>
+    <div class="shortcuts-panel">
+      <div class="shortcuts-head">
+        <div>
+          <p class="page-kicker">Help</p>
+          <h2 class="shortcuts-title" id="shortcutsTitle">Keyboard shortcuts</h2>
+          <p class="shortcuts-sub">Only shortcuts that exist in the current dashboard build.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="shortcutsClose">Close</button>
+      </div>
+      <table class="shortcuts-table">
+        <thead><tr><th>Keys</th><th>Action</th></tr></thead>
+        <tbody>
+          <tr><td class="shortcuts-kbd"><kbd>Alt</kbd> + <kbd>M</kbd></td><td>Open or close the seat picker.</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>1</kbd> / <kbd>2</kbd> (in picker)</td><td>Select The Institution / The Operator.</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>Enter</kbd> (in picker)</td><td>Continue with the selected seat.</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>Alt</kbd> + <kbd>1</kbd>..<kbd>5</kbd></td><td>Switch view: Overview, Banking Scanners, Certificates, History, Insights.</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>1</kbd>..<kbd>5</kbd> / <kbd>A</kbd></td><td>Switch views when focus is not in an input (A only after admin reveal).</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>S</kbd></td><td>Start a run (when focus is not in an input).</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>E</kbd> or <kbd>X</kbd></td><td>Stop a run (two-step confirm).</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>Esc</kbd></td><td>Cancel stop confirmation, or close the seat/shortcuts overlay.</td></tr>
+          <tr><td class="shortcuts-kbd"><kbd>?</kbd></td><td>Open this shortcuts help.</td></tr>
+        </tbody>
+      </table>
+      <div class="shortcuts-foot">
+        <button type="button" class="btn btn-primary btn-sm" id="shortcutsOk">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Workspace role picker: two collectible vertical cards. Opened by the
+       top-left trigger, Alt+M, or on every page load. The choice is a UI posture
+       only - every security gate stays armed in both roles. -->
+  <div class="role-modal" id="rolePicker" role="dialog" aria-modal="true" aria-labelledby="rolePickerTitle" hidden>
+    <div class="role-modal-backdrop" id="rolePickerBackdrop" aria-hidden="true"></div>
+    <div class="role-modal-panel">
+      <header class="role-modal-head">
+        <p class="page-kicker">Workspace</p>
+        <h2 class="role-modal-title" id="rolePickerTitle">Choose your seat</h2>
+        <p class="role-modal-sub">Two postures, one console. <kbd>1</kbd>/<kbd>2</kbd> selects, <kbd>Enter</kbd> continues, <kbd>Alt</kbd>+<kbd>M</kbd> reopens at any time.</p>
+        <p class="role-modal-identity" id="rolePickerIdentity" aria-live="polite" hidden></p>
+      </header>
+      <div class="role-cards" role="group" aria-label="Workspace roles">
+        <article class="role-card selected" data-vibe="institutional" data-role="banking" id="roleCardInstitution" tabindex="0" role="button" aria-pressed="true" aria-label="Select The Institution, institutional banking mode">
+          <span class="role-rank" aria-hidden="true">I</span>
+          <span class="role-rank role-rank-foot" aria-hidden="true">I</span>
+          <div class="role-portrait">
+            <svg viewBox="0 0 160 190" role="img" aria-label="Engraved noir silhouette of a bowler-hatted bank director with a monocle, bow tie and watch chain before a neoclassical bank facade" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <pattern id="rgHatchInst" width="3.2" height="3.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="3.2" stroke="#101010" stroke-width="0.5" opacity="0.55"/>
+    </pattern>
+    <pattern id="rgHatchInst2" width="2.6" height="2.6" patternUnits="userSpaceOnUse" patternTransform="rotate(-40)">
+      <line x1="0" y1="0" x2="0" y2="2.6" stroke="#101010" stroke-width="0.4" opacity="0.4"/>
+    </pattern>
+    <pattern id="rgPinInst" width="2.2" height="2.2" patternUnits="userSpaceOnUse" patternTransform="rotate(90)">
+      <line x1="0" y1="0" x2="0" y2="2.2" stroke="#101010" stroke-width="0.3" opacity="0.5"/>
+    </pattern>
+    <pattern id="rgRayInst" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)">
+      <line x1="0" y1="0" x2="0" y2="6" stroke="#101010" stroke-width="0.4" opacity="0.22"/>
+    </pattern>
+  </defs>
+
+  <rect width="160" height="190" fill="#E9E2D3"/>
+  <rect x="4.5" y="4.5" width="151" height="181" fill="none" stroke="#101010" stroke-width="0.8"/>
+  <rect x="8.5" y="8.5" width="143" height="173" fill="none" stroke="#101010" stroke-width="0.4" opacity="0.7"/>
+  <rect x="9" y="9" width="142" height="172" fill="url(#rgRayInst)"/>
+
+  <!-- neoclassical bank facade behind the director -->
+  <g fill="none" stroke="#101010">
+    <path d="M9 21 L151 21 M9 30 L151 30" stroke-width="0.7"/>
+    <path d="M9 25.5 L151 25.5" stroke-width="0.35" opacity="0.6"/>
+    <g stroke-width="0.5">
+      <path d="M12 30 L12 26.5 M17 30 L17 26.5 M22 30 L22 26.5 M27 30 L27 26.5 M32 30 L32 26.5 M37 30 L37 26.5 M42 30 L42 26.5 M47 30 L47 26.5 M52 30 L52 26.5 M57 30 L57 26.5 M62 30 L62 26.5 M67 30 L67 26.5 M72 30 L72 26.5 M77 30 L77 26.5 M82 30 L82 26.5 M87 30 L87 26.5 M92 30 L92 26.5 M97 30 L97 26.5 M102 30 L102 26.5 M107 30 L107 26.5 M112 30 L112 26.5 M117 30 L117 26.5 M122 30 L122 26.5 M127 30 L127 26.5 M132 30 L132 26.5 M137 30 L137 26.5 M142 30 L142 26.5 M147 30 L147 26.5"/>
+    </g>
+    <path d="M14 34 L14 181 M28 34 L28 181" stroke-width="0.8"/>
+    <path d="M17 40 L17 176 M21 40 L21 176 M25 40 L25 176" stroke-width="0.4" opacity="0.55"/>
+    <path d="M12 34 L30 34 L28 40 L14 40 Z" stroke-width="0.6"/>
+    <path d="M12 181 L30 181 L28 175 L14 175 Z" stroke-width="0.6"/>
+    <path d="M132 34 L132 181 M146 34 L146 181" stroke-width="0.8"/>
+    <path d="M135 40 L135 176 M139 40 L139 176 M143 40 L143 176" stroke-width="0.4" opacity="0.55"/>
+    <path d="M130 34 L148 34 L146 40 L132 40 Z" stroke-width="0.6"/>
+    <path d="M130 181 L148 181 L146 175 L132 175 Z" stroke-width="0.6"/>
+  </g>
+
+  <!-- silhouette: banker in profile, facing right -->
+  <path d="M8 181
+    C 12 154 30 136 52 128
+    L 70 118
+    L 68 100
+    C 58 92 52 82 55 72
+    C 58 56 70 44 86 43
+    C 98 42 105 50 106 62
+    L 107 67
+    C 109 69 110 72 108 73
+    C 114 76 116 78 115 79
+    C 112 80.5 110 80.5 109 81
+    C 110 82.5 110 83.5 109 84
+    L 107 85
+    L 108 87
+    L 106 89
+    C 105 92 104 95 101 97
+    C 98 99 93 99 89 98
+    L 90 118
+    C 112 124 134 138 152 181
+    Z" fill="#101010"/>
+  <!-- ear -->
+  <!-- bowler hat -->
+  <path d="M64 55 C 62 40 70 32 84 32 C 96 32 103 40 103 52 C 103 55 97 56 89 56 C 79 57 70 56 64 55 Z" fill="#101010"/>
+  <path d="M54 58 C 66 63 98 64 108 59 C 110 57 108 54 103 55 C 92 58 66 58 56 55 C 52 54 51 56 54 58 Z" fill="#101010"/>
+  <path d="M63 50 C 66 43 72 38 80 36" fill="none" stroke="#E9E2D3" stroke-width="0.5" opacity="0.55"/>
+  <path d="M61 53.5 C 71 55.5 93 55.5 101 53" fill="none" stroke="#E9E2D3" stroke-width="0.35" opacity="0.45"/>
+  <!-- monocle + eye -->
+  <circle cx="94" cy="71" r="5.2" fill="none" stroke="#E9E2D3" stroke-width="0.5"/>
+  <path d="M90.5 71 Q94 68.8 97.5 71 Q94 72.8 90.5 71 Z" fill="#E9E2D3"/>
+  <circle cx="94.4" cy="70.8" r="0.9" fill="#101010"/>
+  <path d="M98.5 73.5 Q102 90 105 116" fill="none" stroke="#E9E2D3" stroke-width="0.5"/>
+  <!-- shirt, collar, bow tie, waistcoat -->
+  <path d="M70 118 L80 132 L90 118 L96 124 L88 152 L72 152 L64 124 Z" fill="#E9E2D3"/>
+  <path d="M72 152 L88 152 L92 181 L68 181 Z" fill="#E9E2D3"/>
+  <path d="M72 152 L88 152 L92 181 L68 181 Z" fill="url(#rgPinInst)"/>
+  <path d="M70 118 L80 130 L74 136 L62 122 Z" fill="#E9E2D3" stroke="#101010" stroke-width="0.5"/>
+  <path d="M90 118 L80 130 L86 136 L98 122 Z" fill="#E9E2D3" stroke="#101010" stroke-width="0.5"/>
+  <path d="M77 133 L70 129 L69 137 L77 135 Z" fill="#101010"/>
+  <path d="M83 133 L90 129 L91 137 L83 135 Z" fill="#101010"/>
+  <path d="M77.5 132.5 L82.5 132.5 L82.5 137.5 L77.5 137.5 Z" fill="#101010"/>
+  <path d="M64 124 L72 150 M96 124 L88 150" fill="none" stroke="#E9E2D3" stroke-width="0.5" opacity="0.8"/>
+  <path d="M66 164 Q80 174 94 164" fill="none" stroke="#E9E2D3" stroke-width="0.55"/>
+  <circle cx="80" cy="170" r="1.2" fill="#E9E2D3"/>
+  <path d="M28 172 C 38 158 48 148 58 142" fill="none" stroke="#E9E2D3" stroke-width="0.35" opacity="0.25"/>
+  <path d="M132 172 C 122 158 112 148 102 142" fill="none" stroke="#E9E2D3" stroke-width="0.35" opacity="0.25"/>
+</svg>
+          </div>
+          <div class="role-body">
+            <p class="role-eyebrow">Institutional Banking Mode</p>
+            <h3 class="role-title">The Institution</h3>
+            <ul class="role-list">
+              <li>Gluttony Shield</li>
+              <li>Banking Engines</li>
+              <li>PKCS#7 <code>ss-cert/v6</code></li>
+            </ul>
+          </div>
+          <footer class="role-foot" data-vibe="institutional">
+            <span class="role-vibe">Obsidian Navy &middot; Sovereign Gold</span>
+            <span class="role-seal" aria-hidden="true">Selected</span>
+          </footer>
+        </article>
+        <article class="role-card" data-vibe="standalone" data-role="standalone" id="roleCardOperator" tabindex="0" role="button" aria-pressed="false" aria-label="Select The Operator, standalone engineer mode">
+          <span class="role-rank" aria-hidden="true">II</span>
+          <span class="role-rank role-rank-foot" aria-hidden="true">II</span>
+          <div class="role-portrait">
+            <svg viewBox="0 0 160 190" role="img" aria-label="Engraved noir portrait of a systems engineer behind a terminal with circuit and waveform lines" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <pattern id="rgHatchO" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <line x1="0" y1="0" x2="0" y2="4" stroke="#101010" stroke-width="0.55" opacity="0.5"/>
+              </pattern>
+              <pattern id="rgRayO" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+                <line x1="0" y1="0" x2="0" y2="6" stroke="#101010" stroke-width="0.4" opacity="0.22"/>
+              </pattern>
+            </defs>
+            <rect width="160" height="190" fill="#E9E2D3"/>
+            <rect x="4.5" y="4.5" width="151" height="181" fill="none" stroke="#101010" stroke-width="0.8"/>
+            <rect x="8.5" y="8.5" width="143" height="173" fill="none" stroke="#101010" stroke-width="0.4" opacity="0.7"/>
+            <rect x="9" y="9" width="142" height="172" fill="url(#rgRayO)"/>
+            <!-- circuit traces -->
+            <g fill="none" stroke="#101010" stroke-width="0.8">
+              <path d="M12 46 L28 46 L36 38 L36 26"/>
+              <path d="M148 46 L132 46 L124 38 L124 26"/>
+              <path d="M12 66 L22 66 L30 58 L30 52"/>
+              <path d="M148 66 L138 66 L130 58 L130 52"/>
+            </g>
+            <g fill="#101010">
+              <circle cx="36" cy="26" r="1.6"/><circle cx="124" cy="26" r="1.6"/>
+              <circle cx="30" cy="52" r="1.4"/><circle cx="130" cy="52" r="1.4"/>
+              <circle cx="12" cy="46" r="1.2"/><circle cx="148" cy="46" r="1.2"/>
+            </g>
+            <!-- waveform -->
+            <path d="M14 84 L26 84 L31 76 L37 92 L43 84 L54 84 M106 84 L117 84 L123 76 L129 92 L135 84 L146 84" fill="none" stroke="#101010" stroke-width="1"/>
+            <!-- shoulders -->
+            <path d="M26 133 C30 108 52 98 80 98 C108 98 130 108 134 133 Z" fill="#101010"/>
+            <path d="M62 100 L80 116 L98 100 L94 98 L80 108 L66 98 Z" fill="#E9E2D3"/>
+            <path d="M80 108 L80 133" stroke="#E9E2D3" stroke-width="0.5" opacity="0.6"/>
+            <!-- neck -->
+            <path d="M72 86 L88 86 L88 104 L72 104 Z" fill="#E9E2D3"/>
+            <path d="M72 86 L88 86 L88 104 L72 104 Z" fill="url(#rgHatchO)"/>
+            <!-- head -->
+            <ellipse cx="80" cy="64" rx="24" ry="29" fill="#E9E2D3" stroke="#101010" stroke-width="0.9"/>
+            <path d="M58 60 C59 74 64 84 74 90 L67 78 C62 71 60 66 58 60 Z" fill="url(#rgHatchO)"/>
+            <path d="M102 60 C101 74 96 84 86 90 L93 78 C98 71 100 66 102 60 Z" fill="url(#rgHatchO)"/>
+            <!-- short hair -->
+            <path d="M56 60 C56 34 104 34 104 60 C98 48 90 43 80 43 C70 43 62 48 56 60 Z" fill="#101010"/>
+            <path d="M62 50 C68 42 74 40 84 40" fill="none" stroke="#E9E2D3" stroke-width="0.5" opacity="0.6"/>
+            <!-- glasses -->
+            <circle cx="69" cy="66" r="7.5" fill="none" stroke="#101010" stroke-width="1.5"/>
+            <circle cx="91" cy="66" r="7.5" fill="none" stroke="#101010" stroke-width="1.5"/>
+            <path d="M76.5 66 L83.5 66 M61.5 64 L56 61 M98.5 64 L104 61" stroke="#101010" stroke-width="1.2"/>
+            <circle cx="69" cy="66" r="1.4" fill="#101010"/><circle cx="91" cy="66" r="1.4" fill="#101010"/>
+            <path d="M80 66 L78 76 L82 77" fill="none" stroke="#101010" stroke-width="0.9"/>
+            <path d="M73 84 Q80 87 87 84" fill="none" stroke="#101010" stroke-width="1.1"/>
+            <!-- terminal -->
+            <rect x="14" y="132" width="132" height="46" fill="#101010"/>
+            <rect x="20" y="138" width="120" height="30" fill="#E9E2D3"/>
+            <g stroke="#101010" stroke-width="1">
+              <path d="M24 144 L32 144 M36 144 L52 144 M56 144 L64 144"/>
+              <path d="M24 149 L28 149 M32 149 L56 149"/>
+              <path d="M24 154 L30 154 M34 154 L44 154 M48 154 L66 154"/>
+              <path d="M24 159 L40 159 M44 159 L58 159"/>
+            </g>
+            <path d="M72 144 L78 152 L84 140 L90 156 L96 146 L102 152 L108 144 L114 150 L120 142 L126 148 L132 144" fill="none" stroke="#101010" stroke-width="1"/>
+            <path d="M22 168 L138 168" stroke="#E9E2D3" stroke-width="1.6"/>
+            <path d="M44 172 L116 172" stroke="#E9E2D3" stroke-width="1" opacity="0.7"/>
+          </svg>
+          </div>
+          <div class="role-body">
+            <p class="role-eyebrow">Standalone Engineer Mode</p>
+            <h3 class="role-title">The Operator</h3>
+            <ul class="role-list">
+              <li>Direct Load &amp; Security Runner</li>
+              <li>CLI Generator</li>
+              <li>Real-time RPS / p99 telemetry</li>
+            </ul>
+          </div>
+          <footer class="role-foot" data-vibe="standalone">
+            <span class="role-vibe">Carbon Graphite &middot; Cyan-Emerald</span>
+            <span class="role-seal" aria-hidden="true">Selected</span>
+          </footer>
+        </article>
+      </div>
+      <footer class="role-modal-foot">
+        <span class="role-modal-note">Selection is saved on this machine. Every security gate stays armed in both postures.</span>
+        <div class="role-modal-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="rolePickerClose">Close</button>
+          <button type="button" class="btn btn-primary btn-sm" id="rolePickerContinue">Continue as Institution</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+</div>
+
+<!-- Access-locked overlay. Shown when the control API rejects the WebSocket
+     handshake or any control call with 401/403 (operator has set
+     -auth-token / -auth-api-key). Stops the infinite reconnect loop. -->
+<div class="lock-overlay hidden" id="lockOverlay" role="alertdialog" aria-modal="true" aria-labelledby="lockTitle" aria-describedby="lockBody">
+  <div class="lock-card">
+    <div class="lock-icon" aria-hidden="true">
+      <svg class="ico" viewBox="0 0 16 16"><rect x="3.2" y="7" width="9.6" height="6.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+    </div>
+    <p class="lock-kicker">Authentication required</p>
+    <h2 class="lock-title" id="lockTitle">Access locked</h2>
+    <p class="lock-body" id="lockBody">The Control API is protected &mdash; the operator has set a password/token, so this dashboard is locked. Contact the operator, or restart the server on loopback with credentials.</p>
+    <div class="lock-actions">
+      <button class="btn btn-ghost tip tp-58" id="btnLockRetry" type="button" title="Re-attempt the connection (use this once the server accepts your session)" data-tip="Retry connection/session">Try again</button>
+      <button class="btn btn-ghost tip tp-58" id="btnLockRefresh" type="button" title="Reload the page" data-tip="Reload the page">Reload</button>
+    </div>
+    <p class="lock-note">No credentials are stored or requested here &mdash; authenticate at the server level (e.g. <code>Sift dashboard --auth-token &hellip;</code>) or in a reverse proxy.</p>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

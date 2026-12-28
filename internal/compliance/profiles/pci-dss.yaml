@@ -1,0 +1,40 @@
+# PCI-DSS v4.0 control mapping. Loaded by internal/compliance from the
+# embedded filesystem; docs/PCI-DSS-4.0-MAPPING.md is generated from this file.
+id: pci-dss
+name: PCI-DSS v4.0
+controls:
+  - id: "3.4.1"
+    title: PAN is masked when displayed
+    prefixes: ["DLP-"]
+    stages: ["dlp"]
+  - id: "6.2.4"
+    title: "Secure coding: injection and deserialization"
+    cwes: ["74", "77", "78", "79", "89", "94", "502", "611"]
+    prefixes: ["GQL-", "WS-"]
+    stages: ["graphql"]
+  - id: "6.4.1"
+    title: "Public-facing web applications: SSRF and request forgery"
+    cwes: ["346", "918"]
+    prefixes: ["SURFACE-SSRF-"]
+    stages: ["graphql"]
+  - id: "6.4.2"
+    title: "Automated technical solution (WAF) and anti-automation"
+    cwes: ["307", "400"]
+    prefixes: ["LOAD-"]
+    stages: ["load"]
+  - id: "7.2.1"
+    title: "Least privilege: access control is enforced"
+    cwes: ["269", "284", "639"]
+    prefixes: ["BOLA-"]
+    stages: ["bola"]
+  - id: "8.3.6"
+    title: "Authentication: password and session controls"
+    cwes: ["521", "614", "1004"]
+    prefixes: ["SURFACE-COOKIE-"]
+    stages: ["dlp"]
+  - id: "11.3.1"
+    title: Vulnerability scanning from adversary emulation
+    stages: ["bas"]
+  - id: "11.4.1"
+    title: Penetration testing of the application
+    stages: ["bas", "bola", "graphql", "dlp"]

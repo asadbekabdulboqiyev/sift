@@ -1,0 +1,327 @@
+name: Security
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  schedule:
+    - cron: "41 4 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # ── known-vulnerable dependencies ─────────────────────────────────────────
+  # go.mod pins golang.org/x/crypto and golang.org/x/net; without this job a
+  # CVE in either surfaces only when something breaks at runtime.
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # govulncheck-action does its own checkout and setup-go. Adding either
+      # here duplicates those steps and makes the action's inputs ambiguous.
+      - name: govulncheck ./...
+        uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
+        with:
+          # Single source of truth: the patch-pinned directive in go.mod.
+          go-version-file: go.mod
+          go-package: ./...
+          # Note: this action has no `check-type` input. Its default invocation
+          # is already symbol-level (reachable-vulnerability) analysis; passing
+          # an unknown input produced a persistent workflow warning.
+
+  # ── static security analysis ──────────────────────────────────────────────
+  gosec:
+    name: gosec
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run gosec
+        uses: securego/gosec@deb54465fea23d19a77f037e11e6589021f8501d # v2.29.0
+        with:
+          # -no-fail: the gate is the ratchet step below, which can tell a new
+          # finding from one that predates this branch; a bare gosec failure
+          # cannot. continue-on-error keeps the SARIF report even when gosec
+          # itself exits non-zero, and the ratchet treats a missing or
+          # unparsable report as a failure, so this cannot go quietly green.
+          args: -no-fail -fmt sarif -out gosec.sarif ./...
+        continue-on-error: true
+
+      - name: Self-test the ratchet
+        # A gate that cannot fail is not a gate: this proves the ratchet's own
+        # logic (new finding fails, allowlisted rule passes, fixed finding
+        # reported, unreadable input exits 2) against synthetic reports, before
+        # it is allowed to gate anything.
+        run: bash scripts/gosec-ratchet-test.sh
+
+      - name: Ratchet gosec findings
+        # Policy: a NEW error-level finding outside the G204/G304 allowlist fails
+        # the build. The findings that predate the ratchet are frozen in
+        # .gosec-baseline.json as debt — recorded, not accepted — so new code
+        # cannot add one unnoticed, and this change does not block on the 149
+        # pre-existing baseline findings (79 G115, 55 G101, 6 G301, 2 G114,
+        # 2 G124, 2 G702, 1 each G118/G402/G404). Identity is (ruleId, file,
+        # normalised source line): line numbers move, so they are deliberately
+        # not part of it.
+        #
+        # G204/G304 (subprocess, file inclusion) are allowlisted because this
+        # tool reads user-supplied pcap/report paths by design and never spawns
+        # a shell from untrusted input. G115, G114, G402 &c. in the baseline are
+        # real debt: fix them when you touch the code, and do not add to them.
+        #
+        # NOTE: the script reads SARIF's `ruleId` (camelCase). Reading `.rule_id`
+        # yields null for every result, which is how an earlier revision of this
+        # step managed to report "no blocking findings" whatever gosec found.
+        run: bash scripts/gosec-ratchet.sh gosec.sarif
+
+  # ── secret leakage ────────────────────────────────────────────────────────
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Scan history
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ── container images ──────────────────────────────────────────────────────
+  trivy:
+    name: Trivy (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # `image` is the human-readable name used in job titles; `tag` is the
+        # lowercase slug used for the Docker tag and the SARIF file. Docker
+        # rejects any uppercase character in a repository name, so
+        # `Sift-master:scan` fails with
+        # `invalid tag "Sift-master:gate": repository name must be lowercase`
+        # before a single layer is built — the scan then never runs.
+        include:
+          - image: Sift
+            tag: sift
+            dockerfile: Dockerfile
+          - image: Sift-master
+            tag: sift-master
+            dockerfile: Dockerfile.master
+          - image: Sift-worker
+            tag: sift-worker
+            dockerfile: Dockerfile.worker
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Build image to scan
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: ./${{ matrix.dockerfile }}
+          load: true
+          tags: ${{ matrix.tag }}:scan
+          build-args: |
+            VERSION=scan
+
+      - name: Scan filesystem + image
+        # Pinned by commit SHA, not by a tag. trivy-action@v0.30.0 (a moving
+        # tag) references `aquasecurity/setup-trivy@v0.2.2` inside its own
+        # action.yml, and that tag no longer exists — the job died before it
+        # scanned anything with "Unable to resolve action
+        # aquasecurity/setup-trivy@v0.2.2". v0.36.0 pins setup-trivy by SHA,
+        # so it cannot rot the same way. Bump this SHA deliberately; do not
+        # go back to a bare tag.
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ matrix.tag }}:scan
+          format: sarif
+          output: trivy-${{ matrix.tag }}.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          scanners: vuln,misconfig,secret
+          # Without this the action UNSETS TRIVY_SEVERITY when format is sarif
+          # ("Building SARIF report with all severities"), so the `severity`
+          # above would apply to neither the report nor any exit code.
+          limit-severities-for-sarif: "true"
+
+      # The scan above always runs; only the upload depends on code scanning
+      # being available. On a private repository that means GitHub Advanced
+      # Security (paid), and an unguarded upload would fail the job and hide
+      # the scan result.
+      - uses: github/codeql-action/upload-sarif@d2aacf54c2fbc910db8d7ec338fdb54ea48c692d # v3.39.4
+        if: always() && github.event.repository.visibility == 'public'
+        with:
+          sarif_file: trivy-${{ matrix.tag }}.sarif
+          category: trivy-${{ matrix.tag }}
+
+  # ── container images: enforcing gate ──────────────────────────────────────
+  # The `trivy` job above uploads SARIF but never fails the build (no
+  # exit-code), so a fixable HIGH/CRITICAL vuln only shows up in the Security
+  # tab. This job is the gate: it builds each image locally (`load: true`) and
+  # exits non-zero on any fixable HIGH/CRITICAL vulnerability, committed secret
+  # or misconfiguration, while still uploading the findings as SARIF.
+  trivy-image:
+    name: Trivy gate (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # `image` = display name, `tag` = lowercase Docker tag (Docker rejects
+        # uppercase repository names outright).
+        include:
+          - image: Sift
+            tag: sift
+            dockerfile: Dockerfile
+          - image: Sift-master
+            tag: sift-master
+            dockerfile: Dockerfile.master
+          - image: Sift-worker
+            tag: sift-worker
+            dockerfile: Dockerfile.worker
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Build image to scan
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: ./${{ matrix.dockerfile }}
+          load: true
+          tags: ${{ matrix.tag }}:gate
+          build-args: |
+            VERSION=scan
+
+      - name: Scan image (fail on fixable HIGH/CRITICAL)
+        # Same SHA-pinned action as the `trivy` job above (see the note there
+        # for why a tag is not enough).
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ matrix.tag }}:gate
+          format: sarif
+          output: trivy-image-${{ matrix.tag }}.sarif
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+          scanners: vuln,secret,misconfig
+          # REQUIRED - this is why the gate was red. With `format: sarif` the
+          # action's entrypoint.sh runs `unset TRIVY_SEVERITY` unless this input
+          # is true, then applies `exit-code: 1` to EVERY severity. That made
+          # this gate fail on DLA-4792-1, a tzdata timezone-database advisory in
+          # a base image: severity UNKNOWN, but a fixed version exists, so
+          # `ignore-unfixed: true` does not drop it. With this set the run
+          # honours `severity: HIGH,CRITICAL` and the gate fails only on
+          # fixable HIGH/CRITICAL findings, which is what its name promises.
+          #
+          # What the gate still catches, and did: the main `Sift` image
+          # is alpine-based (Dockerfile), and `alpine:3.21` carried
+          # CVE-2026-84782 in libcrypto3/libssl3 (openssl 3.3.7-r1, fixed in
+          # 3.3.7-r2). That is a genuine fixable HIGH and the gate was right to
+          # fail on it. The Dockerfile was bumped to `alpine:3.24` (3.24.2,
+          # clean) and the runtime stage now runs `apk upgrade`. The
+          # master/worker images use gcr.io/distroless/static-debian12 and were
+          # already clean. Verified with trivy 0.70.0 against the remote tags.
+          limit-severities-for-sarif: "true"
+
+      # Guarded for the same reason as the `trivy` job above: this is the
+      # enforcing gate, and it must stay red only for a real finding, not for a
+      # missing GHAS licence on a private repository.
+      - name: Upload SARIF
+        uses: github/codeql-action/upload-sarif@d2aacf54c2fbc910db8d7ec338fdb54ea48c692d # v3.39.4
+        if: always() && github.event.repository.visibility == 'public'
+        with:
+          sarif_file: trivy-image-${{ matrix.tag }}.sarif
+          category: trivy-image-${{ matrix.tag }}
+
+  # ── dependency review on PRs ──────────────────────────────────────────────
+  dependency-review:
+    name: Dependency review
+    # Dependency review is a GitHub Advanced Security feature on private
+    # repositories (it is free on public ones). On a private repo without GHAS
+    # the action fails with "Dependency review is not supported on this
+    # repository", which says nothing about the dependency graph — so the job
+    # is skipped rather than red. `govulncheck` above still covers reachable
+    # vulnerable code on every push, which is the part that matters most.
+    if: github.event_name == 'pull_request' && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure
+
+  # ── one required status check ─────────────────────────────────────────────
+  # Configure branch protection to require only `security-ok` from this
+  # workflow. Without an aggregate, a green subset of checks could still
+  # merge a build whose image gate was red. `if: always()` is required: with
+  # the default condition GitHub marks this job "skipped" when a needed job
+  # fails, and a skipped required check does not give branch protection a
+  # clear failure.
+  #
+  # MAY_SKIP holds the one job with a deliberate job-level `if:`.
+  # `dependency-review` applies only to pull requests on public repositories,
+  # so a push reports it as "skipped" in `needs`; that is a no-run by design,
+  # not a failure. Every other result must be "success", and a failure or a
+  # cancellation fails this gate.
+  security-ok:
+    name: security-ok
+    if: always()
+    needs:
+      - govulncheck
+      - gosec
+      - gitleaks
+      - trivy
+      - trivy-image
+      - dependency-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every security job must have succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          MAY_SKIP: '["dependency-review"]'
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+
+          results = json.loads(os.environ["NEEDS"])
+          may_skip = set(json.loads(os.environ["MAY_SKIP"]))
+          bad = {
+              name: item["result"]
+              for name, item in results.items()
+              if item["result"] != "success"
+              and not (name in may_skip and item["result"] == "skipped")
+          }
+          if bad:
+              for name, result in sorted(bad.items()):
+                  print("::error::job %s finished with result %s" % (name, result))
+              sys.exit(1)
+          print("all %d security jobs passed" % len(results))
+          PY

@@ -1,0 +1,160 @@
+{
+  "name": "quick-test",
+  "base_url": "http://127.0.0.1:9301/hit",
+  "load_profile": "steady",
+  "started_at": "2026-09-17T10:29:17.490185+05:00",
+  "ended_at": "2026-09-17T10:29:33.588215+05:00",
+  "duration": 16098030000,
+  "active_users": 40,
+  "total_requests": 173585,
+  "total_errors": 33,
+  "error_rate_pct": 0.019010859233228677,
+  "rps": 10782.996428755567,
+  "status_codes": {
+    "200": 173552
+  },
+  "errors": {
+    "timeout": 33
+  },
+  "gate": false,
+  "overall": {
+    "name": "overall",
+    "requests": 173585,
+    "errors": 33,
+    "status_codes": {
+      "200": 173552
+    },
+    "error_types": {
+      "timeout": 33
+    },
+    "min": 63000000,
+    "avg": 2000000,
+    "max": 5001000000,
+    "p50": 0,
+    "p95": 0,
+    "p99": 1000000
+  },
+  "steps": [
+    {
+      "name": "request",
+      "requests": 173585,
+      "errors": 33,
+      "status_codes": {
+        "200": 173552
+      },
+      "error_types": {
+        "timeout": 33
+      },
+      "min": 63000000,
+      "avg": 2000000,
+      "max": 5001000000,
+      "p50": 0,
+      "p95": 0,
+      "p99": 1000000
+    }
+  ],
+  "timeline": [
+    {
+      "second": 1,
+      "requests": 14619,
+      "errors": 0,
+      "active_users": 40
+    },
+    {
+      "second": 2,
+      "requests": 28937,
+      "errors": 0,
+      "active_users": 40
+    },
+    {
+      "second": 3,
+      "requests": 43503,
+      "errors": 0,
+      "active_users": 40
+    },
+    {
+      "second": 4,
+      "requests": 58179,
+      "errors": 0,
+      "active_users": 40
+    },
+    {
+      "second": 5,
+      "requests": 72546,
+      "errors": 0,
+      "active_users": 40
+    },
+    {
+      "second": 6,
+      "requests": 86657,
+      "errors": 19,
+      "active_users": 40
+    },
+    {
+      "second": 7,
+      "requests": 100274,
+      "errors": 19,
+      "active_users": 40
+    },
+    {
+      "second": 8,
+      "requests": 114547,
+      "errors": 21,
+      "active_users": 40
+    },
+    {
+      "second": 9,
+      "requests": 129684,
+      "errors": 24,
+      "active_users": 40
+    },
+    {
+      "second": 10,
+      "requests": 144876,
+      "errors": 24,
+      "active_users": 40
+    },
+    {
+      "second": 11,
+      "requests": 158494,
+      "errors": 29,
+      "active_users": 40
+    },
+    {
+      "second": 12,
+      "requests": 173545,
+      "errors": 30,
+      "active_users": 40
+    },
+    {
+      "second": 13,
+      "requests": 173580,
+      "errors": 32,
+      "active_users": 40
+    },
+    {
+      "second": 14,
+      "requests": 173584,
+      "errors": 32,
+      "active_users": 40
+    },
+    {
+      "second": 15,
+      "requests": 173584,
+      "errors": 32,
+      "active_users": 40
+    },
+    {
+      "second": 16,
+      "requests": 173584,
+      "errors": 32,
+      "active_users": 40
+    },
+    {
+      "second": 17,
+      "requests": 173585,
+      "errors": 33,
+      "active_users": 40
+    }
+  ]
+}

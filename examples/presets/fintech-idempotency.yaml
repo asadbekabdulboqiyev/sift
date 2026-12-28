@@ -1,0 +1,56 @@
+# fintech-idempotency.yaml
+# Concurrent transfer/idempotency stress preset.
+# Models a bursty payment workload and enforces strict latency/error SLAs.
+#
+# Run:
+#   sift run -c examples/presets/fintech-idempotency.yaml
+# Notes:
+# - Use only against authorized test environments.
+# - Pair with an idempotency key in your API to prevent double-spend on retries.
+
+name: fintech-idempotency
+base_url: http://127.0.0.1:8080
+
+variables:
+  account_id: acct_1001
+
+load_profile:
+  type: spike
+  users: 10
+  spike_users: 80
+  duration: 40
+  spike_warmup: 10
+  spike_hold: 15
+  timeout: 5
+
+steps:
+  - name: create-transfer
+    type: http
+    method: POST
+    url: /api/transfers
+    headers:
+      Content-Type: application/json
+      Accept: application/json
+      Idempotency-Key: "demo-transfer-001"
+    body: '{"account_id":"{{account_id}}","amount":100,"currency":"USD","type":"debit"}'
+    assertions:
+      - type: status
+        value: "200"
+    timeout: 5
+
+  - name: get-balance
+    type: http
+    method: GET
+    url: /api/accounts/{{account_id}}/balance
+    headers:
+      Accept: application/json
+    assertions:
+      - type: status
+        value: "200"
+    timeout: 5
+
+sla:
+  max_p99_ms: 500
+  max_avg_ms: 200
+  max_error_rate_pct: 0.5
+  min_rps: 20

@@ -1,0 +1,59 @@
+Sift
+====
+
+Copyright (c) 2026 Asadbek Abdulboqiyev and contributors.
+
+This product includes software developed by the following third-party projects:
+
+* github.com/andybalholm/brotli
+* github.com/antchfx/htmlquery
+* github.com/antchfx/xpath
+* github.com/cenkalti/backoff/v5
+* github.com/cespare/xxhash/v2
+* github.com/chromedp/cdproto
+* github.com/chromedp/chromedp
+* github.com/chromedp/sysutil
+* github.com/cloudflare/circl
+* github.com/go-logr/logr
+* github.com/go-logr/stdr
+* github.com/go-json-experiment/json
+* github.com/gobwas/httphead
+* github.com/gobwas/pool
+* github.com/gobwas/ws
+* github.com/golang/groupcache
+* github.com/google/gopacket
+* github.com/google/uuid
+* github.com/gorilla/websocket
+* github.com/grpc-ecosystem/grpc-gateway/v2
+* github.com/jackc/pgpassfile
+* github.com/jackc/pgservicefile
+* github.com/jackc/pgx/v5
+* github.com/jackc/puddle/v2
+* github.com/josharian/intern
+* github.com/klauspost/compress
+* github.com/mailru/easyjson
+* github.com/quic-go/qpack
+* github.com/quic-go/quic-go
+* github.com/refraction-networking/utls
+* go.opentelemetry.io/auto/sdk
+* go.opentelemetry.io/otel
+* go.opentelemetry.io/otel/exporters/otlp/otlptrace
+* go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp
+* go.opentelemetry.io/otel/log
+* go.opentelemetry.io/otel/metric
+* go.opentelemetry.io/otel/sdk
+* go.opentelemetry.io/otel/trace
+* go.opentelemetry.io/proto/otlp
+* golang.org/x/crypto
+* golang.org/x/exp
+* golang.org/x/net
+* golang.org/x/sync
+* golang.org/x/sys
+* golang.org/x/text
+* google.golang.org/genproto/googleapis/api
+* google.golang.org/genproto/googleapis/rpc
+* google.golang.org/grpc
+* google.golang.org/protobuf
+* gopkg.in/yaml.v3
+
+See the LICENSE file for licensing terms.

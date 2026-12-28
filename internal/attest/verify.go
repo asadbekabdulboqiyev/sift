@@ -1,0 +1,970 @@
+package attest
+
+// verify.go — the independent verifier.
+//
+// Verify takes a bundle and (optionally) the sidecar records, and replays every
+// check from scratch:
+//
+//  1. the bundle's shape, its cross-sums, its rate identities and its pacing
+//     bookkeeping (Validate);
+//  2. the coordinator signature over the canonical bundle digest;
+//  3. for every worker, the Ed25519 signature over its commit;
+//  4. for every worker, the Merkle root recomputed from the sidecar — this is
+//     what makes a single altered byte visible;
+//  5. for every worker, the aggregate recomputed from the sidecar
+//     (count, sum, min, max, histogram, and a spot-check of inclusion proofs);
+//  6. the run-wide percentiles and rate recomputed from every sidecar record,
+//     including the coordinated-omission correction and its confidence
+//     interval.
+//
+// It never panics on malformed input: every failure is a CheckError carrying
+// the worker, the check name, a human-readable detail and, where meaningful,
+// the leaf index at which verification stopped.
+//
+// # Absent sidecar
+//
+// Verify(b, nil) is legal and useful: it establishes signature and internal
+// consistency only, and sets SamplesAbsent on the result. It cannot prove that
+// the committed evidence exists, only that the claim is coherent and signed.
+//
+// # Cost and limits
+//
+// Recomputing the Merkle root is O(n) hashes over the total number of records.
+// Full per-leaf proof verification is O(n log n) hashes and is therefore bounded
+// by VerifyOptions.ProofVerifyLimit; when a run is larger than that budget the
+// verifier still recomputes the root, still verifies a bounded spread of
+// inclusion proofs, and warns that it did not sweep every leaf.
+
+import (
+	"encoding/hex"
+	"fmt"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/honesty"
+)
+
+// ppmScale is 100% in parts per million. It mirrors honesty.PPMScale inside
+// this package so the encoders do not need a cross-package constant.
+const ppmScale = 1_000_000
+
+// Default verification limits. They bound work, not correctness.
+const (
+	// DefaultProofVerifyLimit is the hash budget for a full per-leaf proof
+	// sweep (a few hundred milliseconds of SHA-256).
+	DefaultProofVerifyLimit = 25_000_000
+	// DefaultProofSampleWidth is how many inclusion proofs are verified when
+	// the full sweep is not affordable. A proof costs O(n) hashes, so the
+	// effective width is reduced further on a large run.
+	DefaultProofSampleWidth = 256
+)
+
+// IssuerTrust is the verdict of the trust-anchor check: did this bundle come
+// from an issuer the verifier accepts?
+//
+// A signature that verifies only proves the bundle is self-consistent, because
+// the bundle carries the very key that signed it. IssuerTrust is what turns
+// that into an answer about *identity*.
+type IssuerTrust string
+
+const (
+	// IssuerPinned means the signing key is in the verifier's trust store.
+	IssuerPinned IssuerTrust = "pinned"
+	// IssuerUnpinned means no trust store was configured, so the signature was
+	// checked but nothing ties the key to a known issuer. This is the historical
+	// behaviour and is reported explicitly rather than silently treated as OK.
+	IssuerUnpinned IssuerTrust = "unpinned"
+	// IssuerUntrusted means a trust store was configured and the signing key is
+	// not in it: the evidence may be internally consistent and still worthless,
+	// because anyone can produce such a bundle.
+	IssuerUntrusted IssuerTrust = "untrusted"
+	// IssuerMissing means the bundle carries no signing key at all.
+	IssuerMissing IssuerTrust = "missing"
+)
+
+// Trusted reports whether the issuer was positively established.
+func (t IssuerTrust) Trusted() bool { return t == IssuerPinned }
+
+// VerifyOptions tunes work and limits. The zero value means "strict defaults".
+type VerifyOptions struct {
+	// MaxSamplesPerWorker rejects a worker whose sidecar slice is longer than
+	// this without hashing it.
+	MaxSamplesPerWorker int
+	// MaxSamplesTotal rejects a verification whose combined record count
+	// exceeds this.
+	MaxSamplesTotal int
+	// ProofVerifyLimit is the number of SHA-256 operations allowed for proof
+	// verification.
+	ProofVerifyLimit int
+	// ProofSampleWidth is the maximum number of explicit inclusion proofs to
+	// verify.
+	ProofSampleWidth int
+	// BootstrapIterations overrides the confidence-interval resample count.
+	BootstrapIterations int
+	// SkipCICheck disables the confidence-interval recomputation. The interval
+	// is a reproducibility aid; skipping it is a documented speed/soundness
+	// trade, not a correctness hole in the tamper-evidence property.
+	SkipCICheck bool
+	// TrustStore, when non-nil, is the set of issuer keys this verifier accepts.
+	// A bundle signed by any other key fails the "issuer-trust" check and the
+	// overall verdict is invalid, whatever else the bundle says about itself.
+	// An empty (non-nil) store therefore means "accept no issuer".
+	TrustStore *TrustStore
+	// RequireTrustAnchor turns "no trust store configured" into a failure. Use
+	// it when the verification is meant to establish *who* issued the evidence
+	// rather than only that the bytes are internally consistent.
+	RequireTrustAnchor bool
+	// TargetKey, when set, is the lower-case hex Ed25519 public key of the
+	// target the witness must belong to. Without it the witness key is
+	// self-asserted and the report says "unpinned"; with it a different key
+	// fails the "witness-key" check.
+	TargetKey string
+}
+
+func (o VerifyOptions) withDefaults() VerifyOptions {
+	if o.MaxSamplesPerWorker <= 0 {
+		o.MaxSamplesPerWorker = DefaultMaxSamplesPerWorker
+	}
+	if o.MaxSamplesTotal <= 0 {
+		o.MaxSamplesTotal = DefaultMaxSamplesTotal
+	}
+	if o.ProofVerifyLimit <= 0 {
+		o.ProofVerifyLimit = DefaultProofVerifyLimit
+	}
+	if o.ProofSampleWidth <= 0 {
+		o.ProofSampleWidth = DefaultProofSampleWidth
+	}
+	if o.BootstrapIterations <= 0 {
+		o.BootstrapIterations = honesty.DefaultBootstrapIterations
+	}
+	return o
+}
+
+// CheckError is one failed check. Index, when non-nil, is the leaf index the
+// failure is anchored to (for a tampered sample, the first leaf whose inclusion
+// proof no longer reaches the signed root).
+type CheckError struct {
+	// Worker is the worker id, or "" for a run-wide check.
+	Worker string
+	// Check is the stable check name (e.g. "commit-root").
+	Check string
+	// Detail explains the failure.
+	Detail string
+	// Index is the leaf index, when the failure refers to one.
+	Index *int64
+}
+
+// Error renders the failure as a single line.
+func (e CheckError) Error() string {
+	loc := e.Check
+	if e.Worker != "" {
+		loc = e.Worker + "/" + e.Check
+	}
+	if e.Index != nil {
+		return fmt.Sprintf("%s (leaf %d): %s", loc, *e.Index, e.Detail)
+	}
+	return fmt.Sprintf("%s: %s", loc, e.Detail)
+}
+
+// String is an alias for Error.
+func (e CheckError) String() string { return e.Error() }
+
+// Check is one check that passed or failed.
+type Check struct {
+	// Name is the stable check name.
+	Name string
+	// OK reports whether it passed.
+	OK bool
+	// Detail is a short human-readable explanation.
+	Detail string
+}
+
+// WorkerReport is the per-worker outcome.
+type WorkerReport struct {
+	// ID is the worker id.
+	ID string
+	// PublicKey is the worker's hex public key.
+	PublicKey string
+	// Samples is the number of sidecar records seen, or -1 when the sidecar
+	// was absent.
+	Samples int
+	// LeavesHashed is the number of leaves folded into the recomputed root.
+	LeavesHashed int
+	// RootMatches reports whether the recomputed root equalled the committed
+	// one.
+	RootMatches bool
+	// CommitSigOK reports whether the commit signature verified.
+	CommitSigOK bool
+	// AggregateOK reports whether the recomputed aggregate matched the claim.
+	AggregateOK bool
+	// ProofsVerified is the number of inclusion proofs checked.
+	ProofsVerified int
+	// Checks lists this worker's checks.
+	Checks []Check
+	// Errors lists this worker's failures.
+	Errors []CheckError
+}
+
+// Summary aggregates the outcome counters.
+type Summary struct {
+	// Workers is the number of workers examined.
+	Workers int
+	// WorkersOK and WorkersFailed split them by outcome.
+	WorkersOK     int
+	WorkersFailed int
+	// SamplesTotal is the number of sidecar records examined.
+	SamplesTotal int
+	// ChecksRun and ChecksFailed count checks.
+	ChecksRun    int
+	ChecksFailed int
+	// ProofsVerified is the number of inclusion proofs checked.
+	ProofsVerified int
+}
+
+// VerifyResult is the outcome of a verification.
+type VerifyResult struct {
+	// Valid is true only when there are no failures at all.
+	Valid bool
+	// Format is the format id read from the bundle.
+	Format string
+	// SamplesAbsent reports that verification ran without a sidecar.
+	SamplesAbsent bool
+	// BundleDigest is the hex SHA-256 of the canonical bundle.
+	BundleDigest string
+	// IssuerKey is the bundle's signing key as lowercase hex, echoed for the
+	// report even when the trust check fails.
+	IssuerKey string
+	// IssuerLabel is the trust-store label of the issuer, when pinned.
+	IssuerLabel string
+	// IssuerTrust is the outcome of the trust-anchor check.
+	IssuerTrust IssuerTrust
+	// Checks lists run-wide checks.
+	Checks []Check
+	// Workers lists per-worker outcomes.
+	Workers []WorkerReport
+	// Errors lists every failure, run-wide and per-worker.
+	Errors []CheckError
+	// Warnings lists non-fatal observations.
+	Warnings []string
+	// Summary holds the counters.
+	Summary Summary
+}
+
+// OK reports whether verification passed. It is a convenience alias for Valid.
+func (r VerifyResult) OK() bool { return r.Valid }
+
+// FirstError returns the first failure, or the zero value and false.
+func (r VerifyResult) FirstError() (CheckError, bool) {
+	if len(r.Errors) == 0 {
+		return CheckError{}, false
+	}
+	return r.Errors[0], true
+}
+
+// ErrorLines renders every failure as a line, for CLI output.
+func (r VerifyResult) ErrorLines() []string {
+	out := make([]string, 0, len(r.Errors))
+	for _, e := range r.Errors {
+		out = append(out, e.Error())
+	}
+	return out
+}
+
+// Verify is the frozen entry point: it verifies a bundle against an optional
+// sidecar and applies strict default limits. A nil samples map means the
+// sidecar was not supplied.
+func Verify(b Bundle, samples map[string][]Record) VerifyResult {
+	return VerifyWith(b, samples, VerifyOptions{})
+}
+
+// VerifyStrict is Verify with the trust anchor mandatory: the bundle's
+// signing key must be present in store, and store may be nil only to mean
+// "accept no issuer" (which fails closed). Use this whenever the verdict
+// must establish *who* issued the evidence, not merely that the bytes are
+// internally consistent. Plain Verify leaves issuer-trust unpinned when no
+// store is configured — correct for integrity-only checks, dangerous as an
+// acceptance decision (audit P1-A, 2026-12-08: a forger's fresh key passed
+// library-default verification as VALID).
+func VerifyStrict(b Bundle, samples map[string][]Record, store *TrustStore) VerifyResult {
+	return VerifyWith(b, samples, VerifyOptions{TrustStore: store, RequireTrustAnchor: true})
+}
+
+// VerifyWith is Verify with explicit limits.
+//
+// The result is named (G-1) because a recovered panic skips the final
+// `return v.res`: with an unnamed result the caller would receive a zero-valued
+// VerifyResult and lose the Errors/Checks/Format/IssuerTrust accumulated before
+// the panic. The deferred handler copies v.res into the named result on every
+// path, so a hostile bundle always yields a complete, structured verdict.
+func VerifyWith(b Bundle, samples map[string][]Record, opts VerifyOptions) (res VerifyResult) {
+	opts = opts.withDefaults()
+	v := &verifier{opts: opts}
+	v.res.Format = b.Format
+	v.res.SamplesAbsent = samples == nil
+	// A hostile bundle must never take the process down: any panic raised while
+	// verifying is converted into a failed check and an invalid verdict, so the
+	// verifier always has a structured result to report. (Inputs that cannot be
+	// *loaded* at all — an unparsable bundle, an unreadable sidecar — still fail
+	// before this point, with a fatal error and exit code 1.)
+	defer func() {
+		if r := recover(); r != nil {
+			// Fail closed, and never let the reporting path crash in turn: whatever
+			// happens below, the verdict is invalid, because a verifier that panics
+			// cannot certify anything.
+			func() {
+				defer func() {
+					_ = recover()
+					v.res.Valid = false
+				}()
+				v.globalFail("internal-error", fmt.Sprintf("verifier panicked on this evidence: %v", r))
+				v.finish()
+			}()
+		}
+		// G-1: populate the named result on BOTH paths. On a panic `return v.res`
+		// never executes, so this copy is what preserves the full report.
+		res = v.res
+	}()
+	v.run(b, samples)
+	v.finish()
+	return v.res
+}
+
+// verifyWitness checks the target's signed epoch list and binds every sample
+// to it: each nonce must be one the target signed, and the samples of an epoch
+// cannot exceed the arrivals the target counted for it.
+func (v *verifier) verifyWitness(b Bundle, samples map[string][]Record) {
+	if b.Format == FormatID {
+		// v1 evidence has no nonce member: one would be outside the format.
+		for _, recs := range samples {
+			for i := range recs {
+				if recs[i].Nonce != "" {
+					v.globalFail("witness-nonce", fmt.Sprintf("a %s record carries a nonce, which the format does not have", FormatID))
+					return
+				}
+			}
+		}
+		return
+	}
+	if b.Witness == nil {
+		v.globalFail("witness-signature", "no target witness in a "+FormatIDV2+" bundle")
+		return
+	}
+	if err := b.Witness.VerifySig(); err != nil {
+		v.globalFail("witness-signature", err.Error())
+		return
+	}
+	if pinned := strings.ToLower(strings.TrimSpace(v.opts.TargetKey)); pinned != "" {
+		if pinned != strings.ToLower(b.Witness.Key) {
+			v.globalFail("witness-key", fmt.Sprintf("the target key %s does not match the pinned key %s", shortHex(b.Witness.Key), shortHex(pinned)))
+			return
+		}
+		v.globalPass("witness-signature", fmt.Sprintf("the pinned target signed %d epochs", len(b.Witness.Epochs)))
+	} else {
+		v.warn("target witness key is unpinned: it is self-asserted, not an independent party (pin it with --target-key)")
+		v.globalPass("witness-signature", fmt.Sprintf("the target signed %d epochs (unpinned)", len(b.Witness.Epochs)))
+	}
+
+	counts := b.Witness.NonceCounts()
+	got := make(map[string]uint64, len(counts))
+	for _, recs := range samples {
+		for i := range recs {
+			n := recs[i].Nonce
+			if n == "" {
+				v.globalFail("witness-nonce", "a sample carries no target nonce")
+				return
+			}
+			if _, ok := counts[n]; !ok {
+				v.globalFail("witness-nonce", fmt.Sprintf("sample nonce %s is not one the target signed", shortHex(n)))
+				return
+			}
+			got[n]++
+		}
+	}
+	for nonce, n := range got {
+		if n > counts[nonce] {
+			v.globalFail("witness-count", fmt.Sprintf("%d samples claim epoch %s but the target counted only %d arrivals", n, shortHex(nonce), counts[nonce]))
+			return
+		}
+	}
+	v.globalPass("witness-count", fmt.Sprintf("%d samples corroborated by the target's signed counts", len(got)))
+}
+
+// verifier carries the running result and options.
+type verifier struct {
+	opts VerifyOptions
+	res  VerifyResult
+}
+
+func (v *verifier) globalPass(name, detail string) {
+	v.res.Checks = append(v.res.Checks, Check{Name: name, OK: true, Detail: detail})
+}
+
+func (v *verifier) globalFail(name, detail string) {
+	v.res.Checks = append(v.res.Checks, Check{Name: name, OK: false, Detail: detail})
+	v.res.Errors = append(v.res.Errors, CheckError{Check: name, Detail: detail})
+}
+
+func (v *verifier) warn(format string, args ...any) {
+	v.res.Warnings = append(v.res.Warnings, fmt.Sprintf(format, args...))
+}
+
+func (v *verifier) workerPass(wr *WorkerReport, name, detail string) {
+	wr.Checks = append(wr.Checks, Check{Name: name, OK: true, Detail: detail})
+}
+
+func (v *verifier) workerFail(wr *WorkerReport, name, detail string, index *int64) {
+	wr.Checks = append(wr.Checks, Check{Name: name, OK: false, Detail: detail})
+	e := CheckError{Worker: wr.ID, Check: name, Detail: detail, Index: index}
+	wr.Errors = append(wr.Errors, e)
+	v.res.Errors = append(v.res.Errors, e)
+}
+
+func (v *verifier) run(b Bundle, samples map[string][]Record) {
+	// 1. format
+	if b.Format == FormatID || b.Format == FormatIDV2 {
+		v.globalPass("format", "format is "+b.Format)
+	} else {
+		v.globalFail("format", fmt.Sprintf("format is %q, want %q", b.Format, FormatID))
+	}
+
+	// 2. structure
+	if err := b.Validate(); err != nil {
+		v.globalFail("bundle-schema", err.Error())
+	} else {
+		v.globalPass("bundle-schema", "structure, cross-sums, rate identities and pacing bookkeeping hold")
+	}
+
+	// 3. digest, for reporting even when the signature is broken
+	if digest, err := b.DigestHex(); err == nil {
+		v.res.BundleDigest = digest
+	}
+
+	// 4. coordinator signature
+	if err := b.VerifyCoordinatorSig(); err != nil {
+		v.globalFail("bundle-signature", err.Error())
+	} else {
+		v.globalPass("bundle-signature", "Ed25519 signature verifies over "+shortHex(v.res.BundleDigest))
+	}
+
+	// 4b. issuer trust. The signature above proves internal consistency; this
+	// check is what ties the bundle to an identity the verifier chose to accept.
+	// It runs even when the signature failed, because "who claims this" is
+	// useful information in a rejection report.
+	v.verifyIssuerTrust(b)
+
+	// 4c. the target's signed account (vpmp/v2) and the samples bound to it.
+	v.verifyWitness(b, samples)
+
+	// 5. duplicate worker ids
+	seen := make(map[string]int, len(b.Workers))
+	for i := range b.Workers {
+		id := b.Workers[i].ID
+		if prev, dup := seen[id]; dup {
+			v.globalFail("worker-id", fmt.Sprintf("duplicate worker id %q at positions %d and %d", id, prev, i))
+			continue
+		}
+		seen[id] = i
+	}
+	if _, dup := seen[""]; !dup {
+		v.globalPass("worker-id", fmt.Sprintf("%d distinct worker ids", len(seen)))
+	}
+
+	// 6. rate identity and pacing bookkeeping, checkable without the sidecar
+	v.verifyRateIdentity(b)
+	v.verifyIntegrity(b)
+
+	// 7. workers
+	total := 0
+	for i := range b.Workers {
+		n := v.verifyWorker(&b.Workers[i], samples)
+		if n > 0 {
+			total += n
+		}
+	}
+	if total > v.opts.MaxSamplesTotal {
+		v.globalFail("samples-limit", fmt.Sprintf("%d records exceed the %d record limit", total, v.opts.MaxSamplesTotal))
+	}
+
+	// 8. run-wide aggregate from the sidecar
+	if samples != nil {
+		v.verifyGlobalAggregate(b, samples)
+	}
+}
+
+// verifyRateIdentity recomputes aggregate.rps from count and duration, and the
+// pacing bookkeeping from the planned rate. Both are pure functions of values
+// already inside the bundle, so they are checked even without the sidecar.
+func (v *verifier) verifyRateIdentity(b Bundle) {
+	achievedMilli, err := honesty.AchievedRPSMilli(b.Aggregate.Count, b.Run.DurationNS)
+	if err != nil {
+		v.globalFail("aggregate-rate", err.Error())
+		return
+	}
+	want, err := DecimalFromMilli(achievedMilli)
+	if err != nil {
+		v.globalFail("aggregate-rate", err.Error())
+		return
+	}
+	if want != b.Aggregate.RPS {
+		v.globalFail("aggregate-rate", fmt.Sprintf("aggregate.rps %q does not equal %d requests over %d ns (%q)", b.Aggregate.RPS, b.Aggregate.Count, b.Run.DurationNS, want))
+		return
+	}
+	v.globalPass("aggregate-rate", fmt.Sprintf("aggregate.rps %q equals %d requests over %d ns", b.Aggregate.RPS, b.Aggregate.Count, b.Run.DurationNS))
+}
+
+// verifyIntegrity recomputes the integrity block from the planned rate, the
+// duration and the achieved count.
+func (v *verifier) verifyIntegrity(b Bundle) {
+	plannedMilli, err := b.Integrity.PlannedRPS.Milli()
+	if err != nil {
+		v.globalFail("integrity", fmt.Sprintf("planned_rps: %v", err))
+		return
+	}
+	achievedMilli, err := b.Integrity.AchievedRPS.Milli()
+	if err != nil {
+		v.globalFail("integrity", fmt.Sprintf("achieved_rps: %v", err))
+		return
+	}
+	wantDropped, err := honesty.DroppedSamples(plannedMilli, b.Run.DurationNS, b.Aggregate.Count)
+	if err != nil {
+		v.globalFail("integrity", err.Error())
+		return
+	}
+	if wantDropped != b.Integrity.DroppedSamples {
+		v.globalFail("integrity", fmt.Sprintf("dropped_samples %d does not equal the %d planned slots left empty", b.Integrity.DroppedSamples, wantDropped))
+		return
+	}
+	wantAccuracy := honesty.ScheduleAccuracyPPM(plannedMilli, achievedMilli)
+	if wantAccuracy != b.Integrity.ScheduleAccuracyPPM {
+		v.globalFail("integrity", fmt.Sprintf("schedule_accuracy_ppm %d does not equal the %d recomputed from the rates", b.Integrity.ScheduleAccuracyPPM, wantAccuracy))
+		return
+	}
+	v.globalPass("integrity", fmt.Sprintf("dropped_samples %d and schedule_accuracy_ppm %d reproduce from the rates", wantDropped, wantAccuracy))
+}
+
+// verifyIssuerTrust answers the question a signature alone cannot: did this
+// evidence come from an issuer this verifier accepts?
+//
+// The outcomes are deliberately distinct, because collapsing them is how
+// "signed" gets mistaken for "trustworthy":
+//
+//   - pinned    — the key is in the trust store; the rest of the verdict stands.
+//   - unpinned  — no store was configured. The signature was still checked, but
+//     the report says so instead of implying an identity.
+//   - untrusted — a store was configured and the key is not in it. This fails
+//     verification: a self-signed bundle is exactly what a forger
+//     produces, and it must not pass an audit.
+func (v *verifier) verifyIssuerTrust(b Bundle) {
+	raw := strings.ToLower(strings.TrimSpace(b.Signature.Key))
+	v.res.IssuerKey = raw
+
+	store := v.opts.TrustStore
+
+	// Without a trust store and without an anchor requirement there is nothing
+	// this check can decide: the signature check already answers "the key that
+	// signed this is the key inside it". Recording a passing check here would
+	// change the check list every existing consumer reads, and would make this
+	// verifier disagree with the independent JavaScript one, which has no store
+	// to consult. The status is still reported (IssuerTrust, and the CLI's
+	// "issuer:" line); the check itself is not emitted.
+	if store == nil && !v.opts.RequireTrustAnchor {
+		if raw == "" {
+			v.res.IssuerTrust = IssuerMissing
+		} else {
+			v.res.IssuerTrust = IssuerUnpinned
+		}
+		return
+	}
+
+	if raw == "" {
+		v.res.IssuerTrust = IssuerMissing
+		v.globalFail("issuer-trust", "bundle carries no signing key, so no issuer can be established")
+		return
+	}
+
+	if store == nil {
+		v.res.IssuerTrust = IssuerUnpinned
+		v.globalFail("issuer-trust", fmt.Sprintf("issuer %s is unpinned and a trust anchor is required", FingerprintHex(raw)))
+		return
+	}
+
+	// A statement-pinned key is only accepted for signatures made inside its
+	// validity window, so evaluate the store at the bundle's own time when it
+	// carries one. A hand-pinned key has no window and is unaffected.
+	at := time.Now()
+	if ts, err := time.Parse(time.RFC3339, strings.TrimSpace(b.CreatedAt)); err == nil {
+		at = ts
+	}
+	entry, ok := store.LookupAt(raw, at)
+	if !ok {
+		v.res.IssuerTrust = IssuerUntrusted
+		v.globalFail("issuer-trust", fmt.Sprintf("issuer %s is not accepted by the trust store at %s (%d accepted issuers)", FingerprintHex(raw), at.UTC().Format(time.RFC3339), store.Len()))
+		return
+	}
+	v.res.IssuerTrust = IssuerPinned
+	v.res.IssuerLabel = entry.Label
+	if entry.Label != "" {
+		v.globalPass("issuer-trust", fmt.Sprintf("issuer %q (%s) is pinned", entry.Label, FingerprintHex(raw)))
+		return
+	}
+	v.globalPass("issuer-trust", fmt.Sprintf("issuer %s is pinned", FingerprintHex(raw)))
+}
+
+// verifyWorker checks one worker and returns the number of samples it examined
+// (0 when the sidecar was absent).
+func (v *verifier) verifyWorker(w *WorkerBundle, samples map[string][]Record) int {
+	wr := WorkerReport{ID: w.ID, PublicKey: w.PublicKey, Samples: -1}
+	defer func() { v.res.Workers = append(v.res.Workers, wr) }()
+
+	pub, keyErr := ParsePublicKeyHex(w.PublicKey)
+	if keyErr != nil {
+		v.workerFail(&wr, "worker-key", keyErr.Error(), nil)
+	} else {
+		v.workerPass(&wr, "worker-key", "public key is a 32-byte Ed25519 key")
+	}
+
+	if keyErr == nil {
+		if err := VerifyCommit(pub, w.Commit); err != nil {
+			v.workerFail(&wr, "commit-signature", err.Error(), nil)
+		} else {
+			wr.CommitSigOK = true
+			v.workerPass(&wr, "commit-signature", "Ed25519 commit signature verifies")
+		}
+	}
+
+	if samples == nil {
+		v.workerPass(&wr, "samples", "sidecar absent: signature and internal consistency only")
+		return 0
+	}
+
+	recs, ok := samples[w.ID]
+	switch {
+	case !ok && w.Commit.SampleCount == 0:
+		v.workerPass(&wr, "samples", "no samples expected and none provided")
+		return 0
+	case !ok:
+		v.workerFail(&wr, "samples", fmt.Sprintf("no sidecar records for a worker that committed %d samples", w.Commit.SampleCount), nil)
+		return 0
+	}
+
+	if len(recs) == 0 {
+		wr.Samples = 0
+		if w.Commit.SampleCount == 0 {
+			v.workerPass(&wr, "samples", "empty sidecar for a worker that committed nothing")
+			return 0
+		}
+		v.workerFail(&wr, "samples", fmt.Sprintf("sidecar is empty but the commit claims %d samples", w.Commit.SampleCount), nil)
+		return 0
+	}
+	if len(recs) > v.opts.MaxSamplesPerWorker {
+		wr.Samples = len(recs)
+		v.workerFail(&wr, "samples-limit", fmt.Sprintf("%d records exceed the %d record per-worker limit", len(recs), v.opts.MaxSamplesPerWorker), nil)
+		return 0
+	}
+	wr.Samples = len(recs)
+
+	v.verifyWorkerSamples(&wr, w, recs)
+	return len(recs)
+}
+
+// verifyWorkerSamples does the sidecar-dependent checks for one worker.
+func (v *verifier) verifyWorkerSamples(wr *WorkerReport, w *WorkerBundle, recs []Record) {
+	// record-level validity and identity
+	for i := range recs {
+		r := recs[i]
+		if err := r.Validate(); err != nil {
+			idx := int64(i)
+			v.workerFail(wr, "sample-validate", err.Error(), &idx)
+			return
+		}
+		if r.Worker != w.ID {
+			idx := int64(i)
+			v.workerFail(wr, "sample-worker", fmt.Sprintf("record worker is %q, want %q", r.Worker, w.ID), &idx)
+			return
+		}
+	}
+	if !RecordsInFileOrder(recs) {
+		v.warn("worker %q: sidecar records are not in canonical (start_ns, seq) order", w.ID)
+	}
+
+	ordered := SortRecords(recs)
+	leaves := make([][]byte, len(ordered))
+	for i := range ordered {
+		line, err := CanonicalRecord(ordered[i])
+		if err != nil {
+			idx := int64(i)
+			v.workerFail(wr, "sample-encode", err.Error(), &idx)
+			return
+		}
+		leaves[i] = line
+	}
+	wr.LeavesHashed = len(leaves)
+
+	// commit count
+	if w.Commit.SampleCount == uint64(len(recs)) {
+		v.workerPass(wr, "commit-count", fmt.Sprintf("%d records match commit.sample_count", len(recs)))
+	} else {
+		v.workerFail(wr, "commit-count", fmt.Sprintf("sidecar has %d records but commit.sample_count is %d", len(recs), w.Commit.SampleCount), nil)
+	}
+
+	// G-3: the commit is signed over window_start_ns/window_end_ns too, but
+	// until now nothing tied those fields to the evidence. Recompute them from
+	// the same records with the exact BuildCommit rule: start = min(start_ns),
+	// end = max(start_ns + latency_ns). Using any other rule (e.g. the last
+	// record's start_ns, or a max over start_ns alone) would reject honest
+	// bundles, so mirror the producer bit-for-bit. This check only runs with a
+	// sidecar — without one the window cannot be recomputed and SamplesAbsent
+	// already narrows the claim.
+	var winStart, winEnd int64
+	for i := range recs {
+		r := recs[i]
+		// BuildCommit refuses an overflowing finish time; fail closed here as
+		// well instead of wrapping into a negative value that might compare equal.
+		if r.StartNS > math.MaxInt64-r.LatencyNS {
+			idx := int64(i)
+			v.workerFail(wr, "commit-window", fmt.Sprintf("record %d: start_ns %d + latency_ns %d overflows int64", i, r.StartNS, r.LatencyNS), &idx)
+			return
+		}
+		finish := r.StartNS + r.LatencyNS
+		if i == 0 || r.StartNS < winStart {
+			winStart = r.StartNS
+		}
+		if i == 0 || finish > winEnd {
+			winEnd = finish
+		}
+	}
+	if winStart != w.Commit.WindowStartNS || winEnd != w.Commit.WindowEndNS {
+		v.workerFail(wr, "commit-window", fmt.Sprintf(
+			"sidecar spans [%d, %d] but the signed commit pins [%d, %d]",
+			winStart, winEnd, w.Commit.WindowStartNS, w.Commit.WindowEndNS), nil)
+	} else {
+		v.workerPass(wr, "commit-window", fmt.Sprintf("sidecar spans [%d, %d] as pinned by the signed commit", winStart, winEnd))
+	}
+
+	// commit root
+	recomputed := MerkleRootHex(leaves)
+	if recomputed == w.Commit.MerkleRoot {
+		wr.RootMatches = true
+		v.workerPass(wr, "commit-root", fmt.Sprintf("%d leaves reproduce the committed Merkle root %s", len(leaves), shortHex(recomputed)))
+		wr.ProofsVerified = v.verifySpreadProofs(wr, w.Commit.MerkleRoot, leaves)
+	} else {
+		wr.RootMatches = false
+		idx, fails := v.findFirstFailingLeaf(w.Commit.MerkleRoot, leaves)
+		detail := fmt.Sprintf("recomputed Merkle root %s does not match the committed root %s", shortHex(recomputed), shortHex(w.Commit.MerkleRoot))
+		if idx != nil {
+			detail += fmt.Sprintf("; %d of %d inclusion proofs fail against the signed root, first at leaf %d", fails, len(leaves), *idx)
+		}
+		v.workerFail(wr, "commit-root", detail, idx)
+	}
+
+	// worker aggregate (raw latencies: the worker summary is uncorrected)
+	stats, err := AggregateRecords(ordered, 0, false, 0)
+	if err != nil {
+		v.workerFail(wr, "worker-aggregate", err.Error(), nil)
+		return
+	}
+	if err := compareWorkerAgg(stats, w.Aggregate); err != nil {
+		v.workerFail(wr, "worker-aggregate", err.Error(), nil)
+		return
+	}
+	wr.AggregateOK = true
+	v.workerPass(wr, "worker-aggregate", fmt.Sprintf("count %d, sum %d, min %d, max %d and histogram reproduce", stats.Count, stats.SumLatencyNS, stats.MinNS, stats.MaxNS))
+}
+
+// verifySpreadProofs verifies a bounded, deterministic spread of inclusion
+// proofs against the committed root. It returns how many were checked.
+//
+// When the root already matched, a proof failing here would be an
+// implementation defect rather than tampering, which is exactly why it is worth
+// checking on a sample.
+func (v *verifier) verifySpreadProofs(wr *WorkerReport, rootHex string, leaves [][]byte) int {
+	root, err := hex.DecodeString(rootHex)
+	if err != nil || len(root) != hashSize {
+		return 0
+	}
+	n := len(leaves)
+	if n == 0 {
+		return 0
+	}
+
+	width := v.opts.ProofSampleWidth
+	if maxByBudget := int(int64(v.opts.ProofVerifyLimit) / int64(maxInt(1, n))); width > maxByBudget {
+		width = maxByBudget
+	}
+	if width < 1 {
+		width = 1
+	}
+
+	indices := spreadIndices(n, width)
+	checked := 0
+	for _, i := range indices {
+		proof, err := MerkleProof(leaves, i)
+		if err != nil {
+			v.workerFail(wr, "proofs", err.Error(), nil)
+			return checked
+		}
+		if !VerifyProof(root, leaves[i], i, proof) {
+			idx := int64(i)
+			v.workerFail(wr, "proofs", "inclusion proof does not verify against the committed root", &idx)
+			return checked
+		}
+		checked++
+	}
+	v.workerPass(wr, "proofs", fmt.Sprintf("%d inclusion proofs verify against the committed root", checked))
+	return checked
+}
+
+// findFirstFailingLeaf sweeps every leaf's audit path against the signed root
+// and returns the first leaf whose proof fails, plus the number of failures.
+// It returns (nil, 0) when the sweep is not affordable or every proof passes.
+func (v *verifier) findFirstFailingLeaf(rootHex string, leaves [][]byte) (*int64, int) {
+	root, err := hex.DecodeString(rootHex)
+	if err != nil || len(root) != hashSize {
+		return nil, 0
+	}
+	n := len(leaves)
+	if n == 0 {
+		return nil, 0
+	}
+	cost := int64(n) * int64(ceilLog2(n))
+	if cost > int64(v.opts.ProofVerifyLimit) {
+		v.warn("worker: skipped the full inclusion-proof sweep for %d leaves (cost %d exceeds the %d hash budget)", n, cost, v.opts.ProofVerifyLimit)
+		return nil, 0
+	}
+	first, fails, _ := verifyAllProofs(root, leaves)
+	if first < 0 {
+		return nil, 0
+	}
+	idx := int64(first)
+	return &idx, fails
+}
+
+// verifyGlobalAggregate recomputes the run-wide percentiles, rate and confidence
+// interval from every worker's sidecar records.
+func (v *verifier) verifyGlobalAggregate(b Bundle, samples map[string][]Record) {
+	rpsMilli, err := b.Run.PlannedRPS.Milli()
+	if err != nil {
+		v.globalFail("aggregate-percentiles", fmt.Sprintf("planned_rps: %v", err))
+		return
+	}
+	co := b.Aggregate.COCorrected
+	for i := range b.Workers {
+		if _, ok := samples[b.Workers[i].ID]; !ok {
+			v.warn("global aggregate not recomputed: worker %q has no sidecar records", b.Workers[i].ID)
+			return
+		}
+	}
+
+	// Size the buffer from the records actually in hand, never from a decoded
+	// claim. b.Aggregate.Count is attacker-controlled and may be as large as
+	// 2^62; using it as a capacity hint panics ("makeslice: cap out of range"),
+	// which aborts the process with exit code 2 and no JSON report at all.
+	totalRecords := 0
+	for i := range b.Workers {
+		totalRecords += len(samples[b.Workers[i].ID])
+	}
+	values := make([]int64, 0, totalRecords)
+	var count uint64
+	var sum uint64
+	for i := range b.Workers {
+		w := &b.Workers[i]
+		ordered := SortRecords(samples[w.ID])
+		for j := range ordered {
+			r := ordered[j]
+			// The run-wide sum is always the raw sum: the schema's
+			// sum_latency_ns is checked against the workers' raw sums. Only the
+			// distribution (percentiles, interval) is corrected.
+			sum += uint64(r.LatencyNS) // #nosec G115 -- values are non-negative and within domain bounds
+			count++
+			val := r.LatencyNS
+			if co {
+				corrected, err := honesty.CorrectedLatencyNS(r.StartNS, r.LatencyNS, w.Commit.WindowStartNS, r.Seq, rpsMilli)
+				if err != nil {
+					v.globalFail("aggregate-percentiles", "coordinated-omission correction: "+err.Error())
+					return
+				}
+				val = corrected
+			}
+			values = append(values, val)
+		}
+	}
+
+	if count != b.Aggregate.Count {
+		v.globalFail("aggregate-count", fmt.Sprintf("sidecar holds %d records but aggregate.count is %d", count, b.Aggregate.Count))
+	} else {
+		v.globalPass("aggregate-count", fmt.Sprintf("%d records match aggregate.count", count))
+	}
+	if sum != b.Aggregate.SumLatencyNS {
+		v.globalFail("aggregate-sum", fmt.Sprintf("sidecar latencies sum to %d but aggregate.sum_latency_ns is %d", sum, b.Aggregate.SumLatencyNS))
+	}
+
+	sorted := honesty.SortValues(values)
+	p50 := honesty.Percentile(sorted, honesty.PPM50)
+	p95 := honesty.Percentile(sorted, honesty.PPM95)
+	p99 := honesty.Percentile(sorted, honesty.PPM99)
+	if p50 != b.Aggregate.P50NS || p95 != b.Aggregate.P95NS || p99 != b.Aggregate.P99NS {
+		v.globalFail("aggregate-percentiles", fmt.Sprintf("recomputed p50/p95/p99 %d/%d/%d do not match the claimed %d/%d/%d", p50, p95, p99, b.Aggregate.P50NS, b.Aggregate.P95NS, b.Aggregate.P99NS))
+	} else {
+		label := "raw"
+		if co {
+			label = "coordinated-omission-corrected"
+		}
+		v.globalPass("aggregate-percentiles", fmt.Sprintf("%s p50/p95/p99 %d/%d/%d reproduce exactly", label, p50, p95, p99))
+	}
+
+	v.verifyGlobalCI(b, sorted, co)
+}
+
+// verifyGlobalCI cross-checks the committed confidence interval.
+func (v *verifier) verifyGlobalCI(b Bundle, sorted []int64, co bool) {
+	if !co {
+		if b.Aggregate.COCI95NS.LowNS != 0 || b.Aggregate.COCI95NS.HighNS != 0 {
+			v.globalFail("aggregate-ci", "co_corrected is false but co_ci95_ns is not the zero interval")
+		}
+		return
+	}
+	if len(sorted) == 0 {
+		return
+	}
+	lo, hi := honesty.CI95OrderStatistic(sorted, honesty.PPM99)
+	if lo <= 0 && hi <= 0 {
+		return
+	}
+
+	if v.opts.SkipCICheck {
+		v.warn("confidence interval not recomputed (SkipCICheck): committed [%d, %d], order-statistic [%d, %d]", b.Aggregate.COCI95NS.LowNS, b.Aggregate.COCI95NS.HighNS, lo, hi)
+		return
+	}
+	blo, bhi := honesty.CI95Bootstrap(sorted, honesty.PPM99, v.opts.BootstrapIterations, honesty.DefaultBootstrapSeed)
+	if blo != b.Aggregate.COCI95NS.LowNS || bhi != b.Aggregate.COCI95NS.HighNS {
+		v.globalFail("aggregate-ci", fmt.Sprintf("recomputed bootstrap interval [%d, %d] does not match the committed [%d, %d]", blo, bhi, b.Aggregate.COCI95NS.LowNS, b.Aggregate.COCI95NS.HighNS))
+		return
+	}
+	v.globalPass("aggregate-ci", fmt.Sprintf("bootstrap interval [%d, %d] reproduces", blo, bhi))
+	if b.Aggregate.COCI95NS.HighNS < lo || b.Aggregate.COCI95NS.LowNS > hi {
+		v.warn("committed confidence interval [%d, %d] does not overlap the order-statistic interval [%d, %d]", b.Aggregate.COCI95NS.LowNS, b.Aggregate.COCI95NS.HighNS, lo, hi)
+	}
+}
+
+func (v *verifier) finish() {
+	for i := range v.res.Workers {
+		wr := &v.res.Workers[i]
+		if len(wr.Errors) == 0 {
+			v.res.Summary.WorkersOK++
+		} else {
+			v.res.Summary.WorkersFailed++
+		}
+		if wr.Samples > 0 {
+			v.res.Summary.SamplesTotal += wr.Samples
+		}
+		v.res.Summary.ProofsVerified += wr.ProofsVerified
+	}
+	v.res.Summary.Workers = len(v.res.Workers)
+	v.res.Summary.ChecksRun = len(v.res.Checks)
+	for i := range v.res.Workers {
+		v.res.Summary.ChecksRun += len(v.res.Workers[i].Checks)
+	}
+	v.res.Summary.ChecksFailed = len(v.res.Errors)
+	v.res.Valid = len(v.res.Errors) == 0
+}

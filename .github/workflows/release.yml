@@ -1,0 +1,435 @@
+name: Release
+
+# GoReleaser owns this pipeline. scripts/release.sh is deprecated: it produced
+# 1 binary on 5 platforms, wrote to dist/ (which it first `rm -rf`'d, deleting
+# the worker packages and the generated docker-compose file), and produced no
+# SBOMs or signatures.
+#
+# Trigger: push a tag matching v*  (git tag v0.18.1 && git push origin v0.18.1)
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  # cosign keyless signing uses OIDC; attestations and id-token for provenance.
+  id-token: write
+  attestations: write
+  packages: write
+
+env:
+  # Go is patch-pinned in one place only: `go 1.26.12` in go.mod, read by every
+  # setup-go step through `go-version-file`. "1.26" could silently select an
+  # older patch with reachable stdlib advisories (see the go.mod comment).
+  GORELEASER_VERSION: "v2.5.1"
+
+jobs:
+  # ── gate: never ship a red tree ───────────────────────────────────────────
+  verify:
+    name: Verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Ensure the tag matches VERSION
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          file="$(cat VERSION)"
+          echo "tag=$tag  VERSION=$file"
+          if [ "$tag" != "$file" ]; then
+            echo "::error::tag $tag does not match VERSION file ($file) — bump VERSION before tagging"
+            exit 1
+          fi
+
+      - name: Verify the committed version matches the code
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          # internal/version and the three legacy `var version` declarations
+          # must agree with VERSION, otherwise --version lies.
+          found="$(grep -rhoE 'var (version|Version) = "0\.[0-9]+\.[0-9]+"' \
+            cmd internal --include='*.go' | grep -oE '0\.[0-9]+\.[0-9]+' | sort -u | tr '\n' ' ')"
+          echo "versions declared in source: $found"
+          if [ -n "$found" ] && [ "$(echo "$found" | tr -d ' ' | tr ' ' '\n' | sort -u | wc -l)" -ne 1 ]; then
+            echo "::error::multiple versions declared in source: $found"
+            exit 1
+          fi
+          for v in $found; do
+            [ "$v" = "$tag" ] || { echo "::error::source declares $v but tag is $tag"; exit 1; }
+          done
+
+      - name: Tests (race)
+        # -count=1: the restored GOCACHE must not turn this into a `(cached)`
+        # no-op, otherwise the release gate never executes the test suite.
+        run: go test -race -count=1 -timeout 20m ./...
+
+      - name: go mod verify
+        run: go mod verify
+
+  # ── cross-platform gate: a tag must be green on EVERY OS ──────────────────
+  # ci.yml's `test` job already runs these tests on 3 OSes, but ci.yml only
+  # triggers on branch pushes/PRs — never on a `v*` tag — so it cannot gate a
+  # release. v0.18.1 was tagged while 4 macOS/Windows tests were red because
+  # this workflow had no such job. `release` now depends on this matrix, so a
+  # single failing OS skips the publish entirely.
+  cross-platform-test:
+    name: Cross-platform tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read # checkout only: this job never signs or publishes
+    strategy:
+      # Report all three platforms even when one fails early; any failure
+      # still blocks `release` through `needs`.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Tests (all platforms)
+        # Force bash on Windows: the default pwsh mangles go argv items
+        # (same fix as ci.yml's `test` job).
+        shell: bash
+        # Keep this suite fast: the race detector stays in the ubuntu-only
+        # `verify` job above. -p 1 is a correctness setting, not a speed one —
+        # at full parallelism the load tests exhaust macOS's loopback
+        # ephemeral port range and unrelated tests fail (documented in
+        # ci.yml). -count=1 prevents a restored GOCACHE from skipping tests.
+        run: go test -p 1 -count=1 -timeout 20m ./...
+        env:
+          GOMAXPROCS: 4
+
+  # ── build + publish ───────────────────────────────────────────────────────
+  release:
+    name: GoReleaser
+    needs: [verify, cross-platform-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Keep -trimpath and no cgo so the same tag produces byte-identical
+    # binaries on any runner.
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # GoReleaser needs tags + full history
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # GoReleaser shells out to these two tools: syft for the `sboms` section
+      # and cosign for the `signs` section. Neither ships with the runner, so
+      # without these steps `goreleaser release` dies with
+      # `syft failed: executable file not found in $PATH`.
+      # Signing/release critical path: every action below is pinned to the
+      # exact commit its major tag resolves to (verified with git ls-remote),
+      # so a moved tag cannot swap in a different release/signing tool.
+      - name: Install syft (SBOM generator for the `sboms` section)
+        uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0
+
+      - name: Install cosign (keyless signing for the `signs` section)
+        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1 (same pin as docker.yml)
+
+      # Re-running this workflow for an existing tag used to fail at upload with
+      # GitHub's 422 `already_exists` (checksums.txt was typically the first
+      # asset to collide). Remove assets from an earlier attempt first: the
+      # release and its notes stay, and every artifact — including
+      # checksums.txt.pem/.sig — is regenerated by THIS run. The release config
+      # also sets replace_existing_artifacts as a second line of defence.
+      - name: Remove stale assets from a previous attempt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "no existing release for $tag; nothing to clean"
+            exit 0
+          fi
+          assets="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
+            --json assets --jq '.assets[].name')"
+          if [ -z "$assets" ]; then
+            echo "release $tag has no assets; nothing to clean"
+            exit 0
+          fi
+          while IFS= read -r asset; do
+            [ -n "$asset" ] || continue
+            echo "removing stale asset: $asset"
+            # One asset per invocation; --yes avoids an interactive prompt.
+            # A single failed delete (secondary rate limit, transient 5xx,
+            # or an asset a previous attempt already removed) must not
+            # abort the whole release: retry briefly, then warn and move
+            # on — GoReleaser overwrites by name on upload.
+            ok=""
+            for attempt in 1 2 3; do
+              if gh release delete-asset "$tag" "$asset" --repo "$GITHUB_REPOSITORY" --yes; then
+                ok=1
+                break
+              fi
+              echo "delete attempt $attempt failed for $asset; retrying"
+              sleep $((attempt * 2))
+            done
+            if [ -z "$ok" ]; then
+              echo "::warning::could not remove stale asset $asset; continuing"
+            fi
+          done <<< "$assets"
+
+      - name: Install GoReleaser
+        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          distribution: goreleaser
+          version: ${{ env.GORELEASER_VERSION }}
+          args: release --clean
+
+      # `release --clean` wipes dist/ first, then generates checksums.txt and
+      # signs it in the same invocation. Prove the pairing before publishing:
+      # cosign verifies this signature against THIS checksum file, so a stale
+      # .pem/.sig left by an older run cannot pass. (The verify-release job
+      # repeats the check against the published assets after upload.)
+      - name: Verify checksums.txt and its signature came from this build
+        run: |
+          set -euo pipefail
+          for f in checksums.txt checksums.txt.pem checksums.txt.sig; do
+            [ -s "dist/$f" ] || { echo "::error::missing or empty dist/$f"; exit 1; }
+          done
+          cosign verify-blob \
+            --certificate dist/checksums.txt.pem \
+            --signature   dist/checksums.txt.sig \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            dist/checksums.txt
+          echo "checksums.txt.pem/.sig sign the checksums.txt produced in this run"
+
+      # `goreleaser release --clean` already created the GitHub Release and
+      # uploaded every asset (archives, checksums, SBOMs, signatures). There is
+      # no Actions-artifact hop in between — goreleaser-action exposes no such
+      # upload — so assert what actually landed on the release instead of
+      # re-uploading from a directory that nothing populated.
+      - name: Verify the published release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          expected=$(ls -1 dist/ | wc -l)
+          published=$(gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets | length')
+          echo "dist/ holds ${expected} files; the release carries ${published} assets"
+          if [ "${published}" -eq 0 ]; then
+            echo "::error::release ${GITHUB_REF_NAME} has no assets"
+            exit 1
+          fi
+          # The signature pair must be published alongside the checksum file;
+          # otherwise consumers cannot verify the artifacts at all.
+          names="$(gh release view "${GITHUB_REF_NAME}" --json assets --jq '.assets[].name')"
+          for required in checksums.txt checksums.txt.pem checksums.txt.sig; do
+            if ! grep -Fxq "$required" <<< "$names"; then
+              echo "::error::release is missing required asset $required"
+              exit 1
+            fi
+          done
+          gh release edit "${GITHUB_REF_NAME}" --latest
+
+      - name: Summary
+        run: |
+          {
+            echo "### Release ${GITHUB_REF_NAME}"
+            echo
+            echo '```'
+            ls -lh dist/
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ── attest: SLSA build provenance over the published assets ───────────────
+  # GoReleaser already produces cosign keyless signatures over checksums.txt
+  # and over every SBOM (see .goreleaser.yaml `signs`), but nothing attested
+  # *how* those artifacts were built. This attaches GitHub's SLSA build
+  # provenance to the release binaries so a consumer can verify them with
+  # `gh attestation verify`.
+  attest:
+    name: Attest build provenance
+    needs: [release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --dir dist
+
+      - name: Attest build provenance (SLSA)
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+
+  # ── sbom-attest: attach each SPDX SBOM to its archive ─────────────────────
+  # One attestation per primary linux/amd64 archive; `attest-sbom` takes a
+  # single SBOM file, so this is a small matrix rather than a glob.
+  sbom-attest:
+    name: Attest SBOM (${{ matrix.archive }})
+    needs: [release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        archive: [Sift, Sift-master, Sift-worker]
+    steps:
+      - name: Resolve asset names
+        id: names
+        run: |
+          set -euo pipefail
+          # GoReleaser's {{ .Version }} is the tag with the leading "v" removed.
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --dir dist
+
+      - name: Locate archive + SBOM
+        id: probe
+        run: |
+          set -euo pipefail
+          base="dist/${{ matrix.archive }}_${{ steps.names.outputs.version }}_linux_amd64.tar.gz"
+          if [ -f "$base" ] && [ -f "${base}.sbom.spdx.json" ]; then
+            echo "subject=${base}"        >> "$GITHUB_OUTPUT"
+            echo "sbom=${base}.sbom.spdx.json" >> "$GITHUB_OUTPUT"
+            echo "ok=true"                >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::expected pair missing: $base and ${base}.sbom.spdx.json — skipping attestation"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Attest SBOM
+        if: steps.probe.outputs.ok == 'true'
+        uses: actions/attest-sbom@bd218ad0dbcb3e146bd073d1d9c6d78e08aa8a0b # v2
+        with:
+          subject-path: ${{ steps.probe.outputs.subject }}
+          sbom-path: ${{ steps.probe.outputs.sbom }}
+
+  # ── verify: re-verify the published cosign signatures + SBOMs ─────────────
+  # Trust but verify: after GoReleaser signs the checksums and every SBOM
+  # keylessly (GitHub OIDC), this job downloads the published assets and
+  # re-verifies each signature with `cosign verify-blob`, pinned to the
+  # release workflow's identity. A tampered asset or SBOM fails the run.
+  verify-release:
+    name: Verify signatures + SBOM
+    needs: [release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CERT_IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}
+      CERT_OIDC_ISSUER: https://token.actions.githubusercontent.com
+    steps:
+      - uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1 (same pin as docker.yml)
+
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --dir dist
+
+      - name: Verify checksums.txt signature
+        run: |
+          set -euo pipefail
+          cosign verify-blob \
+            --certificate dist/checksums.txt.pem \
+            --signature   dist/checksums.txt.sig \
+            --certificate-identity "$CERT_IDENTITY" \
+            --certificate-oidc-issuer "$CERT_OIDC_ISSUER" \
+            dist/checksums.txt
+          echo "checksums.txt signature verified"
+
+      - name: Verify SBOM signatures
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          checked=0
+          for sbom in dist/*.sbom.spdx.json dist/*.sbom.cdx.json; do
+            cosign verify-blob \
+              --certificate "${sbom}.pem" \
+              --signature   "${sbom}.sig" \
+              --certificate-identity "$CERT_IDENTITY" \
+              --certificate-oidc-issuer "$CERT_OIDC_ISSUER" \
+              "$sbom"
+            echo "verified $(basename "$sbom")"
+            checked=$((checked + 1))
+          done
+          if [ "$checked" -eq 0 ]; then
+            echo "::error::no *.sbom.*.json signatures found in the release assets"
+            exit 1
+          fi
+          echo "verified ${checked} SBOM signature(s)"
+
+      - name: Verify checksums against the artifacts
+        run: |
+          set -euo pipefail
+          cd dist
+          # `--ignore-missing` used to turn a partial download into a green
+          # gate. Require every checksum-listed file to be present, then verify
+          # all of them strictly.
+          checked=0
+          while read -r sum name; do
+            [ -n "${name:-}" ] || continue
+            if [ ! -f "$name" ]; then
+              echo "::error::checksums.txt lists $name but the asset is missing"
+              exit 1
+            fi
+            checked=$((checked + 1))
+          done < checksums.txt
+          if [ "$checked" -eq 0 ]; then
+            echo "::error::checksums.txt is empty"
+            exit 1
+          fi
+          sha256sum -c checksums.txt
+          echo "verified ${checked} checksum-listed artifacts"
+
+      - name: Summary
+        run: |
+          {
+            echo "### Verified release ${GITHUB_REF_NAME}"
+            echo
+            echo '- `cosign verify-blob` passed for `checksums.txt` and every SBOM'
+            echo '- `sha256sum -c checksums.txt` passed for every listed artifact (no `--ignore-missing`)'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,28 @@
+# O'RQ-547 / CBU-UZ mapping. Loaded by internal/compliance from the embedded
+# filesystem; docs/CBU-UZ-MAPPING.md is generated from this file.
+id: cbu-uz
+name: O'RQ-547 / CBU-UZ
+controls:
+  - id: "Art. 7-9"
+    title: Cross-border transfer and data localization
+    # No audit stage proves where data is stored: the deployment does.
+  - id: "Art. 12-13"
+    title: Subject rights and retention
+    # No retention policy is encoded in the software.
+  - id: "Art. 15"
+    title: Identity and access of personal-data system users
+    cwes: ["269", "284", "639"]
+    prefixes: ["BOLA-"]
+    stages: ["bola"]
+  - id: "Art. 16"
+    title: "Protection measures: masking, injection, transport, sessions"
+    cwes: ["74", "79", "89", "94", "200", "319", "326", "327", "346", "400", "502", "611", "918", "1004"]
+    prefixes: ["DLP-", "GQL-", "WS-", "BOLA-", "SURFACE-", "LOAD-"]
+    stages: ["bola", "graphql", "dlp"]
+  - id: "Art. 20-22"
+    title: Audit trail and accountability of processing
+    stages: ["bas"]
+  - id: "CBU cardholder data"
+    title: "Cardholder-data protection (sector rules, assessed with PCI DSS)"
+    prefixes: ["DLP-"]
+    stages: ["dlp"]

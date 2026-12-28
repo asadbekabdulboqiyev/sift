@@ -1,0 +1,40 @@
+{
+  "statement": {
+    "version": "sift-revocation/v1",
+    "artifact_kind": "certificate",
+    "artifact_id": "ss-cert-1c8d098d590f0773",
+    "artifact_sha256": "d6219dd2f735e488448405d1bf8740342d79b13034dd2958206371830a30a8fc",
+    "reason": "key compromise",
+    "revoked_at": "2026-12-02T10:00:00Z",
+    "issuer_key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+    "signature": "4692194e9af36b95b3d2ceb9dca7a2bdea324672b3b34ff386b702530e91a51455cf435a7d20e96b2697a5fabc3ca4ad7f9de2d544118a3826e1e60efbd31703"
+  },
+  "bundle": {
+    "version": "sift-translog-bundle/v1",
+    "anchor": {
+      "kind": "revocation",
+      "id": "ss-cert-1c8d098d590f0773",
+      "sha256": "be0e7ab01d9db35bb7564afe69261cab4db3c4fccb23dadb069f3da6aa93898d",
+      "time": "2026-12-14T11:18:09.220556Z"
+    },
+    "leaf_index": 2,
+    "audit_path": [
+      "ea2ba0f80294c71b0ac81c1bf09cad99263d32bde6c316e90f9e3630202233aa",
+      "1d128ae90c9cea277c768f64dba64dde2805403f74a966e8c7e823e102b0aac1"
+    ],
+    "tree_head": {
+      "tree_size": 4,
+      "root_hash": "a8e6ea3771ee29b26f967e5d7c5b7b5782dc0f0a7a8de76228bce6d872331420",
+      "timestamp": "2026-12-14T11:18:09.227527Z",
+      "public_key": "cf908d980426ad32ebec5b8ebde3ede49454d7d67dec384edb2c620a14fca88a",
+      "signature": "390cde49b32659c59f3a9ea25fc24436b17cbed510e5e4b5e71caa62208f7b1aff78564e39420fa7f0dd6df11f522b2e5a658355c37a7ce89042054a046d8b00"
+    },
+    "witness_cosignature": {
+      "tree_size": 4,
+      "root_hash": "a8e6ea3771ee29b26f967e5d7c5b7b5782dc0f0a7a8de76228bce6d872331420",
+      "timestamp": "2026-12-14T11:18:09.227527Z",
+      "witness_key": "7cfe71d534f49e09870b2f5f6cfa91a493f1995c7755848f1cee3e430c2e17ed",
+      "signature": "86f0ee4cf95147a2237e783b8e1224f69d5b8284975c3b06b022b21dbfb1689c5e7dfb1f11804a37bdfefac8bb988ada23930b7a1717a1ffd4f1fe03272f3c03"
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "statement": {
+    "version": "sift-issuer/v2",
+    "issuer": "Sift Demo Issuer",
+    "sequence": 0,
+    "keys": [
+      {
+        "key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+        "status": "active",
+        "not_before": "2026-01-01T00:00:00Z",
+        "not_after": "2027-01-01T00:00:00Z"
+      },
+      {
+        "key": "d759793bbc13a2819a827c76adb6fba8a49aee007f49f2d0992d99b825ad2c48",
+        "status": "superseded",
+        "not_before": "2025-01-01T00:00:00Z"
+      },
+      {
+        "key": "c6822637c7d310ec57627be00ba259d253749f4aaf644470cffbe53a35f73242",
+        "status": "compromised"
+      }
+    ],
+    "issued_at": "2026-05-01T00:00:00Z",
+    "signer_key": "d04ab232742bb4ab3a1368bd4615e4e6d0224ab71a016baf8520a332c9778737",
+    "signature": "6ea5d1b601801acc69bd71e21629e90fb1e244e64b9534b3e46c967722d80913e780c3106c165ae62622513d00b07f58bff3b4cf50bb544e4bed76e28af0500c"
+  },
+  "bundle": {
+    "version": "sift-translog-bundle/v1",
+    "anchor": {
+      "kind": "issuer",
+      "id": "Sift Demo Issuer",
+      "sha256": "d3e6b341cf1faebcc88717326cc1ef8dbb2d9b2e54d5df73dcc218a524493e79",
+      "time": "2026-12-14T11:18:09.216596Z"
+    },
+    "leaf_index": 1,
+    "audit_path": [
+      "54151cd8e5f7652b820869780416ddf762b89f26d093bb1ef43d63754490dd2c",
+      "38286f18f0514a351c28a53a99d80484a5f53d302465d638aee0d50c0b5901e4"
+    ],
+    "tree_head": {
+      "tree_size": 4,
+      "root_hash": "a8e6ea3771ee29b26f967e5d7c5b7b5782dc0f0a7a8de76228bce6d872331420",
+      "timestamp": "2026-12-14T11:18:09.227527Z",
+      "public_key": "cf908d980426ad32ebec5b8ebde3ede49454d7d67dec384edb2c620a14fca88a",
+      "signature": "390cde49b32659c59f3a9ea25fc24436b17cbed510e5e4b5e71caa62208f7b1aff78564e39420fa7f0dd6df11f522b2e5a658355c37a7ce89042054a046d8b00"
+    },
+    "witness_cosignature": {
+      "tree_size": 4,
+      "root_hash": "a8e6ea3771ee29b26f967e5d7c5b7b5782dc0f0a7a8de76228bce6d872331420",
+      "timestamp": "2026-12-14T11:18:09.227527Z",
+      "witness_key": "7cfe71d534f49e09870b2f5f6cfa91a493f1995c7755848f1cee3e430c2e17ed",
+      "signature": "f6f0ee4cf95147a2237e783b8e1224f69d5b8284975c3b06b022b21dbfb1689c5e7dfb1f11804a37bdfefac8bb988ada23930b7a1717a1ffd4f1fe03272f3c03"
+    }
+  }
+}

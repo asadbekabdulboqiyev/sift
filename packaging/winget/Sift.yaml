@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
+# Windows Package Manager — root version manifest for Sift 1.0.0.
+# Release: v1.0.0
+# Multi-file set in this directory:
+#   Sift.yaml               -> version (this file)
+#   Sift.installer.yaml     -> installer (x64 and arm64)
+#   Sift.defaultLocale.yaml -> defaultLocale (en-US)
+# All three declare the same PackageIdentifier, PackageVersion and ManifestVersion.
+# For winget-pkgs submission, rename to asadbekabdulboqiyev.Sift.yaml /
+# asadbekabdulboqiyev.Sift.installer.yaml / asadbekabdulboqiyev.Sift.locale.en-US.yaml
+# (repo-internal filenames stay unchanged).
+PackageIdentifier: asadbekabdulboqiyev.Sift
+PackageVersion: 1.0.0
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.28.0

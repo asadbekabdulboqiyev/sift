@@ -1,0 +1,46 @@
+# api-baseline.yaml
+# Baseline REST API load + latency SLA preset.
+# Use with a local/staging API you own or are authorized to test.
+#
+# Run:
+#   sift run -c examples/presets/api-baseline.yaml
+# Quick security headers scan:
+#   sift scan -target 127.0.0.1:8080
+
+name: api-baseline
+base_url: http://127.0.0.1:8080
+
+load_profile:
+  type: steady
+  users: 20
+  duration: 30
+  timeout: 5
+
+steps:
+  - name: health
+    type: http
+    method: GET
+    url: /health
+    headers:
+      Accept: application/json
+    assertions:
+      - type: status
+        value: "200"
+    timeout: 5
+
+  - name: list-users
+    type: http
+    method: GET
+    url: /api/users
+    headers:
+      Accept: application/json
+    assertions:
+      - type: status
+        value: "200"
+    timeout: 5
+
+sla:
+  max_p99_ms: 300
+  max_avg_ms: 100
+  max_error_rate_pct: 1
+  min_rps: 10

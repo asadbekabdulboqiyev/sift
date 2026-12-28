@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+# yaml-language-server schema uses PackageLocale; the version manifest uses DefaultLocale.
+PackageIdentifier: asadbekabdulboqiyev.Sift
+PackageVersion: 1.0.0
+PackageLocale: en-US
+Publisher: Asadbek Abdulboqiyev
+Author: Asadbek Abdulboqiyev and contributors
+PackageName: Sift
+PackageUrl: https://github.com/asadbekabdulboqiyev/sift
+License: Apache-2.0
+ShortDescription: "Verifiable load & security evidence for systems you own."
+Tags:
+  - load-testing
+  - security-scanning
+  - pentest
+  - traffic-replay
+  - verifiable-evidence
+  - cli
+  - go
+  - dashboard
+  - capacity-planning
+  - performance
+ReleaseNotes: |
+  Trust Portal update: the browser certificate verifier now re-renders the
+  signed page byte-exactly (Go⇄JS parity complete), its QR encoder matches the
+  Go encoder matrix for matrix, timestamp/duration parsing matches Go, a whole
+  certificate can travel over multi-part QR, and the page ships a CSP,
+  installable offline support, WCAG-clean accessibility and cross-browser
+  (Chromium/Firefox/WebKit) coverage. The release includes SPDX SBOMs and
+  cosign-signed bundles.
+ReleaseNotesUrl: https://github.com/asadbekabdulboqiyev/Sift/releases/tag/v1.0.0
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

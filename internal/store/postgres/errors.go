@@ -1,0 +1,72 @@
+package postgres
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/asadbekabdulboqiyev/sift/internal/store/memstore"
+)
+
+// ErrNotFound is returned by lookups when no matching row exists, by Revoke for
+// an unknown key, and by writes whose parent row is missing (a foreign-key
+// violation).
+//
+// Package store declares no not-found sentinel and internal/store/interface.go
+// is frozen, while internal/store/memstore defines the canonical one. ErrNotFound
+// therefore reports Is for both sentinels, so a caller can test whichever it
+// already depends on:
+//
+//	errors.Is(err, postgres.ErrNotFound)
+//	errors.Is(err, memstore.ErrNotFound)
+//	errors.Is(err, pgx.ErrNoRows)
+var ErrNotFound error = notFoundError{}
+
+type notFoundError struct{}
+
+func (notFoundError) Error() string { return "postgres: not found" }
+
+func (notFoundError) Is(target error) bool {
+	return target == memstore.ErrNotFound || target == pgx.ErrNoRows
+}
+
+// ErrConflict is returned when a write violates a uniqueness constraint, e.g. a
+// duplicate tenant slug, a duplicate (email, tenant_id) pair, or a duplicate key
+// hash. The underlying *pgconn.PgError stays reachable via errors.As.
+var ErrConflict = errors.New("postgres: conflict")
+
+// PostgreSQL SQLSTATE codes we translate into sentinels.
+const (
+	sqlStateUniqueViolation     = "23505"
+	sqlStateForeignKeyViolation = "23503"
+)
+
+// mapErr normalises driver errors onto package sentinels while preserving the
+// original error in the chain.
+func mapErr(op string, err error) error {
+	if err == nil {
+		return nil
+	}
+	// Both the sentinel and the original driver error are wrapped with %w.
+	// Go 1.20+ supports multiple %w operands, so errors.Is still recognises
+	// the sentinel while errors.As can still recover *pgconn.PgError details
+	// (SQLSTATE, constraint name, table) as the ErrConflict doc promises.
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return fmt.Errorf("postgres: %s: %w: %w", op, ErrNotFound, err)
+	case isPgCode(err, sqlStateUniqueViolation):
+		return fmt.Errorf("postgres: %s: %w: %w", op, ErrConflict, err)
+	case isPgCode(err, sqlStateForeignKeyViolation):
+		// The referenced parent row (tenant/user) does not exist.
+		return fmt.Errorf("postgres: %s: %w: %w", op, ErrNotFound, err)
+	default:
+		return fmt.Errorf("postgres: %s: %w", op, err)
+	}
+}
+
+func isPgCode(err error, code string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == code
+}

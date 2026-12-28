@@ -1,0 +1,15 @@
+# Changelog
+
+## [1.0.0] - 2026-12-28
+
+### Added
+- `sift init` for zero-config scenario generation (OpenAPI/Swagger and project auto-detection).
+- `sift diff` for cryptographic certificate regression deltas (assurance/risk/findings/performance).
+- Actionable remediation snippets in scan/run outputs (terminal/JSON/SARIF paths).
+- Ready-to-run presets in `examples/presets/` (API baseline, auth/JWT hardening, fintech idempotency).
+- `sift doctor` PATH/binary conflict warning.
+
+### Improved
+- Developer-first README and onboarding flow (`sift init` -> `sift run`).
+- `sift verify` output separates signature validity from issuer trust status.
+- Lint/test hygiene for CLI packages and preset validation coverage.

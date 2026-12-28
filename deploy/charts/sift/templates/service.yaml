@@ -1,0 +1,69 @@
+# ── Master control-plane Service ─────────────────────────────────────────────
+# Workers self-register here and (in static-fleet mode) the master dials
+# workers back — see the -advertise arg in worker-deployment.yaml.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sift.master.serviceName" . }}
+  labels:
+    {{- include "sift.commonLabels" . | nindent 4 }}
+    app.kubernetes.io/component: master
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    - name: grpc
+      port: {{ .Values.master.grpcPort }}
+      targetPort: grpc
+      protocol: TCP
+  selector:
+    {{- include "sift.master.selectorLabels" . | nindent 4 }}
+---
+{{- if .Values.master.metrics.service.enabled }}
+# ── Master metrics Service (Prometheus scrape target) ────────────────────────
+# Fronts the named http-metrics port so the scrape config never has to know the
+# pod IP; the /metrics, /healthz and /readyz endpoints are all served there.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sift.master.serviceName" . }}-metrics
+  labels:
+    {{- include "sift.commonLabels" . | nindent 4 }}
+    app.kubernetes.io/component: master-metrics
+  {{- with .Values.master.metrics.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.master.metrics.service.type }}
+  ports:
+    - name: http-metrics
+      port: {{ .Values.master.httpPort }}
+      targetPort: http-metrics
+      protocol: TCP
+  selector:
+    {{- include "sift.master.selectorLabels" . | nindent 4 }}
+{{- end }}
+---
+{{- if .Values.worker.metrics.service.enabled }}
+# ── Worker metrics Service (Prometheus scrape target) ────────────────────────
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sift.fullname" . }}-worker-metrics
+  labels:
+    {{- include "sift.commonLabels" . | nindent 4 }}
+    app.kubernetes.io/component: worker-metrics
+  {{- with .Values.worker.metrics.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.worker.metrics.service.type }}
+  ports:
+    - name: http-metrics
+      port: {{ .Values.worker.httpPort }}
+      targetPort: http-metrics
+      protocol: TCP
+  selector:
+    {{- include "sift.worker.selectorLabels" . | nindent 4 }}
+{{- end }}

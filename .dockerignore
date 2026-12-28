@@ -1,0 +1,49 @@
+# Build context is copied into the Docker image; keep it lean and secret-free.
+
+# Build & test artifacts
+bin/
+dist/
+reports/
+coverage.out
+coverage.html
+*.test
+*.exe
+/Sift
+
+# VCS & CI
+.git/
+.gitignore
+.github/
+
+# Secrets — note the leading slash: a bare `*.env` also swallows files like
+# `worker.env.example`, which the worker systemd packaging needs.
+.env
+/.env
+**/.env
+**/*.pem
+**/*.key
+
+# Editor / temporary files
+.DS_Store
+*.swp
+*.tmp
+
+# Docs & meta (not needed to compile)
+# LICENSE and NOTICE are deliberately NOT excluded: Sift is Apache-2.0
+# and the Dockerfiles COPY them into the image, because §4 requires the license
+# text and attributions to travel with the binary. Excluding them broke that COPY.
+SECURITY.md
+README.md
+examples/
+scripts/
+
+# Release/packaging assets — never part of a build context.
+packaging/
+patches/
+.audit-backup/
+.generated/
+
+# Host deployment files (systemd units, fleet templates) — not needed in the
+# image. The worker package ships them via GoReleaser, not via the Docker
+# build context.
+deploy/

@@ -1,0 +1,37 @@
+# CODEOWNERS
+#
+# This file maps repository paths to default reviewers/owners for pull requests.
+# GitHub uses it to request reviews automatically. It does not by itself enforce
+# merge policy or replace branch protection/review requirements.
+
+# Default owner
+# Every owner listed below is the same single person: the bus factor is 1.
+* @asadbekabdulboqiyev
+
+# Engine + attestation (cryptographic and integrity-critical paths)
+/internal/engine/    @asadbekabdulboqiyev
+/internal/attest/    @asadbekabdulboqiyev
+/internal/honesty/   @asadbekabdulboqiyev
+
+# Scanner
+/internal/scanner/   @asadbekabdulboqiyev
+
+# Dashboard / control plane
+/internal/dashboard/ @asadbekabdulboqiyev
+
+# Distributed mode
+/internal/dist/      @asadbekabdulboqiyev
+
+# Security / authorization
+/internal/authz/     @asadbekabdulboqiyev
+
+# Operations / release / docs
+/.github/            @asadbekabdulboqiyev
+/deploy/             @asadbekabdulboqiyev
+Dockerfile*          @asadbekabdulboqiyev
+.goreleaser.yaml     @asadbekabdulboqiyev
+docs/                @asadbekabdulboqiyev
+
+# Note: every entry above names the same maintainer, so the bus factor is still
+# 1. Expanding maintainer coverage (1 -> 2+) is tracked in docs/ROADMAP.md and
+# MAINTAINERS.md. CODEOWNERS requests review only; it does not enforce merges.

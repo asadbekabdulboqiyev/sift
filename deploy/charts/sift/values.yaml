@@ -1,0 +1,239 @@
+# Default values for the Sift chart.
+#
+# Ports: `grpcPort` is the control plane (worker registration / commands);
+# `httpPort` serves GET /healthz (liveness), GET /readyz (readiness — 200 only
+# once workers are registered/ready) and GET /metrics (Prometheus). Probes and
+# the metrics Service are driven off these values, and the container is started
+# with a matching `-http-addr` / `-listen`, so moving the ports here is enough.
+
+# ── Global ───────────────────────────────────────────────────────────────────
+# Overrides for the generated resource names (see templates/_helpers.tpl).
+nameOverride: ""
+fullnameOverride: ""
+
+# Pull secrets for private registries (ghcr.io packages are private by default).
+imagePullSecrets: []
+#  - name: ghcr-pull
+
+# Annotations added to every Sift pod (e.g. prometheus.io/scrape).
+podAnnotations: {}
+
+# Reference an existing ServiceAccount. The chart never creates one, so this is
+# empty by default and falls back to the namespace's "default" account.
+serviceAccount:
+  name: ""
+
+# Optional shared control-plane token (must match between master and workers).
+# When tokenSecret.name is set the value is read from the named Secret key and
+# injected as $(SS_TOKEN) in the container args, so it never appears in the
+# rendered manifest.
+auth:
+  tokenSecret:
+    name: ""
+    key: token
+
+master:
+  replicaCount: 1
+  image:
+    # The chart runs `Sift master` (see templates/master-deployment.yaml), so
+    # it needs the all-in-one `sift` image — the `sift-master` image contains
+    # only /usr/local/bin/Sift-master and a different ENTRYPOINT.
+    # docker.yml publishes release tags as `v<VERSION>` (type=ref,event=tag),
+    # hence `v0.18.1` here, not bare `0.18.1`.
+    repository: ghcr.io/asadbekabdulboqiyev/sift
+    tag: "v0.18.1"
+    pullPolicy: IfNotPresent
+  grpcPort: 50051
+  httpPort: 9090
+  # Extra CLI args appended verbatim to the master command line (advanced).
+  extraArgs: []
+  health:
+    # livenessProbe + startupProbe endpoint.
+    path: /healthz
+    # readinessProbe endpoint — should not be 200 until workers are ready.
+    readyPath: /readyz
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 6
+    startup:
+      periodSeconds: 5
+      timeoutSeconds: 3
+      failureThreshold: 30
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  securityContext:
+    runAsNonRoot: true
+    # The master is stateless (reports are streamed back to the caller), so the
+    # root filesystem can be read-only.
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: RuntimeDefault
+  # Pod-level security context. runAsNonRoot asserts the image USER; the image
+  # itself (uid 10001 for the all-in-one image) provides the concrete UID.
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  # Scheduling knobs — rendered verbatim only when non-empty.
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  # Extra volumes/mounts appended to the pod. emptyDir mounts for /tmp and
+  # /app/reports are always added because the root filesystem is read-only.
+  extraVolumes: []
+  extraVolumeMounts: []
+  metrics:
+    service:
+      # Dedicated ClusterIP Service in front of the httpPort for Prometheus.
+      enabled: true
+      type: ClusterIP
+      # Annotation-based Kubernetes service discovery (a ServiceMonitor is an
+      # alternative if the Prometheus Operator is installed). Port/path must
+      # match master.httpPort and the /metrics handler.
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/metrics"
+        prometheus.io/port: "9090"
+
+worker:
+  replicaCount: 3
+  image:
+    # Same all-in-one image as master: the chart runs `Sift worker`, not the
+    # separate sift-worker image. Release tag format matches docker.yml.
+    repository: ghcr.io/asadbekabdulboqiyev/sift
+    tag: "v0.18.1"
+    pullPolicy: IfNotPresent
+  grpcPort: 50061
+  httpPort: 9091
+  extraArgs: []
+  # Address the worker self-registers with. Empty = the in-cluster master
+  # Service (<release>-master:<master.grpcPort>).
+  masterAddress: ""
+  health:
+    path: /healthz
+    readyPath: /readyz
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 6
+    startup:
+      periodSeconds: 5
+      timeoutSeconds: 3
+      failureThreshold: 30
+  resources:
+    requests:
+      cpu: 500m
+      memory: 256Mi
+    limits:
+      cpu: "2"
+      memory: 1Gi
+  securityContext:
+    runAsNonRoot: true
+    # Workers only push results to the master; nothing is written to disk.
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: RuntimeDefault
+  # Pod-level security context. runAsNonRoot asserts the image USER; the image
+  # itself (uid 10001 for the all-in-one image) provides the concrete UID.
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  # Scheduling knobs — rendered verbatim only when non-empty.
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  # Extra volumes/mounts appended to the pod. emptyDir mounts for /tmp and
+  # /app/reports are always added because the root filesystem is read-only.
+  extraVolumes: []
+  extraVolumeMounts: []
+  metrics:
+    service:
+      enabled: true
+      type: ClusterIP
+      # See master.metrics.service.annotations; this port follows
+      # worker.httpPort (9091). Dashboard panels use ss_requests_total /
+      # ss_errors_total from these /metrics endpoints.
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/metrics"
+        prometheus.io/port: "9091"
+
+service:
+  type: ClusterIP
+  port: 8080
+
+# Optional Ingress for exposing an HTTP service (e.g. dashboard or API gateway)
+# in front of the cluster. TLS termination is typically handled by the ingress
+# controller (cert-manager / cloud load balancer). This chart does not deploy a
+# dashboard service by default; set serviceName/servicePort per path as needed.
+ingress:
+  enabled: false
+  className: ""
+  nameSuffix: "ingress"
+  annotations: {}
+    # kubernetes.io/ingress.class: nginx
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+    # nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    # nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+  labels: {}
+  hosts:
+    - host: dashboard.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+          # Target service/port (dashboard service is deployment-specific)
+          serviceName: sift-dashboard
+          servicePort: 8888
+          # servicePortName: http
+  tls: []
+    # - secretName: sift-dashboard-tls
+    #   hosts:
+    #     - dashboard.example.com
+
+# ── Enterprise dependencies ──────────────────────────────────────────────────
+# Opt-in backing services for the enterprise backends: PostgreSQL
+# (internal/storage), MinIO (ArtifactBlobStore) and Vault (Transit signer).
+# All disabled by default, so the chart renders exactly what it did before.
+# Secrets are never rendered: create the referenced Secrets yourself, e.g.
+#   kubectl create secret generic sift-postgres --from-literal=password=...
+enterprise:
+  postgres:
+    enabled: false
+    image: postgres:16-alpine
+    user: sift
+    database: sift
+    existingSecret: sift-postgres
+    passwordKey: password
+    storage: 20Gi
+    storageClassName: ""
+    resources: {}
+  minio:
+    enabled: false
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    user: sift
+    existingSecret: sift-minio
+    passwordKey: password
+    storage: 50Gi
+    storageClassName: ""
+    resources: {}
+  vault:
+    enabled: false
+    # DEV mode only (in-memory, root token). Production: use an HA Vault and
+    # point SIFT_SIGNER/VAULT_ADDR at it instead of enabling this block.
+    image: hashicorp/vault:1.19
+    existingSecret: sift-vault
+    tokenKey: token
+    resources: {}

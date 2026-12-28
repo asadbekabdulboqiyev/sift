@@ -1,0 +1,75 @@
+name: "Sift Security Gate"
+description: "Run Sift (open-core) scan, export SARIF, and publish a PR summary."
+author: "Sift"
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  target:
+    description: "Target URL/host to scan"
+    required: true
+  args:
+    description: "Extra sift scan args"
+    required: false
+    default: "-all"
+  sift-version:
+    description: "Sift version (latest if empty)"
+    required: false
+    default: ""
+  sarif-file:
+    description: "SARIF output path"
+    required: false
+    default: "sift-scan.sarif"
+
+outputs:
+  sarif-file:
+    description: "Generated SARIF file path"
+    value: ${{ steps.scan.outputs.sarif }}
+  findings:
+    description: "Finding count"
+    value: ${{ steps.scan.outputs.findings }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Setup Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: "1.26.x"
+
+    - name: Install Sift
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ -n "${{ inputs.sift-version }}" ]; then
+          go install github.com/asadbekabdulboqiyev/sift/cmd/sift@${{ inputs.sift-version }}
+        else
+          go install github.com/asadbekabdulboqiyev/sift/cmd/sift@latest
+        fi
+        echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+    - name: Run Sift scan (SARIF)
+      id: scan
+      shell: bash
+      run: |
+        set -euo pipefail
+        SARIF="${{ inputs.sarif-file }}"
+        sift scan -target "${{ inputs.target }}" ${{ inputs.args }} --format sarif --sarif-out "$SARIF" || true
+        COUNT=$(python3 -c "import json; d=json.load(open('$SARIF')); print(sum(len(r.get('results',[])) for r in d.get('runs',[])))" 2>/dev/null || echo 0)
+        echo "sarif=$SARIF" >> "$GITHUB_OUTPUT"
+        echo "findings=$COUNT" >> "$GITHUB_OUTPUT"
+        {
+          echo "## Sift Security Gate"
+          echo ""
+          echo "| Target | Findings | SARIF |"
+          echo "|---|---:|---|"
+          echo "| \`${{ inputs.target }}\` | $COUNT | \`$SARIF\` |"
+          echo ""
+          echo "_Sealed by Sift (Open-Core)_"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload SARIF to GitHub Security
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}

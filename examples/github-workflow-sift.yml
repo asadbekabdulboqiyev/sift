@@ -1,0 +1,46 @@
+name: Sift Security Gate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+
+jobs:
+  sift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sift scan (SARIF + summary)
+        id: sift
+        uses: ./.github/actions/sift-gate
+        with:
+          target: https://example.com
+          args: "-all"
+          sarif-file: sift-scan.sarif
+
+      - name: Comment PR summary
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const findings = `${{ steps.sift.outputs.findings }}`;
+            const body = [
+              '## 🛡️ Sift Security Gate',
+              '',
+              '| Target | Findings | Report |',
+              '|---|---:|---|',
+              `| \`${{ github.event.pull_request.head.repo.html_url || 'target' }}\` | ${findings} | SARIF uploaded to Security tab |`,
+              '',
+              '_Sealed by Sift (Open-Core) · upgrade to AEGIS-CORE for browser proof, eBPF X-Ray, and 6-section CISO PDFs._'
+            ].join('\n');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body
+            });

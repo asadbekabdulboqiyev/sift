@@ -1,0 +1,157 @@
+name: Docker
+
+# Publishes the three images to GHCR (always) and Docker Hub (when a token is
+# configured).
+#
+# Fixes two bugs in the previous CI docker job:
+#   1. The image name was hardcoded to `<DOCKER_USERNAME>/Sift`, with a
+#      fallback of `Sift/Sift` — a repository that does not
+#      exist, so the push failed.
+#   2. build-args passed VERSION=${{ github.ref_name }}, which on a push to
+#      main is the literal string "main" and got baked into OCI labels and
+#      into the binary's --version output.
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  # cosign keyless signing of the pushed image needs OIDC. buildx emits the
+  # image provenance itself (`provenance: mode=max`), so no attestations
+  # permission is required here — GitHub's attest API is not used.
+  id-token: write
+
+env:
+  REGISTRY_GHCR: ghcr.io
+  # The username is not a secret: it is in env only so the Docker Hub login
+  # step can be skipped cleanly when it is unset (GitHub does not allow
+  # `secrets.*` inside `if:`). The token is passed straight to the login
+  # action, never to every step of the job.
+  DOCKERHUB_USER: ${{ secrets.DOCKER_USERNAME }}
+
+jobs:
+  publish:
+    name: Publish ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # `image` is the display name in the job title; `tag` is the lowercase
+        # repository slug. Docker/GHCR reject uppercase repository names
+        # ("repository name must be lowercase"), which is why the images were
+        # never published under the previous `Sift`-cased names.
+        include:
+          - image: Sift
+            tag: sift
+            dockerfile: Dockerfile
+          - image: Sift-master
+            tag: sift-master
+            dockerfile: Dockerfile.master
+          - image: Sift-worker
+            tag: sift-worker
+            dockerfile: Dockerfile.worker
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # NOTE: exactly ONE step in this job may own `id: ver`. A duplicate id
+      # makes the workflow file invalid, so GitHub fails the whole run at 0s
+      # ("workflow file issue") and no job ever starts — the failure mode is
+      # silent and total. The later step `Resolve version and image names` is
+      # the single owner: it emits the version *and* the image list.
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ${{ env.REGISTRY_GHCR }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        if: env.DOCKERHUB_USER != ''
+        with:
+          username: ${{ env.DOCKERHUB_USER }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: Resolve version and image names
+        id: ver
+        env:
+          DOCKERHUB_USER: ${{ secrets.DOCKER_USERNAME }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=$(cat VERSION)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "images<<EOF"
+            echo "${REGISTRY_GHCR}/${GITHUB_REPOSITORY_OWNER}/${{ matrix.tag }}"
+            if [ -n "${DOCKERHUB_USER}" ]; then
+              echo "${DOCKERHUB_USER}/${{ matrix.tag }}"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - id: meta
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
+        with:
+          images: ${{ steps.ver.outputs.images }}
+          tags: |
+            type=ref,event=tag
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        id: build
+        with:
+          context: .
+          file: ./${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Now a real version instead of "main".
+          build-args: |
+            VERSION=${{ steps.ver.outputs.value }}
+            REVISION=${{ github.sha }}
+            CREATED=${{ github.event.repository.updated_at }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          # SLSA provenance: proves the image was built from this commit.
+          provenance: mode=max
+          sbom: true
+
+      # Keyless signing needs the cosign CLI on PATH. Without this step the
+      # sign step below dies with exit 127 ("cosign: command not found"),
+      # which stayed invisible while the workflow file itself was invalid
+      # (a duplicate `id: ver`), so no job ever ran.
+      # Same action line release.yml already uses (`@v3`), pinned by commit
+      # SHA (v3.10.1) for the same reason the trivy action is pinned.
+      - name: Install cosign
+        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+
+      - name: Sign images (keyless)
+        env:
+          REGISTRY: ${{ env.REGISTRY_GHCR }}
+          IMAGE: ${{ steps.meta.outputs.tags }}
+        run: |
+          echo "$IMAGE" | tr ' ' '\n' | grep "^${REGISTRY}/" | while read -r ref; do
+            echo "::group::cosign sign ${ref}"
+            cosign sign --yes "$ref"
+            echo "::endgroup::"
+          done
+
+      - name: Summary
+        run: |
+          {
+            echo "### ${{ matrix.image }}"
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

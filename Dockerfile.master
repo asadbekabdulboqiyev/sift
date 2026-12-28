@@ -1,0 +1,88 @@
+# syntax=docker/dockerfile:1
+#
+# Sift master/coordinator. Distroless static + nonroot.
+#
+# Build:
+#   docker build -f Dockerfile.master -t ghcr.io/asadbekabdulboqiyev/sift-master:0.18.1 .
+#
+# Run (auto-discovery fleet; workers self-register):
+#   docker run --rm --network sift-net -p 50051:50051 \
+#     -e SS_TOKEN="$TOKEN" \
+#     ghcr.io/asadbekabdulboqiyev/sift-master:0.18.1
+
+# Exact Go patch + digest, matching the `go 1.26.12` directive in go.mod.
+# GOTOOLCHAIN=local makes a mismatch a hard build error instead of a silent
+# toolchain download from the network during `go mod download`.
+FROM golang:1.26.12@sha256:2c0eaf6743e8e92dbd002be17345b4abe0579a4c76cb393d2bd7cf1c6d23f8bb AS builder
+
+ENV GOTOOLCHAIN=local
+
+ARG VERSION=dev
+ARG REVISION=""
+ARG TARGETOS
+ARG TARGETARCH
+
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download && go mod verify
+
+COPY . .
+
+RUN CGO_ENABLED=0 GOOS="${TARGETOS:-linux}" GOARCH="${TARGETARCH:-amd64}" \
+    go build -trimpath \
+      -ldflags="-s -w \
+        -X github.com/asadbekabdulboqiyev/sift/internal/version.Version=${VERSION} \
+        -X github.com/asadbekabdulboqiyev/sift/internal/version.Commit=${REVISION}" \
+      -o /out/Sift-master ./cmd/sift-master
+
+# The version smoke check is deliberately its own layer: a broken build fails
+# here, before the runtime stage copies anything.
+# hadolint ignore=DL3059
+RUN /out/Sift-master --version
+
+# Manifest-list digest for the multi-arch :nonroot index (amd64 + arm64).
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+
+ARG VERSION=dev
+ARG REVISION=""
+
+# CA bundle is required: the master dials HTTPS targets over TLS.
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+
+COPY --from=builder /out/Sift-master /usr/local/bin/Sift-master
+# Lowercase alias for consistent CLI usage inside the container. distroless
+# ships no shell and no `ln`, so `RUN ["ln", ...]` failed the build with
+# `exec: "ln": executable file not found in $PATH` — a second COPY of the same
+# file costs nothing and needs no tooling in the runtime layer.
+COPY --from=builder /out/Sift-master /usr/local/bin/sift-master
+
+# Apache-2.0 §4.
+COPY LICENSE NOTICE /usr/share/doc/Sift/
+
+# :nonroot is already uid 65532; spelling it out keeps `docker inspect` honest.
+USER 65532:65532
+
+EXPOSE 50051 9090
+
+# The master handles SIGTERM via signal.Notify and drains registered workers,
+# so the default stop signal is correct — stated so it stays that way.
+STOPSIGNAL SIGTERM
+
+# ── liveness probe ──────────────────────────────────────────────────────────
+# distroless ships NO shell, curl or wget, so the probe MUST be the binary
+# itself (exec form — no shell is involved).
+#
+# The `healthcheck` subcommand GETs --addr and exits 0 on 2xx, 1 on a failed
+# request, 2 on bad usage:
+#   Sift-master healthcheck --addr http://127.0.0.1:9090/healthz
+#
+# The HTTP health/metrics server binds the address in `-http-addr`
+# (default 0.0.0.0:9090) and serves /healthz, /readyz and /metrics.
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD ["/usr/local/bin/Sift-master", "healthcheck", "--addr", "http://127.0.0.1:9090/healthz"]
+
+ENTRYPOINT ["/usr/local/bin/Sift-master"]
+# HTTP health/metrics default to 0.0.0.0:9090 (the healthcheck above assumes it).
+# Pass `-http-addr 0.0.0.0:<port>` at run time to move it.
+CMD ["-listen", "0.0.0.0:50051"]
