@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.2] - 2026-12-28
+
+### Added
+- `sift demo`: zero-internet offline demo (ephemeral local target, 3s load, security checks, remediation snippets, sealed ss-cert).
+
+### Fixed
+- `sift init` / OpenAPI import: graceful handling for malformed/empty specs and oversized endpoint sets (>500) with clear errors (no panics).
+- macOS install UX: Gatekeeper quarantine note for downloaded binaries.
+
 ## [1.0.1] - 2026-12-28
 
 ### Fixed

@@ -50,9 +50,9 @@ sift version
 
 #### Option C: Release installer script (review before running)
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v1.0.1/scripts/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v1.0.2/scripts/install.sh
 less install.sh
-./install.sh v1.0.1
+./install.sh v1.0.2
 ```
 Notes:
 - The script downloads release archives, verifies checksums (and can verify signatures if `cosign` is installed), installs binaries, and performs macOS signature/launch validation.
@@ -87,9 +87,9 @@ All six binaries are required for the `replay`, `scan`, `dashboard`, `master` an
 
 #### Option C: Release installer script
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v1.0.1/scripts/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/asadbekabdulboqiyev/sift/v1.0.2/scripts/install.sh
 less install.sh
-./install.sh v1.0.1
+./install.sh v1.0.2
 ```
 
 #### Option D: Release archives (manual)
