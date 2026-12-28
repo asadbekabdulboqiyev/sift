@@ -79,7 +79,11 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "users, duration_seconds, and rate_limit must be non-negative"})
 		return
 	}
-	if runCfg.Users > guard.PublicMaxUsers() || runCfg.DurationSeconds > guard.PublicMaxDurationSeconds() || runCfg.RateLimit > guard.PublicMaxRPS() || runCfg.RPS > guard.PublicMaxRPS() {
+	isLocalFree := false
+	if tgt, err := authz.Classify(context.Background(), runCfg.TargetURL, nil); err == nil {
+		isLocalFree = tgt.Class() == authz.ClassLoopback || tgt.Class() == authz.ClassPrivate
+	}
+	if !isLocalFree && (runCfg.Users > guard.PublicMaxUsers() || runCfg.DurationSeconds > guard.PublicMaxDurationSeconds() || runCfg.RateLimit > guard.PublicMaxRPS() || runCfg.RPS > guard.PublicMaxRPS()) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": fmt.Sprintf("Sift open-core cap: max_users <= %d, max_rps <= %d, max_duration <= %ds for public targets.", guard.PublicMaxUsers(), guard.PublicMaxRPS(), guard.PublicMaxDurationSeconds())})
