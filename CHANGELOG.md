@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1] - 2026-12-28
+
+### Fixed
+- Dashboard UI: removed dead admin bypass API calls and added clear disabled-state messaging.
+- Verify page: added URL-verdict compatibility endpoints (explicit non-500 JSON responses).
+- CLI: added `sift serve` alias for dashboard command.
+
 ## [1.0.0] - 2026-12-28
 
 ### Added

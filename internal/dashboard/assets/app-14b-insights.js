@@ -455,7 +455,7 @@
       var cmdLines = [];
       if (a360 && a360.certificate_id) cmdLines.push('sift audit360 verify &lt;report.json&gt;');
       cmdLines.push('sift pentest --help');
-      cmdLines.push('curl -s http://127.0.0.1:8787/api/insights/url-check -H "Content-Type: application/json" -d "{\"url\":\"https://example.com\"}"');
+      cmdLines.push('curl -s -X POST http://127.0.0.1:8787/api/certificate/verify -H "Content-Type: application/json" -d @certificate.json');
       cmdLines.push('curl -s http://127.0.0.1:8787/api/evidence/gate -H "Content-Type: application/json" -d "{\"preset\":\"balanced\"}"');
       var simple = [];
       if (a360) {

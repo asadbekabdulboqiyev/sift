@@ -80,17 +80,12 @@ function adminTick() {
 }
 
 function adminFetchStatus() {
-  fetch(API + '/api/admin/status', { cache: 'no-store' })
-    .then(function(r) { return r.json(); })
-    .then(function(st) { adminRenderStatus(st); })
-    .catch(function() { adminSetStatus('Could not read the admin status.', 'bad'); });
+  adminSetStatus('Admin bypass controls are disabled in this build. Authorization remains enforced.', '');
+  adminRenderStatus({active:false});
 }
 
 function adminStart() {
-  if (adminStatusTimer) return;
   adminFetchStatus();
-  adminStatusTimer = setInterval(adminFetchStatus, 10000);
-  adminTickTimer = setInterval(adminTick, 1000);
 }
 
 function adminStop() {
@@ -103,6 +98,9 @@ function wireAdmin() {
   var lock = document.getElementById('btnAdminLock');
   if (form && form.dataset.wired !== '1') { form.dataset.wired = '1'; form.addEventListener('submit', function(ev) {
     ev.preventDefault();
+    adminSetStatus('Admin bypass controls are disabled in this build. Authorization remains enforced.', 'bad');
+    adminWarning('Admin bypass is OFF. Authorization is enforced.');
+    return;
     var minutes = parseInt((document.getElementById('adminMinutes') || {}).value || '15', 10);
     if (!minutes || minutes < 1) minutes = 15;
     var codeInput = document.getElementById('adminCode');
@@ -112,42 +110,12 @@ function wireAdmin() {
       adminWarning('Admin bypass is OFF. Authorization is enforced.');
       return;
     }
-    adminSetStatus('Opening the bypass window…', '');
-    fetch(API + '/api/admin/unlock', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code: code, minutes: minutes })
-    }).then(function(r) {
-      return r.json().then(function(j) { return { ok: r.ok, body: j }; });
-    }).then(function(res) {
-      if (!res.ok) {
-        adminSetStatus((res.body && res.body.error) || 'The code was rejected.', 'bad');
-        adminWarning('Admin bypass is OFF. Authorization is enforced.');
-        return;
-      }
-      var st = res.body.status || {};
-      adminRenderStatus(st);
-      adminSetStatus('Bypass is ON. Turn it off as soon as the work is done.', 'ok');
-      adminWarning(res.body.warning || '');
-      var input = document.getElementById('adminCode');
-      if (input) input.value = '';
-      toast('Admin bypass is ON', 'ok');
-    }).catch(function() {
-      adminSetStatus('Could not reach the dashboard API.', 'bad');
-    });
+
   }); }
 
   if (lock && lock.dataset.wired !== '1') { lock.dataset.wired = '1'; lock.addEventListener('click', function() {
-    adminSetStatus('Closing the bypass window…', '');
-    fetch(API + '/api/admin/lock', { method: 'POST' })
-      .then(function(r) { return r.json(); })
-      .then(function(res) {
-        adminRenderStatus(res.status || {});
-        adminSetStatus('Bypass is OFF. Authorization is enforced.', 'ok');
-        adminWarning('');
-        toast('Admin bypass is OFF', 'ok');
-      })
-      .catch(function() { adminSetStatus('Could not reach the dashboard API.', 'bad'); });
+    adminSetStatus('Admin bypass controls are disabled in this build. Authorization remains enforced.', 'bad');
+    adminWarning('Admin bypass is OFF. Authorization is enforced.');
   }); }
 }
 

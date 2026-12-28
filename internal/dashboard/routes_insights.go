@@ -13,6 +13,8 @@ func insightsRoutes() []appRoute {
 		{path: "/api/insights/resources/assess", handler: (*Server).handleInsightsResourceAssessment},
 		{path: "/api/insights/xray/correlate", handler: (*Server).handleInsightsXRayCorrelate},
 		{path: "/api/insights/system-check", handler: (*Server).handleInsightsSystemCheck},
+		{path: "/api/insights/url-check/verify", handler: (*Server).handleURLCheckVerify},
+		{path: "/api/insights/url-check/verdict", handler: (*Server).handleURLCheckVerdict},
 
 		{path: "/api/audit-360", handler: (*Server).handleAudit360Start},
 		{path: "/api/audit-360/status", handler: (*Server).handleAudit360Status},
