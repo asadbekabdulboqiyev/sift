@@ -352,6 +352,8 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
 ═══════════════════════════════════════════════════════════════════════
 
  Core Commands
+   init        Auto-detect project/OpenAPI and generate sift.yaml
+   demo        Offline local demo (load + scan + remediation + ss-cert)
    run         HTTP/gRPC/WebSocket load test (default)
    replay      Replay real traffic from PCAP/HAR captures
    simulate    Capacity digital twin / what-if simulation from Sift reports
