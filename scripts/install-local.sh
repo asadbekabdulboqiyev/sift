@@ -185,3 +185,4 @@ fi
 say "  run:     sift"
 say "  web:     sift dashboard   → http://127.0.0.1:8888"
 say "  note:    lowercase aliases (sift, sift-dashboard, ...) are installed for cross-platform use"
+say "  macOS:   if a downloaded release binary is quarantined by Gatekeeper, run: xattr -d com.apple.quarantine ./sift"

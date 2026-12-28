@@ -85,11 +85,7 @@ func detectInitScenario(root string) (initDetection, error) {
 		if err == nil {
 			return det, nil
 		}
-		// Fall back to a basic local scenario if spec parsing fails.
-		fallback := buildBasicInitScenario(root)
-		fallback.Detail = fmt.Sprintf("OpenAPI spec found (%s) but could not be parsed: %v. Generated a safe local baseline instead.", displayPath(root, specPath), err)
-		fallback.Kind = "fallback"
-		return fallback, nil
+		return initDetection{}, fmt.Errorf("init: found OpenAPI spec %s but could not generate a scenario: %w", displayPath(root, specPath), err)
 	}
 	return buildBasicInitScenario(root), nil
 }
@@ -144,7 +140,7 @@ func findOpenAPISpec(root string) (string, bool) {
 func buildOpenAPIInitScenario(root, specPath string) (initDetection, error) {
 	spec, err := openapiimport.Load(specPath)
 	if err != nil {
-		return initDetection{}, err
+		return initDetection{}, fmt.Errorf("init: %w", err)
 	}
 	base := spec.BaseURL("")
 	if base == "" {
@@ -152,7 +148,10 @@ func buildOpenAPIInitScenario(root, specPath string) (initDetection, error) {
 	}
 	eps := spec.Endpoints()
 	if len(eps) == 0 {
-		return initDetection{}, fmt.Errorf("no HTTP endpoints found in spec")
+		return initDetection{}, fmt.Errorf("init: OpenAPI spec %s was parsed, but no HTTP endpoints were found (check that paths contain methods like get/post/put/delete)", displayPath(root, specPath))
+	}
+	if len(eps) > openapiimport.MaxEndpoints {
+		return initDetection{}, fmt.Errorf("init: OpenAPI spec %s contains %d endpoints (max supported for auto-generation is %d). Please trim the spec or create sift.yaml manually for a focused subset", displayPath(root, specPath), len(eps), openapiimport.MaxEndpoints)
 	}
 	sc := &config.Scenario{
 		Name:    "sift-init",
@@ -160,7 +159,13 @@ func buildOpenAPIInitScenario(root, specPath string) (initDetection, error) {
 		Profile: config.Profile{Type: config.ProfileSteady, Users: 10, Duration: 30, Timeout: 5},
 		SLA:     &config.SLA{MaxP99Ms: 500, MaxAvgMs: 200, MaxErrorRatePct: 1, MinRPS: 1},
 	}
+	const maxGeneratedSteps = 25
+	truncated := false
 	for _, ep := range eps {
+		if len(sc.Steps) >= maxGeneratedSteps {
+			truncated = true
+			break
+		}
 		p := openapiimport.SubstitutePathParams(ep.Path, "1")
 		step := config.Step{
 			Name:    fmt.Sprintf("%s %s", strings.ToLower(ep.Method), ep.Path),
@@ -175,19 +180,20 @@ func buildOpenAPIInitScenario(root, specPath string) (initDetection, error) {
 			step.Body = "{}"
 		}
 		sc.Steps = append(sc.Steps, step)
-		if len(sc.Steps) >= 25 {
-			break
-		}
 	}
 	if err := sc.Profile.Normalize(); err != nil {
-		return initDetection{}, err
+		return initDetection{}, fmt.Errorf("init: generated scenario is invalid: %w", err)
 	}
 	if err := sc.SLA.Normalize(); err != nil {
-		return initDetection{}, err
+		return initDetection{}, fmt.Errorf("init: generated SLA is invalid: %w", err)
+	}
+	detail := fmt.Sprintf("OpenAPI spec detected: %s", displayPath(root, specPath))
+	if truncated {
+		detail = fmt.Sprintf("OpenAPI spec detected: %s (%d endpoints found; generated first %d for a focused starter scenario)", displayPath(root, specPath), len(eps), len(sc.Steps))
 	}
 	return initDetection{
 		Kind:      "openapi",
-		Detail:    fmt.Sprintf("OpenAPI spec detected: %s", displayPath(root, specPath)),
+		Detail:    detail,
 		BaseURL:   sc.BaseURL,
 		Endpoints: len(sc.Steps),
 		Scenario:  sc,

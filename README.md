@@ -38,6 +38,8 @@ Sift gives you a 10-second path from "I have an API" to real numbers: generate a
 go install github.com/asadbekabdulboqiyev/sift/cmd/sift@latest
 ```
 
+> macOS note (downloaded release binaries): if Gatekeeper quarantines the binary, run `xattr -d com.apple.quarantine ./sift` once, then run it normally.
+
 Or build from source:
 
 ```bash
@@ -96,6 +98,16 @@ sift run -c examples/presets/api-baseline.yaml
 sift run -c examples/presets/auth-jwt-hardening.yaml
 sift run -c examples/presets/fintech-idempotency.yaml
 ```
+
+## Offline demo (no internet)
+
+```bash
+sift demo
+# or choose output file
+sift demo --out demo-cert.json
+```
+
+Runs a local ephemeral target, executes a 3-second load test, performs basic security checks, prints remediation snippets, and seals an `ss-cert` you can verify offline.
 
 ## Local Dashboard (UI)
 
