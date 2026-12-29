@@ -32,3 +32,24 @@
 
 - This is an automated passive scan result; validate in deployment context (Cloudflare Pages headers/config).
 - Full active/intrusive testing should only be run with explicit authorization/ticket and controlled scope.
+
+## Load test (authorized, capped)
+
+- Date: 2026-12-29
+- Domain proof: verified (`/.well-known/sift-verify.txt`)
+- Command:
+```bash
+sift run --url https://zebo-market.pages.dev --users 5 --duration 10 --target-rps 20
+```
+
+### Observed
+- Authorization: `ok (class=public, rule=domain-proof)`
+- Requests: 150
+- Errors: 0 (0.00%)
+- Status: 200 = 150
+- Throughput: ~15 RPS (paced)
+- Latency: avg 481ms, p50 224ms, p95 1.62s, p99 2.31s, max 2.45s
+- Verdict: HEALTHY
+
+### Note (bug found & fixed during test)
+First attempt exposed an engine fastclient bug: HTTPS URLs without explicit port (e.g. `https://example.com`) could fail dial due missing default `:443`, causing a fast error loop. Fixed in `internal/fastclient` (default port added) and re-run succeeded.
