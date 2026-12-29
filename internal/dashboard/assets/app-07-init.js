@@ -252,3 +252,29 @@ restoreLastConfig();
 connect();
 try { render(); } catch (e) { logRenderError(e); }
 refreshDemoStore();
+
+/* Terms of Use acceptance (first open) */
+(function () {
+  var KEY = 'sift_terms_accepted_v1';
+  try {
+    if (localStorage.getItem(KEY) === 'yes') return;
+  } catch (e) {}
+  var modal = document.getElementById('termsModal');
+  var check = document.getElementById('termsAcceptCheck');
+  var accept = document.getElementById('termsAcceptBtn');
+  var decline = document.getElementById('termsDeclineBtn');
+  if (!modal || !check || !accept || !decline) return;
+  modal.style.display = 'flex';
+  check.addEventListener('change', function () {
+    accept.disabled = !check.checked;
+    accept.style.opacity = check.checked ? '1' : '.55';
+  });
+  accept.addEventListener('click', function () {
+    if (!check.checked) return;
+    try { localStorage.setItem(KEY, 'yes'); } catch (e) {}
+    modal.style.display = 'none';
+  });
+  decline.addEventListener('click', function () {
+    modal.innerHTML = '<div style="max-width:720px;width:100%;background:#121821;border:1px solid #2a3442;border-radius:12px;padding:24px;color:#e6edf3;font-family:Inter,system-ui,sans-serif;"><h2 style="margin:0 0 12px 0;">Access declined</h2><p style="margin:0;color:#c7d3df;line-height:1.6;">You must accept the Authorized Use Agreement before using Sift Dashboard. Close this page or reload to review the terms.</p></div>';
+  });
+})();

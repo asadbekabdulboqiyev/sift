@@ -2105,5 +2105,21 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
 </div>
 
 <script src="/app.js"></script>
+<div id="termsModal" style="display:none;position:fixed;inset:0;background:rgba(7,10,14,.72);z-index:9999;align-items:center;justify-content:center;padding:20px;">
+  <div style="max-width:720px;width:100%;background:#121821;border:1px solid #2a3442;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.45);padding:24px;color:#e6edf3;font-family:Inter,system-ui,sans-serif;">
+    <div style="font-size:12px;letter-spacing:.08em;color:#9fb0c3;text-transform:uppercase;margin-bottom:8px;">Sift Authorized Use Agreement</div>
+    <h2 style="margin:0 0 12px 0;font-size:24px;line-height:1.2;">Use only with explicit permission</h2>
+    <p style="margin:0 0 12px 0;color:#c7d3df;line-height:1.6;">Sift is for lawful testing of systems you own or have explicit written authorization to test. By continuing, you confirm you are authorized and you accept full responsibility for your actions, targets, traffic, and legal compliance.</p>
+    <p style="margin:0 0 16px 0;color:#c7d3df;line-height:1.6;">Unauthorized scanning/testing may be illegal. Maintainers/contributors provide this tool as-is and are not responsible for misuse.</p>
+    <label style="display:flex;gap:10px;align-items:flex-start;margin:16px 0;color:#e6edf3;line-height:1.5;">
+      <input id="termsAcceptCheck" type="checkbox" style="margin-top:4px;">
+      <span>I have read and agree to the <a href="https://github.com/asadbekabdulboqiyev/sift/blob/main/TERMS-OF-USE.md" target="_blank" rel="noopener" style="color:#7cc7ff;">Terms of Use</a> and I accept full responsibility for my use of Sift.</span>
+    </label>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:18px;">
+      <button id="termsDeclineBtn" type="button" style="background:#1a2230;color:#d7e2ee;border:1px solid #344355;border-radius:8px;padding:10px 14px;cursor:pointer;">Decline</button>
+      <button id="termsAcceptBtn" type="button" style="background:#2d7ff9;color:white;border:1px solid #2d7ff9;border-radius:8px;padding:10px 14px;cursor:pointer;opacity:.55;" disabled>Accept & Continue</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
