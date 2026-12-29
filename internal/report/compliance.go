@@ -21,6 +21,7 @@ const (
 	CompStatusPass      = "PASS"
 	CompStatusFail      = "FAIL"
 	CompStatusAttention = "ATTENTION"
+	CompStatusNotTested = "NOT_TESTED"
 )
 
 // ControlResult captures how a single control was evidenced.
@@ -39,6 +40,7 @@ type ComplianceResult struct {
 	Pass      int
 	Fail      int
 	Attention int
+	NotTested int
 	Score     int // % pass of applicable controls
 }
 
@@ -56,6 +58,7 @@ type compControlDef struct {
 	Keywords    []string // substring hits on title+description trigger FAIL
 	OWASPCats   []string // a failing OWASP category triggers FAIL
 	Evidence    bool     // scanner-evidence control: ATTENTION when findings exist
+	ManualOnly  bool     // cannot be verified by black-box scan; always NOT_TESTED
 }
 
 const (
@@ -136,12 +139,14 @@ var compFrameworkDefs = map[ComplianceFramework][]compControlDef{
 			Requirement: "User sessions are uniquely identified, protected against fixation and terminated after a defined period of inactivity.",
 			CWEs:        []string{"CWE-287", "CWE-384", "CWE-613", "CWE-614"},
 			OWASPCats:   []string{owaspCatAuthN},
+			ManualOnly:  true, // idle-timeout/server-side session termination not provable by black-box scan
 		},
 		{
 			ID:          "PCI-10.2.1",
 			Title:       "Audit Log Coverage",
 			Requirement: "Audit logs capture all access to system components and critical security events cannot be silently dropped.",
 			CWEs:        []string{"CWE-778"},
+			ManualOnly:  true, // internal logging controls not verifiable via black-box scan
 		},
 		{
 			ID:          "PCI-11.3.1",
@@ -244,6 +249,7 @@ var compFrameworkDefs = map[ComplianceFramework][]compControlDef{
 			Requirement: "Rules governing physical and logical access to information assets are established, documented and enforced.",
 			CWEs:        []string{"CWE-284", "CWE-285", "CWE-287", "CWE-306", "CWE-862", "CWE-863"},
 			OWASPCats:   []string{owaspCatAccess, owaspCatAuthN},
+			ManualOnly:  true, // policy/internal access control rules not fully verifiable by black-box scan
 		},
 		{
 			ID:          "ISO-A.8.12",
@@ -255,6 +261,7 @@ var compFrameworkDefs = map[ComplianceFramework][]compControlDef{
 			ID:          "ISO-A.8.13",
 			Title:       "Information Backup",
 			Requirement: "Backup copies of information and software are maintained, protected and regularly tested (requires manual verification).",
+			ManualOnly:  true, // backups cannot be verified by black-box HTTP/network testing
 		},
 	},
 }
@@ -304,14 +311,41 @@ func AssessCompliance(framework ComplianceFramework, findings []PentestFinding, 
 			Requirement: def.Requirement,
 		}
 
-		if def.Evidence {
+		if def.ManualOnly {
+			// Internal/policy controls cannot be proven by black-box HTTP/network
+			// scanning. Never emit PASS for them.
+			ctl.Status = CompStatusNotTested
+			cweSet := make(map[string]struct{}, len(def.CWEs))
+			for _, c := range def.CWEs {
+				cweSet[normCWE(c)] = struct{}{}
+			}
+			for i := range findings {
+				f := &findings[i]
+				hit := false
+				if _, hit = cweSet[normCWE(f.CWE)]; !hit {
+					for _, kw := range def.Keywords {
+						if strings.Contains(lowered[i], kw) {
+							hit = true
+							break
+						}
+					}
+				}
+				if hit {
+					ctl.Findings = append(ctl.Findings, f.Title)
+				}
+			}
+			// Direct negative evidence can still fail it.
+			if len(ctl.Findings) > 0 || owaspCategoryFailed(def.OWASPCats, owasp) {
+				ctl.Status = CompStatusFail
+			}
+		} else if def.Evidence {
 			if len(findings) > 0 {
 				ctl.Status = CompStatusAttention
 				for i := range findings {
 					ctl.Findings = append(ctl.Findings, findings[i].Title)
 				}
 			} else {
-				ctl.Status = CompStatusPass
+				ctl.Status = CompStatusNotTested
 			}
 		} else {
 			cweSet := make(map[string]struct{}, len(def.CWEs))
@@ -333,10 +367,15 @@ func AssessCompliance(framework ComplianceFramework, findings []PentestFinding, 
 					ctl.Findings = append(ctl.Findings, f.Title)
 				}
 			}
-			if len(ctl.Findings) > 0 || owaspCategoryFailed(def.OWASPCats, owasp) {
+			hasDirectSignals := len(def.CWEs) > 0 || len(def.Keywords) > 0 || len(def.OWASPCats) > 0
+			switch {
+			case len(ctl.Findings) > 0 || owaspCategoryFailed(def.OWASPCats, owasp):
 				ctl.Status = CompStatusFail
-			} else {
-				ctl.Status = CompStatusPass
+			case !hasDirectSignals:
+				ctl.Status = CompStatusNotTested
+			default:
+				// No negative evidence, but absence is not a full control proof.
+				ctl.Status = CompStatusNotTested
 			}
 		}
 
@@ -345,14 +384,17 @@ func AssessCompliance(framework ComplianceFramework, findings []PentestFinding, 
 			res.Fail++
 		case CompStatusAttention:
 			res.Attention++
-		default:
+		case CompStatusPass:
 			res.Pass++
+		default:
+			res.NotTested++
 		}
 		res.Controls = append(res.Controls, ctl)
 	}
 
-	if total := len(res.Controls); total > 0 {
-		res.Score = int(math.Round(float64(res.Pass) / float64(total) * 100.0))
+	denom := res.Pass + res.Fail + res.Attention
+	if denom > 0 {
+		res.Score = int(math.Round(float64(res.Pass) / float64(denom) * 100.0))
 	}
 	return res
 }
@@ -398,8 +440,8 @@ func complianceHTML(b *strings.Builder, results []ComplianceResult) {
 	for _, res := range results {
 		fmt.Fprintf(b, `<div id="compliance-%s"><h3>%s <span class="severity-badge" style="background:%s">Score %d%%</span></h3>`,
 			compSlug(res.Framework), esc(res.Framework), compScoreColor(res.Score), res.Score)
-		fmt.Fprintf(b, `<p style="font-size:12px;color:var(--muted);margin-bottom:12px">%d PASS / %d FAIL / %d ATTENTION across %d applicable controls.</p>`,
-			res.Pass, res.Fail, res.Attention, len(res.Controls))
+		fmt.Fprintf(b, `<p style="font-size:12px;color:var(--muted);margin-bottom:12px">%d PASS / %d FAIL / %d ATTENTION / %d NOT TESTED across %d applicable controls.</p>`,
+			res.Pass, res.Fail, res.Attention, res.NotTested, len(res.Controls))
 		b.WriteString(`<table class="owasp-table"><thead><tr><th>Control</th><th>Requirement</th><th>Status</th><th>Related Findings</th></tr></thead><tbody>`)
 		for _, ctl := range res.Controls {
 			var symbol string
@@ -408,6 +450,8 @@ func complianceHTML(b *strings.Builder, results []ComplianceResult) {
 				symbol = `<span class="cross">&#10007; FAIL</span>`
 			case CompStatusAttention:
 				symbol = `<span style="color:#ffc107;font-weight:700">&#9888; ATTENTION</span>`
+			case CompStatusNotTested:
+				symbol = `<span style="color:#6b7280;font-weight:700">&#9675; NOT TESTED</span>`
 			default:
 				symbol = `<span class="check">&#10003; PASS</span>`
 			}
@@ -424,8 +468,8 @@ func complianceMarkdown(b *strings.Builder, results []ComplianceResult) {
 	b.WriteString("## Compliance Impact\n\n")
 	for _, res := range results {
 		fmt.Fprintf(b, "### %s\n\n", res.Framework)
-		fmt.Fprintf(b, "**Score:** %d%% | **PASS:** %d | **FAIL:** %d | **ATTENTION:** %d | **Applicable controls:** %d\n\n",
-			res.Score, res.Pass, res.Fail, res.Attention, len(res.Controls))
+		fmt.Fprintf(b, "**Score:** %d%% | **PASS:** %d | **FAIL:** %d | **ATTENTION:** %d | **NOT TESTED:** %d | **Applicable controls:** %d\n\n",
+			res.Score, res.Pass, res.Fail, res.Attention, res.NotTested, len(res.Controls))
 		b.WriteString("| Control | Requirement | Status | Related Findings |\n")
 		b.WriteString("|---------|-------------|--------|------------------|\n")
 		for _, ctl := range res.Controls {
@@ -445,8 +489,8 @@ func pdfCompliance(d *pdfDoc, results []ComplianceResult) {
 		d.y -= 4
 		d.text(pdfMarginL, d.y, fontBold, 11, pdfColNavy, pdfClean(res.Framework))
 		d.y -= 14
-		d.kvWrap("Score", fmt.Sprintf("%d%% (%d PASS / %d FAIL / %d ATTENTION of %d applicable controls)",
-			res.Score, res.Pass, res.Fail, res.Attention, len(res.Controls)), 9, 0)
+		d.kvWrap("Score", fmt.Sprintf("%d%% (%d PASS / %d FAIL / %d ATTENTION / %d NOT TESTED of %d controls)",
+			res.Score, res.Pass, res.Fail, res.Attention, res.NotTested, len(res.Controls)), 9, 0)
 		d.y -= 4
 
 		for _, ctl := range res.Controls {

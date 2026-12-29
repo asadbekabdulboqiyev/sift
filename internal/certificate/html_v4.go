@@ -413,7 +413,7 @@ func RenderHTMLMetaV4(a Assessment, m DocumentMeta) string {
           sealed document: any edit to one byte fails verification. It does not prove
           the target is secure or that the signer is an authority you trust.
           <div class="h" style="margin-top:1mm">How to verify</div>
-          <code>sift certificate cert.json</code> or <code>cert.pdf</code> &middot; pin once with
+          <code>sift verify cert.json</code> (or <code>cert.pdf</code>) &middot; pin once with
           <code>sift trust add --key &lt;issuer.pub&gt;</code> (an unpinned signer is INVALID
           unless <code>--allow-unpinned</code>).
         </div>

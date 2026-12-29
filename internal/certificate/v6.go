@@ -110,6 +110,54 @@ func (in *Institutional) EnsureSerial(seed string) {
 	in.SerialNumber = fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
+// CalculateAssuranceGrade is the single deterministic grade/risk-level
+// function for certificates. Header badge, metadata, JSON payload, and
+// PDF/HTML output must all use this result.
+func CalculateAssuranceGrade(critical, high, medium, low, securityScore, resilienceScore, capacityScore int) (grade string, riskLevel string) {
+	_ = resilienceScore
+	_ = capacityScore
+	if securityScore < 0 {
+		securityScore = 0
+	}
+	if securityScore > 100 {
+		securityScore = 100
+	}
+	risk := 100 - securityScore
+	switch {
+	case critical > 0:
+		grade = "F"
+		riskLevel = "CRITICAL RISK"
+	case risk <= 5 && high == 0 && medium == 0:
+		grade = "A+"
+		riskLevel = "EXEMPLARY"
+	case risk <= 15 && high == 0:
+		grade = "A"
+		riskLevel = "LOW RISK"
+	case risk <= 30:
+		grade = "B"
+		riskLevel = "MODERATE RISK"
+	case risk <= 50:
+		grade = "C"
+		riskLevel = "ELEVATED RISK"
+	case risk <= 75:
+		grade = "D"
+		riskLevel = "HIGH RISK"
+	default:
+		grade = "F"
+		riskLevel = "CRITICAL RISK"
+	}
+	// Hard severity floors keep grade and risk level honest.
+	if high > 0 && gradeRank(grade) < gradeRank("D") {
+		grade = "D"
+		riskLevel = "HIGH RISK"
+	}
+	if (medium > 0 || low > 0) && gradeRank(grade) < gradeRank("C") && risk > 15 {
+		grade = "C"
+		riskLevel = "ELEVATED RISK"
+	}
+	return grade, riskLevel
+}
+
 // AssuranceGrade maps the measured risk score to an institutional grade.
 // It is a presentation of signed data: the risk score itself is signed.
 func AssuranceGrade(risk int) string {
@@ -155,14 +203,73 @@ func gradeRank(g string) int {
 // better. The v6 page used to show an A/B assurance next to an F assessment -
 // two signed facts contradicting each other on the same sheet.
 func AssuranceGradeFor(a Assessment) string {
-	if a.Counts.Critical > 0 {
-		return "F"
-	}
-	g := AssuranceGrade(a.RiskScore)
+	security := 100 - a.RiskScore
+	g, _ := CalculateAssuranceGrade(a.Counts.Critical, a.Counts.High, a.Counts.Medium, a.Counts.Low, security, 0, 0)
 	if ag := strings.ToUpper(strings.TrimSpace(a.Grade)); gradeRank(ag) > gradeRank(g) {
-		return ag
+		// Respect an explicitly worse signed grade, but normalize to the
+		// canonical ladder (no C+ drift).
+		ag = normalizeCanonicalGrade(ag)
+		if gradeRank(ag) > gradeRank(g) {
+			return ag
+		}
 	}
 	return g
+}
+
+func normalizeCanonicalGrade(g string) string {
+	switch strings.ToUpper(strings.TrimSpace(g)) {
+	case "A+", "A", "B", "C", "D", "F":
+		return strings.ToUpper(strings.TrimSpace(g))
+	case "C+":
+		// Legacy/report ladder value; map into canonical certificate ladder.
+		return "C"
+	default:
+		return strings.ToUpper(strings.TrimSpace(g))
+	}
+}
+
+// NormalizeAssessmentGrades makes Grade/Verdict/RiskLevel consistent.
+func NormalizeAssessmentGrades(a *Assessment) {
+	if a == nil {
+		return
+	}
+	security := 100 - a.RiskScore
+	grade, riskLevel := CalculateAssuranceGrade(a.Counts.Critical, a.Counts.High, a.Counts.Medium, a.Counts.Low, security, 0, 0)
+	// Never upgrade an explicitly worse grade.
+	if ag := normalizeCanonicalGrade(a.Grade); gradeRank(ag) > gradeRank(grade) {
+		grade = ag
+		_, riskLevel = CalculateAssuranceGrade(0, boolToInt(gradeRank(grade) >= gradeRank("D")), 0, 0, 100-riskFromGrade(grade), 0, 0)
+		// fall back to label for the normalized worse grade
+		riskLevel = AssuranceLabel(grade)
+	}
+	a.Grade = grade
+	// Keep verdict deterministic and aligned.
+	a.Verdict = riskLevel
+}
+
+// CalculateAssuranceGradeFromScores is a convenience wrapper matching the
+// requested signature; findings are summarized by counts.
+func CalculateAssuranceGradeFromScores(findingsCount, securityScore, resilienceScore, capacityScore int) (grade string, riskLevel string) {
+	// When only total findings count is known, treat it as non-critical/high
+	// medium+low pressure via securityScore; callers with full counts should use
+	// CalculateAssuranceGrade.
+	high := 0
+	if findingsCount > 0 && securityScore < 70 {
+		high = 1
+	}
+	return CalculateAssuranceGrade(0, high, 0, 0, securityScore, resilienceScore, capacityScore)
+}
+
+func boolToInt(v bool) int { if v { return 1 }; return 0 }
+func riskFromGrade(g string) int {
+	switch g {
+	case "A+": return 0
+	case "A": return 10
+	case "B": return 25
+	case "C": return 40
+	case "D": return 60
+	default: return 90
+	}
 }
 
 // DisplayGrade is the grade a reader should see for this certificate: the
@@ -320,6 +427,20 @@ func canonicalV6(c *Certificate) ([]byte, error) {
 
 // SignV6 seals an assessment as ss-cert/v6 with the institutional block.
 func SignV6(kp *attest.Keypair, a Assessment, boundHTML string, env Envelope, inst Institutional) (*Certificate, error) {
+	NormalizeAssessmentGrades(&a)
+	grade, _ := CalculateAssuranceGrade(a.Counts.Critical, a.Counts.High, a.Counts.Medium, a.Counts.Low, 100-a.RiskScore, 0, 0)
+	if strings.TrimSpace(inst.AssuranceGrade) == "" {
+		inst.AssuranceGrade = grade
+	} else {
+		inst.AssuranceGrade = normalizeCanonicalGrade(inst.AssuranceGrade)
+		if gradeRank(inst.AssuranceGrade) >= 0 && gradeRank(inst.AssuranceGrade) < gradeRank(grade) {
+			inst.AssuranceGrade = grade
+		}
+	}
+	if gradeRank(inst.AssuranceGrade) >= 0 {
+		a.Grade = inst.AssuranceGrade
+		a.Verdict = AssuranceLabel(inst.AssuranceGrade)
+	}
 	env.Institutional = &inst
 	return signEnvelope(kp, a, boundHTML, env, VersionV6, canonicalV6)
 }

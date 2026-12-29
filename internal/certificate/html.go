@@ -120,14 +120,37 @@ func certHTMLDataBlock(m DocumentMeta) string {
 	return `<script type="application/sift-certificate+json" id="sift-certificate" data-encoding="base64">` + encoded + `</script>`
 }
 
+func certQRVerifyPayload(m DocumentMeta, a Assessment) string {
+	id := strings.TrimSpace(m.CertificateID)
+	sha := strings.TrimSpace(a.DocumentSHA)
+	sig := strings.TrimSpace(m.Signature)
+	fp := strings.TrimSpace(m.PublicKey)
+	if id == "" || sha == "" || sig == "" || fp == "" {
+		return ""
+	}
+	shortSig := sig
+	if len(shortSig) > 16 {
+		shortSig = shortSig[:16]
+	}
+	shortFP := fp
+	if len(shortFP) > 16 {
+		shortFP = shortFP[:16]
+	}
+	return "sift://verify?id=" + url.QueryEscape(id) +
+		"&sha256=" + url.QueryEscape(sha) +
+		"&sig=" + url.QueryEscape(shortSig) +
+		"&fp=" + url.QueryEscape(shortFP)
+}
+
 func certHTMLQRBlock(m DocumentMeta, a Assessment) string {
-	// Prefer the verifier URL the issuer signed (v5). It opens the portal and
-	// the portal checks the signature against the trust anchor, so the QR
-	// itself carries no signature - a QR code binds its rendered pixels, and
-	// putting the signature inside the code makes the signature depend on the
-	// very image it attests. Fall back to the compact detached statement
-	// (digest | issuer key id, no signature), then to a plain reference URL.
+	// Prefer a compact verifiable payload carrying real cryptographic lookup
+	// data. The QR is inside the seal (excluded from the signed document hash),
+	// so embedding signature/fingerprint lookup data does not create a
+	// circular dependency. Fall back to signed verify URL / detached statement.
 	candidates := []string{}
+	if p := certQRVerifyPayload(m, a); p != "" {
+		candidates = append(candidates, p)
+	}
 	if v := strings.TrimSpace(m.VerifyURL); v != "" {
 		candidates = append(candidates, v)
 	}
@@ -146,7 +169,7 @@ func certHTMLQRBlock(m DocumentMeta, a Assessment) string {
 	if uri == "" {
 		return ""
 	}
-	return `<p style="margin:8px 0 0;text-align:center"><img src="` + uri + `" alt="Verification QR" width="112" height="112" style="border:1px solid #d8e0e8;border-radius:6px;background:#fff"><br><span style="font-size:6px;letter-spacing:.08em;text-transform:uppercase;color:#6b7785">SCAN TO VERIFY · LIVE CRYPTOGRAPHIC CHECK</span></p>`
+	return `<p style="margin:8px 0 0;text-align:center"><img src="` + uri + `" alt="Verification QR" width="112" height="112" style="border:1px solid #d8e0e8;border-radius:6px;background:#fff"><br><span style="font-size:6px;letter-spacing:.08em;text-transform:uppercase;color:#6b7785">SCAN TO VERIFY · CRYPTOGRAPHIC LOOKUP DATA</span></p>`
 }
 
 // DefaultVerifyURL is the public Trust Portal. The seal's QR points here when
@@ -625,7 +648,7 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
         exhaustive, or that the signer is an authority you trust. It is
         tamper-evident evidence, not a warranty.
         <div class="h" style="margin-top:2.6mm">How to verify</div>
-        <code>sift certificate cert.json</code> &nbsp;or&nbsp; <code>sift certificate cert.pdf</code>
+        <code>sift verify cert.json</code> &nbsp;or&nbsp; <code>sift verify cert.pdf</code>
         <br>
         Pin the issuer once with <code>sift trust add --key &lt;issuer.pub&gt;</code>.
         Verification requires a trust anchor by default, so a certificate from any
@@ -754,7 +777,7 @@ func certHTMLRevocationBlock(revoked bool, revokedAt, reason string) string {
 	case revoked:
 		return `<div class="revocation"><span class="bad">REVOKED</span> at ` + html.EscapeString(displayOrDash(revokedAt)) + ` · ` + html.EscapeString(reason) + `</div>`
 	default:
-		return `<div class="revocation"><span class="ok">not revoked here</span> · no revocation statement</div>`
+		return `<div class="revocation"><span class="ok">No revocation record</span> · standalone signed artifact (verify signature for integrity)</div>`
 	}
 }
 
@@ -853,10 +876,11 @@ func certHTMLProvenance(m DocumentMeta, modern bool) string {
 		}
 		add("Witness", witness)
 	} else {
-		add("Transparency log", "not anchored")
+		add("Attestation mode", "Standalone Ed25519 Signed Artifact (Offline Verifiable)")
+		add("Integrity scope", "Canonical JSON + Merkle Evidence Root")
 	}
 
-	add("Offline verification", `<code>sift certificate cert.json</code> · <code>sift certificate cert.pdf</code>`)
+	add("Offline verification", `<code>sift verify cert.json</code> · <code>sift verify cert.pdf</code>`)
 
 	return `
     <div class="prov">

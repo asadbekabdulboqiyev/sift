@@ -43,12 +43,12 @@ const v6Style = `
   background: repeating-radial-gradient(circle at 50% 50%, transparent 0 0.9mm, rgba(15,23,42,.10) 0.9mm 1.0mm); }
 .v6-guilloche::before { top:2mm; left:2mm; }
 .v6-guilloche::after { bottom:2mm; right:2mm; }
-.v6-watermark { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
-  transform: rotate(-32deg); font-size:7mm; letter-spacing:.6mm; font-weight:700; color:rgba(15,23,42,.055);
-  white-space:nowrap; pointer-events:none; }
+.v6-watermark { position:absolute; inset:0; overflow:hidden; overflow:clip; pointer-events:none; }
+.v6-watermark span { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%) rotate(-32deg); font-size:7mm; letter-spacing:.6mm; font-weight:700; color:rgba(15,23,42,.055); white-space:nowrap; }
 /* v6 has no navy side rail: it owns the full landscape sheet, inset from the
    guilloche frame. The v4 geometry (left:100mm for the rail) would otherwise
    shift the content 100mm right and clip it at the sheet edge. */
+.sheet.v6 { overflow:hidden; overflow:clip; }
 .sheet.v6 .main { position:relative; flex:1; margin:11mm 14mm 10mm;
   left:auto; right:auto; top:auto; bottom:auto;
   display:flex; flex-direction:column; z-index:1; }
@@ -230,6 +230,8 @@ func v6Provenance(a Assessment, m DocumentMeta, inst Institutional, certID, quor
 	} else {
 		row("Issuer statement", "Local Trust Anchor")
 	}
+	row("Attestation mode", "Standalone Ed25519 Signed Artifact (Offline Verifiable)")
+	row("Integrity scope", "Canonical JSON + Merkle Evidence Root")
 	if m.TransparencyRoot != "" {
 		row("Transparency log", fmt.Sprintf("leaf #%d · tree size %d · Merkle root %s", m.TransparencyLeaf, m.TransparencySize, shortHex(m.TransparencyRoot, 24)))
 		witness := "not cosigned"
@@ -237,12 +239,10 @@ func v6Provenance(a Assessment, m DocumentMeta, inst Institutional, certID, quor
 			witness = "witness cosignature verified"
 		}
 		row("Witness", witness)
-	} else {
-		row("Transparency log", "not anchored")
 	}
 	// quorum is trusted markup: the caller escaped every officer string.
 	b.WriteString(`<div><span class="k">Quorum officer sign-offs:</span> <b>` + quorum + `</b></div>`)
-	row("Offline verification", "sift certificate cert.json · sift certificate cert.pdf")
+	row("Offline verification", "sift verify cert.json (or cert.pdf)")
 	b.WriteString(`  </div>
   <div class="sig"><span class="k">Ed25519 signature:</span> <b>` + v6HTML(m.Signature) + `</b></div>
 </div>`)
@@ -366,7 +366,7 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
 <body>
 <div class="sheet v6">
   <div class="v6-guilloche" aria-hidden="true"></div>
-  <div class="v6-watermark" aria-hidden="true">CRYPTOGRAPHICALLY SEALED &middot; IMMUTABLE EVIDENCE</div>
+  <div class="v6-watermark" aria-hidden="true"><span>CRYPTOGRAPHICALLY SEALED &middot; IMMUTABLE EVIDENCE</span></div>
   <div class="main">
     <div class="micro">SIFT &middot; INSTITUTIONAL SECURITY ASSESSMENT CERTIFICATE &middot; ` + v6HTML(m.Version) + ` &middot; ED25519 SEALED</div>
 
@@ -413,7 +413,7 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
           sealed document: any edit to one byte fails verification. It does not prove
           the target is secure or that the signer is an authority you trust.
           <div class="h" style="margin-top:1mm">How to verify</div>
-          <code>sift certificate cert.json</code> or <code>cert.pdf</code> &middot; pin once with
+          <code>sift verify cert.json</code> (or <code>cert.pdf</code>) &middot; pin once with
           <code>sift trust add --key &lt;issuer.pub&gt;</code> (an unpinned signer is INVALID
           unless <code>--allow-unpinned</code>).
         </div>

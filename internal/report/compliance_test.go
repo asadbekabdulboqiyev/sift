@@ -81,12 +81,13 @@ func TestCompEmptyFindingsAllPass(t *testing.T) {
 			t.Errorf("%s: only %d controls defined, want >= 7", fw, len(res.Controls))
 		}
 		for _, c := range res.Controls {
-			if c.Status != CompStatusPass {
-				t.Errorf("%s/%s status = %q, want PASS with empty findings", fw, c.ID, c.Status)
+			// Black-box/no-evidence scans must not claim PASS.
+			if c.Status == CompStatusPass {
+				t.Errorf("%s/%s status = %q, black-box no-evidence must not PASS", fw, c.ID, c.Status)
 			}
-		}
-		if res.Score != 100 {
-			t.Errorf("%s: Score = %d, want 100", fw, res.Score)
+			if c.Status != CompStatusNotTested {
+				t.Errorf("%s/%s status = %q, want NOT_TESTED with empty findings", fw, c.ID, c.Status)
+			}
 		}
 	}
 }
@@ -94,19 +95,15 @@ func TestCompEmptyFindingsAllPass(t *testing.T) {
 func TestCompScoreMath(t *testing.T) {
 	res := AssessCompliance(CompPCI, []PentestFinding{compSQLiFinding()}, nil)
 	total := len(res.Controls)
-	if res.Pass+res.Fail+res.Attention != total {
-		t.Errorf("counts %d+%d+%d do not sum to %d controls", res.Pass, res.Fail, res.Attention, total)
+	if res.Pass+res.Fail+res.Attention+res.NotTested != total {
+		t.Errorf("counts %d+%d+%d+%d do not sum to %d controls", res.Pass, res.Fail, res.Attention, res.NotTested, total)
 	}
-	// 8 controls: 6.2.4 FAIL (CWE-89), 11.3.1 ATTENTION (findings exist), rest PASS.
+	// 8 controls: 6.2.4 FAIL (CWE-89), 11.3.1 ATTENTION (findings exist), rest NOT_TESTED (no positive proof).
 	if total != 8 {
 		t.Fatalf("PCI has %d controls, want 8", total)
 	}
-	if res.Pass != 6 || res.Fail != 1 || res.Attention != 1 {
-		t.Errorf("PCI counts Pass=%d Fail=%d Attention=%d, want 6/1/1", res.Pass, res.Fail, res.Attention)
-	}
-	wantScore := int(float64(res.Pass)/float64(total)*100 + 0.5)
-	if res.Score != wantScore || res.Score != 75 {
-		t.Errorf("Score = %d, want %d", res.Score, wantScore)
+	if res.Fail != 1 || res.Attention != 1 || res.Pass != 0 {
+		t.Errorf("PCI counts Pass=%d Fail=%d Attention=%d NotTested=%d, want 0/1/1/6", res.Pass, res.Fail, res.Attention, res.NotTested)
 	}
 }
 
@@ -134,11 +131,11 @@ func TestCompAttentionPath(t *testing.T) {
 
 	}
 
-	// No findings -> evidence control passes.
+	// No findings -> evidence control is not provable as PASS.
 	clean := AssessCompliance(CompPCI, nil, nil)
 	for _, c := range clean.Controls {
-		if c.ID == "PCI-11.3.1" && c.Status != CompStatusPass {
-			t.Errorf("PCI-11.3.1 with zero findings should PASS, got %q", c.Status)
+		if c.ID == "PCI-11.3.1" && c.Status != CompStatusNotTested {
+			t.Errorf("PCI-11.3.1 with zero findings should be NOT_TESTED, got %q", c.Status)
 		}
 	}
 }
@@ -163,8 +160,8 @@ func TestCompOWASPCategoryTriggersFail(t *testing.T) {
 			if c.Status != CompStatusFail {
 				t.Errorf("%s should FAIL from OWASP category, got %q", c.ID, c.Status)
 			}
-		} else if c.Status != CompStatusPass {
-			t.Errorf("%s unexpectedly %q; only A01/A05 failing categories should fail mapped controls", c.ID, c.Status)
+		} else if c.Status == CompStatusPass {
+			t.Errorf("%s unexpectedly PASS; black-box scan without direct proof must not PASS", c.ID)
 		}
 	}
 }
@@ -243,14 +240,16 @@ func TestCompHTMLSection(t *testing.T) {
 		"SOC2-CC7.1",
 		"ISO-A.8.26",
 		`<span class="cross">&#10007; FAIL</span>`,
-		`<span class="check">&#10003; PASS</span>`,
+		"NOT TESTED",
 		"ATTENTION",
-		"Score 75%",
 		"Related Findings",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("HTML missing compliance marker %q", want)
 		}
+	}
+	if strings.Contains(html, `<span class="check">&#10003; PASS</span>`) {
+		t.Error("black-box sample should not render PASS controls")
 	}
 }
 
@@ -278,9 +277,8 @@ func TestCompMarkdownSection(t *testing.T) {
 		"### ISO 27001:2022",
 		"| PCI-6.2.4 ",
 		"FAIL",
-		"PASS",
+		"NOT_TESTED",
 		"ATTENTION",
-		"**Score:** 75%",
 	} {
 		if !strings.Contains(md, want) {
 			t.Errorf("Markdown missing compliance marker %q", want)

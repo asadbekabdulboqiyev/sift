@@ -521,7 +521,7 @@ func issueCertificate(from, out, format, keyPath, signerRef, issuer string, quie
 	fmt.Println("Certificate issued")
 	fmt.Println()
 	fmt.Printf("  target     %s\n", a.Target)
-	fmt.Printf("  result     grade %s · risk %d/100 · %s\n", a.Grade, a.RiskScore, a.Verdict)
+	fmt.Printf("  result     grade %s · risk %d/100 · %s\n", cert.Assessment.Grade, cert.Assessment.RiskScore, cert.Assessment.Verdict)
 	fmt.Printf("  findings   %d (c %d h %d m %d l %d i %d)\n",
 		total, a.Counts.Critical, a.Counts.High, a.Counts.Medium, a.Counts.Low, a.Counts.Info)
 	fmt.Printf("  signer     %s…\n", firstN(cert.PublicKey, 16))
@@ -537,9 +537,9 @@ func issueCertificate(from, out, format, keyPath, signerRef, issuer string, quie
 	fmt.Println()
 	fmt.Println("Verify it (offline, no verification key needed):")
 	if hasFile(written, stem+".json") {
-		fmt.Printf("  Sift certificate %s.json\n", stem)
+		fmt.Printf("  sift verify %s.json\n", stem)
 	} else {
-		fmt.Printf("  Sift certificate <certificate>.json\n")
+		fmt.Printf("  sift verify <certificate>.json\n")
 	}
 	fmt.Println("  (needs a pinned issuer by default since F-02; see Sift trust add)")
 	fmt.Println()

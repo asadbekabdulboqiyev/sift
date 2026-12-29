@@ -212,12 +212,13 @@ func PDFLines(a Assessment, cert *Certificate) []string {
 				"Merkle root: "+pdfTextOrDash(cert.Transparency.TreeHead.RootHash),
 				"Witness: "+witness)
 		} else {
-			lines = append(lines, "Transparency log: not anchored")
+			lines = append(lines, "Attestation mode: Standalone Ed25519 Signed Artifact (Offline Verifiable)")
+			lines = append(lines, "Integrity scope: Canonical JSON + Merkle Evidence Root")
 		}
 		if cert.Revocation != nil {
 			lines = append(lines, fmt.Sprintf("Revocation: REVOKED at %s (%s)", pdfTextOrDash(cert.Revocation.Statement.RevokedAt), pdfTextOrDash(cert.Revocation.Statement.Reason)))
 		} else {
-			lines = append(lines, "Revocation: active (no revocation statement)")
+
 		}
 	}
 

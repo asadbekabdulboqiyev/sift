@@ -60,6 +60,7 @@ func IssueV4(kp *attest.Keypair, a Assessment, prevHash string, experimentRefere
 	if kp == nil || len(kp.Private) != ed25519.PrivateKeySize {
 		return nil, fmt.Errorf("certificate: signing requires a valid Ed25519 private key")
 	}
+	NormalizeAssessmentGrades(&a)
 	if err := ValidateAssessmentInput(a); err != nil {
 		return nil, err
 	}
@@ -117,6 +118,7 @@ func issueV5With(signV5 func(Assessment, string, Envelope) (*Certificate, error)
 	// anything is derived from these values (see jsonRoundTrip).
 	a = jsonRoundTrip(a)
 	env = jsonRoundTrip(env)
+	NormalizeAssessmentGrades(&a)
 	if err := ValidateAssessmentInput(a); err != nil {
 		return nil, err
 	}
@@ -168,8 +170,20 @@ func IssueV6Envelope(kp *attest.Keypair, a Assessment, prevHash, experimentRefer
 		return nil, err
 	}
 	inst.EnsureSerial(a.Target + "\x00" + a.SignedAt)
+	// Normalize first so bound/signature/render all use one grade+verdict.
+	NormalizeAssessmentGrades(&a)
 	if strings.TrimSpace(inst.AssuranceGrade) == "" {
 		inst.AssuranceGrade = AssuranceGradeFor(a)
+	} else {
+		inst.AssuranceGrade = normalizeCanonicalGrade(inst.AssuranceGrade)
+	}
+	// Keep assessment and institutional grade in lockstep when both are valid.
+	if gradeRank(inst.AssuranceGrade) >= 0 && gradeRank(a.Grade) >= 0 && gradeRank(inst.AssuranceGrade) < gradeRank(a.Grade) {
+		inst.AssuranceGrade = a.Grade
+	}
+	if gradeRank(inst.AssuranceGrade) >= 0 {
+		a.Grade = inst.AssuranceGrade
+		a.Verdict = AssuranceLabel(inst.AssuranceGrade)
 	}
 	if inst.SubjectURI == "" {
 		inst.SubjectURI = a.Target

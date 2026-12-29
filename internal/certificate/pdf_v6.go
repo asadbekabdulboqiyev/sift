@@ -854,6 +854,8 @@ func (v *v6PDF) provenanceSeal(c *Certificate) {
 	} else {
 		v.kv("ISSUER STATEMENT", "Local Trust Anchor", v.W-v.M)
 	}
+	v.kv("ATTESTATION MODE", "Standalone Ed25519 Signed Artifact (Offline Verifiable)", v.W-v.M)
+	v.kv("INTEGRITY SCOPE", "Canonical JSON + Merkle Evidence Root", v.W-v.M)
 	if c.Transparency != nil {
 		witness := "not cosigned"
 		if c.Transparency.Witness != nil {
@@ -862,13 +864,9 @@ func (v *v6PDF) provenanceSeal(c *Certificate) {
 		v.kv("TRANSPARENCY LOG", fmt.Sprintf("leaf #%d · tree size %d · Merkle root %s",
 			c.Transparency.LeafIndex, c.Transparency.TreeHead.TreeSize, groupHex(c.Transparency.TreeHead.RootHash, 8)), v.W-v.M)
 		v.kv("WITNESS", witness, v.W-v.M)
-	} else {
-		v.kv("TRANSPARENCY LOG", "not anchored", v.W-v.M)
 	}
 	if c.Revocation != nil {
 		v.kv("REVOCATION", fmt.Sprintf("REVOKED at %s (%s)", v6HumanTime(c.Revocation.Statement.RevokedAt), pdfTextOrDash(c.Revocation.Statement.Reason)), v.W-v.M)
-	} else {
-		v.kv("REVOCATION", "active (no revocation statement)", v.W-v.M)
 	}
 
 	quorum := "SINGLE-OPERATOR KEY (STANDALONE)"

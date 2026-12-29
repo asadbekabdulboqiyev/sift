@@ -335,8 +335,8 @@ func TestPDFLinesNameTheSealFormat(t *testing.T) {
 func TestSealNamesTheVerifierForItsOwnFormat(t *testing.T) {
 	c := issueValid(t)
 
-	if !strings.Contains(c.HTML, "sift certificate cert.json") {
-		t.Error("seal does not name `sift certificate cert.json`")
+	if !strings.Contains(c.HTML, "sift verify cert.json") {
+		t.Error("seal does not name `sift verify cert.json`")
 	}
 	if strings.Contains(c.HTML, "sift_verify.py") {
 		t.Error("seal points at sift_verify.py, which does not accept a certificate")

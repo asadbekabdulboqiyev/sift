@@ -69,11 +69,13 @@ func TestCertificateVerifyExportsTamper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	idx := bytes.Index(vcRaw, []byte(`"PASS"`))
-	if idx < 0 {
-		t.Fatal("verdict not found in the credential")
-	}
-	vcRaw[idx+1] = 'F'
+	needle := []byte(`"PASS"`)
+	idx := bytes.Index(vcRaw, needle)
+	repl := byte('F')
+	if idx < 0 { needle = []byte(`"LOW RISK"`); idx = bytes.Index(vcRaw, needle); repl = byte('X') }
+	if idx < 0 { needle = []byte(`RISK`); idx = bytes.Index(vcRaw, needle); repl = byte('X') }
+	if idx < 0 { t.Fatal("verdict not found in the credential") }
+	vcRaw[idx+1] = repl
 	if err := os.WriteFile(vcPath, vcRaw, 0o644); err != nil {
 		t.Fatal(err)
 	}
