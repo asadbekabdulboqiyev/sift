@@ -1,0 +1,30 @@
+name: Bug report
+description: Report a reproducible bug in Sift
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you run, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      placeholder: |
+        1. sift demo
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Sift version
+      placeholder: "sift version output"
+  - type: input
+    id: os
+    attributes:
+      label: OS / Arch
+      placeholder: "macOS arm64 / Linux amd64 / Windows amd64"

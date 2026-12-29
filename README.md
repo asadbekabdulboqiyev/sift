@@ -1,115 +1,219 @@
+<div align="center">
+
 # Sift
 
-[![Go 1.26+](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)]()
-[![Version](https://img.shields.io/badge/Version-1.0.2-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.2)
+**One binary to load-test, security-scan, and cryptographically prove your API — before CI or prod does.**
 
-**Fast, single-binary load testing + API security scanning for developers.**
+[![Release](https://img.shields.io/github/v/release/asadbekabdulboqiyev/sift?display_name=tag&label=release&color=2ea44f)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.2)
+[![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
+[![License](https://img.shields.io/github/license/asadbekabdulboqiyev/sift)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.2)
+[![CI](https://github.com/asadbekabdulboqiyev/sift/actions/workflows/ci.yml/badge.svg)](https://github.com/asadbekabdulboqiyev/sift/actions/workflows/ci.yml)
 
-Sift gives you a 10-second path from "I have an API" to real numbers: generate a scenario, run load, scan endpoints, and export CI-friendly results (JSON/SARIF). It runs locally, in Docker, and in CI with zero runtime dependencies.
+<p>
+  <a href="#install">Install</a> •
+  <a href="#quick-start">Quick Start</a> •
+  <a href="#benchmarks">Benchmarks</a> •
+  <a href="#security--compliance">Security &amp; Compliance</a> •
+  <a href="#local-ui">Local UI</a> •
+  <a href="#architecture">Architecture</a>
+</p>
 
-> **Authorized testing only.** Use Sift only on systems you own or have explicit written permission to test.
+<!-- TODO: uncomment after generating docs/assets/demo.gif -->
+<!-- ![Sift Terminal Demo](docs/assets/demo.gif) -->
 
-## Why developers use Sift
+![Sift Local CISO Dashboard](docs/assets/dashboard.png)
 
-- **Zero-friction onboarding:** `sift init` auto-detects OpenAPI/Swagger or project type and generates a ready-to-run `sift.yaml`.
-- **Real speed:** built for high-throughput local load tests (161k+ req/s median in the same-host benchmark on Apple M2).
-- **Dev + AppSec in one CLI:** load (`run`), replay, scan/pentest, and verifiable run artifacts.
-- **CI-native output:** clean terminal tables, `--format json`, and `--format sarif` for GitHub Code Scanning.
+</div>
 
-## Capabilities & Current Boundaries
+---
 
-**What Sift Does Today (Verified):**
-- Zero-config `sift init` (OpenAPI/Swagger and project auto-detection) to generate a ready-to-run scenario.
-- High-throughput HTTP/WebSocket/gRPC/TCP/UDP load generation (161k+ req/s same-host loopback benchmark) with SLA gates.
-- API security scanning (headers, TLS, BOLA/IDOR checks, DLP, GraphQL/SOAP and more) with copy-pasteable remediation snippets and SARIF 2.1.0 export.
-- Cryptographic evidence sealing (`ss-cert`, Ed25519 / PQC), offline verification (`sift verify` and browser Trust Portal), and cryptographic regression diffing (`sift diff`).
+## Why Sift?
 
-**Current Boundaries & Honest Limitations:**
-- Public external targets are intentionally capped (`<= 50 users`, `<= 100 RPS`, `<= 60s`) and require self-serve domain ownership proof (`/.well-known/sift-verify.txt` or DNS TXT). Unlimited throughput is intended for localhost/RFC1918 targets.
-- Deep multi-role stateful attack chains, headless browser visual PoCs, and board-grade 6-section CISO PDF reporting are out of scope for Sift CLI and belong to **AEGIS-CORE**.
-- Compliance mappings (`CBU-UZ`, `PCI-DSS`, `OWASP API Top 10`, `DORA`, `ISO 27001`) provide machine-readable technical evidence, not formal regulatory certification.
-- Independent third-party cryptographic audit of `ss-cert/v7-pqc` is prepared (`docs/AUDIT-SCOPE.md`) and scheduled.
+Most teams stitch together a load tool, an API scanner, and a reporting script. Sift gives developers one local-first CLI for the full loop: **generate a scenario, stress the target, scan it, seal the result, diff regressions, and export to CI**.
 
-## Install (1 command)
+| Capability | Sift | k6 | Vegeta | OWASP ZAP / Nuclei |
+|---|:---:|:---:|:---:|:---:|
+| Single binary (zero runtime deps) | ✅ | ⚠️ (single binary, JS runtime model) | ✅ | ⚠️ (Nuclei single binary; ZAP needs JVM/UI stack) |
+| Multi-protocol load (HTTP/gRPC/WS/TCP/UDP) | ✅ | ⚠️ (mainly HTTP/WS/gRPC) | ❌ (HTTP-focused) | ❌ |
+| API security / DAST checks | ✅ | ❌ | ❌ | ✅ |
+| SARIF CI export | ✅ | ❌ (not native security SARIF workflow) | ❌ | ⚠️ (Nuclei supports SARIF; ZAP workflows vary) |
+| Cryptographic proof (`ss-cert`), offline verify + diff | ✅ | ❌ | ❌ | ❌ |
+| Local web UI (`sift ui`) | ✅ | ❌ | ❌ | ⚠️ (ZAP has UI; Nuclei is CLI-first) |
+
+**Best fit:** dev/CI API gates where you want speed + security hygiene + verifiable evidence in one tool.  
+**Not a replacement for:** deep browser-driven DAST/manual pentest (Burp/ZAP) or large distributed load platforms (k6 Cloud/Gatling enterprise workflows).
+
+## Install
+
+### Pre-built binaries (recommended)
+
+Download the latest release assets for Linux, macOS, or Windows:
+
+- **Releases:** https://github.com/asadbekabdulboqiyev/sift/releases/latest
+- **v1.0.2:** https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.2
+
+```bash
+# macOS (Apple Silicon) example
+curl -L https://github.com/asadbekabdulboqiyev/sift/releases/download/v1.0.2/Sift_1.0.2_darwin_arm64.tar.gz | tar -xz
+chmod +x Sift
+
+# macOS Gatekeeper (downloaded binaries only): run before moving to /usr/local/bin
+xattr -d com.apple.quarantine ./Sift
+sudo mv Sift /usr/local/bin/sift
+```
+
+```powershell
+# Windows (PowerShell) example: download the zip from Releases, then:
+Expand-Archive .\Sift_1.0.2_windows_amd64.zip -DestinationPath .\sift
+.\sift\Sift.exe --help
+```
+
+> Archive naming follows GoReleaser: `Sift_<version>_<os>_<arch>.tar.gz` (`.zip` for Windows).
+
+### Go install
 
 ```bash
 go install github.com/asadbekabdulboqiyev/sift/cmd/sift@latest
 ```
 
-> macOS note (downloaded release binaries): if Gatekeeper quarantines the binary, run `xattr -d com.apple.quarantine ./sift` once, then run it normally.
+### Docker
 
-Or build from source:
+```bash
+# Build locally
+docker build -t sift:local .
+
+# Run CLI
+docker run --rm sift:local --help
+
+# Run local dashboard (loopback publish + token)
+docker run --rm -p 127.0.0.1:8888:8888 sift:local \
+  run --url https://example.com --users 10 --duration 10 \
+  --mode dashboard --listen 0.0.0.0:8888 \
+  --dashboard-auth-token "$(openssl rand -hex 24)"
+```
+
+### Build from source
 
 ```bash
 git clone https://github.com/asadbekabdulboqiyev/sift.git
 cd sift
 go build -o sift ./cmd/sift
+./sift --help
 ```
 
-## 10-second quick start
+## Quick Start
 
-```bash
-# 1) Generate a scenario (auto-detects OpenAPI/spec/project)
-sift init
-
-# 2) Run load test
-sift run -c sift.yaml
-```
-
-Example `sift init` output:
-
-```text
-Sift init
-  ✓ Detected OpenAPI spec (openapi.yaml)
-  ✓ Endpoints added to scenario: 12
-  ✓ Wrote sift.yaml
-
-Next:
-  Run load test:     sift run -c sift.yaml
-  Quick local scan:  sift scan --url http://127.0.0.1:8080
-```
-
-## Common commands
-
-```bash
-# Quick load test (no config file)
-sift run --url http://127.0.0.1:8080/health --users 100 --duration 30 \
-  --expect-p99-ms 200 --expect-error-rate 1
-
-# Auto-generate a run from OpenAPI
-sift run --openapi ./openapi.yaml --url https://api.example.com --users 10 --duration 15
-
-# Security scan (SARIF for GitHub Security tab)
-sift scan -target example.com -all --format sarif --sarif-out sift-scan.sarif
-
-# Compare two certificates (regression delta)
-sift diff old-cert.json new-cert.json --fail-on-regression
-
-# Safe OpenAPI endpoint discovery (non-destructive)
-sift pentest --openapi ./openapi.yaml --target https://api.example.com
-```
-
-## Ready-to-run presets
-
-```bash
-sift run -c examples/presets/api-baseline.yaml
-sift run -c examples/presets/auth-jwt-hardening.yaml
-sift run -c examples/presets/fintech-idempotency.yaml
-```
-
-## Offline demo (no internet)
+### 1) Fastest way: zero-internet demo (10 seconds)
 
 ```bash
 sift demo
-# or choose output file
-sift demo --out demo-cert.json
 ```
 
-Runs a local ephemeral target, executes a 3-second load test, performs basic security checks, prints remediation snippets, and seals an `ss-cert` you can verify offline.
+What it does (locally, no internet): spins up an ephemeral target, runs a 3-second load test, performs basic security checks, prints remediation snippets, seals an `ss-cert`, and verifies/prints the artifact path.
 
-## Local Dashboard (UI)
+```text
+Sift demo (offline)
+  Target: http://127.0.0.1:51325
+  Mode:   local ephemeral target (no internet)
+
+1) Load test (3s)
+  Requests: 1455  |  2xx: 1445  |  errors: 10
+  Avg: 20ms  |  P95: 24ms  |  RPS: 484.9
+
+2) Security checks
+  [1] Missing security headers (MEDIUM)
+      Fix: Set baseline headers: HSTS, Content-Security-Policy, X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Referrer-Policy: no-referrer
+  [2] Potential BOLA/IDOR: object access not ownership-checked (HIGH)
+      Fix: Enforce object ownership server-side: ... WHERE id=$1 AND owner_id=$auth_user_id ...
+
+3) Sealing ss-cert
+  Certificate: sift-demo-cert.json
+  SHA256: ...
+Verify: sift verify sift-demo-cert.json
+```
+
+### 2) Real workflow: init -> run
+
+```bash
+# Generate a ready-to-run scenario (auto-detects OpenAPI/Swagger/project)
+sift init
+
+# Run load test
+sift run -c sift.yaml
+```
+
+### 3) Security scan + CI output
+
+```bash
+# Local/authorized target scan with SARIF for GitHub Security tab
+sift scan -target http://127.0.0.1:8080 --all --format sarif --sarif-out sift-scan.sarif
+
+# Compare two certs (fail CI on regression)
+sift diff old-cert.json new-cert.json --fail-on-regression
+```
+
+## Benchmarks
+
+Sift is built for high-throughput local load generation. The project benchmark claim is **161k+ req/s median** (same-host loopback benchmark, Apple M2; see benchmark docs for methodology/context).
+
+- **Benchmark notes:** [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
+- **Capacity/claim context:** [docs/SCENARIO-CAPACITY-CLAIM.md](docs/SCENARIO-CAPACITY-CLAIM.md)
+
+Reproduce locally (safe, localhost target):
+
+```bash
+# 1) Start a local target (your app or a simple local server)
+# 2) Run a quick local benchmark-style load
+sift run --url http://127.0.0.1:8080/health --users 100 --duration 30
+
+# Optional: use the repo benchmark scripts (advanced)
+./scripts/bench.sh
+```
+
+> Benchmark numbers depend on hardware, OS, runtime limits, target behavior, and network path. Treat published numbers as reproducible claims, not guarantees.
+
+## Security & Compliance
+
+### Responsible by default (public-target safety)
+
+Sift is designed for **authorized testing**. For public external targets, Sift enforces safety caps and ownership proof:
+
+- **Public caps:** `<= 50 users`, `<= 100 RPS`, `<= 60s`
+- **Ownership proof (self-serve):** host-specific token in `https://<host>/.well-known/sift-verify.txt` or DNS TXT `_sift-verify.<host>`
+- **Local/private targets (localhost/RFC1918):** unrestricted for local benchmarking/dev workflows
+
+This is a safety control to reduce accidental misuse and noisy traffic.
+
+### Cryptographic evidence (`ss-cert`)
+
+Sift can seal run/assessment results into signed certificates and verify them offline:
+
+```bash
+sift demo --out demo-cert.json
+sift verify demo-cert.json
+sift diff old-cert.json new-cert.json --fail-on-regression
+```
+
+- **Signed evidence:** Ed25519 signatures (PQC/hybrid paths are present in the codebase; see crypto docs).
+- **Offline verification:** `sift verify` (and Trust Portal artifacts in `docs/verify/`).
+- **Regression gate:** `sift diff --fail-on-regression`.
+
+### Compliance mappings (evidence, not certification)
+
+Sift provides machine-readable compliance mappings/evidence for:
+
+- OWASP API Top 10
+- PCI-DSS
+- DORA
+- ISO 27001
+- CBU-UZ
+
+See: [docs/COMPLIANCE.md](docs/COMPLIANCE.md), [docs/COMPLIANCE-CROSSWALK.md](docs/COMPLIANCE-CROSSWALK.md), [docs/OWASP-API-TOP10-MAPPING.md](docs/OWASP-API-TOP10-MAPPING.md), [docs/PCI-DSS-4.0-MAPPING.md](docs/PCI-DSS-4.0-MAPPING.md), [docs/DORA-MAPPING.md](docs/DORA-MAPPING.md), [docs/ISO27001-MAPPING.md](docs/ISO27001-MAPPING.md), [docs/CBU-UZ-MAPPING.md](docs/CBU-UZ-MAPPING.md).
+
+> These mappings provide technical evidence/reporting support, not formal regulatory certification.
+
+## Local UI
 
 ```bash
 sift ui          # open local CISO console
@@ -117,15 +221,16 @@ sift dashboard   # start dashboard server
 sift serve       # alias for dashboard
 ```
 
-Runs locally on `127.0.0.1` and provides live run/scan monitoring, findings with remediation snippets, and certificate verification/inspection.
+Local dashboard includes live run/scan visibility, findings, remediation snippets, and certificate verification/inspection workflows.
 
-## GitHub Actions (SARIF)
+## CI/CD (GitHub Actions + SARIF)
 
 ```yaml
-name: Sift Scan
+name: Sift Security Scan
 on: [pull_request]
+
 jobs:
-  scan:
+  sift-scan:
     runs-on: ubuntu-latest
     permissions:
       security-events: write
@@ -135,47 +240,59 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26'
-      - run: go install github.com/asadbekabdulboqiyev/sift/cmd/sift@latest
-      - run: sift scan -target https://api.example.com -all --format sarif --sarif-out sift-scan.sarif
-      - uses: github/codeql-action/upload-sarif@v3
+      - name: Install Sift
+        run: go install github.com/asadbekabdulboqiyev/sift/cmd/sift@latest
+      - name: Scan (SARIF)
+        run: sift scan -target https://api.example.com -all --format sarif --sarif-out sift-scan.sarif
+      - name: Upload SARIF
+        uses: github/codeql-action/upload-sarif@v3
         with:
           sarif_file: sift-scan.sarif
 ```
 
-## Local speed, safe defaults
+## Architecture
 
-- **Local/private targets are unrestricted for DX:** `127.0.0.1`, `localhost`, RFC1918 addresses.
-- **Public external targets:** Sift enforces safe open-core caps and requires self-serve domain verification before active scans.
-- **Every run is reproducible:** results can be sealed and verified offline with `sift verify` / certificate tooling.
-
-## Evidence & verification (built-in)
-
-Sift can seal run results into signed artifacts (`ss-cert`) and verify them offline (Go CLI / Python / browser Trust Portal). This is automatic/optional for normal dev workflows — you don’t need to manage crypto to run tests.
-
-```bash
-# Verify an evidence/certificate bundle offline
-sift verify ./reports/<artifact>.json
+```mermaid
+flowchart LR
+    A[Developer / CI] --> B[sift CLI]
+    B --> C[init / demo / run / scan]
+    C --> D[Engine + Scanners]
+    D --> E[Reports: JSON / SARIF / Terminal]
+    D --> F[ss-cert sealed artifact]
+    F --> G[sift verify / diff]
+    B --> H[sift ui / dashboard]
 ```
 
-## Sift (open-core) vs AEGIS-CORE
+Useful entry points:
+- [docs/CLI-CHEATSHEET.md](docs/CLI-CHEATSHEET.md)
+- [docs/QUICKSTART.md](docs/QUICKSTART.md)
+- [docs/GUIDE-OPS.md](docs/GUIDE-OPS.md)
+- [docs/GUIDE-EVIDENCE.md](docs/GUIDE-EVIDENCE.md)
 
-| Need | Sift (Apache-2.0) | AEGIS-CORE |
-|---|---|---|
-| Local load testing / CI scans | ✅ Full DX | ✅ |
-| SARIF/JSON reports, CLI-first workflows | ✅ | ✅ |
-| Public-target open-core safety caps + self-serve verification | ✅ | ✅ (higher limits) |
-| Multi-tenant RBAC / SSO / org governance | — | ✅ |
-| Stateful multi-role BOLA/race suites, browser automation | — | ✅ |
-| Enterprise reporting / CISO PDF & large-scale distributed ops | — | ✅ |
+## Open Core vs Enterprise
 
-## Docs
+Sift is Apache-2.0 open-core. AEGIS-CORE is a separate enterprise product direction.
 
-- [Quick start](docs/QUICKSTART.md)
-- [Operations / install options](docs/GUIDE-OPS.md#installation)
-- [Benchmarks](docs/BENCHMARKS.md)
-- [Overview](docs/OVERVIEW.md)
-- [Compliance notes](docs/COMPLIANCE.md)
+| Capability | Sift (Open-Core) | AEGIS-CORE (Enterprise) |
+|---|:---:|:---:|
+| Local/CI load + scan + SARIF | ✅ | ✅ |
+| `sift init` / `sift demo` / `sift diff` | ✅ | ✅ |
+| Signed evidence + offline verify (`ss-cert`) | ✅ | ✅ |
+| Public-target safety caps + ownership proof | ✅ | ✅ (policy-driven) |
+| Unlimited external throughput / org governance | ❌ | ✅ |
+| Deep multi-role stateful attack chains | ❌ | ✅ |
+| Headless browser visual PoCs / advanced reporting packs | ❌ | ✅ |
+
+## Contributing
+
+Contributions are welcome — especially reproducible benchmarks, scanner accuracy improvements, docs fixes, and CI integrations.
+
+- Open an issue: https://github.com/asadbekabdulboqiyev/sift/issues
+- Read: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Security: [SECURITY.md](SECURITY.md)
+
+If Sift saves you time in CI or local testing, a ⭐ helps the project reach more developers.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

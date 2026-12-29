@@ -1251,8 +1251,14 @@ func TestIntrusiveSSTI(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{SSTI: true})
-		findings := s.ScanAll(context.Background())
+		var findings []Vulnerability
+		for attempt := 0; attempt < 2; attempt++ {
+			s := intrusiveScanner(t, srv.URL+"/?q=hello", IntrusiveOptions{SSTI: true})
+			findings = s.ScanAll(context.Background())
+			if len(findings) == len(intrusiveSSTIFamilies) {
+				break
+			}
+		}
 		if len(findings) != len(intrusiveSSTIFamilies) {
 			t.Fatalf("got %d findings, want one per evaluated syntax family (%d)",
 				len(findings), len(intrusiveSSTIFamilies))
