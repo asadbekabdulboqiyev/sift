@@ -296,19 +296,85 @@ func ParseFindingsFromReport(data []byte) ([]FindingForTicket, error) {
 		return nil, errors.New("ticketing: unsupported report format")
 	}
 	target := stringField(obj, "target", "target_url", "base_url", "url")
+
+	out := []FindingForTicket{}
+	seen := map[string]bool{}
+	add := func(fs []FindingForTicket) {
+		for _, f := range fs {
+			if f.Target == "" {
+				f.Target = target
+			}
+			fp := f.Fingerprint()
+			if seen[fp] {
+				continue
+			}
+			seen[fp] = true
+			out = append(out, f)
+		}
+	}
+
 	for _, key := range []string{"findings", "vulnerabilities", "issues", "results"} {
 		if arr, ok := obj[key].([]any); ok {
-			return mapToFindings(arr, target), nil
+			add(mapToFindings(arr, target))
 		}
 	}
 	// nested common shapes
 	if sec, ok := obj["security"].(map[string]any); ok {
 		if arr, ok := sec["findings"].([]any); ok {
-			return mapToFindings(arr, target), nil
+			add(mapToFindings(arr, target))
 		}
 		if arr, ok := sec["vulnerabilities"].([]any); ok {
-			return mapToFindings(arr, target), nil
+			add(mapToFindings(arr, target))
 		}
+	}
+	// OWASP/dashboard report: categories[].findings_detail / findings
+	if cats, ok := obj["categories"].([]any); ok {
+		for _, c := range cats {
+			cm, ok := c.(map[string]any)
+			if !ok {
+				continue
+			}
+			catName := stringField(cm, "name", "category", "id")
+			catID := stringField(cm, "id")
+			for _, k := range []string{"findings_detail", "findingsDetail", "findings_details"} {
+				if arr, ok := cm[k].([]any); ok {
+					fs := mapToFindings(arr, target)
+					for i := range fs {
+						if fs[i].Category == "" {
+							fs[i].Category = catName
+						}
+						if fs[i].RuleID == "" && catID != "" {
+							fs[i].RuleID = catID
+						}
+					}
+					add(fs)
+				}
+			}
+			// fallback: string findings (no detail objects)
+			if arr, ok := cm["findings"].([]any); ok {
+				for _, it := range arr {
+					s, ok := it.(string)
+					if !ok || strings.TrimSpace(s) == "" {
+						continue
+					}
+					f := FindingForTicket{Target: target, Category: catName, RuleID: catID, Title: strings.TrimSpace(s), Severity: "info"}
+					// try to extract [HIGH] prefix
+					up := strings.ToUpper(strings.TrimSpace(s))
+					for _, sev := range []string{"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"} {
+						prefix := "[" + sev + "]"
+						if strings.HasPrefix(up, prefix) {
+							f.Severity = strings.ToLower(sev)
+							f.Title = strings.TrimSpace(strings.TrimSpace(s)[len(prefix):])
+							break
+						}
+					}
+					add([]FindingForTicket{f})
+				}
+			}
+		}
+	}
+	if len(out) > 0 {
+		return out, nil
 	}
 	// single finding-like object
 	if stringField(obj, "title", "name") != "" && stringField(obj, "severity") != "" {
@@ -342,6 +408,18 @@ func mapToFindings(arr []any, defaultTarget string) []FindingForTicket {
 		}
 		if f.Title == "" && f.Description != "" {
 			f.Title = truncate(f.Description, 80)
+		}
+		// Some report shapes embed severity in title like "[HIGH] ...".
+		if strings.TrimSpace(f.Severity) == "" {
+			up := strings.ToUpper(strings.TrimSpace(f.Title))
+			for _, sev := range []string{"CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"} {
+				prefix := "[" + sev + "]"
+				if strings.HasPrefix(up, prefix) {
+					f.Severity = strings.ToLower(sev)
+					f.Title = strings.TrimSpace(strings.TrimSpace(f.Title)[len(prefix):])
+					break
+				}
+			}
 		}
 		out = append(out, f)
 	}
