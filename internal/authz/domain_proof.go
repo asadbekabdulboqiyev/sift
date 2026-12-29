@@ -64,7 +64,10 @@ func checkWellKnown(ctx context.Context, rawTarget, host, token string) error {
 	client := &http.Client{
 		Timeout: 5 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			return http.ErrUseLastResponse
+			if len(via) >= 3 {
+				return http.ErrUseLastResponse
+			}
+			return nil
 		},
 	}
 	urls := []string{}
@@ -146,7 +149,8 @@ func DomainProofInstructions(host, token string) string {
 			"   Content (exact): %s\n"+
 			"2) DNS TXT record: %s%s\n"+
 			"   Value (exact): %s\n"+
+			"After adding proof, verify with: Sift authorize check-domain --url https://%s\n"+
 			"Loopback/private RFC1918 targets and --passive scans are free and do not require proof.",
-		host, host, DomainProofPath, token, DomainProofDNSPrefix, host, token,
+		host, host, DomainProofPath, token, DomainProofDNSPrefix, host, token, host,
 	)
 }

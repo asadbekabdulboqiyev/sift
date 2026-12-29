@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -200,6 +202,8 @@ func cmdAuthorize() {
 		authorizeRemove(args[1:])
 	case "verify":
 		authorizeVerify(args[1:])
+	case "check-domain", "check_domain":
+		authorizeCheckDomain(args[1:])
 	case "help", "--help", "-h":
 		authorizeUsage()
 	default:
@@ -220,6 +224,7 @@ They are stored in `+defaultPolicyPath()+`.
   list    [--policy PATH]
   remove  --pattern <pattern> [--policy PATH]
   verify  [--policy PATH]
+  check-domain --url <https://host>   check self-serve domain ownership proof
 
 A pentest (and --authorized <ticket>) needs an entry that names the target:
 a host or an IP. "*.domain" and CIDR entries scope load tests and scans; they
@@ -373,6 +378,37 @@ func authorizeVerify(args []string) {
 		fatal(err)
 	}
 	fmt.Printf("policy %s is valid: mode=%s, %d rule(s)\n", *policyPath, modeName(pol.Mode), len(pol.Rules))
+}
+
+func authorizeCheckDomain(args []string) {
+	fs := flag.NewFlagSet("authorize check-domain", flag.ContinueOnError)
+	targetURL := fs.String("url", "", "target URL to check (e.g. https://example.com)")
+	fs.SetOutput(io.Discard)
+	if err := fs.Parse(args); err != nil {
+		if err == flag.ErrHelp {
+			authorizeUsage()
+			return
+		}
+		fatal(err)
+	}
+	if strings.TrimSpace(*targetURL) == "" {
+		fatal(fmt.Errorf("--url is required"))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	err := authz.VerifyDomainOwnershipProof(ctx, *targetURL)
+	u, _ := url.Parse(strings.TrimSpace(*targetURL))
+	host := ""
+	if u != nil {
+		host = u.Hostname()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		exitProcess(1)
+	}
+	fmt.Printf("domain proof OK for %s\n", host)
+	fmt.Printf("  token: %s\n", authz.DomainProofToken(host))
+	fmt.Printf("  checked: https://%s%s and DNS TXT %s%s\n", host, authz.DomainProofPath, authz.DomainProofDNSPrefix, host)
 }
 
 // ── CLI: audit ──────────────────────────────────────────────────────────────
