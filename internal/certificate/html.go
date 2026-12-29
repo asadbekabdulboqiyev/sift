@@ -268,12 +268,21 @@ func RenderHTMLMeta(a Assessment, m DocumentMeta) string {
 	}
 
 	var comps strings.Builder
+	notAssessed := 0
 	for _, ctl := range a.Compliance {
+		st := strings.ToUpper(strings.TrimSpace(ctl.Status))
+		if st == "NOT_TESTED" || st == "NOT TESTED" {
+			notAssessed++
+			continue
+		}
 		_, _ = fmt.Fprintf(&comps,
 			"      <tr><td>%s</td><td class=\"mono dim\">%s</td><td>%s</td><td class=\"status s-%s\">%s</td></tr>\n",
 			html.EscapeString(ctl.Framework), html.EscapeString(ctl.ID), html.EscapeString(ctl.Title),
-			statusClass(ctl.Status), html.EscapeString(strings.ToUpper(strings.TrimSpace(ctl.Status))),
+			statusClass(ctl.Status), html.EscapeString(st),
 		)
+	}
+	if notAssessed > 0 {
+		_, _ = fmt.Fprintf(&comps, "      <tr><td colspan=\"4\" class=\"dim\">%d additional controls were not assessed in this black-box scan scope (shown as out-of-scope, not pass/fail).</td></tr>\n", notAssessed)
 	}
 	if comps.Len() == 0 {
 		comps.WriteString("      <tr><td colspan=\"4\" class=\"dim\">No compliance controls were mapped.</td></tr>\n")

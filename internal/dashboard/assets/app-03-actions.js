@@ -57,6 +57,12 @@ function startRun() {
   }
   setUrlError('');
 
+  var accepted = window.confirm("Authorization & Responsibility Agreement\n\nBy continuing, you confirm you have explicit permission to test this target.\nYou take full responsibility for how you use this tool and for any impact caused by your actions.\n\nContinue? (OK = Yes, Cancel = No)");
+  if (!accepted) {
+    toast('Cancelled: authorization/responsibility not confirmed.', 'info');
+    return;
+  }
+
   var cfg = collectConfig();
   S.starting = true;
   updateStartButton();

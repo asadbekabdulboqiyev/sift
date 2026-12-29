@@ -67,6 +67,9 @@ type PDF struct {
 	// bound to the rendered text. See pdf_evidence.go.
 	seal []byte
 
+	// raw, when set, is returned as-is by Bytes() (used for HTML-to-PDF output).
+	raw []byte
+
 	// styled mode bypasses the simple line layout and uses raw drawing commands.
 	styled      bool
 	styledPages [][]string // commands per page
