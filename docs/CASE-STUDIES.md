@@ -90,6 +90,13 @@ sift scan --target http://127.0.0.1:18080/
 
 **Expected:** scanner reports missing security header(s) (for example `Strict-Transport-Security`) and gives remediation guidance. This is a controlled true-positive check.
 
+## Case Study 8 — Authorized passive scan (real user-owned project)
+
+- Target: `https://zebo-market.pages.dev` (user-owned)
+- Passive scan only (no intrusive probes, no load test)
+- Result: Risk 45/100, missing security headers/CSP/XFO/Permissions-Policy, permissive CORS noted
+- Full report: [CASE-STUDY-ZEBO-MARKET.md](CASE-STUDY-ZEBO-MARKET.md)
+
 ## Case Study 7 — Local high-throughput benchmark (controlled)
 
 **Goal:** validate Sift can generate high local load on a fast loopback target.
