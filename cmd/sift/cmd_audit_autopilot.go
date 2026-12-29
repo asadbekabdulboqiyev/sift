@@ -67,8 +67,8 @@ func cmdAuditAutopilot(args []string) {
 	fs := flag.NewFlagSet("audit", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var o auditAutopilotOptions
-	fs.StringVar(&o.authorized, "authorized", "", "authorization ticket id")
-	fs.StringVar(&o.ticket, "ticket", "", "deprecated (ignored): self-serve domain proof is used for public active targets")
+	fs.StringVar(&o.authorized, "authorized", "", "authorization id")
+	fs.StringVar(&o.ticket, "ticket", "", "deprecated (ignored)")
 	fs.StringVar(&o.outDir, "out-dir", "./audit-out", "output directory")
 	fs.DurationVar(&o.timeout, "timeout", 90*time.Second, "overall timeout")
 	fs.BoolVar(&o.jsonOut, "json", false, "machine-readable summary")
@@ -170,7 +170,7 @@ func auditAutopilotUsage() {
 
 Runs a safe, read-only audit autopilot and emits a ss-cert/v6 certificate bundle.
 
-  --authorized <ticket>  authorization ticket id (required for non-loopback targets)
+  --authorized <ticket>  authorization id (required for non-loopback targets)
   --out-dir <dir>        output directory (default ./audit-out)
   --timeout <duration>   overall timeout (default 90s)
   --compliance-profile <id>[,<id>...]  attach one or more regulatory matrices

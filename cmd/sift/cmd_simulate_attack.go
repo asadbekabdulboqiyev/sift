@@ -77,7 +77,7 @@ func cmdSimulateAttack() {
 	)
 	fs.StringVar(&target, "target", "", "target URL (required)")
 	fs.StringVar(&persona, "persona", string(adversary.PersonaExternalAPT), "attacker persona: external-apt | banking-insider")
-	fs.StringVar(&authorized, "authorized", "", "authorization ticket id granted by an approver (required)")
+	fs.StringVar(&authorized, "authorized", "", "authorization id granted by an approver (required)")
 	fs.StringVar(&authA, "auth-a", "", "Authorization header value for user A")
 	fs.StringVar(&authB, "auth-b", "", "Authorization header value for user B")
 	fs.StringVar(&allowHosts, "allow-host", "", "comma-separated host allowlist the target must belong to")

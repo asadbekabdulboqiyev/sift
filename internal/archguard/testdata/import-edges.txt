@@ -66,7 +66,6 @@ github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/s
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/subcmd/workercmd
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/support
-github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/ticketing
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/translog
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/transparency
 github.com/asadbekabdulboqiyev/sift/cmd/sift -> github.com/asadbekabdulboqiyev/sift/internal/twin
@@ -159,7 +158,6 @@ github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdu
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/shield
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/support
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/tenant
-github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/ticketing
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/translog
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/transparency
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/twin
@@ -307,7 +305,6 @@ github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbe
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/sarifexport
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/scanner
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/shared
-github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/ticketing
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/version
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/workercmd -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/workercmd -> github.com/asadbekabdulboqiyev/sift/internal/cliux

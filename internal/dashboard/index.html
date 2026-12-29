@@ -149,8 +149,6 @@
         <button type="button" class="btn btn-start bank-launch-btn" id="bankLaunchBtn">Start Assessment</button>
       </div>
       <div class="bank-launch-meta">
-        <label class="bank-ticket" for="bankTicket">Legacy ticket (optional)
-          <input id="bankTicket" class="form-input" type="text" placeholder="optional (legacy ticket)" autocomplete="off">
         </label>
         <span id="bankLaunchNote" class="bank-launch-note">Every request passes the authorization gate and the dial guard.</span>
       </div>
@@ -913,7 +911,7 @@
 
     <div class="tool-guide" aria-label="Which tool when">
       <div class="tool-guide-card"><strong>360° Audit</strong><span>Overview — the full picture</span><p>Security checks + load/breaking point + sealed, verifiable report in one run. <em>Strongest for: a complete pre-launch verdict.</em></p></div>
-      <div class="tool-guide-card"><strong>Pentest</strong><span>Deep offensive scan (ticket required)</span><p>OWASP Top 10 plus intrusive families (SQLi, SSRF, traversal, write methods) with a live War Room. <em>Strongest for: an authorized deep assessment.</em></p></div>
+      <div class="tool-guide-card"><strong>Pentest</strong><span>Deep offensive scan (authorized testing only)</span><p>OWASP Top 10 plus intrusive families (SQLi, SSRF, traversal, write methods) with a live War Room. <em>Strongest for: an authorized deep assessment.</em></p></div>
       <div class="tool-guide-card"><strong>OWASP</strong><span>Standard Top-10 baseline</span><p>Fast passive-first category check that reports NOT TESTED instead of pretending PASS. <em>Strongest for: quick routine screening.</em></p></div>
     </div>
 
@@ -1030,11 +1028,6 @@
       <div class="field pentest-field pentest-field--paths">
         <label class="field-label" for="pentestPaths">Extra paths (optional, comma separated)</label>
         <input id="pentestPaths" type="text" placeholder="/, /login" spellcheck="false">
-      </div>
-      <div class="field pentest-field pentest-field--ticket">
-        <label class="field-label" for="pentestTicket">Legacy ticket (optional, rarely needed)</label>
-        <input id="pentestTicket" type="text" placeholder="(optional) legacy ticket" spellcheck="false" autocomplete="off">
-        <p class="field-hint">External public targets use self-serve domain ownership proof (<code>/.well-known/sift-verify.txt</code> or DNS TXT <code>_sift-verify.&lt;host&gt;</code>). Local/private targets are free.</p>
       </div>
       <div class="pentest-checks scan-opts" role="group" aria-label="Pentest options">
         <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58 active" id="pentestPassive" aria-pressed="true" data-tip="Passive checks (read-only)">Passive</button>
@@ -1430,7 +1423,6 @@
       that covers these findings only.
     </p>
     <ol class="tmpl-howto">
-      <li>Enter the target URL (and a ticket when the policy requires one).</li>
       <li>Load a template: pick an example, or <em>Load YAML file…</em> with any file from the nuclei-templates corpus. Writing YAML by hand is optional.</li>
       <li>Run it, then issue a findings-only certificate if the result matters.</li>
     </ol>
@@ -1441,7 +1433,6 @@
         <input id="tmplTarget" type="text" placeholder="https://example.com" spellcheck="false" required>
       </div>
       <div class="field fuzz-field">
-        <label class="field-label" for="tmplAuthorized">Legacy ticket (optional)</label>
         <input id="tmplAuthorized" type="text" placeholder="TICKET-1" spellcheck="false">
       </div>
       <div class="field fuzz-field tmpl-source">
@@ -1475,7 +1466,7 @@ requests:
         words: ["content-security-policy"]
         part: header
         negative: true</textarea>
-        <p class="form-help">Where to get templates: <code>github.com/projectdiscovery/nuclei-templates</code> or Sift's bundled <code>templates/</code> directory. The YAML is sent as-is; the target and ticket go through the same authorization gate as pentest.</p>
+        <p class="form-help">Where to get templates: <code>github.com/projectdiscovery/nuclei-templates</code> or Sift's bundled <code>templates/</code> directory. The YAML is sent as-is; the target goes through the same authorization gate as pentest.</p>
       </div>
       <button class="btn btn-primary fuzz-run" id="btnTmplRun" type="submit">
         <span class="btn-label">Run template</span>
@@ -2093,72 +2084,6 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
   </div>
 </div>
 
-<section class="card tickets-card" id="ticketsCard" style="margin:16px;">
-  <div class="card-header">
-    <div>
-      <p class="card-eyebrow">Workflow</p>
-      <h2 class="card-title">Issue Tickets</h2>
-      <p class="card-sub">Local zero-CGO tickets from Sift findings (dedupe by fingerprint).</p>
-    </div>
-    <div class="row" style="gap:8px;display:flex;">
-      <button class="btn btn-ghost btn-sm" id="btnTicketsRefresh" type="button">Refresh</button>
-    </div>
-  </div>
-  <div class="card-body" style="display:grid;gap:10px;">
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
-      <label style="display:flex;flex-direction:column;gap:4px;min-width:220px;flex:1;">
-        <span>Report JSON path (server-local, optional)</span>
-        <input id="ticketReportPath" class="input" placeholder="reports/scan.json" />
-      </label>
-      <label style="display:flex;flex-direction:column;gap:4px;">
-        <span>Min severity</span>
-        <select id="ticketMinSeverity" class="input">
-          <option value="low">low</option><option value="medium">medium</option><option value="high" selected>high</option><option value="critical">critical</option><option value="info">info</option>
-        </select>
-      </label>
-      <label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="ticketDryRun" /> Dry run</label>
-      <button class="btn btn-primary btn-sm" id="btnTicketCreate" type="button">Create tickets</button>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-      <button class="btn btn-ghost btn-sm" id="btnTicketLoadPentest" type="button">1-click: create from latest pentest</button>
-      <button class="btn btn-ghost btn-sm" id="btnTicketLoadAudit360" type="button">1-click: create from latest Audit 360</button>
-      <button class="btn btn-ghost btn-sm" id="btnTicketLoadOwasp" type="button">Load latest OWASP JSON</button>
-      <span class="muted" style="font-size:12px;">Loads latest scan report and creates tickets (or load JSON manually).</span>
-    </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;">
-      <label style="display:flex;flex-direction:column;gap:4px;min-width:260px;flex:1;">
-        <span>Or paste/upload report JSON</span>
-        <textarea id="ticketReportJson" class="input" rows="4" placeholder='{"findings":[...]}' style="font-family:monospace;font-size:12px;"></textarea>
-      </label>
-      <label style="display:flex;flex-direction:column;gap:4px;">
-        <span>Upload JSON file</span>
-        <input id="ticketReportFile" type="file" accept=".json,application/json" class="input" />
-      </label>
-    </div>
-    <div id="ticketCreateResult" class="muted" style="font-size:12px;"></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
-      <label style="display:flex;flex-direction:column;gap:4px;min-width:180px;flex:1;">
-        <span>Search</span>
-        <input id="ticketSearch" class="input" placeholder="id, title, target..." />
-      </label>
-      <label style="display:flex;flex-direction:column;gap:4px;">
-        <span>Status filter</span>
-        <select id="ticketFilterStatus" class="input"><option value="">all</option><option>open</option><option>triaged</option><option>in_progress</option><option>resolved</option><option>closed</option><option>wontfix</option></select>
-      </label>
-      <label style="display:flex;flex-direction:column;gap:4px;">
-        <span>Severity filter</span>
-        <select id="ticketFilterSeverity" class="input"><option value="">all</option><option>critical</option><option>high</option><option>medium</option><option>low</option><option>info</option></select>
-      </label>
-    </div>
-    <div style="overflow:auto;">
-      <table class="table" style="width:100%;font-size:12px;">
-        <thead><tr><th>ID</th><th>Status</th><th>Severity</th><th>Seen</th><th>Target</th><th>Title</th><th>Action</th></tr></thead>
-        <tbody id="ticketsTableBody"><tr><td colspan="7" class="muted">No tickets loaded.</td></tr></tbody>
-      </table>
-    </div>
-    <div id="ticketDetail" class="muted" style="display:none;border:1px solid var(--line,#333);border-radius:8px;padding:10px;font-size:12px;white-space:pre-wrap;"></div>
-  </div>
-</section>
 
 <!-- Access-locked overlay. Shown when the control API rejects the WebSocket
      handshake or any control call with 401/403 (operator has set

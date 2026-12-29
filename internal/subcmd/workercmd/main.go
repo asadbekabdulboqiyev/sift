@@ -67,7 +67,7 @@ func bindFlags(fs *flag.FlagSet) {
 	tlsRequire = fs.Bool("tls-require", false, "require TLS for outgoing fleet dials (fails if no CA or skip-verify)")
 	httpAddr = fs.String("http-addr", "0.0.0.0:9091", "HTTP health/metrics listen address (/healthz /readyz /metrics); empty disables")
 	attestKey = fs.String("attest-key", "", "Ed25519 keypair PEM (from `Sift keygen`); signs telemetry so an attested master accepts it")
-	authzTicketW = fs.String("authorized", "", "authorization ticket id granted by an approver (required for non-public targets)")
+	authzTicketW = fs.String("authorized", "", "authorization id (optional)")
 	allowPrivW = fs.Bool("allow-private", false, "allow RFC1918/private (and loopback) targets without an explicit authorization entry")
 	policyPathW = fs.String("policy", "", "authorization policy file (default: Sift home policy)")
 }

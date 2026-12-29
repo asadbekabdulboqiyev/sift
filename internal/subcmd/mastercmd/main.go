@@ -107,7 +107,7 @@ func bindFlags(fs *flag.FlagSet) {
 	httpAddr = fs.String("http-addr", "0.0.0.0:9090", "HTTP health/metrics listen address (/healthz /readyz /metrics); empty disables")
 	requireAtt = fs.Bool("require-attestation", false, "Discard worker telemetry that is not signed by the pinned key of its worker id (fail closed)")
 	allowPartial = fs.Bool("allow-partial", false, "Exit 0 even when some workers failed or no final report was produced (partial results are expected and reviewed by hand)")
-	authzTicket = fs.String("authorized", "", "authorization ticket id granted by an approver (required for non-public targets)")
+	authzTicket = fs.String("authorized", "", "authorization id (optional)")
 	allowPrivM = fs.Bool("allow-private", false, "allow RFC1918/private (and loopback) targets without an explicit authorization entry")
 	policyPathM = fs.String("policy", "", "authorization policy file (default: Sift home policy)")
 	authorizedK = fs.String("authorized-keys", "", "Comma-separated worker_id=hex Ed25519 public keys to pin (implies -require-attestation)")

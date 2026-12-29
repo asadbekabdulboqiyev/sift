@@ -132,7 +132,7 @@ type Bindings struct {
 // b is skipped, so a caller may bind only the flags it actually exposes.
 func BindFlags(fs *flag.FlagSet, b Bindings) {
 	if b.Authorized != nil {
-		fs.StringVar(b.Authorized, "authorized", "", "authorization ticket id granted by an approver (required for pentest)")
+		fs.StringVar(b.Authorized, "authorized", "", "authorization id (optional)")
 	}
 	if b.AllowPrivate != nil {
 		fs.BoolVar(b.AllowPrivate, "allow-private", false, "allow RFC1918/private targets without an explicit authorization entry")

@@ -44,7 +44,7 @@ Most teams stitch together a load tool, an API scanner, and a reporting script. 
 **Not a replacement for:** deep browser-driven DAST/manual pentest (Burp/ZAP) or large distributed load platforms (k6 Cloud/Gatling enterprise workflows).
 
 ### Open-core, honest scope
-- **Sift (this repo):** local-first CLI/dashboard for load checks, lightweight security checks, signed evidence, diff, and issue-ticket workflow.
+- **Sift (this repo):** local-first CLI/dashboard for load checks, lightweight security checks, signed evidence, and diff.
 - **Out of scope here:** heavy autonomous pentest, AI triage/remediation, multi-tenant cloud/SaaS, enterprise SSO/RBAC orchestration. (Advanced capabilities belong in separate commercial products.)
 
 ## Install
@@ -146,28 +146,11 @@ sift init
 sift run -c sift.yaml
 ```
 
-### 3) Turn findings into local issue tickets (zero-CGO)
-
-```bash
-# Create tickets from a scan report (dedupe by fingerprint)
-sift ticket create --from-report scan.json --min-severity high
-
-# Dry-run / isolated store (CI-friendly)
-sift ticket create --from-report scan.json --dry-run --store .sift/tickets.json
-
-# List / update status
-sift ticket list
-sift ticket status SFT-2026-000001 --set in_progress
-```
-
-### 4) Security scan + CI output
+### 3) Security scan + CI output
 
 ```bash
 # Local/authorized target scan with SARIF for GitHub Security tab
 sift scan -target http://127.0.0.1:8080 --all --format sarif --sarif-out sift-scan.sarif
-
-# Scan + auto-create local issue tickets (one command)
-sift scan -target http://127.0.0.1:8080 --passive --output-json scan.json --create-tickets --min-severity high
 
 # Compare two certs (fail CI on regression)
 sift diff old-cert.json new-cert.json --fail-on-regression
@@ -220,27 +203,6 @@ In dashboard you can run scans, view reports, and manage Issue Tickets:
 - 1-click create from latest pentest/audit360 report (when available)
 - Filter/search tickets, update status, open ticket detail (audit trail)
 
-### 5) Issue tickets (CLI, local zero-CGO)
-```bash
-# Create tickets from report
-sift ticket create --from-report scan.json --min-severity high
-
-# Dry-run (no write)
-sift ticket create --from-report scan.json --min-severity high --dry-run
-
-# Isolated store (CI/local sandbox)
-sift ticket create --from-report scan.json --store .sift/tickets.json
-
-# List / show / update status
-sift ticket list
-sift ticket show SFT-2026-000001
-sift ticket status SFT-2026-000001 --set in_progress
-```
-
-Ticketing notes:
-- Dedup by fingerprint (same finding => `seen_count` increases, no duplicate ticket)
-- Sensitive values (Authorization/Cookie/token/secret) are redacted in stored evidence
-- Statuses: `open|triaged|in_progress|resolved|closed|wontfix`
 
 ### 6) Diff / CI regression gate
 ```bash

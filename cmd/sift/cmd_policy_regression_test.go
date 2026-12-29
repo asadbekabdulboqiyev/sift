@@ -16,10 +16,3 @@ func TestAdminCommandRemovedExitError(t *testing.T) {
 	}
 }
 
-func TestTicketInspectRequiresTicket(t *testing.T) {
-	t.Setenv("SIFT_TICKET", "")
-	res := runCLIInProcess(t, "ticket", "inspect")
-	if res.code == 0 {
-		t.Fatalf("expected exit error, got 0")
-	}
-}

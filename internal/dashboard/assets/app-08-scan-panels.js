@@ -407,7 +407,6 @@ function tmplRun(ev) {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       target: target,
-      authorized: document.getElementById('tmplAuthorized').value.trim(),
       template: yaml
     })
   }).then(function(r) {

@@ -77,7 +77,7 @@ func addAuthzFlags(fs *flag.FlagSet, g *gateOptions) {
 		AuditPath:    &g.auditPath,
 		Webhook:      &g.webhook,
 	})
-	fs.StringVar(&g.ticket, "ticket", "", "deprecated (ignored): self-serve domain proof is used for public active targets")
+	fs.StringVar(&g.ticket, "ticket", "", "deprecated (ignored)")
 }
 
 // configHome returns the directory holding Sift's local state.
@@ -445,7 +445,7 @@ func auditUsage() {
        Sift audit <show|verify> [flags]
 
   <target-url>                      run a safe read-only audit autopilot and emit a ss-cert/v6 bundle
-    --authorized <ticket>           authorization ticket id (required for non-loopback targets)
+    --authorized <ticket>           authorization id (required for non-loopback targets)
     --out-dir ./audit-out           output directory
     --timeout 90s                   overall timeout
     --pqc                          also seal an ss-cert/v7-pqc proof of the certificate

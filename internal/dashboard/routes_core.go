@@ -36,10 +36,6 @@ func coreRoutes() []appRoute {
 		{path: "/api/fleet/status", handler: (*Server).handleFleetStatus},
 		{path: "/api/fleet/audit", handler: (*Server).handleFleetAudit},
 		{path: "/api/remediate", handler: (*Server).handleRemediate},
-		{path: "/api/tickets", handler: (*Server).handleTicketsList},
-		{path: "/api/tickets/show", handler: (*Server).handleTicketsShow},
-		{path: "/api/tickets/create", handler: (*Server).handleTicketsCreate},
-		{path: "/api/tickets/status", handler: (*Server).handleTicketsStatus},
 
 		{path: "/api/support/diagnose", handler: (*Server).handleSupportDiagnose},
 		{path: "/api/support/bundle", handler: (*Server).handleSupportBundle},

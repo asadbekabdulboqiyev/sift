@@ -169,7 +169,7 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.StringVar(&o.ebpfObject, "ebpf-object", "", "prebuilt X-Ray BPF object for attributed kernel events (built on Linux by scripts/build-ebpf.sh; needs -tags ebpf and CAP_BPF); falls back to /proc when absent")
 	fs.BoolVar(&o.yes, "yes", false, "Confirm you have explicit authorization to test the target (non-interactive)")
 	fs.BoolVar(&o.acceptTerms, "accept-terms", false, "Alias for --yes")
-	fs.StringVar(&o.authzOpts.authorized, "authorized", "", "authorization ticket id recorded by an approver")
+	fs.StringVar(&o.authzOpts.authorized, "authorized", "", "authorization id (optional)")
 	fs.BoolVar(&o.authzOpts.allowPrivate, "allow-private", false, "allow private/link-local targets explicitly")
 	fs.StringVar(&o.authzOpts.policyPath, "policy", "", "authorization policy file (default ~/.Sift/authz.json)")
 	fs.StringVar(&o.authzOpts.auditPath, "audit-log", "", "audit log file (default ~/.Sift/audit.jsonl)")

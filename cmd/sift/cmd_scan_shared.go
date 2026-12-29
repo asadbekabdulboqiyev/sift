@@ -70,7 +70,7 @@ type scanFlags struct {
 // plus the result-output flags (--json, --output-json).
 func addScanGateFlags(fs *flag.FlagSet, sf *scanFlags) {
 	fs.StringVar(&sf.gate.authorized, "authorized", "",
-		"authorization ticket id recorded by an approver")
+		"authorization id (optional)")
 	fs.BoolVar(&sf.gate.allowPrivate, "allow-private", false,
 		"allow RFC1918/link-local targets without an explicit authorization entry")
 	fs.StringVar(&sf.gate.policyPath, "policy", "",
