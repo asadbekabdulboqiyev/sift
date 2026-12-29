@@ -63,7 +63,7 @@ type RunConfig struct {
 	// lab targets, the common HTTP/3 case).
 	InsecureSkipVerify bool   `json:"insecure_skip_verify,omitempty"`
 	Authorized         string `json:"authorized,omitempty"`
-	Ticket             string `json:"ticket,omitempty"`
+	Ticket             string `json:"auth,omitempty"`
 	RPS                int    `json:"rps,omitempty"`
 }
 

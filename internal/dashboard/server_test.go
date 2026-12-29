@@ -309,7 +309,7 @@ func TestServeHTTP_StartRunPOST(t *testing.T) {
 		}
 	})
 
-	// Localhost is always free under ticket gate.
+	// Localhost is always free.
 	body := `{"target_url":"http://127.0.0.1:8080","users":25,"duration_seconds":60}`
 	req := httptest.NewRequest("POST", "/api/run/start", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -1441,7 +1441,7 @@ func TestServeHTTP_UnknownAPIPathIsJSON404(t *testing.T) {
 func TestRunStartStopWithoutHandlerAreHonest(t *testing.T) {
 	s := NewServer()
 
-	// Localhost is always free under ticket gate.
+	// Localhost is always free.
 	req := httptest.NewRequest("POST", "/api/run/start", strings.NewReader(`{"target_url":"http://127.0.0.1:8080"}`))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()

@@ -33,8 +33,8 @@ type GraphQLScanResult struct {
 	Duration      float64  `json:"duration_seconds"`
 }
 
-func graphqlGate(target, ticket string) (owaspGateOutcome, error) {
-	return owaspGate(authz.OpScan, target, ticket)
+func graphqlGate(target, auth string) (owaspGateOutcome, error) {
+	return owaspGate(authz.OpScan, target, auth)
 }
 
 func graphqlAudit(e authz.Entry) error { return owaspAudit(e) }

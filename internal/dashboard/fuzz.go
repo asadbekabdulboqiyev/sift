@@ -92,8 +92,8 @@ func fuzzValidateFlags(req *FuzzScanRequest) (rps float64, budget int64, timeout
 	return rps, budget, time.Duration(secs) * time.Second, nil
 }
 
-func fuzzGate(target, ticket string) (owaspGateOutcome, error) {
-	return owaspGate(authz.OpScan, target, ticket)
+func fuzzGate(target, auth string) (owaspGateOutcome, error) {
+	return owaspGate(authz.OpScan, target, auth)
 }
 
 func fuzzAudit(e authz.Entry) error { return owaspAudit(e) }

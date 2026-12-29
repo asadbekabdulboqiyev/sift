@@ -49,8 +49,8 @@ type SSLScanResult struct {
 	Notes     []string        `json:"notes,omitempty"`
 }
 
-func sslscanGate(target, ticket string) (owaspGateOutcome, error) {
-	return owaspGate(authz.OpScan, target, ticket)
+func sslscanGate(target, auth string) (owaspGateOutcome, error) {
+	return owaspGate(authz.OpScan, target, auth)
 }
 
 func sslscanAudit(e authz.Entry) error { return owaspAudit(e) }

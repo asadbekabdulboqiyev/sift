@@ -34,8 +34,8 @@ type PortScanResult struct {
 	Notes    []string            `json:"notes,omitempty"`
 }
 
-func portscanGate(target, ticket string) (owaspGateOutcome, error) {
-	return owaspGate(authz.OpScan, target, ticket)
+func portscanGate(target, auth string) (owaspGateOutcome, error) {
+	return owaspGate(authz.OpScan, target, auth)
 }
 
 func portscanAudit(e authz.Entry) error { return owaspAudit(e) }

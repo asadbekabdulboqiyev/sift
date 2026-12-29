@@ -16,7 +16,7 @@ import (
 // supplied YAML detection template (pasted in the request body, never a
 // server filesystem path) through the same authorization gate as the
 // pentest surface. Templates can send arbitrary methods/bodies, so this
-// is an offensive operation: OpPentest ticket required, decision
+// is an offensive operation: OpPentest auth required, decision
 // audit-logged, every request through the dial-controlled guard.
 
 const templatesMaxRequestBody = 32 << 10

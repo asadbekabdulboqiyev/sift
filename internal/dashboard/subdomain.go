@@ -31,8 +31,8 @@ type SubdomainScanResult struct {
 	Notes      []string            `json:"notes,omitempty"`
 }
 
-func subdomainGate(target, ticket string) (owaspGateOutcome, error) {
-	return owaspGate(authz.OpScan, target, ticket)
+func subdomainGate(target, auth string) (owaspGateOutcome, error) {
+	return owaspGate(authz.OpScan, target, auth)
 }
 
 func subdomainAudit(e authz.Entry) error { return owaspAudit(e) }

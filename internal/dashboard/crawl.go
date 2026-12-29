@@ -19,7 +19,7 @@ import (
 // the tool's own rules:
 //
 //   - Crawl is an information-gathering operation (OpScan): it needs no
-//     explicit ticket unless the operator attaches one, but the gate still
+//     explicit auth unless the operator attaches one, but the gate still
 //     refuses anything off the scope allowlist (default: the named host).
 //   - Offsite links are never followed (AllowOffsite=false by default) and
 //     redirect hops stay on the original origin (dashboardCrawlRedirectGuard).
@@ -153,10 +153,10 @@ func crawlValidateFlags(req *CrawlScanRequest) (rps float64, budget int64, timeo
 }
 
 // crawlGate runs the authorization decision: crawl is OpScan (information
-// gathering), not offensive, so a named ticket is not required but the gate
+// gathering), not offensive, so a named auth is not required but the gate
 // still enforces scope.
-func crawlGate(target, ticket string) (owaspGateOutcome, error) {
-	return owaspGate(authz.OpScan, target, ticket)
+func crawlGate(target, auth string) (owaspGateOutcome, error) {
+	return owaspGate(authz.OpScan, target, auth)
 }
 
 // crawlAudit appends the decision to the dashboard's audit log.

@@ -83,4 +83,4 @@ func TestAudit360StartRecordsTheDecision(t *testing.T) {
 }
 
 // TestAudit360GateAllowsTheDemoFlow pins what the gate must not break: the
-// demo store is loopback, and a public target needs no ticket for an OpScan.
+// demo store is loopback; public target is handled by gate.

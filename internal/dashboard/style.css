@@ -4694,8 +4694,6 @@ html[data-theme="light"] .theme-seg-light { background: var(--bg-raised); color:
 .bank-profile:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
 .bank-launch-btn { flex: none; height: 42px; border-radius: 6px; text-transform: none; white-space: nowrap; }
 .bank-launch-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.bank-ticket { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; color: var(--text-secondary); }
-.bank-ticket .form-input { width: 180px; height: 30px; }
 .bank-launch-note { font-size: 11px; color: var(--text-secondary); }
 
 /* Audit stream + certificate controls. */

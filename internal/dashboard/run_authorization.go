@@ -64,7 +64,7 @@ func authorizeRunTargetWithUsers(target, source, actor string, users, rps, durat
 	}, nil
 }
 
-// runTargetFromArgs extracts the authoritative target and ticket from a run
+// runTargetFromArgs extracts the authoritative target and auth from a run
 // command's config object. Both dashboard binaries build the engine target
 // from args["config"]["target_url"], so this is the only shape that may be
 // gated: accepting a different field would let a caller pass the gate with one

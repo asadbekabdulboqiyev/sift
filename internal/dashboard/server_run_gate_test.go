@@ -62,7 +62,7 @@ func TestStartRunRefusesUnsafeTargets(t *testing.T) {
 func TestStartRunAllowsOrdinaryTargets(t *testing.T) {
 	t.Setenv("SIFT_POLICY", filepath.Join(t.TempDir(), "no-policy.json"))
 	t.Setenv("SIFT_ALLOW", "")
-	// Localhost is always free per ticket-gate policy.
+	// Localhost is always free.
 	targets := []string{
 		"http://127.0.0.1:8080/",
 	}

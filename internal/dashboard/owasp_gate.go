@@ -27,7 +27,7 @@ type owaspGateOutcome struct {
 }
 
 // owaspGate runs the authorization decision the CLI runs before it scans.
-// Passive mode is always free (no ticket/domain proof). Localhost/private
+// Passive mode is always free (no auth/domain proof). Localhost/private
 // targets are always free. Public active targets require domain ownership proof.
 func gateHTTPError(err error) (int, string) {
 	if err == nil {
@@ -42,9 +42,9 @@ func gateHTTPError(err error) (int, string) {
 	return http.StatusInternalServerError, "authorization policy error"
 }
 
-func owaspGate(op authz.Operation, target, ticket string, passive ...bool) (owaspGateOutcome, error) {
+func owaspGate(op authz.Operation, target, auth string, passive ...bool) (owaspGateOutcome, error) {
 	isPassive := len(passive) > 0 && passive[0]
-	_ = ticket // deprecated: no ticket gating; domain proof / passive / local rules apply
+	_ = auth // deprecated: no auth gating; domain proof / passive / local rules apply
 	out, err := gate.Evaluate(op, []string{target}, gate.Config{Passive: isPassive})
 	if err != nil {
 		return owaspGateOutcome{}, err
@@ -60,7 +60,7 @@ func owaspGate(op authz.Operation, target, ticket string, passive ...bool) (owas
 }
 
 // scopeAuditSuffix records operator-widened scope in the audit trail. The
-// ticket gate authorizes the *target*; the Allow/AllowAll/Offsite flags
+// auth gate authorizes the *target*; the Allow/AllowAll/Offsite flags
 // then widen where probes may land beyond it. Without this suffix the
 // trail showed a single host while the scan could touch many — the
 // widening was invisible to anyone reviewing `Sift audit show`.

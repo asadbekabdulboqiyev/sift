@@ -29,7 +29,7 @@ type adversaryStatusResponse struct {
 	Report *adversary.Report    `json:"report"`
 }
 
-// adversaryTestEnv builds a server whose policy authorizes one ticket for
+// adversaryTestEnv builds a server whose policy authorizes one auth for
 // 127.0.0.1, plus a local target that serves the paths the engine probes.
 func adversaryTestEnv(t *testing.T) (*Server, *httptest.Server) {
 	t.Helper()

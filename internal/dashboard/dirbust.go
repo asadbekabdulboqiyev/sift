@@ -34,8 +34,8 @@ type DirBustScanResult struct {
 	Notes    []string           `json:"notes,omitempty"`
 }
 
-func dirbustGate(target, ticket string) (owaspGateOutcome, error) {
-	return owaspGate(authz.OpScan, target, ticket)
+func dirbustGate(target, auth string) (owaspGateOutcome, error) {
+	return owaspGate(authz.OpScan, target, auth)
 }
 
 func dirbustAudit(e authz.Entry) error { return owaspAudit(e) }

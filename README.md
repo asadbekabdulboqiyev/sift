@@ -199,9 +199,7 @@ sift serve
 Open `http://127.0.0.1:8888`.
 
 In dashboard you can run scans, view reports, and manage Issue Tickets:
-- Create tickets from report path OR paste/upload report JSON
 - 1-click create from latest pentest/audit360 report (when available)
-- Filter/search tickets, update status, open ticket detail (audit trail)
 
 
 ### 6) Diff / CI regression gate

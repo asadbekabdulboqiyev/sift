@@ -12,10 +12,10 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/certificate"
 )
 
-func templatesPost(t *testing.T, s *Server, target, ticket, tmplYAML string) *httptest.ResponseRecorder {
+func templatesPost(t *testing.T, s *Server, target, auth, tmplYAML string) *httptest.ResponseRecorder {
 	t.Helper()
 	body, _ := json.Marshal(map[string]string{
-		"target": target, "authorized": ticket, "template": tmplYAML,
+		"target": target, "authorized": auth, "template": tmplYAML,
 	})
 	req := httptest.NewRequest(http.MethodPost, "/api/templates/run", strings.NewReader(string(body)))
 	req.Header.Set("Content-Type", "application/json")

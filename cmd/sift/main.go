@@ -381,7 +381,6 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    doctor      Pre-flight bank deployment diagnostics (limits, keys, clock, services)
    support     Self-diagnostics and a secret-scrubbed support bundle
    id          Show stable machine fingerprint (for node-locked tickets)
-   ticket      Issue tickets from findings (local, zero-CGO) / legacy grant inspect
 
  Advanced/Experimental
    remediate   Map report findings to virtual patches and Go/Java/Node/Python fixes
@@ -600,7 +599,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
   # 1-click security assessment
   Sift pentest --target https://example.com --depth 2 --verbose
 
-  # Individual scanners (each is scope-gated; add --authorized <ticket> for pentest-grade ops)
+  # Individual scanners (scope-gated; external targets require operator confirmation)
   Sift fuzz    --target https://example.com --path /item/{id} --mutations 200
   Sift dirbust --target https://example.com
   Sift crawl   --target https://example.com --depth 3
