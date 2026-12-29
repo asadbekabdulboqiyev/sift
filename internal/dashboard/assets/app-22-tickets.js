@@ -178,11 +178,43 @@
     }
   }
 
+  async function createFromLatest(kind) {
+    var endpoint = '';
+    if (kind === 'pentest') endpoint = '/api/pentest/latest';
+    if (kind === 'audit360') endpoint = '/api/audit360/latest';
+    if (kind === 'owasp') endpoint = '/api/owasp/latest';
+    if (!endpoint) return;
+    var minSeverity = (byId('ticketMinSeverity') && byId('ticketMinSeverity').value) || 'high';
+    var dryRun = !!(byId('ticketDryRun') && byId('ticketDryRun').checked);
+    createBtn.disabled = true;
+    if (result) result.textContent = 'Loading latest ' + kind + ' report and creating tickets...';
+    try {
+      var data = await api(endpoint, { method: 'GET', headers: {} });
+      var report = data;
+      if (data && data.report) report = data.report;
+      if (reportJson) reportJson.value = JSON.stringify(report, null, 2);
+      var payload = { min_severity: minSeverity, dry_run: dryRun, report: report };
+      var out = await api('/api/tickets/create', { method: 'POST', body: JSON.stringify(payload) });
+      var created = (out.created || []).length;
+      var dup = (out.duplicates || []).length;
+      var dry = (out.dry_run || []).length;
+      var skipped = out.skipped || 0;
+      if (result) result.textContent = dryRun
+        ? ('Dry run (' + kind + '): ' + dry + ' would be created (skipped ' + skipped + ')')
+        : ('Created from latest ' + kind + ': ' + created + ', duplicates/seen-again ' + dup + ', skipped ' + skipped);
+      await loadTickets();
+    } catch (e) {
+      if (result) result.textContent = 'No latest ' + kind + ' report available (' + e.message + '). Run scan first or paste JSON.';
+    } finally {
+      createBtn.disabled = false;
+    }
+  }
+
   var btnPentest = byId('btnTicketLoadPentest');
   var btnAudit360 = byId('btnTicketLoadAudit360');
   var btnOwasp = byId('btnTicketLoadOwasp');
-  if (btnPentest) btnPentest.addEventListener('click', function () { loadLatestReport('pentest'); });
-  if (btnAudit360) btnAudit360.addEventListener('click', function () { loadLatestReport('audit360'); });
+  if (btnPentest) btnPentest.addEventListener('click', function () { createFromLatest('pentest'); });
+  if (btnAudit360) btnAudit360.addEventListener('click', function () { createFromLatest('audit360'); });
   if (btnOwasp) btnOwasp.addEventListener('click', function () { loadLatestReport('owasp'); });
 
   createBtn.addEventListener('click', async function () {
