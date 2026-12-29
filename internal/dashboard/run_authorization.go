@@ -35,7 +35,7 @@ func authorizeRunTargetWithUsers(target, source, actor string, users, rps, durat
 		Actor:   actor,
 		Argv:    []string{"Sift dashboard", source, fmt.Sprintf("users=%d rps=%d duration=%ds", users, rps, durationSeconds)},
 	}
-	decision, err := owaspGateLoadTest(target, users, rps, durationSeconds)
+	decision, err := dashboardRunGate(target, users, rps, durationSeconds)
 	if err != nil {
 		// A failed gate check is still an attempt: record it as denied
 		// rather than dropping the event on the floor. Fail closed in all
