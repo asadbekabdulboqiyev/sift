@@ -64,3 +64,28 @@ Then upload `sift-scan.sarif` with `github/codeql-action/upload-sarif`.
 - Sift’s scanner findings are automated checks (useful for CI gates), not a replacement for manual pentesting.
 - Results should be validated on authorized targets in the correct environment.
 - `ss-cert` verifies evidence integrity/signature, not absolute security.
+
+## Case Study 5 — Diff noise reduction (localhost ephemeral ports)
+
+**Problem:** local demo runs use a new ephemeral port each time. Old diff logic compared full URLs, so identical findings looked like fixed+new.
+
+**Now (fixed):** loopback endpoints are compared by logical path+query.
+
+```bash
+sift demo --out c1.json
+sift demo --out c2.json
+sift diff c1.json c2.json
+```
+
+**Observed result:** `New: 0 ... Fixed: 0 ... Unchanged: 2` and `REGRESSION: NO` (when findings are identical).
+
+## Case Study 6 — Controlled local target (expected findings)
+
+Run a plain local server with no security headers:
+
+```bash
+python3 -m http.server 18080 --bind 127.0.0.1
+sift scan --target http://127.0.0.1:18080/
+```
+
+**Expected:** scanner reports missing security header(s) (for example `Strict-Transport-Security`) and gives remediation guidance. This is a controlled true-positive check.

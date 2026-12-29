@@ -244,19 +244,33 @@ func canonicalFindingEndpoint(raw string) string {
 		return raw
 	}
 	host := strings.ToLower(u.Hostname())
+	path := u.EscapedPath()
+	if path == "" {
+		path = "/"
+	}
+	// Normalize obvious default ports.
+	port := u.Port()
+	scheme := strings.ToLower(u.Scheme)
+	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
+		port = ""
+	}
+	q := u.RawQuery
 	if host == "localhost" || host == "127.0.0.1" || host == "::1" {
 		// Local demo/test runs often use ephemeral ports; compare logical endpoint.
-		path := u.EscapedPath()
-		if path == "" {
-			path = "/"
-		}
-		q := u.RawQuery
 		if q != "" {
 			return path + "?" + q
 		}
 		return path
 	}
-	return raw
+	hostPort := host
+	if port != "" {
+		hostPort = host + ":" + port
+	}
+	base := scheme + "://" + hostPort + path
+	if q != "" {
+		return base + "?" + q
+	}
+	return base
 }
 
 func findingRefLess(a, b findingRef) bool {

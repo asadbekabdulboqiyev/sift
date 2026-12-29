@@ -139,3 +139,22 @@ func TestComputeCertDiff_NormalizesLoopbackEphemeralPorts(t *testing.T) {
 		t.Fatalf("expected unchanged finding after loopback normalization, got new=%d fixed=%d unchanged=%d", len(d.Findings.New), len(d.Findings.Fixed), len(d.Findings.Unchanged))
 	}
 }
+
+func TestComputeCertDiff_NormalizesDefaultPorts(t *testing.T) {
+	oldCert, err := certificate.VerifyBytes(signedCertBytes(t, "https://a.example", 40, "B", []certificate.Finding{
+		{ID: "HDR-001", Severity: "medium", Title: "Missing security headers", URL: "https://a.example:443/"},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newCert, err := certificate.VerifyBytes(signedCertBytes(t, "https://a.example", 40, "B", []certificate.Finding{
+		{ID: "HDR-001", Severity: "medium", Title: "Missing security headers", URL: "https://a.example/"},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := computeCertDiff("old.json", "new.json", oldCert, newCert, 0)
+	if len(d.Findings.New) != 0 || len(d.Findings.Fixed) != 0 || len(d.Findings.Unchanged) != 1 {
+		t.Fatalf("expected unchanged finding after default-port normalization, got new=%d fixed=%d unchanged=%d", len(d.Findings.New), len(d.Findings.Fixed), len(d.Findings.Unchanged))
+	}
+}
