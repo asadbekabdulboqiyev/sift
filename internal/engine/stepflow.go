@@ -233,6 +233,16 @@ func (e *Engine) runWithRetries(ctx context.Context, step config.Step, slot int,
 		if last.errName == "" {
 			break
 		}
+		// Prevent a tight error-spin loop when a target is unreachable or a dial
+		// fails instantly (e.g. missing port / bad address). Without this, a single
+		// worker can emit hundreds of thousands of synthetic errors per second.
+		if last.errName == errConnection {
+			select {
+			case <-time.After(5 * time.Millisecond):
+			case <-ctx.Done():
+				return last, body
+			}
+		}
 		if attempt < attempts-1 {
 			backoff := step.RetryBackoff
 			if backoff <= 0 {
