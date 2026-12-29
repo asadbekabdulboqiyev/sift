@@ -114,11 +114,11 @@ func ReadTicketUses(ticketID string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer lock.Close()
+	defer func() { _ = lock.Close() }()
 	if err := lockTicketFile(lock); err != nil {
 		return 0, err
 	}
-	defer unlockTicketFile(lock)
+	defer func() { _ = unlockTicketFile(lock) }()
 	led, err := readTicketLedger(path)
 	if err != nil {
 		return 0, err
@@ -238,11 +238,11 @@ func consumeTicketUse(claims TicketClaims, now time.Time) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer lock.Close()
+	defer func() { _ = lock.Close() }()
 	if err := lockTicketFile(lock); err != nil {
 		return 0, err
 	}
-	defer unlockTicketFile(lock)
+	defer func() { _ = unlockTicketFile(lock) }()
 
 	led, err := readTicketLedger(path)
 	if err != nil {

@@ -25,14 +25,6 @@ type RunAuthorization struct {
 	Reason  string
 }
 
-// authorizeRunTarget applies the full OpLoadTest policy gate and writes the
-// audit trail, exactly as the HTTP start endpoint does. Both entry points call
-// this one function so a browser client cannot pick a weaker gate. An audit
-// write failure fails closed: an incomplete trail must never approve a run.
-func authorizeRunTarget(target, ticket, source, actor string) (RunAuthorization, error) {
-	return authorizeRunTargetWithUsers(target, ticket, source, actor, 0)
-}
-
 func authorizeRunTargetWithUsers(target, ticket, source, actor string, users int) (RunAuthorization, error) {
 	// Build the audit entry once so both a completed decision and a failed
 	// policy lookup leave the same attributable trail. When actor is empty

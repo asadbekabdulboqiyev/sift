@@ -1076,7 +1076,6 @@ func TestUnitWorkerAuthorizationGate(t *testing.T) {
 				Logf:         unitNoopLogf,
 				PolicyPath:   filepath.Join(t.TempDir(), "policy.json"),
 				AllowPrivate: tc.allowPriv,
-
 			})
 			stream := &unitCommandStream{cmds: []*distproto.WorkerCommand{{
 				Payload: &distproto.WorkerCommand_StartRun{StartRun: &distproto.StartRun{
@@ -1094,7 +1093,9 @@ func TestUnitWorkerAuthorizationGate(t *testing.T) {
 				// reached engine validation/startup
 				if failed == nil || !strings.Contains(failed.Error, tc.wantErrPart) {
 					// if not failed with expected engine error, ensure not blocked by auth
-					if failed != nil && strings.Contains(failed.Error, ".well-known/sift-verify.txt") { t.Fatalf("unexpected domain-proof block: %+v", failed) }
+					if failed != nil && strings.Contains(failed.Error, ".well-known/sift-verify.txt") {
+						t.Fatalf("unexpected domain-proof block: %+v", failed)
+					}
 				}
 				return
 			}

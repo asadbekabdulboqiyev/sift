@@ -91,7 +91,6 @@ func TestCrawlValidateFlags(t *testing.T) {
 	}
 }
 
-
 func TestCrawlScanDeniedRecordsAudit(t *testing.T) {
 	s := owaspTestServer(t)
 

@@ -173,13 +173,11 @@ func (s *CapacitySearchState) Observe(users int, broken bool, rps, p99MS, errPct
 		s.inflectionRPS = s.brokenRPS
 		s.inflectionP99 = s.brokenP99MS
 		s.inflectionErr = s.brokenErrPct
-	} else {
-		if users > s.safe {
-			s.safe = users
-			s.safeRPS = rps
-			s.safeP99MS = p99MS
-			s.safeErrPct = errPct
-		}
+	} else if users > s.safe {
+		s.safe = users
+		s.safeRPS = rps
+		s.safeP99MS = p99MS
+		s.safeErrPct = errPct
 	}
 	if s.broken > 0 && s.safe > 0 {
 		s.probing = false
@@ -350,15 +348,6 @@ func (p *dynamicStepProfile) appendStage(users int) {
 	p.mu.Lock()
 	p.steps = append(p.steps, users)
 	p.mu.Unlock()
-}
-
-func (p *dynamicStepProfile) lastStage() int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if len(p.steps) == 0 {
-		return 0
-	}
-	return p.steps[len(p.steps)-1]
 }
 
 func (e *Engine) configureCapacitySearch() (*dynamicStepProfile, *CapacitySearchState) {

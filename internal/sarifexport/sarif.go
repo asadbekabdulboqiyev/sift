@@ -40,12 +40,12 @@ type Driver struct {
 }
 
 type Rule struct {
-	ID               string           `json:"id"`
-	Name             string           `json:"name,omitempty"`
-	ShortDescription Message          `json:"shortDescription,omitempty"`
-	FullDescription  Message          `json:"fullDescription,omitempty"`
-	Help             Message          `json:"help,omitempty"`
-	DefaultConfig    *RuleConfig      `json:"defaultConfiguration,omitempty"`
+	ID               string            `json:"id"`
+	Name             string            `json:"name,omitempty"`
+	ShortDescription Message           `json:"shortDescription,omitempty"`
+	FullDescription  Message           `json:"fullDescription,omitempty"`
+	Help             Message           `json:"help,omitempty"`
+	DefaultConfig    *RuleConfig       `json:"defaultConfiguration,omitempty"`
 	Properties       map[string]string `json:"properties,omitempty"`
 }
 
@@ -97,22 +97,32 @@ func Build(toolName, toolVersion string, findings []Finding) *Document {
 		if !seen[id] {
 			seen[id] = true
 			r := Rule{ID: id, Name: id, ShortDescription: Message{Text: f.Title}, FullDescription: Message{Text: f.Description}, Help: Message{Text: f.Remediation}, DefaultConfig: &RuleConfig{Level: level}}
-			if r.ShortDescription.Text == "" { r.ShortDescription.Text = id }
+			if r.ShortDescription.Text == "" {
+				r.ShortDescription.Text = id
+			}
 			run.Tool.Driver.Rules = append(run.Tool.Driver.Rules, r)
 		}
 		msg := f.Title
 		if f.Description != "" && f.Description != f.Title {
 			msg = fmt.Sprintf("%s — %s", f.Title, f.Description)
 		}
-		if msg == "" { msg = id }
+		if msg == "" {
+			msg = id
+		}
 		res := Result{RuleID: id, Level: level, Message: Message{Text: msg}}
 		loc := f.Location
-		if loc == "" { loc = "target" }
+		if loc == "" {
+			loc = "target"
+		}
 		res.Locations = []Location{{PhysicalLocation: PhysicalLocation{ArtifactLocation: ArtifactLocation{URI: loc}}}}
 		run.Results = append(run.Results, res)
 	}
-	if run.Results == nil { run.Results = []Result{} }
-	if run.Tool.Driver.Rules == nil { run.Tool.Driver.Rules = []Rule{} }
+	if run.Results == nil {
+		run.Results = []Result{}
+	}
+	if run.Tool.Driver.Rules == nil {
+		run.Tool.Driver.Rules = []Rule{}
+	}
 	doc.Runs = []Run{run}
 	return doc
 }
@@ -130,7 +140,9 @@ func toLevel(sev string) string {
 
 func WriteFile(path string, doc *Document) error {
 	b, err := json.MarshalIndent(doc, "", "  ")
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	b = append(b, '\n')
 	return os.WriteFile(path, b, 0o644)
 }
@@ -144,7 +156,9 @@ func MarkdownSummary(findings []Finding, sarifPath string) string {
 	} else {
 		for _, f := range findings {
 			loc := f.Location
-			if loc == "" { loc = "-" }
+			if loc == "" {
+				loc = "-"
+			}
 			b.WriteString(fmt.Sprintf("| %s | %s | %s | %s |\n", esc(f.Severity), esc(f.RuleID), esc(f.Title), esc(loc)))
 		}
 	}

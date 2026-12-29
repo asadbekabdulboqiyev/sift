@@ -2,10 +2,8 @@ package dashboard
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/base64"
 	"encoding/hex"
 	"net"
 	"net/http"
@@ -316,11 +314,4 @@ func shortID(hexStr string) string {
 		return hexStr[:12]
 	}
 	return hexStr
-}
-func randomToken(n int) (string, error) {
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
 }

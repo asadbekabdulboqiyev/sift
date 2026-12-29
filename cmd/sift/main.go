@@ -358,6 +358,8 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    replay      Replay real traffic from PCAP/HAR captures
    simulate    Capacity digital twin / what-if simulation from Sift reports
    healthcheck Probe a URL and report whether it is healthy (2xx)
+   dashboard   Real-time web dashboard with WebSocket (alias: serve)
+   ui          Open the local CISO console in browser
    help        Show this help
    version     Show version
 
@@ -376,7 +378,6 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    certificate Issue/verify an Ed25519-signed security assessment certificate
 
  Distributed & Ops
-   dashboard   Real-time web dashboard with WebSocket
    master      Distributed mode — master coordinator
    worker      Distributed mode — worker node
    watchdog    Supervise a child process with backoff restarts and recovery events

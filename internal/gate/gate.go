@@ -209,11 +209,12 @@ func Evaluate(op authz.Operation, targets []string, c Config) (Outcome, error) {
 		// Hard open-core safety caps for public external load tests.
 		// Loopback/private RFC1918 targets remain unrestricted for local benchmarking.
 		if op == authz.OpLoadTest && !isLocalFree {
-			if c.LoadUsers > guard.PublicMaxUsers() {
+			switch {
+			case c.LoadUsers > guard.PublicMaxUsers():
 				d = authz.Decision{Class: tgt.Class(), Reason: fmt.Sprintf("Sift open-core cap: max_users <= %d for public targets.", guard.PublicMaxUsers())}
-			} else if c.RPS > guard.PublicMaxRPS() {
+			case c.RPS > guard.PublicMaxRPS():
 				d = authz.Decision{Class: tgt.Class(), Reason: fmt.Sprintf("Sift open-core cap: max_rps <= %d for public targets.", guard.PublicMaxRPS())}
-			} else if c.DurationSeconds > guard.PublicMaxDurationSeconds() {
+			case c.DurationSeconds > guard.PublicMaxDurationSeconds():
 				d = authz.Decision{Class: tgt.Class(), Reason: fmt.Sprintf("Sift open-core cap: max_duration <= %ds for public targets.", guard.PublicMaxDurationSeconds())}
 			}
 		}
@@ -277,19 +278,6 @@ func Evaluate(op authz.Operation, targets []string, c Config) (Outcome, error) {
 	out.Class = worst.String()
 	out.ClassValue = worst
 	return out, nil
-}
-
-func replayTicketDecision(c Config, pol authz.Policy, tgt authz.Target, now time.Time) authz.Decision {
-	if strings.TrimSpace(c.Authorized) == "" {
-		return authz.Decision{Class: tgt.Class(),
-			Reason: fmt.Sprintf("replay against %s requires --authorized <ticket> naming an entry approved with `authorize add`", tgt.Host)}
-	}
-	if pat, ok := pol.AuthorizedBy(tgt, c.Authorized, now); ok {
-		return authz.Decision{Allowed: true, Class: tgt.Class(), Rule: pat,
-			Reason: fmt.Sprintf("authorization ticket %q (%s)", c.Authorized, pat)}
-	}
-	return authz.Decision{Class: tgt.Class(),
-		Reason: fmt.Sprintf("no active authorization with ticket %q covers %s", c.Authorized, tgt.Host)}
 }
 
 func neverApprovedReplayClass(c authz.Class) bool {

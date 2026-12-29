@@ -137,6 +137,7 @@ func proofBodyMatchesToken(body []byte, token string) bool {
 	return false
 }
 
+// DomainProofInstructions returns human-readable domain ownership proof steps.
 func DomainProofInstructions(host, token string) string {
 	return fmt.Sprintf(
 		"Target %s is a public external host. Sift requires self-serve domain ownership proof before active testing.\n"+

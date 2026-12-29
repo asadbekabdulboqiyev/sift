@@ -1,15 +1,14 @@
 package replaycmd
 
 import (
-	"strings"
 	"flag"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/gate"
 	"github.com/asadbekabdulboqiyev/sift/internal/version"
 )
-
 
 var (
 	// replayGateConfig is rebound on every main() invocation so tests that run

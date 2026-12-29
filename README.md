@@ -127,9 +127,9 @@ Sift demo (offline)
       Fix: Enforce object ownership server-side: ... WHERE id=$1 AND owner_id=$auth_user_id ...
 
 3) Sealing ss-cert
-  Certificate: sift-demo-cert.json
+  Certificate: demo-cert.json
   SHA256: ...
-Verify: sift verify sift-demo-cert.json
+Verify: sift verify demo-cert.json
 ```
 
 ### 2) Real workflow: init -> run
