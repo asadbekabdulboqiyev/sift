@@ -4,7 +4,7 @@
 
 **One binary to load-test, security-scan, and cryptographically prove your API — before CI or prod does.**
 
-[![Release](https://img.shields.io/github/v/release/asadbekabdulboqiyev/sift?display_name=tag&label=release&color=2ea44f)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.2)
+[![Release](https://img.shields.io/badge/Version-1.0.2-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.2)
 [![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License](https://img.shields.io/github/license/asadbekabdulboqiyev/sift)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.2)
@@ -19,8 +19,7 @@
   <a href="#architecture">Architecture</a>
 </p>
 
-<!-- TODO: uncomment after generating docs/assets/demo.gif -->
-<!-- ![Sift Terminal Demo](docs/assets/demo.gif) -->
+<!-- TODO: add docs/assets/demo.gif (generate with: vhs docs/assets/demo.tape), then insert the terminal demo image here -->
 
 ![Sift Local CISO Dashboard](docs/assets/dashboard.png)
 
@@ -268,6 +267,8 @@ Useful entry points:
 - [docs/QUICKSTART.md](docs/QUICKSTART.md)
 - [docs/GUIDE-OPS.md](docs/GUIDE-OPS.md)
 - [docs/GUIDE-EVIDENCE.md](docs/GUIDE-EVIDENCE.md)
+- [docs/CI-REGRESSION-GATE.md](docs/CI-REGRESSION-GATE.md)
+- [docs/LAUNCH-KIT.md](docs/LAUNCH-KIT.md)
 
 ## Open Core vs Enterprise
 
