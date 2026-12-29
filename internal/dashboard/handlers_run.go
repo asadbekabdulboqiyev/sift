@@ -91,11 +91,11 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 	}
 	// The browser is not a back door around the CLI's authorization layer.
 	actor, _ := PrincipalFromContext(r.Context())
-	ticket := strings.TrimSpace(runCfg.Ticket)
-	if ticket == "" {
-		ticket = strings.TrimSpace(runCfg.Authorized)
+	rps := runCfg.RateLimit
+	if runCfg.RPS > rps {
+		rps = runCfg.RPS
 	}
-	decision, err := authorizeRunTargetWithUsers(runCfg.TargetURL, ticket, "POST /api/run/start", actor, runCfg.Users)
+	decision, err := authorizeRunTargetWithUsers(runCfg.TargetURL, "POST /api/run/start", actor, runCfg.Users, rps, runCfg.DurationSeconds)
 	if err != nil {
 		// A failed check or an incomplete audit trail fails closed.
 		w.Header().Set("Content-Type", "application/json")

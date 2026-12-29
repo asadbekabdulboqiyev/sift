@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
+	"github.com/asadbekabdulboqiyev/sift/internal/gate"
 )
 
 // owaspGateOutcome is one authorization decision, with everything the audit
@@ -132,70 +133,24 @@ func owaspAudit(e authz.Entry) error {
 	return closeErr
 }
 
-// owaspGateLoadTest applies load-test safe-point policy.
-// <=50 users on loopback/safe-bounded local targets is free; >50 requires ticket.
-func owaspGateLoadTest(target, ticket string, users int) (owaspGateOutcome, error) {
-	pol, err := authz.LoadPolicyOrDefault(authz.DefaultPolicyPath())
+// owaspGateLoadTest applies the same load-test policy as CLI/shared gate:
+// loopback/private RFC1918 targets are free (no caps), public external targets
+// require self-serve domain ownership proof and are subject to public caps.
+func owaspGateLoadTest(target string, users, rps, durationSeconds int) (owaspGateOutcome, error) {
+	out, err := gate.Evaluate(authz.OpLoadTest, []string{target}, gate.Config{
+		LoadUsers:       users,
+		RPS:             rps,
+		DurationSeconds: durationSeconds,
+	})
 	if err != nil {
 		return owaspGateOutcome{}, err
 	}
-	if env := os.Getenv("SIFT_ALLOW"); env != "" {
-		if err := pol.AddEnvRules(env); err != nil {
-			return owaspGateOutcome{}, err
-		}
-	}
-	now := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	tgt, err := authz.Classify(ctx, target, nil)
-	if err != nil {
-		return owaspGateOutcome{}, err
-	}
-	out := owaspGateOutcome{Allowed: true, Class: tgt.Class().String(), ClassValue: tgt.Class()}
-	for _, ip := range tgt.IPs {
-		out.IPs = append(out.IPs, ip.String())
-	}
-	if tgt.Class() == authz.ClassMetadata {
-		out.Allowed = false
-		out.Rule = "metadata-denied"
-		out.Reason = fmt.Sprintf("refusing to send traffic to cloud instance metadata (%s) — this is the credential-theft path", tgt.Host)
-		return out, nil
-	}
-	safeBounded := users > 0 && users <= 50 && (tgt.Class() == authz.ClassLoopback || tgt.Class() == authz.ClassPrivate)
-	ticketRequired := users > 50 || tgt.Class() != authz.ClassLoopback
-	if safeBounded {
-		ticketRequired = false
-	}
-	tok := strings.TrimSpace(ticket)
-	if tok == "" {
-		tok = strings.TrimSpace(os.Getenv("SIFT_TICKET"))
-	}
-	if !ticketRequired {
-		out.Rule = "safe-load-free"
-		out.Reason = fmt.Sprintf("load test allowed without ticket (users=%d)", users)
-		if tgt.Class() == authz.ClassLoopback && users <= 50 {
-			out.Rule = "localhost-free"
-			out.Reason = "localhost target is free"
-		}
-		return out, nil
-	}
-	if tok == "" {
-		out.Allowed = false
-		out.Rule = "ticket-required"
-		out.Reason = authz.TicketDenialMessage() + " (missing ticket)"
-		return out, nil
-	}
-	claims, err := authz.VerifyTicketToken(tok, target, now)
-	if err != nil {
-		out.Allowed = false
-		out.Rule = "ticket-invalid"
-		out.Reason = authz.TicketDenialMessage() + " (" + err.Error() + ")"
-		return out, nil
-	}
-	// For load test execution we verify here; actual consumption happens in shared gate/CLI paths.
-	_ = claims
-	_ = pol
-	out.Rule = "encrypted-ticket"
-	out.Reason = fmt.Sprintf("valid encrypted ticket for %s", claims.Target)
-	return out, nil
+	return owaspGateOutcome{
+		Allowed:    out.Allowed,
+		Class:      out.Class,
+		ClassValue: out.ClassValue,
+		Rule:       out.Rule,
+		Reason:     out.Reason,
+		IPs:        out.IPs,
+	}, nil
 }
