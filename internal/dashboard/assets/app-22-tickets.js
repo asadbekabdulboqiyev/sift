@@ -80,15 +80,37 @@
     }
   });
 
+  const reportFile = byId('ticketReportFile');
+  const reportJson = byId('ticketReportJson');
+  if (reportFile && reportJson) {
+    reportFile.addEventListener('change', async function () {
+      const f = reportFile.files && reportFile.files[0];
+      if (!f) return;
+      try {
+        reportJson.value = await f.text();
+        if (result) result.textContent = 'Loaded JSON from file: ' + f.name;
+      } catch (err) {
+        if (result) result.textContent = 'Error reading file: ' + err.message;
+      }
+    });
+  }
+
   createBtn.addEventListener('click', async function () {
     const reportPath = ((byId('ticketReportPath') && byId('ticketReportPath').value) || '').trim();
+    const inlineJson = ((byId('ticketReportJson') && byId('ticketReportJson').value) || '').trim();
     const minSeverity = (byId('ticketMinSeverity') && byId('ticketMinSeverity').value) || 'high';
     const dryRun = !!(byId('ticketDryRun') && byId('ticketDryRun').checked);
-    if (!reportPath) { if (result) result.textContent = 'Report JSON path is required.'; return; }
+    if (!reportPath && !inlineJson) { if (result) result.textContent = 'Provide report path or paste/upload report JSON.'; return; }
     createBtn.disabled = true;
     if (result) result.textContent = 'Creating tickets...';
     try {
-      const data = await api('/api/tickets/create', { method: 'POST', body: JSON.stringify({ report_path: reportPath, min_severity: minSeverity, dry_run: dryRun }) });
+      const payload = { min_severity: minSeverity, dry_run: dryRun };
+      if (inlineJson) {
+        try { payload.report = JSON.parse(inlineJson); } catch (_e) { throw new Error('Invalid JSON in report textarea'); }
+      } else {
+        payload.report_path = reportPath;
+      }
+      const data = await api('/api/tickets/create', { method: 'POST', body: JSON.stringify(payload) });
       const created = (data.created || []).length;
       const dup = (data.duplicates || []).length;
       const dry = (data.dry_run || []).length;

@@ -2102,7 +2102,7 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
   <div class="card-body" style="display:grid;gap:10px;">
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
       <label style="display:flex;flex-direction:column;gap:4px;min-width:220px;flex:1;">
-        <span>Report JSON path (server-local)</span>
+        <span>Report JSON path (server-local, optional)</span>
         <input id="ticketReportPath" class="input" placeholder="reports/scan.json" />
       </label>
       <label style="display:flex;flex-direction:column;gap:4px;">
@@ -2112,7 +2112,17 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
         </select>
       </label>
       <label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="ticketDryRun" /> Dry run</label>
-      <button class="btn btn-primary btn-sm" id="btnTicketCreate" type="button">Create from report</button>
+      <button class="btn btn-primary btn-sm" id="btnTicketCreate" type="button">Create tickets</button>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;">
+      <label style="display:flex;flex-direction:column;gap:4px;min-width:260px;flex:1;">
+        <span>Or paste/upload report JSON</span>
+        <textarea id="ticketReportJson" class="input" rows="4" placeholder='{"findings":[...]}' style="font-family:monospace;font-size:12px;"></textarea>
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px;">
+        <span>Upload JSON file</span>
+        <input id="ticketReportFile" type="file" accept=".json,application/json" class="input" />
+      </label>
     </div>
     <div id="ticketCreateResult" class="muted" style="font-size:12px;"></div>
     <div style="overflow:auto;">
