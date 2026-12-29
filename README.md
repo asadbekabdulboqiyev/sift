@@ -268,6 +268,7 @@ Useful entry points:
 - [docs/GUIDE-OPS.md](docs/GUIDE-OPS.md)
 - [docs/GUIDE-EVIDENCE.md](docs/GUIDE-EVIDENCE.md)
 - [docs/CI-REGRESSION-GATE.md](docs/CI-REGRESSION-GATE.md)
+- [docs/CASE-STUDIES.md](docs/CASE-STUDIES.md)
 - [docs/LAUNCH-KIT.md](docs/LAUNCH-KIT.md)
 
 ## Open Core vs Enterprise

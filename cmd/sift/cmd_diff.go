@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/url"
 	"os"
 	"sort"
 	"strings"
@@ -233,7 +234,29 @@ func findingKey(f certificate.Finding) string {
 	if id == "" {
 		id = strings.TrimSpace(f.Title)
 	}
-	return strings.ToLower(id) + "\n" + strings.TrimSpace(f.URL)
+	return strings.ToLower(id) + "\n" + canonicalFindingEndpoint(f.URL)
+}
+
+func canonicalFindingEndpoint(raw string) string {
+	raw = strings.TrimSpace(raw)
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return raw
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "localhost" || host == "127.0.0.1" || host == "::1" {
+		// Local demo/test runs often use ephemeral ports; compare logical endpoint.
+		path := u.EscapedPath()
+		if path == "" {
+			path = "/"
+		}
+		q := u.RawQuery
+		if q != "" {
+			return path + "?" + q
+		}
+		return path
+	}
+	return raw
 }
 
 func findingRefLess(a, b findingRef) bool {

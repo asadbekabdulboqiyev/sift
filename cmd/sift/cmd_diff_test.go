@@ -120,3 +120,22 @@ func TestEvaluateRegression_Threshold(t *testing.T) {
 		t.Fatal("should not regress above threshold")
 	}
 }
+
+func TestComputeCertDiff_NormalizesLoopbackEphemeralPorts(t *testing.T) {
+	oldCert, err := certificate.VerifyBytes(signedCertBytes(t, "http://127.0.0.1:1111", 40, "B", []certificate.Finding{
+		{ID: "HDR-001", Severity: "medium", Title: "Missing security headers", URL: "http://127.0.0.1:1111/api/users?id=1"},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newCert, err := certificate.VerifyBytes(signedCertBytes(t, "http://127.0.0.1:2222", 40, "B", []certificate.Finding{
+		{ID: "HDR-001", Severity: "medium", Title: "Missing security headers", URL: "http://127.0.0.1:2222/api/users?id=1"},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := computeCertDiff("old.json", "new.json", oldCert, newCert, 0)
+	if len(d.Findings.New) != 0 || len(d.Findings.Fixed) != 0 || len(d.Findings.Unchanged) != 1 {
+		t.Fatalf("expected unchanged finding after loopback normalization, got new=%d fixed=%d unchanged=%d", len(d.Findings.New), len(d.Findings.Fixed), len(d.Findings.Unchanged))
+	}
+}
