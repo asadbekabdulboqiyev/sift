@@ -359,6 +359,17 @@ Contributions are welcome — especially reproducible benchmarks, scanner accura
 
 If Sift saves you time in CI or local testing, a ⭐ helps the project reach more developers.
 
+## Terms of Use (Authorized Use Only)
+
+**Use Sift only on systems you own or have explicit written permission to test.**
+
+By using Sift, you accept full responsibility for your actions, targets, traffic, and legal compliance. Unauthorized scanning/testing is illegal and prohibited.
+
+- Full terms: [TERMS-OF-USE.md](TERMS-OF-USE.md)
+- Sift is technical tooling only (no legal/compliance guarantee).
+- Maintainers/contributors are not responsible for misuse or unauthorized use.
+- Powerful runs require explicit confirmation (`--yes` / `--accept-terms` / `SIFT_ACCEPT_TERMS=1` or UI confirmation).
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
