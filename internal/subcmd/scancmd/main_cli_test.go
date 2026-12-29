@@ -212,6 +212,15 @@ func TestCLIExternalPassiveAllowedWithoutTicketOrProof(t *testing.T) {
 	}
 }
 
+func TestCLIExternalPassivePlusAllDeniedWithoutDomainProof(t *testing.T) {
+	res := runScan(t, nil, "-target", "example.com", "-port", "443", "-passive", "-all", "-dry-run")
+	if res.code != authzDeniedExitCode {
+		t.Fatalf("exit = %d, want %d (stderr %q)", res.code, authzDeniedExitCode, res.stderr)
+	}
+	if !strings.Contains(res.stderr, "domain ownership proof") {
+		t.Fatalf("stderr = %q", res.stderr)
+	}
+}
 
 func TestCLIMalformedPolicyExitsOne(t *testing.T) {
 	dir := t.TempDir()

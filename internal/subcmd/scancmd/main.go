@@ -261,11 +261,13 @@ Examples:
 	// ── authorization gate (OpScan): before ANY network work ────────────────
 	// The TLS/HTTP/WAF/security phases dial the target directly, so the gate
 	// must run first, exactly like the main binary.
+	// Passive gate exemption applies ONLY when no active scan modes are enabled.
+	passiveOnly := *passiveEnabled && !*scanAll && !*tlsOnly && !*httpOnly && !*wafOnly && !*securityOnly && !*owaspEnabled && !*intrusiveEnabled && len(enable) == 0
 	approvedClass, authzAllowed, authzErr := enforceScanAuthz(baseURL, scanGateOptions{
 		policyPath: *policyPath,
 		auditPath:  *auditLog,
 		authorized: *authorized,
-		passive:    *passiveEnabled,
+		passive:    passiveOnly,
 	})
 	if authzErr != nil {
 		fatal(authzErr)
