@@ -89,3 +89,16 @@ sift scan --target http://127.0.0.1:18080/
 ```
 
 **Expected:** scanner reports missing security header(s) (for example `Strict-Transport-Security`) and gives remediation guidance. This is a controlled true-positive check.
+
+## Case Study 7 — Local high-throughput benchmark (controlled)
+
+**Goal:** validate Sift can generate high local load on a fast loopback target.
+
+```bash
+# Start a tiny local Go HTTP server on 127.0.0.1:18091
+sift run --url http://127.0.0.1:18091/ --users 50 --duration 5
+```
+
+**Observed (this machine, local loopback, fast Go target):** ~169k req/s (results vary by machine/OS/target).
+
+**Interpretation:** use this as a reproducible local sanity check, not a universal guarantee. Real API throughput depends on app, DB, network, TLS, and runtime limits.
