@@ -141,6 +141,7 @@ github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdu
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/evidence
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/finding
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/fsutil
+github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/gate
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/guard
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/hostxray
 github.com/asadbekabdulboqiyev/sift/internal/dashboard -> github.com/asadbekabdulboqiyev/sift/internal/issuer
@@ -307,6 +308,7 @@ github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbe
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/sarifexport
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/scanner
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/shared
+github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/ticketing
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/scancmd -> github.com/asadbekabdulboqiyev/sift/internal/version
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/workercmd -> github.com/asadbekabdulboqiyev/sift/internal/attest
 github.com/asadbekabdulboqiyev/sift/internal/subcmd/workercmd -> github.com/asadbekabdulboqiyev/sift/internal/cliux
