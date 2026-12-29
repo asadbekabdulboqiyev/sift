@@ -121,6 +121,8 @@ func Run(args []string) {
 	http3Enabled := fs.Bool("http3", false, "With -passive, also probe HTTP/3 (QUIC) capability over UDP (HTTPS targets only)")
 	intrusiveEnabled := fs.Bool("intrusive", false, "Allow intrusive probes (injection, traversal, logins, SSRF)")
 	allowPost := fs.Bool("allow-post", false, "Let intrusive probes also use POST form bodies (a second carrier; off by default)")
+	yes := fs.Bool("yes", false, "Confirm you have explicit authorization to test the target (non-interactive)")
+	acceptTerms := fs.Bool("accept-terms", false, "Alias for --yes")
 	var enable stringSliceFlag
 	fs.Var(&enable, "enable", "Intrusive probe family (repeatable): "+strings.Join(intrusiveFamilyNames(), ", "))
 	dryRun := fs.Bool("dry-run", false, "Evaluate policy and send nothing")
@@ -267,7 +269,7 @@ Examples:
 	// must run first, exactly like the main binary.
 	// Passive gate exemption applies ONLY when no active scan modes are enabled.
 	passiveOnly := *passiveEnabled && !*scanAll && !*tlsOnly && !*httpOnly && !*wafOnly && !*securityOnly && !*owaspEnabled && !*intrusiveEnabled && len(enable) == 0
-	approvedClass, authzAllowed, authzErr := enforceScanAuthz(baseURL, scanGateOptions{
+	approvedClass, authzAllowed, gateRule, authzErr := enforceScanAuthz(baseURL, scanGateOptions{
 		policyPath: *policyPath,
 		auditPath:  *auditLog,
 		authorized: *authorized,
@@ -277,6 +279,14 @@ Examples:
 		fatal(authzErr)
 	}
 	if !authzAllowed {
+		os.Exit(authzDeniedExitCode)
+	}
+	operatorAuthorized := gateRule == "local-free" || gateRule == "passive-free" || *yes || *acceptTerms || os.Getenv("SIFT_ACCEPT_TERMS") == "1"
+	if gateRule == "operator-confirmation" && !operatorAuthorized {
+		operatorAuthorized = confirmOperatorAuthorization(baseURL)
+	}
+	if gateRule == "operator-confirmation" && !operatorAuthorized {
+		fmt.Fprintln(os.Stderr, "authorization not confirmed; scan aborted.")
 		os.Exit(authzDeniedExitCode)
 	}
 
@@ -528,10 +538,11 @@ Examples:
 			os.Exit(1)
 		}
 		export := &scanExport{
-			ScanResult: result,
-			OWASP:      owaspResults,
-			Passive:    passiveFindings,
-			Intrusive:  intrusiveFindings,
+			ScanResult:         result,
+			OWASP:              owaspResults,
+			Passive:            passiveFindings,
+			Intrusive:          intrusiveFindings,
+			OperatorAuthorized: operatorAuthorized,
 		}
 		enc := json.NewEncoder(f)
 		enc.SetIndent("", "  ")

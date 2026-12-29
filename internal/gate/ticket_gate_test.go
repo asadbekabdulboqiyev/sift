@@ -18,6 +18,9 @@ func TestLoopbackFreeWithoutTicket(t *testing.T) {
 	if !out.Allowed {
 		t.Fatalf("expected allowed, got: %+v", out)
 	}
+	if out.Rule != "local-free" {
+		t.Fatalf("expected local-free rule, got %q", out.Rule)
+	}
 }
 
 func TestPassiveExternalFree(t *testing.T) {
@@ -28,69 +31,46 @@ func TestPassiveExternalFree(t *testing.T) {
 	if !out.Allowed {
 		t.Fatalf("expected passive scan allowed: %+v", out)
 	}
+	if out.Rule != "passive-free" {
+		t.Fatalf("expected passive-free rule, got %q", out.Rule)
+	}
 }
 
-func TestPublicActiveBlockedWithoutDomainProof(t *testing.T) {
+func TestPublicActiveAllowedWithOperatorConfirmation(t *testing.T) {
 	out, err := Evaluate(authz.OpPentest, []string{"https://8.8.8.8"}, Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Allowed {
-		t.Fatalf("expected blocked, got: %+v", out)
+	if !out.Allowed {
+		t.Fatalf("expected allowed (operator confirmation model), got: %+v", out)
 	}
-	if !strings.Contains(out.Reason, ".well-known/sift-verify.txt") {
-		t.Fatalf("expected domain proof instructions, got: %s", out.Reason)
+	if out.Rule != "operator-confirmation" {
+		t.Fatalf("expected operator-confirmation rule, got %q (%s)", out.Rule, out.Reason)
 	}
 }
 
-func TestOverrideTokenOpensGate(t *testing.T) {
-	t.Setenv("SIFT_OVERRIDE_TOKEN", "test-override")
-	out, err := Evaluate(authz.OpPentest, []string{"https://8.8.8.8"}, Config{Ticket: "test-override"})
+func TestPublicLoadTestNotCapped(t *testing.T) {
+	// External targets are no longer blocked by public rate caps.
+	out, err := Evaluate(authz.OpLoadTest, []string{"https://example.com"}, Config{LoadUsers: 500, RPS: 5000, DurationSeconds: 36000})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !out.Allowed {
-		t.Fatalf("expected override token to allow: %+v", out)
+		t.Fatalf("public target should not be blocked by caps: %+v", out)
 	}
-	if out.Rule != "override" {
-		t.Fatalf("expected override rule, got %q", out.Rule)
-	}
-}
 
-func TestOverrideTokenWrongValueBlocked(t *testing.T) {
-	t.Setenv("SIFT_OVERRIDE_TOKEN", "test-override")
-	out, err := Evaluate(authz.OpPentest, []string{"https://8.8.8.8"}, Config{Ticket: "wrong"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out.Allowed {
-		t.Fatalf("expected wrong token to be denied: %+v", out)
-	}
-}
-
-func TestBuiltInOverrideTokenOpensGate(t *testing.T) {
-	// Built-in token is accepted (value intentionally not stored as plaintext).
-	enc := []byte{50, 44, 33, 61, 126, 56, 50, 59, 42, 99}
-	key := []byte{115, 105, 102, 116, 45, 103, 97, 116, 101, 45, 118, 49}
-	b := make([]byte, len(enc))
-	for i, v := range enc {
-		b[i] = v ^ key[i%len(key)]
-	}
-	tok := string(b)
-	out, err := Evaluate(authz.OpLoadTest, []string{"https://8.8.8.8"}, Config{Ticket: tok, LoadUsers: 500, RPS: 5000, DurationSeconds: 36000})
+	// Localhost/private targets remain unrestricted for local benchmarking.
+	out, err = Evaluate(authz.OpLoadTest, []string{"http://127.0.0.1:8080"}, Config{LoadUsers: 100, RPS: 5000, DurationSeconds: 3600})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !out.Allowed {
-		t.Fatalf("expected built-in override token to allow: %+v", out)
-	}
-	if out.Rule != "override" {
-		t.Fatalf("expected override rule, got %q", out.Rule)
+		t.Fatalf("localhost should be free/unrestricted: %+v", out)
 	}
 }
 
-func TestPublicActiveAllowedWithWellKnownProof(t *testing.T) {
-	// Serve proof on an httptest server and verify the proof function directly.
+func TestDomainProofHelperStillWorks(t *testing.T) {
+	// Domain proof helper remains available (not a blocking gate).
 	token := authz.DomainProofToken("127.0.0.1")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/.well-known/sift-verify.txt" {
@@ -100,32 +80,20 @@ func TestPublicActiveAllowedWithWellKnownProof(t *testing.T) {
 		http.NotFound(w, r)
 	}))
 	defer srv.Close()
-
-	// The test requirement: public active allowed when .well-known is served on an httptest server.
 	if err := authz.VerifyDomainOwnershipProof(context.Background(), srv.URL); err != nil {
 		t.Fatalf("expected proof accepted, got: %v", err)
 	}
 }
 
-func TestLoadTestUsersOver50Capped_PublicOnly(t *testing.T) {
-	// Public targets are capped.
-	out, err := Evaluate(authz.OpLoadTest, []string{"https://example.com"}, Config{LoadUsers: 51})
+func TestMetadataStillBlocked(t *testing.T) {
+	out, err := Evaluate(authz.OpScan, []string{"http://169.254.169.254/latest/meta-data/"}, Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.Allowed {
-		t.Fatalf("51 users public target should be capped: %+v", out)
+		t.Fatalf("metadata endpoint must remain blocked: %+v", out)
 	}
-	if !strings.Contains(strings.ToLower(out.Reason), "max_users") {
+	if !strings.Contains(strings.ToLower(out.Reason), "metadata") {
 		t.Fatalf("reason: %s", out.Reason)
-	}
-
-	// Localhost/private targets are unrestricted for local benchmarking.
-	out, err = Evaluate(authz.OpLoadTest, []string{"http://127.0.0.1:8080"}, Config{LoadUsers: 100, RPS: 5000, DurationSeconds: 3600})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !out.Allowed {
-		t.Fatalf("localhost should be free/unrestricted: %+v", out)
 	}
 }

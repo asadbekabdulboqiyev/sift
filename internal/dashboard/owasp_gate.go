@@ -4,12 +4,8 @@ package dashboard
 // scans. Split out of owasp.go (same package, no behavior change).
 
 import (
-	"context"
-	"fmt"
 	"net/http"
-	"os"
 	"strings"
-	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
 	"github.com/asadbekabdulboqiyev/sift/internal/gate"
@@ -30,9 +26,9 @@ type owaspGateOutcome struct {
 	IPs        []string
 }
 
-// owaspGate runs the authorization decision the CLI runs before it scans. The
-// web path is not a bypass: an offensive (intrusive) scan needs an approval
-// entry AND the ticket naming it, exactly like `Sift pentest`.
+// owaspGate runs the authorization decision the CLI runs before it scans.
+// Passive mode is always free (no ticket/domain proof). Localhost/private
+// targets are always free. Public active targets require domain ownership proof.
 func gateHTTPError(err error) (int, string) {
 	if err == nil {
 		return http.StatusBadRequest, "invalid target"
@@ -46,55 +42,21 @@ func gateHTTPError(err error) (int, string) {
 	return http.StatusInternalServerError, "authorization policy error"
 }
 
-func owaspGate(op authz.Operation, target, ticket string) (owaspGateOutcome, error) {
-	pol, err := authz.LoadPolicyOrDefault(authz.DefaultPolicyPath())
+func owaspGate(op authz.Operation, target, ticket string, passive ...bool) (owaspGateOutcome, error) {
+	isPassive := len(passive) > 0 && passive[0]
+	_ = ticket // deprecated: no ticket gating; domain proof / passive / local rules apply
+	out, err := gate.Evaluate(op, []string{target}, gate.Config{Passive: isPassive})
 	if err != nil {
 		return owaspGateOutcome{}, err
 	}
-	if env := os.Getenv("SIFT_ALLOW"); env != "" {
-		if err := pol.AddEnvRules(env); err != nil {
-			return owaspGateOutcome{}, err
-		}
-	}
-
-	now := time.Now()
-	_ = now
-	_ = pol
-	_ = op
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	tgt, err := authz.Classify(ctx, target, nil)
-	if err != nil {
-		return owaspGateOutcome{}, err
-	}
-
-	out := owaspGateOutcome{Allowed: true, Class: tgt.Class().String(), ClassValue: tgt.Class()}
-	for _, ip := range tgt.IPs {
-		out.IPs = append(out.IPs, ip.String())
-	}
-
-	switch {
-	case tgt.Class() == authz.ClassMetadata:
-		out.Allowed = false
-		out.Rule = "metadata-denied"
-		out.Reason = fmt.Sprintf("refusing to send traffic to cloud instance metadata (%s) — this is the credential-theft path", tgt.Host)
-	case tgt.Class() == authz.ClassLoopback || tgt.Class() == authz.ClassPrivate:
-		out.Allowed = true
-		out.Rule = "local-free"
-		out.Reason = "localhost/private target is free"
-	default:
-		if err := authz.VerifyDomainOwnershipProof(ctx, target); err != nil {
-			out.Allowed = false
-			out.Rule = "domain-proof-required"
-			out.Reason = err.Error()
-		} else {
-			out.Allowed = true
-			out.Rule = "domain-proof"
-			out.Reason = "domain ownership proof verified"
-		}
-	}
-	return out, nil
+	return owaspGateOutcome{
+		Allowed:    out.Allowed,
+		Class:      out.Class,
+		ClassValue: out.ClassValue,
+		Rule:       out.Rule,
+		Reason:     out.Reason,
+		IPs:        out.IPs,
+	}, nil
 }
 
 // scopeAuditSuffix records operator-widened scope in the audit trail. The

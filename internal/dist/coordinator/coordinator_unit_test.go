@@ -1063,7 +1063,7 @@ func TestUnitWorkerAuthorizationGate(t *testing.T) {
 		wantAllowed bool
 	}{
 		{"metadata always refused", "http://169.254.169.254/latest/meta-data/", 1, true, "cloud instance metadata", false},
-		{"public external refused without domain proof", "https://93.184.216.34/", 1, false, ".well-known/sift-verify.txt", false},
+		{"public external allowed (operator confirmation model)", "https://93.184.216.34/", 0, false, "at least one step", true},
 		{"loopback free by default", "http://127.0.0.1:9/", 0, false, "at least one step", true},
 		// Gate passes for localhost, so the failure moves on to engine
 		// validation — proving the ALLOW path reaches engine construction.

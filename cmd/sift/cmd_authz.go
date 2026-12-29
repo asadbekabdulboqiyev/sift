@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"flag"
@@ -35,6 +36,7 @@ type gateOptions struct {
 	loadUsers       int
 	rps             int
 	durationSeconds int
+	passive         bool
 }
 
 // gateConfig projects this CLI's option struct onto the shared gate config.
@@ -53,6 +55,7 @@ func (g gateOptions) gateConfig() gate.Config {
 		LoadUsers:       g.loadUsers,
 		RPS:             g.rps,
 		DurationSeconds: g.durationSeconds,
+		Passive:         g.passive,
 	}
 }
 
@@ -537,4 +540,20 @@ func orDash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+
+func confirmRunOperatorAuthorization(targets []string) bool {
+	fmt.Fprintln(os.Stderr, "")
+	fmt.Fprintln(os.Stderr, "Authorization confirmation required")
+	if len(targets) > 0 {
+		fmt.Fprintf(os.Stderr, "  Target(s): %s\n", strings.Join(targets, ", "))
+	}
+	fmt.Fprintln(os.Stderr, "  You confirm you have explicit authorization to test this target.")
+	fmt.Fprintln(os.Stderr, "  Unauthorized testing may be illegal.")
+	fmt.Fprint(os.Stderr, "Continue? [y/N]: ")
+	reader := bufio.NewReader(os.Stdin)
+	line, _ := reader.ReadString('\n')
+	line = strings.TrimSpace(strings.ToLower(line))
+	return line == "y" || line == "yes"
 }

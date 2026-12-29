@@ -20,18 +20,17 @@ func TestAdminBypassRoutesRemoved(t *testing.T) {
 	}
 }
 
-func TestExternalActiveRunBlockedWithoutDomainProof_Dashboard(t *testing.T) {
+func TestExternalRunNotBlockedByDomainProof_Dashboard(t *testing.T) {
 	s := NewServer()
 	body := `{"target_url":"https://93.184.216.34","users":1,"duration_seconds":1}`
 	req := httptest.NewRequest(http.MethodPost, "/api/run/start", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, req)
-	if w.Code != http.StatusForbidden {
-		t.Fatalf("expected 403, got %d body=%s", w.Code, w.Body.String())
-	}
-	if !strings.Contains(strings.ToLower(w.Body.String()), "domain ownership proof") {
-		t.Fatalf("expected domain proof denial, body=%s", w.Body.String())
+	// Gate should not block on domain proof. With no command handler wired,
+	// server returns 503 (not a gate denial).
+	if w.Code == http.StatusForbidden {
+		t.Fatalf("external run should not be blocked by domain proof, got 403 body=%s", w.Body.String())
 	}
 }
 

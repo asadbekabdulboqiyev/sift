@@ -151,7 +151,7 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 	if intrusive {
 		op = authz.OpPentest
 	}
-	decision, err := owaspGate(op, target, req.Authorized)
+	decision, err := owaspGate(op, target, req.Authorized, !intrusive)
 	if err != nil {
 		code, msg := gateHTTPError(err)
 		owaspWriteError(w, code, msg)

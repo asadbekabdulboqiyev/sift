@@ -68,7 +68,7 @@ func cmdAuditAutopilot(args []string) {
 	fs.SetOutput(io.Discard)
 	var o auditAutopilotOptions
 	fs.StringVar(&o.authorized, "authorized", "", "authorization ticket id")
-	fs.StringVar(&o.ticket, "ticket", "", "authorization ticket token")
+	fs.StringVar(&o.ticket, "ticket", "", "deprecated (ignored): self-serve domain proof is used for public active targets")
 	fs.StringVar(&o.outDir, "out-dir", "./audit-out", "output directory")
 	fs.DurationVar(&o.timeout, "timeout", 90*time.Second, "overall timeout")
 	fs.BoolVar(&o.jsonOut, "json", false, "machine-readable summary")

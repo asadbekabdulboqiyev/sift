@@ -11,7 +11,6 @@ package gate
 
 import (
 	"context"
-	"crypto/subtle"
 	"flag"
 	"fmt"
 	"io"
@@ -21,7 +20,6 @@ import (
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
-	"github.com/asadbekabdulboqiyev/sift/internal/guard"
 )
 
 // DeniedExitCode is distinct from 1 (runtime error) and 2 (bad usage), so CI
@@ -172,31 +170,6 @@ func OperationName(op authz.Operation) string {
 	return op.String()
 }
 
-func builtInOverrideToken() string {
-	// Obfuscated built-in override token (not stored as plaintext).
-	enc := []byte{50, 44, 33, 61, 126, 56, 50, 59, 42, 99}
-	key := []byte{115, 105, 102, 116, 45, 103, 97, 116, 101, 45, 118, 49}
-	out := make([]byte, len(enc))
-	for i, b := range enc {
-		out[i] = b ^ key[i%len(key)]
-	}
-	return string(out)
-}
-
-func masterTicketAllowed(token string) bool {
-	token = strings.TrimSpace(token)
-	if token == "" {
-		return false
-	}
-	if secret := strings.TrimSpace(os.Getenv("SIFT_OVERRIDE_TOKEN")); secret != "" {
-		if subtle.ConstantTimeCompare([]byte(token), []byte(secret)) == 1 {
-			return true
-		}
-	}
-	v := builtInOverrideToken()
-	return subtle.ConstantTimeCompare([]byte(token), []byte(v)) == 1
-}
-
 // Evaluate classifies every target and applies the policy. A denial is an
 // outcome, not an error; error is reserved for infrastructure failures.
 func Evaluate(op authz.Operation, targets []string, c Config) (Outcome, error) {
@@ -220,34 +193,6 @@ func Evaluate(op authz.Operation, targets []string, c Config) (Outcome, error) {
 	worst := authz.ClassPublic
 	now := time.Now()
 
-	if masterTicketAllowed(c.Ticket) {
-		// Override token opens the gate for an explicitly authorized operator.
-		// Value may be supplied via SIFT_OVERRIDE_TOKEN or the built-in obfuscated token.
-		for _, raw := range targets {
-			tgt, err := authz.Classify(ctx, raw, nil)
-			if err != nil {
-				// Best-effort classification; override still allows.
-				out.Rule = "override"
-				out.Reason = "authorized override token accepted"
-				out.Class = worst.String()
-				out.ClassValue = worst
-				return out, nil
-			}
-			for _, ip := range tgt.IPs {
-				out.IPs = append(out.IPs, ip.String())
-				if !containsIP(out.ApprovedIPs, ip) {
-					out.ApprovedIPs = append(out.ApprovedIPs, ip)
-				}
-			}
-			worst = authz.Worst(worst, tgt.Class())
-		}
-		out.Rule = "override"
-		out.Reason = "authorized override token accepted"
-		out.Class = worst.String()
-		out.ClassValue = worst
-		return out, nil
-	}
-
 	for _, raw := range targets {
 		tgt, err := authz.Classify(ctx, raw, nil)
 		if err != nil {
@@ -260,50 +205,27 @@ func Evaluate(op authz.Operation, targets []string, c Config) (Outcome, error) {
 
 		var d authz.Decision
 		isLocalFree := tgt.Class() == authz.ClassLoopback || tgt.Class() == authz.ClassPrivate
-		// Hard open-core safety caps for public external load tests.
-		// Loopback/private RFC1918 targets remain unrestricted for local benchmarking.
-		if op == authz.OpLoadTest && !isLocalFree {
-			switch {
-			case c.LoadUsers > guard.PublicMaxUsers():
-				d = authz.Decision{Class: tgt.Class(), Reason: fmt.Sprintf("Sift open-core cap: max_users <= %d for public targets.", guard.PublicMaxUsers())}
-			case c.RPS > guard.PublicMaxRPS():
-				d = authz.Decision{Class: tgt.Class(), Reason: fmt.Sprintf("Sift open-core cap: max_rps <= %d for public targets.", guard.PublicMaxRPS())}
-			case c.DurationSeconds > guard.PublicMaxDurationSeconds():
-				d = authz.Decision{Class: tgt.Class(), Reason: fmt.Sprintf("Sift open-core cap: max_duration <= %ds for public targets.", guard.PublicMaxDurationSeconds())}
-			}
-		}
-
-		proofRequired := d.Reason == "" && !c.Passive && !isLocalFree
-		// Public external active runs require self-serve domain ownership proof.
-		// Loopback/private RFC1918 and passive scans are free.
-		var proofErr error
-		if proofRequired {
-			proofErr = authz.VerifyDomainOwnershipProof(ctx, raw)
-		}
+		_ = now
 		switch {
-		case d.Reason != "":
-			// cap denial already set
 		case tgt.Class() == authz.ClassMetadata:
 			// Instance metadata hands out temporary IAM credentials to
 			// anything that can reach it. No proof opens it.
 			d = authz.Decision{Class: tgt.Class(),
 				Reason: fmt.Sprintf("refusing to send traffic to cloud instance metadata (%s) — this is the credential-theft path", tgt.Host)}
-		case authz.IsReplayOperation(op) && neverApprovedReplayClass(tgt.Class()):
+		case neverApprovedTargetClass(tgt.Class()):
 			d = authz.Decision{Class: tgt.Class(),
-				Reason: fmt.Sprintf("refusing to replay to %s target (%s)", tgt.Class(), tgt.Host)}
+				Reason: fmt.Sprintf("refusing to send traffic to %s target (%s)", tgt.Class(), tgt.Host)}
 		case isLocalFree:
 			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "local-free",
 				Reason: "loopback/private RFC1918 target is free"}
 		case c.Passive:
 			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "passive-free",
 				Reason: "passive external scan is free (no active load)"}
-		case proofRequired && proofErr != nil:
-			d = authz.Decision{Class: tgt.Class(), Reason: proofErr.Error()}
-		case proofRequired:
-			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "domain-proof",
-				Reason: fmt.Sprintf("domain ownership proof verified for %s", tgt.Host)}
 		default:
-			d = pol.Check(tgt, op, now)
+			// External targets: allowed with operator authorization confirmation handled by CLI/UI.
+			// No domain-proof or public rate-cap blocker.
+			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "operator-confirmation",
+				Reason: "external target allowed; operator must confirm authorization"}
 		}
 
 		if !d.Allowed {
@@ -332,6 +254,15 @@ func Evaluate(op authz.Operation, targets []string, c Config) (Outcome, error) {
 	out.Class = worst.String()
 	out.ClassValue = worst
 	return out, nil
+}
+
+func neverApprovedTargetClass(c authz.Class) bool {
+	switch c {
+	case authz.ClassCGNAT, authz.ClassLinkLocal, authz.ClassMulticast, authz.ClassReserved:
+		return true
+	default:
+		return false
+	}
 }
 
 func neverApprovedReplayClass(c authz.Class) bool {

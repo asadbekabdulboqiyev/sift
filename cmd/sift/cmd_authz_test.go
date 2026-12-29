@@ -38,30 +38,28 @@ func TestGateBlocksMetadata(t *testing.T) {
 	}
 }
 
-func TestGatePentestRequiresTicket(t *testing.T) {
+func TestGatePentestExternalAllowedWithOperatorConfirmation(t *testing.T) {
 	g := testGate(t)
 	out, err := evaluateAuthz(authz.OpPentest, []string{publicTarget}, g)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Allowed {
-		t.Fatal("pentest must require explicit authorization")
+	if !out.Allowed {
+		t.Fatalf("external pentest target should be allowed with operator confirmation model: %s", out.Reason)
+	}
+	if out.Rule != "operator-confirmation" {
+		t.Fatalf("rule = %q, want operator-confirmation", out.Rule)
 	}
 }
 
-func TestGateStrictPolicyBlocksPublic(t *testing.T) {
+func TestGatePublicExternalAllowedWithoutDomainProof(t *testing.T) {
 	g := testGate(t)
-	pol := authz.DefaultPolicy()
-	pol.Mode = authz.ModeStrict
-	if err := savePolicy(g.policyPath, pol); err != nil {
-		t.Fatal(err)
-	}
 	out, err := evaluateAuthz(authz.OpLoadTest, []string{publicTarget}, g)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Allowed {
-		t.Fatal("strict policy must deny an unlisted public target")
+	if !out.Allowed {
+		t.Fatalf("public target should not be blocked by domain proof/caps: %s", out.Reason)
 	}
 }
 

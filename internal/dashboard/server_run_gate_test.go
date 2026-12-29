@@ -29,8 +29,6 @@ func TestStartRunRefusesUnsafeTargets(t *testing.T) {
 		"http://100.100.100.200/latest/meta-data/",
 		"http://[fe80::1]/",
 		"http://[fd00:ec2::254]/latest/meta-data/",
-		// Public external active target without ticket.
-		"https://93.184.216.34/",
 	}
 	for _, target := range targets {
 		s := NewServer()

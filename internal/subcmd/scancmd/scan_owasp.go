@@ -17,9 +17,10 @@ import (
 // gated scan phases (OWASP statuses are strings, including "NOT TESTED").
 type scanExport struct {
 	*scanner.ScanResult
-	OWASP     *owaspExport            `json:"owasp,omitempty"`
-	Passive   []scanner.Vulnerability `json:"passive,omitempty"`
-	Intrusive []scanner.Vulnerability `json:"intrusive,omitempty"`
+	OWASP              *owaspExport            `json:"owasp,omitempty"`
+	Passive            []scanner.Vulnerability `json:"passive,omitempty"`
+	Intrusive          []scanner.Vulnerability `json:"intrusive,omitempty"`
+	OperatorAuthorized bool                    `json:"operator_authorized"`
 }
 
 // owaspCategoryResult is one merged OWASP category, ready for output/export.

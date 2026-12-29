@@ -39,22 +39,23 @@ type StepReport struct {
 
 // Report is the complete result of a load-test run.
 type Report struct {
-	Name          string                   `json:"name"`
-	BaseURL       string                   `json:"base_url"`
-	LoadProfile   string                   `json:"load_profile"`
-	TargetRPS     int                      `json:"target_rps,omitempty"`
-	StartedAt     time.Time                `json:"started_at"`
-	EndedAt       time.Time                `json:"ended_at"`
-	Duration      time.Duration            `json:"duration"`
-	ActiveUsers   int64                    `json:"active_users"`
-	TotalRequests uint64                   `json:"total_requests"`
-	TotalErrors   uint64                   `json:"total_errors"`
-	ErrorRatePct  float64                  `json:"error_rate_pct"`
-	RPS           float64                  `json:"rps"`
-	PreWarmTime   time.Duration            `json:"pre_warm_time,omitempty"`
-	Status        map[int]uint64           `json:"status_codes"`
-	Errors        map[string]uint64        `json:"errors"`
-	Gate          bool                     `json:"gate"`
+	Name               string                   `json:"name"`
+	BaseURL            string                   `json:"base_url"`
+	LoadProfile        string                   `json:"load_profile"`
+	TargetRPS          int                      `json:"target_rps,omitempty"`
+	StartedAt          time.Time                `json:"started_at"`
+	EndedAt            time.Time                `json:"ended_at"`
+	Duration           time.Duration            `json:"duration"`
+	ActiveUsers        int64                    `json:"active_users"`
+	TotalRequests      uint64                   `json:"total_requests"`
+	TotalErrors        uint64                   `json:"total_errors"`
+	ErrorRatePct       float64                  `json:"error_rate_pct"`
+	RPS                float64                  `json:"rps"`
+	PreWarmTime        time.Duration            `json:"pre_warm_time,omitempty"`
+	Status             map[int]uint64           `json:"status_codes"`
+	Errors             map[string]uint64        `json:"errors"`
+	Gate               bool                     `json:"gate"`
+	OperatorAuthorized bool                     `json:"operator_authorized,omitempty"`
 	Overall       StepReport               `json:"overall"`
 	Steps         []StepReport             `json:"steps"`
 	SLA           []SLAResult              `json:"sla,omitempty"`

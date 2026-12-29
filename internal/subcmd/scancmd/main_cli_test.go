@@ -192,13 +192,23 @@ func TestCLILocalhostFree(t *testing.T) {
 	}
 }
 
-func TestCLIExternalActiveDeniedWithoutDomainProof(t *testing.T) {
+func TestCLIExternalActiveRequiresConfirmation(t *testing.T) {
 	res := runScan(t, nil, "-target", "8.8.8.8", "-port", "443", "-tls")
 	if res.code != authzDeniedExitCode {
 		t.Fatalf("exit = %d, want %d (stderr %q)", res.code, authzDeniedExitCode, res.stderr)
 	}
-	if !strings.Contains(res.stderr, "domain ownership proof") {
+	if !strings.Contains(res.stderr, "Authorization confirmation required") {
 		t.Errorf("stderr = %q", res.stderr)
+	}
+	if !strings.Contains(res.stderr, "authorization not confirmed") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+}
+
+func TestCLIExternalActiveAllowedWithYes(t *testing.T) {
+	res := runScan(t, nil, "-target", "8.8.8.8", "-port", "443", "-tls", "--yes", "-dry-run")
+	if res.code != 0 {
+		t.Fatalf("exit = %d (stderr %q)", res.code, res.stderr)
 	}
 }
 
@@ -212,13 +222,20 @@ func TestCLIExternalPassiveAllowedWithoutTicketOrProof(t *testing.T) {
 	}
 }
 
-func TestCLIExternalPassivePlusAllDeniedWithoutDomainProof(t *testing.T) {
+func TestCLIExternalPassivePlusAllRequiresConfirmation(t *testing.T) {
 	res := runScan(t, nil, "-target", "example.com", "-port", "443", "-passive", "-all", "-dry-run")
 	if res.code != authzDeniedExitCode {
 		t.Fatalf("exit = %d, want %d (stderr %q)", res.code, authzDeniedExitCode, res.stderr)
 	}
-	if !strings.Contains(res.stderr, "domain ownership proof") {
-		t.Fatalf("stderr = %q", res.stderr)
+	if !strings.Contains(res.stderr, "Authorization confirmation required") {
+		t.Errorf("stderr = %q", res.stderr)
+	}
+}
+
+func TestCLIExternalPassivePlusAllAllowedWithAcceptTerms(t *testing.T) {
+	res := runScan(t, nil, "-target", "example.com", "-port", "443", "-passive", "-all", "-dry-run", "--accept-terms")
+	if res.code != 0 {
+		t.Fatalf("exit = %d (stderr %q)", res.code, res.stderr)
 	}
 }
 

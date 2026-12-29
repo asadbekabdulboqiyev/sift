@@ -144,6 +144,18 @@ func authorizeRun(scenario *config.Scenario, o *runOptions) authzOutcome {
 	o.authzOpts.durationSeconds = dur
 	o.authzOpts.rps = rps
 	authDecision := enforceAuthz(authz.OpLoadTest, scenarioTargets(scenario), os.Args, o.authzOpts)
+	if authDecision.Rule == "operator-confirmation" {
+		confirmed := o.yes || o.acceptTerms || os.Getenv("SIFT_ACCEPT_TERMS") == "1"
+		if !confirmed {
+			confirmed = confirmRunOperatorAuthorization(scenarioTargets(scenario))
+		}
+		if !confirmed {
+			fmt.Fprintln(os.Stderr, "authorization not confirmed; run aborted.")
+			exitProcess(authzDeniedExitCode)
+		}
+		authDecision.Rule = "operator-confirmed"
+		authDecision.Reason = "operator confirmed explicit authorization for external target"
+	}
 	return authDecision
 }
 

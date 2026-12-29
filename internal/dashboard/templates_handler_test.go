@@ -63,15 +63,13 @@ func TestTemplatesRunAuthorizedFinding(t *testing.T) {
 	}
 }
 
-func TestTemplatesRunRequiresDomainProofForExternal(t *testing.T) {
+func TestTemplatesRunExternalNotBlockedByDomainProof(t *testing.T) {
 	s := owaspTestServer(t)
-	// External target without domain proof must be denied.
+	// External target is no longer blocked by domain-proof gate.
+	// It may run and return 200 with errors (no real service) or other non-403.
 	rec := templatesPost(t, s, "https://93.184.216.34", "", testLoginTemplate)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("external run = %d, want 403\nbody: %s", rec.Code, rec.Body.String())
-	}
-	if !strings.Contains(strings.ToLower(rec.Body.String()), "domain ownership proof") {
-		t.Fatalf("body = %s, want domain proof denial reason", rec.Body.String())
+	if rec.Code == http.StatusForbidden {
+		t.Fatalf("external run should not be blocked by domain proof gate: %d\nbody: %s", rec.Code, rec.Body.String())
 	}
 }
 
