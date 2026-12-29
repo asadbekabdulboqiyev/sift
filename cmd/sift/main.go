@@ -384,7 +384,7 @@ Sift %s — Ultra-Fast Load Testing & Security Suite
    doctor      Pre-flight bank deployment diagnostics (limits, keys, clock, services)
    support     Self-diagnostics and a secret-scrubbed support bundle
    id          Show stable machine fingerprint (for node-locked tickets)
-   ticket      Inspect an encrypted SIFT-TKT.v1 ticket (no use consumed)
+   ticket      Issue tickets from findings (local, zero-CGO) / legacy grant inspect
 
  Advanced/Experimental
    remediate   Map report findings to virtual patches and Go/Java/Node/Python fixes

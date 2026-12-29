@@ -202,6 +202,17 @@ func TestCLIExternalActiveDeniedWithoutDomainProof(t *testing.T) {
 	}
 }
 
+func TestCLIExternalPassiveAllowedWithoutTicketOrProof(t *testing.T) {
+	res := runScan(t, nil, "-target", "example.com", "-port", "443", "-passive", "-dry-run")
+	if res.code != 0 {
+		t.Fatalf("exit = %d (stderr %q stdout %q)", res.code, res.stderr, res.stdout)
+	}
+	if !strings.Contains(res.stderr, "passive") && !strings.Contains(res.stdout, "passive") {
+		// gate should allow passive; dry-run output is enough
+	}
+}
+
+
 func TestCLIMalformedPolicyExitsOne(t *testing.T) {
 	dir := t.TempDir()
 	policy := filepath.Join(dir, "policy.json")

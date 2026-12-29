@@ -1,14 +1,17 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/asadbekabdulboqiyev/sift/internal/authz"
+	"github.com/asadbekabdulboqiyev/sift/internal/ticketing"
 )
 
 func cmdTicket() {
@@ -17,7 +20,16 @@ func cmdTicket() {
 		exitProcess(2)
 	}
 	switch os.Args[2] {
+	case "create", "export":
+		cmdTicketCreate(os.Args[3:])
+	case "list":
+		cmdTicketList(os.Args[3:])
+	case "show":
+		cmdTicketShow(os.Args[3:])
+	case "status":
+		cmdTicketStatus(os.Args[3:])
 	case "inspect":
+		// Legacy auth grant/token inspection (deprecated name kept for compat).
 		cmdTicketInspect(os.Args[3:])
 	case "help", "-h", "--help":
 		usageTicket()
@@ -28,10 +40,187 @@ func cmdTicket() {
 	}
 }
 
+func ticketStore() *ticketing.LocalStore {
+	return ticketing.NewLocalStore("") // default ~/.sift/tickets.json
+}
+
+func cmdTicketCreate(args []string) {
+	fs := flag.NewFlagSet("ticket create", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	fromReport := fs.String("from-report", "", "Path to scan/run JSON report")
+	minSeverity := fs.String("min-severity", "low", "Minimum severity: low|medium|high|critical")
+	dryRun := fs.Bool("dry-run", false, "Show what would be created without writing")
+	jsonOut := fs.Bool("json", false, "JSON output")
+	if err := fs.Parse(args); err != nil {
+		exitProcess(2)
+	}
+	if strings.TrimSpace(*fromReport) == "" {
+		fmt.Fprintln(os.Stderr, "missing --from-report <report.json>")
+		exitProcess(2)
+	}
+	store := ticketStore()
+	res, err := store.ExportFromReport(context.Background(), *fromReport, *minSeverity, *dryRun)
+	if err != nil {
+		fatal(err)
+	}
+	if *jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(res)
+		return
+	}
+	if *dryRun {
+		fmt.Printf("Dry run: %d ticket(s) would be created/processed (skipped by severity: %d)\n", len(res.DryRun), res.Skipped)
+		for _, t := range res.DryRun {
+			fmt.Printf("  - [%s] %s (%s) fingerprint=%s\n", strings.ToUpper(t.Severity), t.Title, t.Target, t.Fingerprint[:12])
+		}
+		return
+	}
+	fmt.Printf("Created: %d  Duplicates(seen again): %d  Skipped: %d\n", len(res.Created), len(res.Duplicates), res.Skipped)
+	for _, t := range res.Created {
+		fmt.Printf("  + %s [%s] %s\n", t.ID, strings.ToUpper(t.Severity), t.Title)
+	}
+	for _, t := range res.Duplicates {
+		fmt.Printf("  = %s seen_count=%d [%s] %s\n", t.ID, t.SeenCount, strings.ToUpper(t.Severity), t.Title)
+	}
+}
+
+func cmdTicketList(args []string) {
+	fs := flag.NewFlagSet("ticket list", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	status := fs.String("status", "", "Filter by status")
+	severity := fs.String("severity", "", "Filter by severity")
+	jsonOut := fs.Bool("json", false, "JSON output")
+	if err := fs.Parse(args); err != nil {
+		exitProcess(2)
+	}
+	items, err := ticketStore().List(context.Background(), *status, *severity)
+	if err != nil {
+		fatal(err)
+	}
+	if *jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(items)
+		return
+	}
+	if len(items) == 0 {
+		fmt.Println("No tickets.")
+		return
+	}
+	tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
+	fmt.Fprintln(tw, "ID\tSTATUS\tSEV\tSEEN\tTARGET\tTITLE")
+	for _, t := range items {
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%s\n", t.ID, t.Status, strings.ToUpper(t.Severity), t.SeenCount, truncateCLI(t.Target, 36), truncateCLI(t.Title, 60))
+	}
+	_ = tw.Flush()
+}
+
+func cmdTicketShow(args []string) {
+	fs := flag.NewFlagSet("ticket show", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	jsonOut := fs.Bool("json", false, "JSON output")
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		args = append(args[1:], args[0])
+	}
+	if err := fs.Parse(args); err != nil {
+		exitProcess(2)
+	}
+	if fs.NArg() < 1 {
+		fmt.Fprintln(os.Stderr, "usage: sift ticket show <SFT-ID>")
+		exitProcess(2)
+	}
+	t, err := ticketStore().Get(context.Background(), fs.Arg(0))
+	if err != nil {
+		fatal(err)
+	}
+	if *jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(t)
+		return
+	}
+	fmt.Printf("ID:          %s\n", t.ID)
+	fmt.Printf("Status:      %s\n", t.Status)
+	fmt.Printf("Severity:    %s\n", t.Severity)
+	fmt.Printf("Provider:    %s\n", t.Provider)
+	fmt.Printf("Target:      %s\n", t.Target)
+	fmt.Printf("Title:       %s\n", t.Title)
+	fmt.Printf("Fingerprint: %s\n", t.Fingerprint)
+	fmt.Printf("Seen count:  %d\n", t.SeenCount)
+	fmt.Printf("Created:     %s\n", t.CreatedAt.Format(time.RFC3339))
+	fmt.Printf("Updated:     %s\n", t.UpdatedAt.Format(time.RFC3339))
+	if t.Description != "" {
+		fmt.Printf("Description:\n%s\n", t.Description)
+	}
+	if t.Evidence.ReportPath != "" || t.Evidence.ArtifactSHA256 != "" || t.Evidence.Snippet != "" {
+		fmt.Println("Evidence:")
+		if t.Evidence.ReportPath != "" {
+			fmt.Printf("  report: %s\n", t.Evidence.ReportPath)
+		}
+		if t.Evidence.ArtifactSHA256 != "" {
+			fmt.Printf("  sha256: %s\n", t.Evidence.ArtifactSHA256)
+		}
+		if t.Evidence.Snippet != "" {
+			fmt.Printf("  snippet: %s\n", t.Evidence.Snippet)
+		}
+	}
+	if len(t.Audit) > 0 {
+		fmt.Println("Audit:")
+		for _, a := range t.Audit {
+			fmt.Printf("  - %s %s %s\n", a.At.Format(time.RFC3339), a.Action, a.Details)
+		}
+	}
+}
+
+func cmdTicketStatus(args []string) {
+	fs := flag.NewFlagSet("ticket status", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	set := fs.String("set", "", "New status: open|triaged|in_progress|resolved|closed|wontfix")
+	jsonOut := fs.Bool("json", false, "JSON output")
+	// allow: sift ticket status <id> --set <status>
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		args = append(args[1:], args[0])
+	}
+	if err := fs.Parse(args); err != nil {
+		exitProcess(2)
+	}
+	if fs.NArg() < 1 || strings.TrimSpace(*set) == "" {
+		fmt.Fprintln(os.Stderr, "usage: sift ticket status <SFT-ID> --set <status>")
+		exitProcess(2)
+	}
+	st, err := ticketing.ParseIssueStatus(*set)
+	if err != nil {
+		fatal(err)
+	}
+	t, err := ticketStore().UpdateStatus(context.Background(), fs.Arg(0), st)
+	if err != nil {
+		fatal(err)
+	}
+	if *jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(t)
+		return
+	}
+	fmt.Printf("%s -> %s\n", t.ID, t.Status)
+}
+
+func truncateCLI(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= n {
+		return s
+	}
+	if n <= 3 {
+		return s[:n]
+	}
+	return s[:n-3] + "..."
+}
+
 func cmdTicketInspect(args []string) {
 	fs := flag.NewFlagSet("ticket inspect", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
-	ticket := fs.String("ticket", strings.TrimSpace(os.Getenv("SIFT_TICKET")), "deprecated (ignored)")
+	ticket := fs.String("ticket", strings.TrimSpace(os.Getenv("SIFT_TICKET")), "Authorization grant token (legacy)")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	if err := fs.Parse(args); err != nil {
 		exitProcess(2)
@@ -42,7 +231,7 @@ func cmdTicketInspect(args []string) {
 	}
 	ins, err := authz.InspectTicket(*ticket, time.Now().UTC())
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "invalid ticket:", err)
+		fmt.Fprintln(os.Stderr, "invalid authorization grant:", err)
 		exitProcess(2)
 	}
 	machineStatus := "not-required"
@@ -75,7 +264,7 @@ func cmdTicketInspect(args []string) {
 		_ = enc.Encode(out)
 		return
 	}
-	fmt.Println("Ticket (verified signature, no use consumed)")
+	fmt.Println("Authorization grant (verified signature, no use consumed)")
 	fmt.Printf("  id:              %s\n", ins.Claims.ID)
 	fmt.Printf("  target:          %s\n", ins.Claims.Target)
 	fmt.Printf("  client:          %s\n", ins.Claims.Client)
@@ -94,13 +283,22 @@ func cmdTicketInspect(args []string) {
 }
 
 func usageTicket() {
-	fmt.Fprint(os.Stderr, `usage: sift ticket <inspect> [flags]
+	fmt.Fprint(os.Stderr, `usage: sift ticket <command> [flags]
 
-Commands:
-  inspect   Deprecated: self-serve domain proof is used instead of tickets
+Issue ticket commands (local, zero-CGO):
+  create    Create issue tickets from a report JSON (--from-report)
+  list      List issue tickets
+  show      Show one issue ticket
+  status    Update issue ticket status
+
+Legacy (deprecated name):
+  inspect   Inspect an authorization grant token (legacy)
 
 Examples:
-  sift ticket inspect (deprecated)
-  sift ticket inspect --json (deprecated)
+  sift ticket create --from-report scan.json --min-severity high
+  sift ticket create --from-report scan.json --dry-run
+  sift ticket list
+  sift ticket show SFT-2026-000001
+  sift ticket status SFT-2026-000001 --set in_progress
 `)
 }
