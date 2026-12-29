@@ -100,6 +100,8 @@ func severityClass(s string) string {
 	}
 }
 
+func SeverityRank(s string) int { return severityRank(s) }
+
 func ValidateSeverity(s string) (string, error) {
 	v := strings.ToLower(strings.TrimSpace(s))
 	switch v {

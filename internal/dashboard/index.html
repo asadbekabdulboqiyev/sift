@@ -2088,6 +2088,42 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
   </div>
 </div>
 
+<section class="card tickets-card" id="ticketsCard" style="margin:16px;">
+  <div class="card-header">
+    <div>
+      <p class="card-eyebrow">Workflow</p>
+      <h2 class="card-title">Issue Tickets</h2>
+      <p class="card-sub">Local zero-CGO tickets from Sift findings (dedupe by fingerprint).</p>
+    </div>
+    <div class="row" style="gap:8px;display:flex;">
+      <button class="btn btn-ghost btn-sm" id="btnTicketsRefresh" type="button">Refresh</button>
+    </div>
+  </div>
+  <div class="card-body" style="display:grid;gap:10px;">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
+      <label style="display:flex;flex-direction:column;gap:4px;min-width:220px;flex:1;">
+        <span>Report JSON path (server-local)</span>
+        <input id="ticketReportPath" class="input" placeholder="reports/scan.json" />
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px;">
+        <span>Min severity</span>
+        <select id="ticketMinSeverity" class="input">
+          <option value="low">low</option><option value="medium">medium</option><option value="high" selected>high</option><option value="critical">critical</option><option value="info">info</option>
+        </select>
+      </label>
+      <label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="ticketDryRun" /> Dry run</label>
+      <button class="btn btn-primary btn-sm" id="btnTicketCreate" type="button">Create from report</button>
+    </div>
+    <div id="ticketCreateResult" class="muted" style="font-size:12px;"></div>
+    <div style="overflow:auto;">
+      <table class="table" style="width:100%;font-size:12px;">
+        <thead><tr><th>ID</th><th>Status</th><th>Severity</th><th>Seen</th><th>Target</th><th>Title</th><th>Action</th></tr></thead>
+        <tbody id="ticketsTableBody"><tr><td colspan="7" class="muted">No tickets loaded.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
 <!-- Access-locked overlay. Shown when the control API rejects the WebSocket
      handshake or any control call with 401/403 (operator has set
      -auth-token / -auth-api-key). Stops the infinite reconnect loop. -->
