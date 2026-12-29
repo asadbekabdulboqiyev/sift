@@ -158,3 +158,22 @@ func TestComputeCertDiff_NormalizesDefaultPorts(t *testing.T) {
 		t.Fatalf("expected unchanged finding after default-port normalization, got new=%d fixed=%d unchanged=%d", len(d.Findings.New), len(d.Findings.Fixed), len(d.Findings.Unchanged))
 	}
 }
+
+func TestComputeCertDiff_NormalizesQueryOrder(t *testing.T) {
+	oldCert, err := certificate.VerifyBytes(signedCertBytes(t, "https://a.example", 40, "B", []certificate.Finding{
+		{ID: "HDR-001", Severity: "medium", Title: "Missing security headers", URL: "https://a.example/api?b=2&a=1"},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newCert, err := certificate.VerifyBytes(signedCertBytes(t, "https://a.example", 40, "B", []certificate.Finding{
+		{ID: "HDR-001", Severity: "medium", Title: "Missing security headers", URL: "https://a.example/api?a=1&b=2"},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := computeCertDiff("old.json", "new.json", oldCert, newCert, 0)
+	if len(d.Findings.New) != 0 || len(d.Findings.Fixed) != 0 || len(d.Findings.Unchanged) != 1 {
+		t.Fatalf("expected unchanged finding after query normalization, got new=%d fixed=%d unchanged=%d", len(d.Findings.New), len(d.Findings.Fixed), len(d.Findings.Unchanged))
+	}
+}

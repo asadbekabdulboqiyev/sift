@@ -183,6 +183,9 @@ Examples:
 
   # Export to JSON
   Sift-scan -target example.com -all -output-json scan.json
+
+  # Export to SARIF (GitHub code scanning)
+  Sift-scan -target example.com -all -format sarif -sarif-out sift-scan.sarif
 `)
 	}
 

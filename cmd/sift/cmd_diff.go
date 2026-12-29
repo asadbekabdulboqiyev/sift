@@ -254,7 +254,7 @@ func canonicalFindingEndpoint(raw string) string {
 	if (scheme == "http" && port == "80") || (scheme == "https" && port == "443") {
 		port = ""
 	}
-	q := u.RawQuery
+	q := u.Query().Encode() // normalizes query param ordering
 	if host == "localhost" || host == "127.0.0.1" || host == "::1" {
 		// Local demo/test runs often use ephemeral ports; compare logical endpoint.
 		if q != "" {
