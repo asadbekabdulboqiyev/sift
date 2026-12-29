@@ -29,6 +29,7 @@ import (
 	"github.com/asadbekabdulboqiyev/sift/internal/sarifexport"
 	"github.com/asadbekabdulboqiyev/sift/internal/scanner"
 	"github.com/asadbekabdulboqiyev/sift/internal/shared"
+	"github.com/asadbekabdulboqiyev/sift/internal/ticketing"
 	"github.com/asadbekabdulboqiyev/sift/internal/version"
 )
 
@@ -94,6 +95,9 @@ func Run(args []string) {
 	target := fs.String("target", "", "Target host to scan (e.g. example.com or example.com:9999)")
 	port := fs.Int("port", 443, "Target port (ignored if --target already carries a port)")
 	outputJSON := fs.String("output-json", "", "Export results to JSON file")
+	createTickets := fs.Bool("create-tickets", false, "Create local issue tickets from scan findings")
+	minSeverity := fs.String("min-severity", "high", "Minimum severity for --create-tickets (info|low|medium|high|critical)")
+	ticketStore := fs.String("ticket-store", "", "Issue ticket store path (default ~/.sift/tickets.json)")
 	format := fs.String("format", "", "Output format: json, sarif")
 	sarifOut := fs.String("sarif-out", "", "Write SARIF 2.1.0 report to this file")
 	scanAll := fs.Bool("all", false, "Run all scans (TLS + HTTP + WAF + Security)")
@@ -513,7 +517,7 @@ Examples:
 	fmt.Println("═══════════════════════════════════════════════════════════════")
 
 	// Export JSON
-	wantJSON := *outputJSON != "" || strings.EqualFold(*format, "json")
+	wantJSON := *outputJSON != "" || strings.EqualFold(*format, "json") || *createTickets
 	if wantJSON && *outputJSON == "" {
 		*outputJSON = "sift-scan-report.json"
 	}
@@ -541,6 +545,20 @@ Examples:
 			os.Exit(1)
 		}
 		fmt.Printf("\n  JSON report: %s\n", *outputJSON)
+		if *createTickets {
+			store := ticketing.NewLocalStore(*ticketStore)
+			res, err := store.ExportFromReport(context.Background(), *outputJSON, *minSeverity, false)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "  ⚠ Failed to create tickets: %v\n", err)
+			} else {
+				fmt.Printf("  Tickets: created=%d duplicates=%d skipped=%d store=%s\n", len(res.Created), len(res.Duplicates), res.Skipped, store.Path)
+				if len(res.Created) > 0 {
+					fmt.Printf("  Next: sift ticket list --store %s\n", store.Path)
+				}
+			}
+		}
+	} else if *createTickets {
+		fmt.Fprintf(os.Stderr, "  ⚠ --create-tickets requires JSON report generation\n")
 	}
 
 	// Export SARIF

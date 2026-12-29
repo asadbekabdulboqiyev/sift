@@ -313,7 +313,7 @@ func ParseFindingsFromReport(data []byte) ([]FindingForTicket, error) {
 		}
 	}
 
-	for _, key := range []string{"findings", "vulnerabilities", "issues", "results"} {
+	for _, key := range []string{"findings", "vulnerabilities", "vulns", "issues", "results", "passive", "intrusive", "scan_findings"} {
 		if arr, ok := obj[key].([]any); ok {
 			add(mapToFindings(arr, target))
 		}
