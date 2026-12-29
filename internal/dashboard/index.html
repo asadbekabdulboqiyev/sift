@@ -1027,9 +1027,9 @@
         <input id="pentestPaths" type="text" placeholder="/, /login" spellcheck="false">
       </div>
       <div class="field pentest-field pentest-field--ticket">
-        <label class="field-label" for="pentestTicket">Authorization ticket</label>
-        <input id="pentestTicket" type="text" placeholder="e.g. SEC-1042" spellcheck="false" autocomplete="off">
-        <p class="field-hint">Required. Approve the target first: <code>Sift authorize add --pattern &lt;host&gt; --approver &lt;name&gt; --ticket &lt;id&gt;</code></p>
+        <label class="field-label" for="pentestTicket">Authorization ticket (optional)</label>
+        <input id="pentestTicket" type="text" placeholder="(optional) legacy ticket" spellcheck="false" autocomplete="off">
+        <p class="field-hint">External public targets use self-serve domain ownership proof (<code>/.well-known/sift-verify.txt</code> or DNS TXT <code>_sift-verify.&lt;host&gt;</code>). Local/private targets are free.</p>
       </div>
       <div class="pentest-checks scan-opts" role="group" aria-label="Pentest options">
         <button type="button" class="btn btn-ghost btn-sm scan-toggle tip tp-58 active" id="pentestPassive" aria-pressed="true" data-tip="Passive checks (read-only)">Passive</button>

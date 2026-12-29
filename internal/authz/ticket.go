@@ -39,7 +39,7 @@ type ticketLedger struct {
 }
 
 func TicketDenialMessage() string {
-	return "External active testing requires a valid encrypted Ticket (`--ticket SIFT-TKT.v1...`). Localhost (127.0.0.1) and `--passive` scans remain free. Run `sift id` if node-locking is requested and contact @asadbekabdulboqiyev on Telegram to obtain a ticket."
+	return "External active testing requires self-serve domain ownership proof (/.well-known/sift-verify.txt or DNS TXT _sift-verify.<host>). Localhost/private targets and --passive scans are free."
 }
 
 func VerifyTicketToken(token string, target string, now time.Time) (TicketClaims, error) {

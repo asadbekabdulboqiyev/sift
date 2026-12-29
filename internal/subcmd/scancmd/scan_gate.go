@@ -22,7 +22,6 @@ type scanGateOptions struct {
 	policyPath string
 	auditPath  string
 	authorized string
-	ticket     string
 	passive    bool
 }
 
@@ -57,28 +56,20 @@ func enforceScanAuthz(targetURL string, opts scanGateOptions) (authz.Class, bool
 		return authz.ClassPublic, false, err
 	}
 
-	now := time.Now()
 	var d authz.Decision
-	ticket := strings.TrimSpace(opts.ticket)
-	if ticket == "" {
-		ticket = strings.TrimSpace(os.Getenv("SIFT_TICKET"))
-	}
 	switch {
 	case tgt.Class() == authz.ClassMetadata:
 		d = authz.Decision{Class: tgt.Class(), Reason: "refusing to send traffic to cloud instance metadata — credential-theft path"}
-	case tgt.Class() == authz.ClassLoopback:
-		d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "localhost-free", Reason: "localhost target is free"}
+	case tgt.Class() == authz.ClassLoopback || tgt.Class() == authz.ClassPrivate:
+		d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "local-free", Reason: "localhost/private target is free"}
 	case opts.passive:
 		d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "passive-free", Reason: "passive scan is free"}
-	case ticket == "":
-		d = authz.Decision{Class: tgt.Class(), Reason: authz.TicketDenialMessage() + " (missing ticket)"}
 	default:
-		claims, remaining, err := authz.ConsumeTicket(ticket, targetURL, now)
-		if err != nil {
-			d = authz.Decision{Class: tgt.Class(), Reason: authz.TicketDenialMessage() + " (" + err.Error() + ")"}
+		// Public external active scan: self-serve domain ownership proof.
+		if err := authz.VerifyDomainOwnershipProof(ctx, targetURL); err != nil {
+			d = authz.Decision{Class: tgt.Class(), Reason: err.Error()}
 		} else {
-			fmt.Fprintf(os.Stderr, "  ticket accepted (%d/%d uses left)\n", remaining, claims.MaxUses)
-			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "encrypted-ticket", Reason: "valid encrypted ticket for " + claims.Target}
+			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: "domain-proof", Reason: "domain ownership proof verified"}
 		}
 	}
 

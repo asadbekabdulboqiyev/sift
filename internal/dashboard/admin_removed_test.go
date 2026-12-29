@@ -20,7 +20,7 @@ func TestAdminBypassRoutesRemoved(t *testing.T) {
 	}
 }
 
-func TestExternalActiveRunBlockedWithoutTicket_Dashboard(t *testing.T) {
+func TestExternalActiveRunBlockedWithoutDomainProof_Dashboard(t *testing.T) {
 	s := NewServer()
 	body := `{"target_url":"https://93.184.216.34","users":1,"duration_seconds":1}`
 	req := httptest.NewRequest(http.MethodPost, "/api/run/start", strings.NewReader(body))
@@ -30,8 +30,8 @@ func TestExternalActiveRunBlockedWithoutTicket_Dashboard(t *testing.T) {
 	if w.Code != http.StatusForbidden {
 		t.Fatalf("expected 403, got %d body=%s", w.Code, w.Body.String())
 	}
-	if !strings.Contains(w.Body.String(), "SIFT-TKT.v1") {
-		t.Fatalf("expected ticket denial, body=%s", w.Body.String())
+	if !strings.Contains(strings.ToLower(w.Body.String()), "domain ownership proof") {
+		t.Fatalf("expected domain proof denial, body=%s", w.Body.String())
 	}
 }
 

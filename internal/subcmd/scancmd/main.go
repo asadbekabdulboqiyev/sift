@@ -124,7 +124,6 @@ func Run(args []string) {
 
 	// Authorization gate (OpScan).
 	authorized := fs.String("authorized", "", "Authorization ticket id naming an entry approved with `authorize add`")
-	ticket := fs.String("ticket", "", "Encrypted SIFT-TKT.v1 authorization ticket (or env SIFT_TICKET)")
 	policyPath := fs.String("policy", "", "Authorization policy JSON (default ~/.Sift/authz.json)")
 	auditLog := fs.String("audit-log", "", "Append-only audit log path; when set, the authorization decision is recorded")
 
@@ -206,9 +205,13 @@ Examples:
 		os.Exit(1)
 	}
 
-	// Default to all if no specific flag
-	if !*tlsOnly && !*httpOnly && !*wafOnly && !*securityOnly {
-		*scanAll = true
+	// Default: safe passive scan when no mode selected (free, no ownership proof needed).
+	explicitMode := *scanAll || *tlsOnly || *httpOnly || *wafOnly || *securityOnly || *owaspEnabled || *passiveEnabled || *intrusiveEnabled || len(enable) > 0
+	if !explicitMode {
+		*passiveEnabled = true
+		fmt.Println("  Tip: running safe passive checks (headers/TLS/metadata) by default.")
+		fmt.Println("       Use --all/--owasp/--intrusive for deeper authorized active tests.")
+		fmt.Println()
 	}
 
 	// Parse --target: a bare host, host:port or a full http(s) URL.
@@ -262,7 +265,6 @@ Examples:
 		policyPath: *policyPath,
 		auditPath:  *auditLog,
 		authorized: *authorized,
-		ticket:     *ticket,
 		passive:    *passiveEnabled,
 	})
 	if authzErr != nil {

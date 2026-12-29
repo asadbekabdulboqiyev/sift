@@ -192,12 +192,12 @@ func TestCLILocalhostFree(t *testing.T) {
 	}
 }
 
-func TestCLIExternalActiveDeniedWithoutTicket(t *testing.T) {
+func TestCLIExternalActiveDeniedWithoutDomainProof(t *testing.T) {
 	res := runScan(t, nil, "-target", "8.8.8.8", "-port", "443", "-tls")
 	if res.code != authzDeniedExitCode {
 		t.Fatalf("exit = %d, want %d (stderr %q)", res.code, authzDeniedExitCode, res.stderr)
 	}
-	if !strings.Contains(res.stderr, "SIFT-TKT.v1") {
+	if !strings.Contains(res.stderr, "domain ownership proof") {
 		t.Errorf("stderr = %q", res.stderr)
 	}
 }

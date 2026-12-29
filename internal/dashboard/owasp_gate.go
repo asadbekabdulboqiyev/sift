@@ -57,6 +57,9 @@ func owaspGate(op authz.Operation, target, ticket string) (owaspGateOutcome, err
 	}
 
 	now := time.Now()
+	_ = now
+	_ = pol
+	_ = op
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
@@ -70,67 +73,26 @@ func owaspGate(op authz.Operation, target, ticket string) (owaspGateOutcome, err
 		out.IPs = append(out.IPs, ip.String())
 	}
 
-	if tgt.Class() == authz.ClassMetadata {
+	switch {
+	case tgt.Class() == authz.ClassMetadata:
 		out.Allowed = false
 		out.Rule = "metadata-denied"
 		out.Reason = fmt.Sprintf("refusing to send traffic to cloud instance metadata (%s) — this is the credential-theft path", tgt.Host)
-		return out, nil
-	}
-	// Resolve ticket (request field or env).
-	tok := strings.TrimSpace(ticket)
-	if tok == "" {
-		tok = strings.TrimSpace(os.Getenv("SIFT_TICKET"))
-	}
-	if tgt.Class() == authz.ClassLoopback {
+	case tgt.Class() == authz.ClassLoopback || tgt.Class() == authz.ClassPrivate:
 		out.Allowed = true
-		out.Rule = "localhost-free"
-		out.Reason = "localhost target is free"
-		return out, nil
-	}
-	// External active runs require encrypted SIFT-TKT.v1 ticket.
-	if tok == "" {
-		out.Allowed = false
-		out.Rule = "ticket-required"
-		out.Reason = authz.TicketDenialMessage() + " (missing ticket)"
-		return out, nil
-	}
-	if _, err := authz.VerifyTicketToken(tok, target, now); err != nil {
-		out.Allowed = false
-		out.Rule = "ticket-invalid"
-		out.Reason = authz.TicketDenialMessage() + " (" + err.Error() + ")"
-		return out, nil
-	}
-
-	var d authz.Decision
-	switch {
-	case op == authz.OpPentest:
-		// Offensive operation: an approval entry must exist in the policy AND
-		// the caller must name its ticket. Neither alone is enough.
-		if strings.TrimSpace(ticket) == "" {
-			d = authz.Decision{Class: tgt.Class(), Reason: fmt.Sprintf(
-				"intrusive scanning of %s requires an authorization ticket approved with `Sift authorize add`", tgt.Host)}
-		} else if pat, ok := pol.AuthorizedBy(tgt, ticket, now); ok {
-			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: pat,
-				Reason: fmt.Sprintf("authorization ticket %q (%s)", ticket, pat)}
-		} else {
-			d = authz.Decision{Class: tgt.Class(), Reason: fmt.Sprintf(
-				"no active authorization with ticket %q covers %s", ticket, tgt.Host)}
-		}
-	case strings.TrimSpace(ticket) != "":
-		if pat, ok := pol.AuthorizedBy(tgt, ticket, now); ok {
-			d = authz.Decision{Allowed: true, Class: tgt.Class(), Rule: pat,
-				Reason: fmt.Sprintf("authorization ticket %q (%s)", ticket, pat)}
-		} else {
-			d = authz.Decision{Class: tgt.Class(), Reason: fmt.Sprintf(
-				"no active authorization with ticket %q covers %s", ticket, tgt.Host)}
-		}
+		out.Rule = "local-free"
+		out.Reason = "localhost/private target is free"
 	default:
-		d = pol.Check(tgt, op, now)
+		if err := authz.VerifyDomainOwnershipProof(ctx, target); err != nil {
+			out.Allowed = false
+			out.Rule = "domain-proof-required"
+			out.Reason = err.Error()
+		} else {
+			out.Allowed = true
+			out.Rule = "domain-proof"
+			out.Reason = "domain ownership proof verified"
+		}
 	}
-
-	out.Allowed = d.Allowed
-	out.Rule = d.Rule
-	out.Reason = d.Reason
 	return out, nil
 }
 

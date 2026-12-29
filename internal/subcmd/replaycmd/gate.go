@@ -22,7 +22,7 @@ var (
 func bindReplayGateFlags(fs *flag.FlagSet) {
 	replayGateConfig = gate.Config{StrictAudit: true}
 	gate.AddFlags(fs, &replayGateConfig)
-	fs.StringVar(&replayGateConfig.Ticket, "ticket", "", "encrypted SIFT-TKT.v1 authorization ticket (or env SIFT_TICKET)")
+	fs.StringVar(&replayGateConfig.Ticket, "ticket", "", "(legacy) authorization ticket; external targets use domain ownership proof")
 }
 
 func currentReplayGateConfig() gate.Config {

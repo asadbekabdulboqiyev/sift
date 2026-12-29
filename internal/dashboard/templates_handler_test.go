@@ -63,15 +63,15 @@ func TestTemplatesRunAuthorizedFinding(t *testing.T) {
 	}
 }
 
-func TestTemplatesRunRequiresTicketForExternal(t *testing.T) {
+func TestTemplatesRunRequiresDomainProofForExternal(t *testing.T) {
 	s := owaspTestServer(t)
-	// External target without ticket must be denied.
+	// External target without domain proof must be denied.
 	rec := templatesPost(t, s, "https://93.184.216.34", "", testLoginTemplate)
 	if rec.Code != http.StatusForbidden {
-		t.Fatalf("no-ticket external run = %d, want 403\nbody: %s", rec.Code, rec.Body.String())
+		t.Fatalf("external run = %d, want 403\nbody: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "SIFT-TKT.v1") {
-		t.Fatalf("body = %s, want ticket denial reason", rec.Body.String())
+	if !strings.Contains(strings.ToLower(rec.Body.String()), "domain ownership proof") {
+		t.Fatalf("body = %s, want domain proof denial reason", rec.Body.String())
 	}
 }
 
