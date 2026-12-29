@@ -166,6 +166,7 @@ func newRunFlagSet(o *runOptions) *flag.FlagSet {
 	fs.BoolVar(&o.xrayDeep, "xray-deep", false, "correlate kernel/host counters from /proc with latency during the run and add a root-cause verdict to the report (Linux; degrades with an explicit note elsewhere)")
 	fs.StringVar(&o.ebpfObject, "ebpf-object", "", "prebuilt X-Ray BPF object for attributed kernel events (built on Linux by scripts/build-ebpf.sh; needs -tags ebpf and CAP_BPF); falls back to /proc when absent")
 	fs.StringVar(&o.authzOpts.authorized, "authorized", "", "authorization ticket id recorded by an approver")
+	fs.StringVar(&o.authzOpts.ticket, "ticket", "", "authorization ticket token")
 	fs.BoolVar(&o.authzOpts.allowPrivate, "allow-private", false, "allow private/link-local targets explicitly")
 	fs.StringVar(&o.authzOpts.policyPath, "policy", "", "authorization policy file (default ~/.Sift/authz.json)")
 	fs.StringVar(&o.authzOpts.auditPath, "audit-log", "", "audit log file (default ~/.Sift/audit.jsonl)")

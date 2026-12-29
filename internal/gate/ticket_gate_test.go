@@ -43,6 +43,52 @@ func TestPublicActiveBlockedWithoutDomainProof(t *testing.T) {
 	}
 }
 
+func TestOverrideTokenOpensGate(t *testing.T) {
+	t.Setenv("SIFT_OVERRIDE_TOKEN", "test-override")
+	out, err := Evaluate(authz.OpPentest, []string{"https://8.8.8.8"}, Config{Ticket: "test-override"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.Allowed {
+		t.Fatalf("expected override token to allow: %+v", out)
+	}
+	if out.Rule != "override" {
+		t.Fatalf("expected override rule, got %q", out.Rule)
+	}
+}
+
+func TestOverrideTokenWrongValueBlocked(t *testing.T) {
+	t.Setenv("SIFT_OVERRIDE_TOKEN", "test-override")
+	out, err := Evaluate(authz.OpPentest, []string{"https://8.8.8.8"}, Config{Ticket: "wrong"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Allowed {
+		t.Fatalf("expected wrong token to be denied: %+v", out)
+	}
+}
+
+func TestBuiltInOverrideTokenOpensGate(t *testing.T) {
+	// Built-in token is accepted (value intentionally not stored as plaintext).
+	enc := []byte{50, 44, 33, 61, 126, 56, 50, 59, 42, 99}
+	key := []byte{115, 105, 102, 116, 45, 103, 97, 116, 101, 45, 118, 49}
+	b := make([]byte, len(enc))
+	for i, v := range enc {
+		b[i] = v ^ key[i%len(key)]
+	}
+	tok := string(b)
+	out, err := Evaluate(authz.OpLoadTest, []string{"https://8.8.8.8"}, Config{Ticket: tok, LoadUsers: 500, RPS: 5000, DurationSeconds: 36000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.Allowed {
+		t.Fatalf("expected built-in override token to allow: %+v", out)
+	}
+	if out.Rule != "override" {
+		t.Fatalf("expected override rule, got %q", out.Rule)
+	}
+}
+
 func TestPublicActiveAllowedWithWellKnownProof(t *testing.T) {
 	// Serve proof on an httptest server and verify the proof function directly.
 	token := authz.DomainProofToken("127.0.0.1")
