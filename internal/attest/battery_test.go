@@ -14,6 +14,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -32,7 +33,10 @@ func TestLoadOrCreateKeypairPEMLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
+	if runtime.GOOS == "windows" {
+		// Windows does not enforce POSIX permission bits the same way.
+		_ = info
+	} else if perm := info.Mode().Perm(); perm != 0o600 {
 		t.Errorf("key file mode = %o, want 0600", perm)
 	}
 

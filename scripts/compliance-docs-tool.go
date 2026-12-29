@@ -229,6 +229,8 @@ func sortedKeys(m map[string]map[string][]string) []string {
 }
 
 // sortedCWEs orders CWE-9 before CWE-16 (numeric, not lexicographic).
+func normalizeLF(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
+
 func sortedCWEs(m map[string]map[string][]string) []string {
 	keys := sortedKeys(m)
 	num := func(k string) int {
@@ -250,7 +252,7 @@ func main() {
 		}
 		if check {
 			old, err := os.ReadFile(t.file) // #nosec G304 -- fixed docs path
-			if err != nil || string(old) != doc {
+			if err != nil || normalizeLF(string(old)) != normalizeLF(doc) {
 				fmt.Fprintf(os.Stderr, "compliance-docs: %s is stale (run go run scripts/compliance-docs-tool.go)\n", t.file)
 				stale++
 			}
@@ -266,7 +268,7 @@ func main() {
 	emit := func(file, content string) {
 		if check {
 			old, err := os.ReadFile(file) // #nosec G304 -- fixed generated paths
-			if err != nil || string(old) != content {
+			if err != nil || normalizeLF(string(old)) != normalizeLF(content) {
 				fmt.Fprintf(os.Stderr, "compliance-docs: %s is stale (run go run scripts/compliance-docs-tool.go)\n", file)
 				stale++
 			}
