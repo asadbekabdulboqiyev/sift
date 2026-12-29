@@ -9,12 +9,17 @@ Set Width 1400
 Set Height 760
 Set Padding 24
 Set Theme "Catppuccin Mocha"
-Set TypingSpeed 45ms
+Set TypingSpeed 35ms
+
+Hide
+Type "export PATH=/tmp/sift-smoke:$PATH && cd /tmp && rm -f demo-cert.json"
+Enter
+Show
 
 Type "sift demo --out demo-cert.json"
 Enter
-Sleep 5s
+Sleep 7s
 
 Type "sift verify demo-cert.json"
 Enter
-Sleep 3s
+Sleep 4s

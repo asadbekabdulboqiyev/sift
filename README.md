@@ -19,7 +19,7 @@
   <a href="#architecture">Architecture</a>
 </p>
 
-<!-- TODO: add docs/assets/demo.gif (generate with: vhs docs/assets/demo.tape), then insert the terminal demo image here -->
+![Sift Terminal Demo](docs/assets/demo.gif)
 
 ![Sift Local CISO Dashboard](docs/assets/dashboard.png)
 
