@@ -284,9 +284,11 @@
   if (savedMode) {
     applyMode(savedMode, false);
   }
-  // Open on every page load (not only first run). The saved seat is preselected
-  // above so continuing is one Enter. Do not reopen after a session dismissal.
-  openRolePicker();
+  // Open seat picker only on first run (no saved choice). Saved choice is
+  // restored silently; user can reopen anytime via Alt+M / role trigger.
+  if (!savedMode) {
+    openRolePicker();
+  }
   applyRolePermissions();
   fetchRoleIdentity();
   fetch(API + '/api/version', { cache: 'no-store' })

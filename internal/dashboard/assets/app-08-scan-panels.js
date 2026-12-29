@@ -209,6 +209,7 @@ function owaspChip(text) {
 }
 
 function owaspRender(d) {
+  window.__siftLastOwasp = d;
   owaspStatusSet('Scan complete.', 'ok');
   _owaspResults.classList.remove('hidden');
 

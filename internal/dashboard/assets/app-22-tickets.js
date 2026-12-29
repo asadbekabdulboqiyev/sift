@@ -238,7 +238,22 @@
     var inlineJson = ((byId('ticketReportJson') && byId('ticketReportJson').value) || '').trim();
     var minSeverity = (byId('ticketMinSeverity') && byId('ticketMinSeverity').value) || 'high';
     var dryRun = !!(byId('ticketDryRun') && byId('ticketDryRun').checked);
-    if (!reportPath && !inlineJson) { if (result) result.textContent = 'Provide report path or paste/upload report JSON.'; return; }
+    if (!reportPath && !inlineJson) {
+      var auto = localReport('owasp') || localReport('audit360') || localReport('pentest');
+      if (!auto) {
+        try {
+          var latest = await api('/api/pentest/latest', { method: 'GET', headers: {} });
+          auto = latest && latest.report ? latest.report : latest;
+        } catch (_e) {}
+      }
+      if (auto) {
+        inlineJson = JSON.stringify(auto);
+        if (byId('ticketReportJson')) byId('ticketReportJson').value = inlineJson;
+      } else {
+        if (result) result.textContent = 'No report provided. Run a scan first, or use 1-click/paste JSON/report path.';
+        return;
+      }
+    }
     createBtn.disabled = true;
     if (result) result.textContent = 'Creating tickets...';
     try {
