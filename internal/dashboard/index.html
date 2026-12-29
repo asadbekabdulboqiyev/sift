@@ -689,7 +689,7 @@
       <div class="field" id="runDomainProofField">
         <label class="field-label">Domain Verification Status</label>
         <div id="runDomainProofStatus" class="proof-badge proof-badge--local">Local/private targets: no proof required</div>
-        <span class="field-hint">Public active targets require self-serve domain proof: <code>https://&lt;host&gt;/.well-known/sift-verify.txt</code> containing the exact host-specific token (or DNS TXT <code>_sift-verify.&lt;domain&gt;</code> with that token). Passive scans are free.</span>
+        <span class="field-hint">Localhost/private and passive scans are free. External active targets require explicit operator authorization confirmation (responsibility acceptance).</span>
       </div>
       <div class="field field-num">
         <label class="field-label" for="inpDuration">Duration</label>
@@ -1007,10 +1007,10 @@
       <br><br>
       Every probe passes a scope gate first: by default only the host you type is contacted,
       and intrusive probes stay off until you turn them on. Public targets require
-      self-serve domain ownership proof before active testing (local/private are free). A category whose probes never
+      explicit operator authorization confirmation before external active testing (localhost/private and passive are free). A category whose probes never
       reached the server is reported <strong>NOT TESTED</strong>, never PASS.
     </p>
-    <p class="tool-sharh"><strong>Short take:</strong> the deepest scan we have — intrusive reach with a signed certificate at the end. Slower than OWASP and gated by domain ownership proof for public targets; worth it for a serious assessment.</p>
+    <p class="tool-sharh"><strong>Short take:</strong> the deepest scan we have — intrusive reach with a signed certificate at the end. External active targets require explicit operator authorization confirmation; worth it for an authorized assessment.</p>
 
     <form class="pentest-form" id="pentestForm" autocomplete="off" novalidate>
       <div class="field field-url pentest-field">

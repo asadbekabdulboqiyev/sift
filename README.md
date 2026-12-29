@@ -179,16 +179,14 @@ sift run --url http://127.0.0.1:8080 --users 20 --duration 30
 
 ### 3) Security scan (passive vs active)
 ```bash
-# Passive (safe, no domain proof needed; works on external targets)
+# Passive (safe; works on external targets, no confirmation prompt)
 sift scan -target https://example.com --passive
 
-# Active scan (requires self-serve domain ownership proof for public targets)
-sift scan -target https://your-domain.com --all
+# Active scan (external targets require explicit operator confirmation)
+sift scan -target https://your-domain.com --all --yes
 ```
 
-Public target proof (active scan/load test): put token in
-`https://<host>/.well-known/sift-verify.txt` or DNS TXT `_sift-verify.<host>`.
-Local/private targets are free.
+For external active scans/load tests, Sift asks for explicit operator authorization confirmation (`[y/N]` prompt). For CI/non-interactive runs use `--yes`, `--accept-terms`, or `SIFT_ACCEPT_TERMS=1`. Local/private targets (`localhost`/RFC1918) and passive scans do not require confirmation.
 
 ### 4) Dashboard
 ```bash
@@ -197,9 +195,6 @@ sift dashboard
 sift serve
 ```
 Open `http://127.0.0.1:8888`.
-
-In dashboard you can run scans, view reports, and manage Issue Tickets:
-- 1-click create from latest pentest/audit360 report (when available)
 
 
 ### 6) Diff / CI regression gate
@@ -236,15 +231,15 @@ sift run --url http://127.0.0.1:8080/health --users 100 --duration 30
 
 ## Security & Compliance
 
-### Responsible by default (public-target safety)
+### Responsible by default
 
-Sift is designed for **authorized testing**. For public external targets, Sift enforces safety caps and ownership proof:
+Sift is designed for **authorized testing**.
 
-- **Public caps:** `<= 50 users`, `<= 100 RPS`, `<= 60s`
-- **Ownership proof (self-serve):** host-specific token in `https://<host>/.well-known/sift-verify.txt` or DNS TXT `_sift-verify.<host>`
-- **Local/private targets (localhost/RFC1918):** unrestricted for local benchmarking/dev workflows
+- **Local/private targets (`localhost`/RFC1918) & passive scans:** unrestricted, no confirmation prompt required.
+- **External active scans & load tests:** require explicit operator authorization confirmation (`--yes`, `--accept-terms`, `SIFT_ACCEPT_TERMS=1`, or interactive `[y/N]` prompt). The run records `operator_authorized: true` in report/certificate metadata.
+- **SSRF / cloud metadata protection:** internal metadata endpoints (e.g. `169.254.169.254`) remain strictly blocked.
 
-This is a safety control to reduce accidental misuse and noisy traffic.
+This keeps local/dev workflows smooth while making operator responsibility explicit for external active testing.
 
 ### Cryptographic evidence (`ss-cert`)
 

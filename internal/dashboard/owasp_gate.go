@@ -96,8 +96,8 @@ func owaspAudit(e authz.Entry) error {
 }
 
 // dashboardRunGate applies the same load-test policy as CLI/shared gate:
-// loopback/private RFC1918 targets are free (no caps), public external targets
-// require self-serve domain ownership proof and are subject to public caps.
+// loopback/private RFC1918 targets are free, public external targets require
+// operator authorization confirmation (no domain-proof/cap gate).
 func dashboardRunGate(target string, users, rps, durationSeconds int) (owaspGateOutcome, error) {
 	out, err := gate.Evaluate(authz.OpLoadTest, []string{target}, gate.Config{
 		LoadUsers:       users,

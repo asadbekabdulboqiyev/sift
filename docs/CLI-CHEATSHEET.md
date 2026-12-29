@@ -51,7 +51,7 @@ sift-replay --capture traffic.pcap --base-url https://staging.example.com
 sift-replay --capture session.har  --assert-status 200 --assert-regex "ok"
 ```
 
-Add `--authorized <ticket>` for non-public targets. `--allow-original-destinations`
+For external targets, confirm authorization (`--yes` / `SIFT_ACCEPT_TERMS=1`) when prompted. `--allow-original-destinations`
 replays to the hosts recorded in the capture (unsafe for untrusted captures).
 
 ## Scanning and pentesting
@@ -59,10 +59,10 @@ replays to the hosts recorded in the capture (unsafe for untrusted captures).
 | I want to… | Run |
 |---|---|
 | Deep TLS/WAF/fingerprint scan | `sift-scan -target example.com --all` |
-| Full 1-click pentest | `sift pentest --target https://example.com --depth 2 --authorized TICKET-1` |
-| Authenticated pentest (form login) | `sift pentest --target … --auth-form https://…/login --auth-user u --auth-pass p --authorized T` |
-| Authenticated pentest (cookie/header) | `sift pentest --target … --auth-header "Authorization: Bearer x" --authorized T` |
-| Discover endpoints first | `sift pentest --target … --crawl --authorized T` |
+| Full 1-click pentest | `sift pentest --target https://example.com --depth 2 --yes` |
+| Authenticated pentest (form login) | `sift pentest --target … --auth-form https://…/login --auth-user u --auth-pass p --yes` |
+| Authenticated pentest (cookie/header) | `sift pentest --target … --auth-header "Authorization: Bearer x" --yes` |
+| Discover endpoints first | `sift pentest --target … --crawl --yes` |
 | Fuzz HTTP parameters | `sift fuzz --target https://example.com --path /item/{id} --allow example.com` |
 | Brute-force paths | `sift dirbust --target https://example.com --allow example.com` |
 | Analyse a JWT offline | `sift jwt --token eyJ…` |
@@ -76,7 +76,7 @@ Shared gate flags on active scanners: `--authorized --policy --audit-log
 Add `--json` or `--output-json <path>` for machine-readable output.
 
 A pentest needs an authorization entry that **names the host**:
-`--authorized <ticket>` alone is not enough. `*.domain` and CIDR entries scope
+External active targets require explicit operator confirmation (`--yes` / `SIFT_ACCEPT_TERMS=1` or interactive prompt). `*.domain` and CIDR entries scope
 load tests and scans but never authorize a pentest.
 
 ## Dashboard
@@ -132,7 +132,7 @@ up to keep the same signer identity.
 
 ```
 ./scripts/one-flow.sh --url http://127.0.0.1:8090/health \
-    --p99-ms 2000 --error-pct 5 --authorized <ticket>
+    --p99-ms 2000 --error-pct 5 --yes
 ```
 
 It chains the existing commands, in order: `run` with the SLA flags (which
@@ -189,7 +189,7 @@ bytes are unchanged, not that the finding is valid.
 ## Authorization and audit
 
 ```
-sift authorize add    --pattern example.com --approver qa --ticket CHG-1 --until 2027-01-01T00:00:00Z
+sift authorize add    --pattern example.com --approver qa --ref CHG-1 --until 2027-01-01T00:00:00Z
 sift authorize list
 sift authorize remove --pattern example.com
 sift authorize verify

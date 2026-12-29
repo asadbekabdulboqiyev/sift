@@ -3,7 +3,7 @@
 - Date: 2026-12-29
 - Target: `https://zebo-market.pages.dev` (user-owned project)
 - Mode: **Passive scan only** (`sift scan -target https://zebo-market.pages.dev -passive -output-json scan.json`)
-- Safety: no intrusive probes, no load test; external active testing requires ticket/domain proof by policy
+- Safety: no intrusive probes, no load test; external active testing requires explicit operator authorization confirmation
 
 ## Observed results
 
@@ -36,7 +36,7 @@
 ## Load test (authorized, capped)
 
 - Date: 2026-12-29
-- Domain proof: verified (`/.well-known/sift-verify.txt`)
+- Authorization: operator confirmed authorized testing scope
 - Command:
 ```bash
 sift run --url https://zebo-market.pages.dev --users 5 --duration 10 --target-rps 20

@@ -31,7 +31,7 @@ I built Sift, an Apache-2.0 CLI that tries to make API CI gates simpler. Instead
 
 The fastest way to see it is: `sift demo` (runs fully local, no internet). 
 
-It’s intentionally safety-limited for public external targets (50 users / 100 RPS / 60s + domain ownership proof). Localhost/RFC1918 is unrestricted for dev.
+External active targets require explicit operator authorization confirmation (`--yes` / `SIFT_ACCEPT_TERMS=1` or interactive prompt). Localhost/RFC1918 and passive scans are unrestricted for dev.
 
 Repo: https://github.com/asadbekabdulboqiyev/sift
 
