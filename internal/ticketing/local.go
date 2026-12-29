@@ -255,7 +255,14 @@ func (s *LocalStore) ExportFromReport(ctx context.Context, reportPath string, mi
 	if err != nil {
 		return ExportResult{}, err
 	}
-	min := severityRankValue(minSeverity)
+	min := 0
+	if strings.TrimSpace(minSeverity) != "" {
+		sev, err := ValidateSeverity(minSeverity)
+		if err != nil {
+			return ExportResult{}, err
+		}
+		min = severityRankValue(sev)
+	}
 	res := ExportResult{}
 	now := time.Now().UTC()
 	for _, f := range findings {

@@ -142,7 +142,21 @@ sift init
 sift run -c sift.yaml
 ```
 
-### 3) Security scan + CI output
+### 3) Turn findings into local issue tickets (zero-CGO)
+
+```bash
+# Create tickets from a scan report (dedupe by fingerprint)
+sift ticket create --from-report scan.json --min-severity high
+
+# Dry-run / isolated store (CI-friendly)
+sift ticket create --from-report scan.json --dry-run --store .sift/tickets.json
+
+# List / update status
+sift ticket list
+sift ticket status SFT-2026-000001 --set in_progress
+```
+
+### 4) Security scan + CI output
 
 ```bash
 # Local/authorized target scan with SARIF for GitHub Security tab

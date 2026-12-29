@@ -91,3 +91,23 @@ func TestExportFromReportDryRun(t *testing.T) {
 		t.Fatalf("dry-run should not persist store, stat err=%v", err)
 	}
 }
+
+func TestExportFromReportRejectsInvalidSeverity(t *testing.T) {
+	dir := t.TempDir()
+	report := filepath.Join(dir, "report.json")
+	if err := os.WriteFile(report, []byte(`{"findings":[{"id":"A","title":"X","severity":"high"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := NewLocalStore(filepath.Join(dir, "tickets.json"))
+	_, err := store.ExportFromReport(context.Background(), report, "hgh", true)
+	if err == nil || !strings.Contains(err.Error(), "invalid severity") {
+		t.Fatalf("expected invalid severity error, got %v", err)
+	}
+}
+
+func TestParseFindingsFromReportRejectsUnknownShape(t *testing.T) {
+	_, err := ParseFindingsFromReport([]byte(`{"foo":"bar"}`))
+	if err == nil || !strings.Contains(err.Error(), "unrecognized report format") {
+		t.Fatalf("expected unrecognized report format, got %v", err)
+	}
+}

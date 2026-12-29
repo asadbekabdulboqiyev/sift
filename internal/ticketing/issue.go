@@ -100,6 +100,19 @@ func severityClass(s string) string {
 	}
 }
 
+func ValidateSeverity(s string) (string, error) {
+	v := strings.ToLower(strings.TrimSpace(s))
+	switch v {
+	case "critical", "high", "medium", "low", "info", "informational":
+		if v == "informational" {
+			v = "info"
+		}
+		return v, nil
+	default:
+		return "", fmt.Errorf("ticketing: invalid severity %q (expected info|low|medium|high|critical)", s)
+	}
+}
+
 // Fingerprint computes deterministic dedupe fingerprint.
 func Fingerprint(target, ruleID, endpoint, parameter, severity string) string {
 	raw := strings.Join([]string{
@@ -282,7 +295,7 @@ func ParseFindingsFromReport(data []byte) ([]FindingForTicket, error) {
 	if stringField(obj, "title", "name") != "" && stringField(obj, "severity") != "" {
 		return mapToFindings([]any{obj}, target), nil
 	}
-	return nil, nil
+	return nil, fmt.Errorf("ticketing: unrecognized report format: expected Sift scan/run/diff JSON (findings/vulnerabilities/issues/results)")
 }
 
 func mapToFindings(arr []any, defaultTarget string) []FindingForTicket {

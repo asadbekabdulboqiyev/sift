@@ -40,15 +40,16 @@ func cmdTicket() {
 	}
 }
 
-func ticketStore() *ticketing.LocalStore {
-	return ticketing.NewLocalStore("") // default ~/.sift/tickets.json
+func ticketStore(path string) *ticketing.LocalStore {
+	return ticketing.NewLocalStore(path) // default ~/.sift/tickets.json when empty
 }
 
 func cmdTicketCreate(args []string) {
 	fs := flag.NewFlagSet("ticket create", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	fromReport := fs.String("from-report", "", "Path to scan/run JSON report")
-	minSeverity := fs.String("min-severity", "low", "Minimum severity: low|medium|high|critical")
+	minSeverity := fs.String("min-severity", "low", "Minimum severity: info|low|medium|high|critical")
+	storePath := fs.String("store", "", "Ticket store path (default ~/.sift/tickets.json)")
 	dryRun := fs.Bool("dry-run", false, "Show what would be created without writing")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	if err := fs.Parse(args); err != nil {
@@ -58,7 +59,10 @@ func cmdTicketCreate(args []string) {
 		fmt.Fprintln(os.Stderr, "missing --from-report <report.json>")
 		exitProcess(2)
 	}
-	store := ticketStore()
+	if _, err := ticketing.ValidateSeverity(*minSeverity); err != nil {
+		fatal(err)
+	}
+	store := ticketStore(*storePath)
 	res, err := store.ExportFromReport(context.Background(), *fromReport, *minSeverity, *dryRun)
 	if err != nil {
 		fatal(err)
@@ -90,11 +94,17 @@ func cmdTicketList(args []string) {
 	fs.SetOutput(os.Stderr)
 	status := fs.String("status", "", "Filter by status")
 	severity := fs.String("severity", "", "Filter by severity")
+	storePath := fs.String("store", "", "Ticket store path (default ~/.sift/tickets.json)")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	if err := fs.Parse(args); err != nil {
 		exitProcess(2)
 	}
-	items, err := ticketStore().List(context.Background(), *status, *severity)
+	if strings.TrimSpace(*severity) != "" {
+		if _, err := ticketing.ValidateSeverity(*severity); err != nil {
+			fatal(err)
+		}
+	}
+	items, err := ticketStore(*storePath).List(context.Background(), *status, *severity)
 	if err != nil {
 		fatal(err)
 	}
@@ -119,6 +129,7 @@ func cmdTicketList(args []string) {
 func cmdTicketShow(args []string) {
 	fs := flag.NewFlagSet("ticket show", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
+	storePath := fs.String("store", "", "Ticket store path (default ~/.sift/tickets.json)")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		args = append(args[1:], args[0])
@@ -127,10 +138,10 @@ func cmdTicketShow(args []string) {
 		exitProcess(2)
 	}
 	if fs.NArg() < 1 {
-		fmt.Fprintln(os.Stderr, "usage: sift ticket show <SFT-ID>")
+		fmt.Fprintln(os.Stderr, "usage: sift ticket show <SFT-ID> [--store <path>]")
 		exitProcess(2)
 	}
-	t, err := ticketStore().Get(context.Background(), fs.Arg(0))
+	t, err := ticketStore(*storePath).Get(context.Background(), fs.Arg(0))
 	if err != nil {
 		fatal(err)
 	}
@@ -177,6 +188,7 @@ func cmdTicketStatus(args []string) {
 	fs := flag.NewFlagSet("ticket status", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	set := fs.String("set", "", "New status: open|triaged|in_progress|resolved|closed|wontfix")
+	storePath := fs.String("store", "", "Ticket store path (default ~/.sift/tickets.json)")
 	jsonOut := fs.Bool("json", false, "JSON output")
 	// allow: sift ticket status <id> --set <status>
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -186,14 +198,14 @@ func cmdTicketStatus(args []string) {
 		exitProcess(2)
 	}
 	if fs.NArg() < 1 || strings.TrimSpace(*set) == "" {
-		fmt.Fprintln(os.Stderr, "usage: sift ticket status <SFT-ID> --set <status>")
+		fmt.Fprintln(os.Stderr, "usage: sift ticket status <SFT-ID> --set <status> [--store <path>]")
 		exitProcess(2)
 	}
 	st, err := ticketing.ParseIssueStatus(*set)
 	if err != nil {
 		fatal(err)
 	}
-	t, err := ticketStore().UpdateStatus(context.Background(), fs.Arg(0), st)
+	t, err := ticketStore(*storePath).UpdateStatus(context.Background(), fs.Arg(0), st)
 	if err != nil {
 		fatal(err)
 	}
@@ -296,8 +308,8 @@ Legacy (deprecated name):
 
 Examples:
   sift ticket create --from-report scan.json --min-severity high
-  sift ticket create --from-report scan.json --dry-run
-  sift ticket list
+  sift ticket create --from-report scan.json --dry-run --store .sift/tickets.json
+  sift ticket list --store .sift/tickets.json
   sift ticket show SFT-2026-000001
   sift ticket status SFT-2026-000001 --set in_progress
 `)
