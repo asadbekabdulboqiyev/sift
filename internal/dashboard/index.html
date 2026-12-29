@@ -149,8 +149,8 @@
         <button type="button" class="btn btn-start bank-launch-btn" id="bankLaunchBtn">Start Assessment</button>
       </div>
       <div class="bank-launch-meta">
-        <label class="bank-ticket" for="bankTicket">Authorization ticket
-          <input id="bankTicket" class="form-input" type="text" placeholder="TICKET-1" autocomplete="off">
+        <label class="bank-ticket" for="bankTicket">Legacy ticket (optional)
+          <input id="bankTicket" class="form-input" type="text" placeholder="optional (legacy ticket)" autocomplete="off">
         </label>
         <span id="bankLaunchNote" class="bank-launch-note">Every request passes the authorization gate and the dial guard.</span>
       </div>
@@ -1008,11 +1008,11 @@
       SSRF indicators and write-method probes (PUT/DELETE).
       <br><br>
       Every probe passes a scope gate first: by default only the host you type is contacted,
-      and intrusive probes stay off until you turn them on <strong>and</strong> an
-      authorization ticket is active for the target. A category whose probes never
+      and intrusive probes stay off until you turn them on. Public targets require
+      self-serve domain ownership proof before active testing (local/private are free). A category whose probes never
       reached the server is reported <strong>NOT TESTED</strong>, never PASS.
     </p>
-    <p class="tool-sharh"><strong>Short take:</strong> the deepest scan we have — intrusive reach with a signed certificate at the end. Slower than OWASP and ticket-gated on purpose; worth it for a serious assessment.</p>
+    <p class="tool-sharh"><strong>Short take:</strong> the deepest scan we have — intrusive reach with a signed certificate at the end. Slower than OWASP and gated by domain ownership proof for public targets; worth it for a serious assessment.</p>
 
     <form class="pentest-form" id="pentestForm" autocomplete="off" novalidate>
       <div class="field field-url pentest-field">
@@ -1032,7 +1032,7 @@
         <input id="pentestPaths" type="text" placeholder="/, /login" spellcheck="false">
       </div>
       <div class="field pentest-field pentest-field--ticket">
-        <label class="field-label" for="pentestTicket">Authorization ticket (optional)</label>
+        <label class="field-label" for="pentestTicket">Legacy ticket (optional, rarely needed)</label>
         <input id="pentestTicket" type="text" placeholder="(optional) legacy ticket" spellcheck="false" autocomplete="off">
         <p class="field-hint">External public targets use self-serve domain ownership proof (<code>/.well-known/sift-verify.txt</code> or DNS TXT <code>_sift-verify.&lt;host&gt;</code>). Local/private targets are free.</p>
       </div>
@@ -1441,7 +1441,7 @@
         <input id="tmplTarget" type="text" placeholder="https://example.com" spellcheck="false" required>
       </div>
       <div class="field fuzz-field">
-        <label class="field-label" for="tmplAuthorized">Authorization ticket</label>
+        <label class="field-label" for="tmplAuthorized">Legacy ticket (optional)</label>
         <input id="tmplAuthorized" type="text" placeholder="TICKET-1" spellcheck="false">
       </div>
       <div class="field fuzz-field tmpl-source">
