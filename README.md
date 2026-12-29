@@ -166,6 +166,87 @@ sift scan -target http://127.0.0.1:8080 --all --format sarif --sarif-out sift-sc
 sift diff old-cert.json new-cert.json --fail-on-regression
 ```
 
+## Full Usage Guide
+
+### 1) Offline demo (safest first run)
+```bash
+sift demo
+sift verify demo-cert.json
+```
+
+### 2) Create scenario and run load test
+```bash
+# Auto-generate sift.yaml (OpenAPI/Swagger auto-detect when available)
+sift init
+sift init --force   # overwrite existing sift.yaml
+
+# Run
+sift run -c sift.yaml
+
+# Quick run without config
+sift run --url http://127.0.0.1:8080 --users 20 --duration 30
+```
+
+### 3) Security scan (passive vs active)
+```bash
+# Passive (safe, no domain proof needed; works on external targets)
+sift scan -target https://example.com --passive
+
+# Active scan (requires self-serve domain ownership proof for public targets)
+sift scan -target https://your-domain.com --all
+```
+
+Public target proof (active scan/load test): put token in
+`https://<host>/.well-known/sift-verify.txt` or DNS TXT `_sift-verify.<host>`.
+Local/private targets are free.
+
+### 4) Dashboard
+```bash
+sift dashboard
+# or
+sift serve
+```
+Open `http://127.0.0.1:8888`.
+
+In dashboard you can run scans, view reports, and manage Issue Tickets:
+- Create tickets from report path OR paste/upload report JSON
+- 1-click create from latest pentest/audit360 report (when available)
+- Filter/search tickets, update status, open ticket detail (audit trail)
+
+### 5) Issue tickets (CLI, local zero-CGO)
+```bash
+# Create tickets from report
+sift ticket create --from-report scan.json --min-severity high
+
+# Dry-run (no write)
+sift ticket create --from-report scan.json --min-severity high --dry-run
+
+# Isolated store (CI/local sandbox)
+sift ticket create --from-report scan.json --store .sift/tickets.json
+
+# List / show / update status
+sift ticket list
+sift ticket show SFT-2026-000001
+sift ticket status SFT-2026-000001 --set in_progress
+```
+
+Ticketing notes:
+- Dedup by fingerprint (same finding => `seen_count` increases, no duplicate ticket)
+- Sensitive values (Authorization/Cookie/token/secret) are redacted in stored evidence
+- Statuses: `open|triaged|in_progress|resolved|closed|wontfix`
+
+### 6) Diff / CI regression gate
+```bash
+sift diff --before baseline.json --after after.json --fail-on-regression
+```
+
+GitHub Actions SARIF upload: see section below (`CI/CD`).
+
+### 7) Verify signed evidence
+```bash
+sift verify report.json
+```
+
 ## Benchmarks
 
 Sift is built for high-throughput local load generation. The project benchmark claim is **161k+ req/s median** (same-host loopback benchmark, Apple M2; see benchmark docs for methodology/context).
