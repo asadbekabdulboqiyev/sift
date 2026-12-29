@@ -43,6 +43,10 @@ Most teams stitch together a load tool, an API scanner, and a reporting script. 
 **Best fit:** dev/CI API gates where you want speed + security hygiene + verifiable evidence in one tool.  
 **Not a replacement for:** deep browser-driven DAST/manual pentest (Burp/ZAP) or large distributed load platforms (k6 Cloud/Gatling enterprise workflows).
 
+### Open-core, honest scope
+- **Sift (this repo):** local-first CLI/dashboard for load checks, lightweight security checks, signed evidence, diff, and issue-ticket workflow.
+- **Out of scope here:** heavy autonomous pentest, AI triage/remediation, multi-tenant cloud/SaaS, enterprise SSO/RBAC orchestration. (Advanced capabilities belong in separate commercial products.)
+
 ## Install
 
 ### Pre-built binaries (recommended)
@@ -161,6 +165,9 @@ sift ticket status SFT-2026-000001 --set in_progress
 ```bash
 # Local/authorized target scan with SARIF for GitHub Security tab
 sift scan -target http://127.0.0.1:8080 --all --format sarif --sarif-out sift-scan.sarif
+
+# Scan + auto-create local issue tickets (one command)
+sift scan -target http://127.0.0.1:8080 --passive --output-json scan.json --create-tickets --min-severity high
 
 # Compare two certs (fail CI on regression)
 sift diff old-cert.json new-cert.json --fail-on-regression
