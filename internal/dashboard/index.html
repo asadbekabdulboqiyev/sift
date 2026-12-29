@@ -2114,6 +2114,12 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
       <label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" id="ticketDryRun" /> Dry run</label>
       <button class="btn btn-primary btn-sm" id="btnTicketCreate" type="button">Create tickets</button>
     </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <button class="btn btn-ghost btn-sm" id="btnTicketLoadPentest" type="button">Load latest pentest</button>
+      <button class="btn btn-ghost btn-sm" id="btnTicketLoadAudit360" type="button">Load latest Audit 360</button>
+      <button class="btn btn-ghost btn-sm" id="btnTicketLoadOwasp" type="button">Load latest OWASP</button>
+      <span class="muted" style="font-size:12px;">1-click: load current scan report, then Create tickets.</span>
+    </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;">
       <label style="display:flex;flex-direction:column;gap:4px;min-width:260px;flex:1;">
         <span>Or paste/upload report JSON</span>
@@ -2125,12 +2131,27 @@ sift xray report --input reports/xray.jsonl --signals signals.json --out reports
       </label>
     </div>
     <div id="ticketCreateResult" class="muted" style="font-size:12px;"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
+      <label style="display:flex;flex-direction:column;gap:4px;min-width:180px;flex:1;">
+        <span>Search</span>
+        <input id="ticketSearch" class="input" placeholder="id, title, target..." />
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px;">
+        <span>Status filter</span>
+        <select id="ticketFilterStatus" class="input"><option value="">all</option><option>open</option><option>triaged</option><option>in_progress</option><option>resolved</option><option>closed</option><option>wontfix</option></select>
+      </label>
+      <label style="display:flex;flex-direction:column;gap:4px;">
+        <span>Severity filter</span>
+        <select id="ticketFilterSeverity" class="input"><option value="">all</option><option>critical</option><option>high</option><option>medium</option><option>low</option><option>info</option></select>
+      </label>
+    </div>
     <div style="overflow:auto;">
       <table class="table" style="width:100%;font-size:12px;">
         <thead><tr><th>ID</th><th>Status</th><th>Severity</th><th>Seen</th><th>Target</th><th>Title</th><th>Action</th></tr></thead>
         <tbody id="ticketsTableBody"><tr><td colspan="7" class="muted">No tickets loaded.</td></tr></tbody>
       </table>
     </div>
+    <div id="ticketDetail" class="muted" style="display:none;border:1px solid var(--line,#333);border-radius:8px;padding:10px;font-size:12px;white-space:pre-wrap;"></div>
   </div>
 </section>
 
