@@ -102,6 +102,23 @@ func severityClass(s string) string {
 
 func SeverityRank(s string) int { return severityRank(s) }
 
+func SeverityRankKnown(s string) (int, bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "critical":
+		return 4, true
+	case "high":
+		return 3, true
+	case "medium":
+		return 2, true
+	case "low":
+		return 1, true
+	case "info", "informational":
+		return 0, true
+	default:
+		return 0, false
+	}
+}
+
 func ValidateSeverity(s string) (string, error) {
 	v := strings.ToLower(strings.TrimSpace(s))
 	switch v {

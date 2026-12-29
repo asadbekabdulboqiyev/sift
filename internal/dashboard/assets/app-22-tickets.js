@@ -160,7 +160,20 @@
     });
   }
 
+  function localReport(kind) {
+    if (kind === 'audit360' && window.__siftLastAudit360) return window.__siftLastAudit360;
+    if (kind === 'pentest' && window.__siftLastPentest) return window.__siftLastPentest;
+    if (kind === 'owasp' && window.__siftLastOwasp) return window.__siftLastOwasp;
+    return null;
+  }
+
   async function loadLatestReport(kind) {
+    var local = localReport(kind);
+    if (local) {
+      if (reportJson) reportJson.value = JSON.stringify(local, null, 2);
+      if (result) result.textContent = 'Loaded current ' + kind + ' report from dashboard. Click Create tickets.';
+      return;
+    }
     var endpoint = '';
     if (kind === 'pentest') endpoint = '/api/pentest/latest';
     if (kind === 'audit360') endpoint = '/api/audit360/latest';
@@ -189,9 +202,12 @@
     createBtn.disabled = true;
     if (result) result.textContent = 'Loading latest ' + kind + ' report and creating tickets...';
     try {
-      var data = await api(endpoint, { method: 'GET', headers: {} });
-      var report = data;
-      if (data && data.report) report = data.report;
+      var report = localReport(kind);
+      if (!report) {
+        var data = await api(endpoint, { method: 'GET', headers: {} });
+        report = data;
+        if (data && data.report) report = data.report;
+      }
       if (reportJson) reportJson.value = JSON.stringify(report, null, 2);
       var payload = { min_severity: minSeverity, dry_run: dryRun, report: report };
       var out = await api('/api/tickets/create', { method: 'POST', body: JSON.stringify(payload) });

@@ -2,7 +2,9 @@ package dashboard
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -94,10 +96,14 @@ func (s *Server) handleTicketsCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func exportTicketsFromBytes(store *ticketing.LocalStore, report []byte, minSeverity string, dryRun bool) (ticketing.ExportResult, error) {
-	// Reuse store logic by writing a temp report file? simpler: parse and insert manually.
 	findings, err := ticketing.ParseFindingsFromReport(report)
 	if err != nil {
 		return ticketing.ExportResult{}, err
+	}
+	artifactSHA := ""
+	if len(report) > 0 {
+		sum := sha256.Sum256(report)
+		artifactSHA = fmt.Sprintf("%x", sum[:])
 	}
 	min := 0
 	if strings.TrimSpace(minSeverity) != "" {
@@ -110,23 +116,26 @@ func exportTicketsFromBytes(store *ticketing.LocalStore, report []byte, minSever
 	res := ticketing.ExportResult{}
 	now := time.Now().UTC()
 	for _, f := range findings {
-		if ticketing.SeverityRank(f.Severity) < min && strings.TrimSpace(minSeverity) != "" {
-			res.Skipped++
-			continue
+		if strings.TrimSpace(minSeverity) != "" {
+			rank, known := ticketing.SeverityRankKnown(f.Severity)
+			if known && rank < min {
+				res.Skipped++
+				continue
+			}
 		}
 		if strings.TrimSpace(f.Title) == "" && strings.TrimSpace(f.RuleID) == "" && strings.TrimSpace(f.Description) == "" {
 			res.Skipped++
 			continue
 		}
 		if dryRun {
-			issue := f.ToIssue("dashboard", "", "", now)
+			issue := f.ToIssue("dashboard", "inline-report", artifactSHA, now)
 			if issue.ID == "" {
 				issue.ID = "(dry-run)"
 			}
 			res.DryRun = append(res.DryRun, issue)
 			continue
 		}
-		t, created, err := store.CreateOrUpdateFromFinding(context.Background(), f, "dashboard", "", "", now)
+		t, created, err := store.CreateOrUpdateFromFinding(context.Background(), f, "dashboard", "inline-report", artifactSHA, now)
 		if err != nil {
 			return res, err
 		}

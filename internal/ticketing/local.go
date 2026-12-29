@@ -266,9 +266,13 @@ func (s *LocalStore) ExportFromReport(ctx context.Context, reportPath string, mi
 	res := ExportResult{}
 	now := time.Now().UTC()
 	for _, f := range findings {
-		if severityRankValue(f.Severity) < min && strings.TrimSpace(minSeverity) != "" {
-			res.Skipped++
-			continue
+		if strings.TrimSpace(minSeverity) != "" {
+			rank, known := SeverityRankKnown(f.Severity)
+			if known && rank < min {
+				res.Skipped++
+				continue
+			}
+			// unknown severity: keep (do not silently drop)
 		}
 		if strings.TrimSpace(f.Title) == "" && strings.TrimSpace(f.RuleID) == "" && strings.TrimSpace(f.Description) == "" {
 			res.Skipped++

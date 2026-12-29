@@ -487,6 +487,7 @@
       trustBadge.style.borderColor = signed ? 'var(--tint-pass)' : 'var(--tint-crit)';
     }
 
+    window.__siftLastAudit360 = report;
     renderA360Findings(report.findings || []);
     // Attack Surface Graph & Safe PoC Inspector (built into the signed report).
     try {
