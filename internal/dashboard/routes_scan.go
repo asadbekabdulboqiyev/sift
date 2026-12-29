@@ -6,6 +6,7 @@ package dashboard
 func scanRoutes() []appRoute {
 	return []appRoute{
 		{path: "/api/owasp/scan", handler: (*Server).handleOWASPScan},
+		{path: "/api/owasp/latest", handler: (*Server).handleOWASPLatest},
 
 		{path: "/api/pentest/scan", handler: (*Server).handlePentestScan},
 		{path: "/api/pentest/start", handler: (*Server).handlePentestStart},

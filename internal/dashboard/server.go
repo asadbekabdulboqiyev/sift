@@ -134,6 +134,10 @@ type Server struct {
 
 	// audit360 manages 1-click 360-degree audits (async jobs + status/SSE).
 	audit360 *audit360.Manager
+	// last scan reports for dashboard quick-load/ticket creation.
+	lastMu       sync.RWMutex
+	lastAudit360 any
+	lastOWASP    any
 	// permissions holds explicit authorization permissions for operations.
 	permissions authz.PermissionSet
 

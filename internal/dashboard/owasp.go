@@ -325,6 +325,9 @@ func (s *Server) handleOWASPScan(w http.ResponseWriter, r *http.Request) {
 		intrusive:       intrusive,
 		scanInsecureTLS: scanInsecureTLS,
 	})
+	s.lastMu.Lock()
+	s.lastOWASP = result
+	s.lastMu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	writeJSON(w, result)
 }

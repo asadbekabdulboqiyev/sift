@@ -232,6 +232,9 @@ func (s *Server) handleAudit360Status(w http.ResponseWriter, r *http.Request) {
 		out.RevokedAt = rs.RevokedAt
 		out.RevocationLogged = rs.Logged
 		out.RevocationProofVerified = rs.ProofVerified
+		s.lastMu.Lock()
+		s.lastAudit360 = rep
+		s.lastMu.Unlock()
 	}
 	writeAudit360JSON(w, http.StatusOK, &out)
 }
