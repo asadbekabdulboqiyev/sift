@@ -262,7 +262,15 @@ func (t *Transport) getConn(ctx context.Context, host string, useTLS bool) (pc *
 		}
 		select {
 		case hp.sem <- struct{}{}:
-			conn, derr := t.DialContext(ctx, "tcp", host)
+			dialAddr := host
+			if _, _, err := net.SplitHostPort(host); err != nil {
+				if useTLS {
+					dialAddr = net.JoinHostPort(host, "443")
+				} else {
+					dialAddr = net.JoinHostPort(host, "80")
+				}
+			}
+			conn, derr := t.DialContext(ctx, "tcp", dialAddr)
 			if derr != nil {
 				<-hp.sem
 				return nil, hp, false, derr
