@@ -132,8 +132,8 @@ type Rule struct {
 	Until time.Time `json:"until,omitempty"`
 	// Approver names the person or team that granted authorization.
 	Approver string `json:"approver,omitempty"`
-	// Ticket links the authorization to a change/incident record.
-	Ticket string `json:"ticket,omitempty"`
+	// Ref links the authorization to a change/incident record.
+	Ref string `json:"ref,omitempty"`
 	// Reason is a human-readable justification.
 	Reason string `json:"reason,omitempty"`
 }
@@ -159,8 +159,8 @@ type Permission struct {
 	OrgID string `json:"org_id,omitempty"`
 	// Approver names the person or team that granted authorization.
 	Approver string `json:"approver,omitempty"`
-	// Ticket links the authorization to a change/incident record.
-	Ticket string `json:"ticket,omitempty"`
+	// Ref links the authorization to a change/incident record.
+	Ref string `json:"ref,omitempty"`
 	// Reason is a human-readable justification.
 	Reason string `json:"reason,omitempty"`
 	// Until is the expiry. Zero means no expiry.
@@ -228,9 +228,9 @@ func (r Rule) MarshalJSON() ([]byte, error) {
 		return json.Marshal(struct {
 			Pattern  string `json:"pattern"`
 			Approver string `json:"approver,omitempty"`
-			Ticket   string `json:"ticket,omitempty"`
+			Ref      string `json:"ref,omitempty"`
 			Reason   string `json:"reason,omitempty"`
-		}{Pattern: r.Pattern, Approver: r.Approver, Ticket: r.Ticket, Reason: r.Reason})
+		}{Pattern: r.Pattern, Approver: r.Approver, Ref: r.Ref, Reason: r.Reason})
 	}
 	return json.Marshal(plain(r))
 }
@@ -434,8 +434,8 @@ func (d Decision) allow(r *Rule, why string) Decision {
 	if who == "" {
 		who = "unspecified approver"
 	}
-	if r.Ticket != "" {
-		d.Reason = fmt.Sprintf("%s (%s, %s, ticket %s)", why, r.Pattern, who, r.Ticket)
+	if r.Ref != "" {
+		d.Reason = fmt.Sprintf("%s (%s, %s, ticket %s)", why, r.Pattern, who, r.Ref)
 	} else {
 		d.Reason = fmt.Sprintf("%s (%s, %s)", why, r.Pattern, who)
 	}
@@ -444,7 +444,7 @@ func (d Decision) allow(r *Rule, why string) Decision {
 
 // AuthorizedBy reports whether an active rule that names t carries the given
 // ticket, and returns the matched pattern. It is the check behind the
-// --authorized flag: the operator names a ticket that an approver already
+// --authorized flag: the operator names an authorization that an approver already
 // recorded, and the run proceeds only if such a rule exists.
 //
 // The rule must name the target (a host or an address). A ticket on a wildcard
@@ -459,7 +459,7 @@ func (p Policy) AuthorizedBy(t Target, ticket string, now time.Time) (string, bo
 		if !r.active(now) || !r.matches(t) || !r.namesTarget() {
 			continue
 		}
-		if r.Ticket == ticket {
+		if r.Ref == ticket {
 			return r.Pattern, true
 		}
 	}

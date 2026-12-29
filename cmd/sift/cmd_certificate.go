@@ -660,7 +660,7 @@ WHO ISSUED IT — THE TRUST ANCHOR (F-02: NOW MANDATORY BY DEFAULT)
 
 HOW TO OBTAIN ONE
   1. Register the authorization the target owner gave you:
-       Sift authorize add --pattern example.com --approver "Owner Name" --ticket TICKET-001
+       Sift authorize add --pattern example.com --approver "Owner Name" --ref TICKET-001
   2. Run the assessment:
        Sift pentest --target https://example.com --authorized TICKET-001 --format json
   3. Seal the report:

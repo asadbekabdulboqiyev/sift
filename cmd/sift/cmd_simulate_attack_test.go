@@ -18,7 +18,7 @@ func TestSimulateAttackCLI(t *testing.T) {
 	t.Setenv("SIFT_HOME", home)
 	// One explicit authorization: loopback target, ticket TICKET-1.
 	pol := authz.DefaultPolicy()
-	pol.Rules = []authz.Rule{{Pattern: "127.0.0.1", Approver: "ciso", Ticket: "TICKET-1"}}
+	pol.Rules = []authz.Rule{{Pattern: "127.0.0.1", Approver: "ciso", Ref: "TICKET-1"}}
 	rawPolicy, err := json.Marshal(pol)
 	if err != nil {
 		t.Fatal(err)
@@ -67,9 +67,9 @@ func TestSimulateAttackCLI(t *testing.T) {
 		t.Fatalf("HTML report missing: %v", err)
 	}
 
-	// The authorization ticket is mandatory.
+	// The authorization reference is mandatory.
 	res = runCLIInProcess(t, "simulate-attack", "--target", srv.URL)
 	if res.code == 0 {
-		t.Fatal("ran without an authorization ticket")
+		t.Fatal("ran without an authorization reference")
 	}
 }

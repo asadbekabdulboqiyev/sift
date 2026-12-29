@@ -75,7 +75,7 @@ func TestCLIAuditExitCodes(t *testing.T) {
 	if err := os.WriteFile(policy, []byte(`{"mode":0}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res = runCLI(t, "authorize", "add", "--policy", policy, "--pattern", "example.com", "--ticket", "T-1")
+	res = runCLI(t, "authorize", "add", "--policy", policy, "--pattern", "example.com", "--ref", "T-1")
 	if res.code != 0 {
 		t.Fatalf("authorize add: exit = %d stderr = %q", res.code, res.stderr)
 	}

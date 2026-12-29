@@ -48,7 +48,7 @@ type WorkerConfig struct {
 	PolicyPath   string
 	AllowPrivate bool
 	Authorized   string
-	Ticket       string
+	Ref       string
 }
 
 type runContext struct {
@@ -196,7 +196,7 @@ func (w *Worker) handleStartRun(start *distproto.StartRun, stream distproto.Mast
 		PolicyPath:   w.cfg.PolicyPath,
 		AllowPrivate: w.cfg.AllowPrivate,
 		Authorized:   w.cfg.Authorized,
-		Ticket:       w.cfg.Ticket,
+		Ref:       w.cfg.Ref,
 	})
 	if gerr != nil {
 		w.sendFailure(stream, start.RunId, "authorization check failed: "+gerr.Error())

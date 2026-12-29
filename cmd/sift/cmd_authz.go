@@ -31,7 +31,7 @@ type gateOptions struct {
 	webhook         string
 	allowPrivate    bool
 	authorized      string
-	ticket          string
+	ref             string
 	airGapped       bool
 	loadUsers       int
 	rps             int
@@ -41,9 +41,9 @@ type gateOptions struct {
 
 // gateConfig projects this CLI's option struct onto the shared gate config.
 func (g gateOptions) gateConfig() gate.Config {
-	ticket := strings.TrimSpace(g.ticket)
-	if ticket == "" {
-		ticket = strings.TrimSpace(os.Getenv("SIFT_TICKET"))
+	ref := strings.TrimSpace(g.ref)
+	if ref == "" {
+		ref = strings.TrimSpace(os.Getenv("SIFT_AUTH_REF"))
 	}
 	return gate.Config{
 		PolicyPath:      g.policyPath,
@@ -51,7 +51,7 @@ func (g gateOptions) gateConfig() gate.Config {
 		Webhook:         g.webhook,
 		AllowPrivate:    g.allowPrivate,
 		Authorized:      g.authorized,
-		Ticket:          ticket,
+		Ref:             ref,
 		LoadUsers:       g.loadUsers,
 		RPS:             g.rps,
 		DurationSeconds: g.durationSeconds,
@@ -77,7 +77,6 @@ func addAuthzFlags(fs *flag.FlagSet, g *gateOptions) {
 		AuditPath:    &g.auditPath,
 		Webhook:      &g.webhook,
 	})
-	fs.StringVar(&g.ticket, "ticket", "", "deprecated (ignored)")
 }
 
 // configHome returns the directory holding Sift's local state.
@@ -223,7 +222,7 @@ Authorization entries define which targets may be tested and by whose approval.
 They are stored in `+defaultPolicyPath()+`.
 
   add     --pattern <host|ip|*.domain|cidr|*> [--until RFC3339] [--approver NAME]
-          [--ticket ID] [--reason TEXT] [--policy PATH]
+          [--ref ID] [--reason TEXT] [--policy PATH]
   list    [--policy PATH]
   remove  --pattern <pattern> [--policy PATH]
   verify  [--policy PATH]
@@ -240,7 +239,7 @@ func authorizeAdd(args []string) {
 	pattern := fs.String("pattern", "", "target pattern: host, ip, *.domain, CIDR, or * (pentest needs host/ip)")
 	until := fs.String("until", "", "expiry as RFC3339 (default: no expiry)")
 	approver := fs.String("approver", "", "who approved this authorization")
-	ticket := fs.String("ticket", "", "change/incident ticket id")
+	ref := fs.String("ref", "", "change/incident reference id")
 	reason := fs.String("reason", "", "why this target is authorized")
 	policyPath := fs.String("policy", defaultPolicyPath(), "policy file")
 	fs.SetOutput(io.Discard)
@@ -255,7 +254,7 @@ func authorizeAdd(args []string) {
 		fatal(fmt.Errorf("--pattern is required"))
 	}
 
-	r := authz.Rule{Pattern: strings.TrimSpace(*pattern), Approver: *approver, Ticket: *ticket, Reason: *reason}
+	r := authz.Rule{Pattern: strings.TrimSpace(*pattern), Approver: *approver, Ref: *ref, Reason: *reason}
 	if *until != "" {
 		ts, err := time.Parse(time.RFC3339, *until)
 		if err != nil {
@@ -291,8 +290,8 @@ func authorizeAdd(args []string) {
 	if !r.Until.IsZero() {
 		fmt.Printf(" (until %s)", r.Until.Format(time.RFC3339))
 	}
-	if r.Ticket != "" {
-		fmt.Printf(" ticket=%s", r.Ticket)
+	if r.Ref != "" {
+		fmt.Printf(" ticket=%s", r.Ref)
 	}
 	fmt.Printf("\npolicy: %s\n", *policyPath)
 }
@@ -326,7 +325,7 @@ func authorizeList(args []string) {
 		} else if !r.Until.IsZero() {
 			state = "until " + r.Until.Format(time.RFC3339)
 		}
-		fmt.Printf("  %-32s %-28s approver=%-14s ticket=%s\n", r.Pattern, state, orDash(r.Approver), orDash(r.Ticket))
+		fmt.Printf("  %-32s %-28s approver=%-14s ticket=%s\n", r.Pattern, state, orDash(r.Approver), orDash(r.Ref))
 	}
 }
 
@@ -445,7 +444,7 @@ func auditUsage() {
        Sift audit <show|verify> [flags]
 
   <target-url>                      run a safe read-only audit autopilot and emit a ss-cert/v6 bundle
-    --authorized <ticket>           authorization id (required for non-loopback targets)
+    --authorized <id>                authorization id (optional)
     --out-dir ./audit-out           output directory
     --timeout 90s                   overall timeout
     --pqc                          also seal an ss-cert/v7-pqc proof of the certificate

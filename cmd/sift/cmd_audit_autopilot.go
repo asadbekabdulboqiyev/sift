@@ -34,7 +34,7 @@ import (
 type auditAutopilotOptions struct {
 	target            string
 	authorized        string
-	ticket            string
+	ref               string
 	outDir            string
 	timeout           time.Duration
 	jsonOut           bool
@@ -68,7 +68,7 @@ func cmdAuditAutopilot(args []string) {
 	fs.SetOutput(io.Discard)
 	var o auditAutopilotOptions
 	fs.StringVar(&o.authorized, "authorized", "", "authorization id")
-	fs.StringVar(&o.ticket, "ticket", "", "deprecated (ignored)")
+	fs.StringVar(&o.ref, "ref", "", "deprecated (ignored)")
 	fs.StringVar(&o.outDir, "out-dir", "./audit-out", "output directory")
 	fs.DurationVar(&o.timeout, "timeout", 90*time.Second, "overall timeout")
 	fs.BoolVar(&o.jsonOut, "json", false, "machine-readable summary")
@@ -95,7 +95,7 @@ func cmdAuditAutopilot(args []string) {
 			// flags with values
 			if !strings.Contains(a, "=") {
 				switch a {
-				case "--authorized", "--ticket", "--out-dir", "--timeout", "--policy", "--audit-log", "--notify-webhook", "--compliance-profile", "--zk-redact", "--format", "--sarif-out":
+				case "--authorized", "--ref", "--out-dir", "--timeout", "--policy", "--audit-log", "--notify-webhook", "--compliance-profile", "--zk-redact", "--format", "--sarif-out":
 					if i+1 < len(args) {
 						i++
 						flags = append(flags, args[i])
@@ -125,7 +125,7 @@ func cmdAuditAutopilot(args []string) {
 		webhook:      webhook,
 		allowPrivate: allowPrivate,
 		authorized:   o.authorized,
-		ticket:       o.ticket,
+		ref:          o.ref,
 	})
 	if err != nil {
 		fatal(err)
@@ -166,11 +166,11 @@ func cmdAuditAutopilot(args []string) {
 }
 
 func auditAutopilotUsage() {
-	fmt.Fprint(os.Stderr, `usage: Sift audit <target-url> [--authorized <ticket>] [--out-dir ./audit-out] [--timeout 90s] [--json]
+	fmt.Fprint(os.Stderr, `usage: Sift audit <target-url> [--authorized <id>] [--out-dir ./audit-out] [--timeout 90s] [--json]
 
 Runs a safe, read-only audit autopilot and emits a ss-cert/v6 certificate bundle.
 
-  --authorized <ticket>  authorization id (required for non-loopback targets)
+  --authorized <id>  authorization id (required for non-loopback targets)
   --out-dir <dir>        output directory (default ./audit-out)
   --timeout <duration>   overall timeout (default 90s)
   --compliance-profile <id>[,<id>...]  attach one or more regulatory matrices

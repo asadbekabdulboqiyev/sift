@@ -46,13 +46,13 @@ func TestAuthorizeAddUpdatesAndListStates(t *testing.T) {
 	future := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second)
 	past := time.Now().Add(-2 * time.Hour).UTC().Truncate(time.Second)
 
-	// New rule with an expiry, an approver and a ticket.
+	// New rule with an expiry, an approver and an authorization.
 	stdout := captureStream(t, &os.Stdout, func() {
 		authorizeAdd([]string{
 			"--policy", policy,
 			"--pattern", "example.com",
 			"--approver", "ciso",
-			"--ticket", "SEC-1",
+			"--ref", "SEC-1",
 			"--reason", "quarterly test",
 			"--until", future.Format(time.RFC3339),
 		})
@@ -70,7 +70,7 @@ func TestAuthorizeAddUpdatesAndListStates(t *testing.T) {
 
 	// Re-adding the same pattern replaces it instead of appending.
 	stdout = captureStream(t, &os.Stdout, func() {
-		authorizeAdd([]string{"--policy", policy, "--pattern", "example.com", "--approver", "ciso", "--ticket", "SEC-2"})
+		authorizeAdd([]string{"--policy", policy, "--pattern", "example.com", "--approver", "ciso", "--ref", "SEC-2"})
 	})
 	if !strings.Contains(stdout, "updated authorization: example.com") {
 		t.Errorf("second add should update: %q", stdout)
@@ -99,7 +99,7 @@ func TestAuthorizeAddUpdatesAndListStates(t *testing.T) {
 	if len(pol.Rules) != 3 {
 		t.Fatalf("rules = %d, want 3 (%+v)", len(pol.Rules), pol.Rules)
 	}
-	if pol.Rules[0].Ticket != "SEC-2" || !pol.Rules[0].Until.IsZero() {
+	if pol.Rules[0].Ref != "SEC-2" || !pol.Rules[0].Until.IsZero() {
 		t.Errorf("example.com rule was not replaced: %+v", pol.Rules[0])
 	}
 
@@ -167,9 +167,9 @@ func TestAuthorizeRemove(t *testing.T) {
 	policy := filepath.Join(t.TempDir(), "authz.json")
 	pol := authz.DefaultPolicy()
 	pol.Rules = []authz.Rule{
-		{Pattern: "a.example", Ticket: "1"},
-		{Pattern: "b.example", Ticket: "2"},
-		{Pattern: "a.example", Ticket: "3"},
+		{Pattern: "a.example", Ref: "1"},
+		{Pattern: "b.example", Ref: "2"},
+		{Pattern: "a.example", Ref: "3"},
 	}
 	if err := savePolicy(policy, pol); err != nil {
 		t.Fatalf("save policy: %v", err)
@@ -210,7 +210,7 @@ func TestCmdAuthorizeDispatch(t *testing.T) {
 		return stdout, stderr
 	}
 
-	if out, _ := run("add", "--policy", policy, "--pattern", "dispatch.example", "--ticket", "T-9"); !strings.Contains(out, "added authorization: dispatch.example") {
+	if out, _ := run("add", "--policy", policy, "--pattern", "dispatch.example", "--ref", "T-9"); !strings.Contains(out, "added authorization: dispatch.example") {
 		t.Errorf("add dispatch output = %q", out)
 	}
 	for _, sub := range []string{"list", "ls"} {
@@ -242,7 +242,7 @@ func TestCmdAuditDispatch(t *testing.T) {
 	}, logPath, "")
 	recordAuthz(authz.Entry{
 		Action: "pentest", Targets: []string{"http://10.0.0.1/"}, Class: "private", Allowed: false,
-		Reason: "no authorization ticket",
+		Reason: "no authorization reference",
 	}, logPath, "")
 
 	run := func(args ...string) (stdout, stderr string) {

@@ -64,7 +64,7 @@ func Run(args []string) {
 	tlsCert := fs.String("tls-cert", "", "TLS certificate file for decryption")
 
 	// Shared authorization surface: policy, ticket, audit and webhook are
-	// identical to cmd/sift's so a ticket approved there authorizes a replay.
+	// identical to cmd/sift's so an authorization approved there authorizes a replay.
 	bindReplayGateFlags(fs)
 
 	fs.Usage = func() {

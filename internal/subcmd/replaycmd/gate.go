@@ -22,14 +22,14 @@ var (
 func bindReplayGateFlags(fs *flag.FlagSet) {
 	replayGateConfig = gate.Config{StrictAudit: true}
 	gate.AddFlags(fs, &replayGateConfig)
-	fs.StringVar(&replayGateConfig.Ticket, "ticket", "", "(legacy) authorization ticket; external targets use domain ownership proof")
+	fs.StringVar(&replayGateConfig.Ref, "ticket", "", "(legacy) authorization reference; external targets use domain ownership proof")
 }
 
 func currentReplayGateConfig() gate.Config {
 	cfg := replayGateConfig
 	cfg.StrictAudit = true
-	if strings.TrimSpace(cfg.Ticket) == "" {
-		cfg.Ticket = strings.TrimSpace(os.Getenv("SIFT_TICKET"))
+	if strings.TrimSpace(cfg.Ref) == "" {
+		cfg.Ref = strings.TrimSpace(os.Getenv("SIFT_AUTH_REF"))
 	}
 	return cfg
 }

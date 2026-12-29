@@ -4,7 +4,7 @@
 // cmd/sift used to own the whole gate (policy load, target classification,
 // audit write, denial output) while cmd/sift-replay built a weaker, local
 // socket control from --base-url alone. Two copies of a security decision
-// drift: the replay binary ended up with no policy, no ticket and no audit at
+// drift: the replay binary ended up with no policy, no authorization reference and no audit at
 // all. Both entry points now call Evaluate/Enforce here and differ only in the
 // operation they pass and in their process seams (exit, fatal, version).
 package gate
@@ -34,7 +34,7 @@ type Config struct {
 	Webhook      string
 	AllowPrivate bool
 	Authorized   string
-	Ticket       string // deprecated: ignored; self-serve domain proof is used
+	Ref          string // deprecated: ignored
 	Passive      bool
 	// LoadUsers is the planned concurrent virtual users for OpLoadTest.
 	LoadUsers int
@@ -113,8 +113,8 @@ type Outcome struct {
 	// replay CLI builds its non-nil socket control from exactly this set.
 	ApprovedIPs []net.IP
 
-	TicketID        string
-	TicketRemaining int
+	RefID           string
+	RefRemaining    int
 }
 
 // Bindings points at the storage for the five shared flags. It lets a caller

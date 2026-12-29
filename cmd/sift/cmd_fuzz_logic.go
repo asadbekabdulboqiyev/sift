@@ -156,7 +156,7 @@ func printFuzzLogicHelp(fs *flag.FlagSet) {
   --max-requests int   hard cap on requests (default 240)
   --dry-run            print the sequence and send nothing
   --output-json path   write the findings as JSON
-  --authorized TICKET  authorization ticket recorded by an approver
+  --authorized TICKET  authorization reference recorded by an approver
 
   Findings are standard Sift finding records (source "logicfuzz"), so they
   feed the same audit/report pipeline as the rest of the scanners.`)

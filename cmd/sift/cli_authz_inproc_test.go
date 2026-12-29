@@ -50,7 +50,7 @@ func TestInprocAuthorizeAddListVerify(t *testing.T) {
 
 	t.Run("add", func(t *testing.T) {
 		res := runCommandFn(t, func() { cmdAuthorize() }, "authorize", "add",
-			"--pattern", "*.example.test", "--approver", "alice", "--ticket", "T-1",
+			"--pattern", "*.example.test", "--approver", "alice", "--ref", "T-1",
 			"--reason", "quarterly pen-test", "--policy", policy)
 		if res.code != 0 {
 			t.Fatalf("authorize add exit = %d, want 0 (stderr: %s)", res.code, res.stderr)

@@ -11,7 +11,7 @@ import (
 // authorizeLoopbackTarget records a real, narrow approval for the ephemeral
 // loopback listener used by an in-process E2E test. It goes through the same
 // `authorize add` entry point an operator uses, so the load-test gate finds a
-// policy entry with an approver and a ticket in the throwaway SIFT_HOME.
+// policy entry with an approver and an authorization in the throwaway SIFT_HOME.
 //
 // This deliberately does NOT set allow_private, disable the gate, or change
 // default policy: the approval only covers this test's host and expires.
@@ -32,7 +32,7 @@ func authorizeLoopbackTarget(t *testing.T, target string) {
 	res := runCommandFn(t, func() { cmdAuthorize() }, "authorize", "add",
 		"--pattern", host,
 		"--approver", "qa-integration@techcorp",
-		"--ticket", "QA-E2E-LOOPBACK",
+		"--ref", "QA-E2E-LOOPBACK",
 		"--reason", "in-process E2E load test against ephemeral loopback listener",
 		"--until", until,
 		"--policy", policyPath,

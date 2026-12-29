@@ -225,7 +225,7 @@ func weakest(ciphers []string) string {
 }
 
 // Emitter receives drift alerts. Implementations may bridge to the SIEM
-// dispatcher or a ticketing connector.
+// dispatcher or an authorizationing connector.
 type Emitter interface {
 	Emit(ctx context.Context, alerts []Alert) error
 }

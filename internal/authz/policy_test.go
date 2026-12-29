@@ -50,7 +50,7 @@ func TestMetadataAllowedOnlyByExactRule(t *testing.T) {
 	p.Rules = []Rule{{
 		Pattern:  "169.254.169.254",
 		Approver: "ciso@corp",
-		Ticket:   "SEC-42",
+		Ref:   "SEC-42",
 		Until:    time.Now().Add(time.Hour),
 	}}
 	d := p.Check(tgt, OpLoadTest, time.Now())
@@ -123,7 +123,7 @@ func TestPentestRequiresExactRule(t *testing.T) {
 	if d := p.Check(tgt, OpPentest, time.Now()); d.Allowed {
 		t.Fatal("wildcard must not satisfy a pentest authorization")
 	}
-	p.Rules = []Rule{{Pattern: "shop.example.com", Approver: "ciso", Ticket: "PEN-1"}}
+	p.Rules = []Rule{{Pattern: "shop.example.com", Approver: "ciso", Ref: "PEN-1"}}
 	if d := p.Check(tgt, OpPentest, time.Now()); !d.Allowed {
 		t.Fatalf("exact pentest rule should allow: %s", d.Reason)
 	}
@@ -205,7 +205,7 @@ func TestCIDRAndWildcardNeverAuthorizePentest(t *testing.T) {
 		p.Rules = []Rule{{
 			Pattern:  pattern,
 			Approver: "ciso@corp",
-			Ticket:   "PEN-7",
+			Ref:   "PEN-7",
 			Until:    time.Now().Add(time.Hour),
 		}}
 		if d := p.Check(tgt, OpPentest, time.Now()); d.Allowed {
@@ -217,7 +217,7 @@ func TestCIDRAndWildcardNeverAuthorizePentest(t *testing.T) {
 	}
 	// The same ticket on a rule that names the address does authorize it.
 	p := DefaultPolicy()
-	p.Rules = []Rule{{Pattern: "93.184.216.34", Approver: "ciso@corp", Ticket: "PEN-7"}}
+	p.Rules = []Rule{{Pattern: "93.184.216.34", Approver: "ciso@corp", Ref: "PEN-7"}}
 	if d := p.Check(tgt, OpPentest, time.Now()); !d.Allowed {
 		t.Fatalf("a rule naming the address must authorize the pentest: %s", d.Reason)
 	}
@@ -273,7 +273,7 @@ func TestPolicyJSONAcceptsModeNameAndNumber(t *testing.T) {
 func TestPolicyJSONWritesNamesAndOmitsZeroExpiry(t *testing.T) {
 	p := DefaultPolicy()
 	p.Mode = ModeStrict
-	p.Rules = []Rule{{Pattern: "shop.example.com", Approver: "ciso", Ticket: "SEC-1"}}
+	p.Rules = []Rule{{Pattern: "shop.example.com", Approver: "ciso", Ref: "SEC-1"}}
 	raw, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -325,7 +325,7 @@ const strictPolicyBody = `{
   "mode": "strict",
   "allow_private": true,
   "rules": [
-    {"pattern": "internal.example.com", "approver": "ciso@corp", "ticket": "SEC-42", "reason": "approved change"}
+    {"pattern": "internal.example.com", "approver": "ciso@corp", "ref": "SEC-42", "reason": "approved change"}
   ]
 }`
 
@@ -340,7 +340,7 @@ func assertStrictPolicyLoaded(t *testing.T, p Policy) {
 	if len(p.Rules) != 1 {
 		t.Fatalf("rules = %+v, want exactly one", p.Rules)
 	}
-	want := Rule{Pattern: "internal.example.com", Approver: "ciso@corp", Ticket: "SEC-42", Reason: "approved change"}
+	want := Rule{Pattern: "internal.example.com", Approver: "ciso@corp", Ref: "SEC-42", Reason: "approved change"}
 	if p.Rules[0] != want {
 		t.Errorf("rule = %+v, want %+v", p.Rules[0], want)
 	}

@@ -86,7 +86,7 @@ func authorizeLoopback(t *testing.T, target string) {
 	res := runCommandFn(t, func() { cmdAuthorize() }, "authorize", "add",
 		"--pattern", u.Hostname(),
 		"--approver", "qa-menu@techcorp",
-		"--ticket", "QA-MENU-LOOPBACK",
+		"--ref", "QA-MENU-LOOPBACK",
 		"--reason", "guided-menu audit against an ephemeral loopback listener",
 		"--until", until,
 		"--policy", defaultPolicyPath(),

@@ -101,7 +101,7 @@ func readTempFile(t *testing.T, f *os.File) string {
 	return string(b)
 }
 
-// writeReplayPolicy writes a policy naming one target with a ticket, plus the
+// writeReplayPolicy writes a policy naming one target with an authorization, plus the
 // audit path for the same run. Both are passed as flags so tests never touch
 // the operator's real policy or audit trail.
 func writeReplayPolicy(t *testing.T, pattern, ticket string) (policyPath, auditPath string) {
@@ -112,7 +112,7 @@ func writeReplayPolicy(t *testing.T, pattern, ticket string) (policyPath, auditP
 	raw, err := json.Marshal(authz.Policy{
 		Mode: authz.ModePermissive,
 		Rules: []authz.Rule{
-			{Pattern: pattern, Approver: "qa", Ticket: ticket},
+			{Pattern: pattern, Approver: "qa", Ref: ticket},
 		},
 	})
 	if err != nil {

@@ -19,7 +19,7 @@ func writeAuditPolicy(t *testing.T, home string, pattern string) {
 	t.Helper()
 	policyPath := filepath.Join(home, "authz.json")
 	pol := authz.DefaultPolicy()
-	pol.Rules = append(pol.Rules, authz.Rule{Pattern: pattern, Approver: "test", Ticket: "T-1", Reason: "audit test"})
+	pol.Rules = append(pol.Rules, authz.Rule{Pattern: pattern, Approver: "test", Ref: "T-1", Reason: "audit test"})
 	raw, err := json.MarshalIndent(pol, "", "  ")
 	if err != nil {
 		t.Fatal(err)

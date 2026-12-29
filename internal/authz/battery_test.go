@@ -135,12 +135,12 @@ func TestCIDRRuleMatchesResolvedAddressesOnly(t *testing.T) {
 	}
 }
 
-// TestAuthorizedByNeedsNamedActiveRuleAndExactTicket: --authorized is consent
+// TestAuthorizedByNeedsNamedActiveRuleAndExactRef: --authorized is consent
 // by a named approver for this host and this ticket, nothing weaker.
 func TestAuthorizedByNeedsNamedActiveRuleAndExactTicket(t *testing.T) {
 	now := time.Now()
 	tgt := batteryTarget("api.example.com", "203.0.113.9")
-	named := Rule{Pattern: "api.example.com", Ticket: "T-1", Approver: "A"}
+	named := Rule{Pattern: "api.example.com", Ref: "T-1", Approver: "A"}
 	cases := []struct {
 		name   string
 		rules  []Rule
@@ -150,9 +150,9 @@ func TestAuthorizedByNeedsNamedActiveRuleAndExactTicket(t *testing.T) {
 		{"named active rule with the ticket", []Rule{named}, "T-1", true},
 		{"wrong ticket", []Rule{named}, "T-2", false},
 		{"empty ticket never matches", []Rule{{Pattern: "api.example.com", Approver: "A"}}, "", false},
-		{"expired rule", []Rule{{Pattern: "api.example.com", Ticket: "T-1", Until: now.Add(-time.Hour)}}, "T-1", false},
-		{"wildcard rule", []Rule{{Pattern: "*.example.com", Ticket: "T-1"}}, "T-1", false},
-		{"cidr rule", []Rule{{Pattern: "203.0.113.0/24", Ticket: "T-1"}}, "T-1", false},
+		{"expired rule", []Rule{{Pattern: "api.example.com", Ref: "T-1", Until: now.Add(-time.Hour)}}, "T-1", false},
+		{"wildcard rule", []Rule{{Pattern: "*.example.com", Ref: "T-1"}}, "T-1", false},
+		{"cidr rule", []Rule{{Pattern: "203.0.113.0/24", Ref: "T-1"}}, "T-1", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -168,13 +168,13 @@ func TestAuthorizedByNeedsNamedActiveRuleAndExactTicket(t *testing.T) {
 	}
 }
 
-// TestDecisionReasonCarriesApproverAndTicket: the reason is what a human reads
+// TestDecisionReasonCarriesApproverAndRef: the reason is what a human reads
 // in the audit log, so it names the rule, the approver and the ticket.
 func TestDecisionReasonCarriesApproverAndTicket(t *testing.T) {
 	now := time.Now()
 	tgt := batteryTarget("api.example.com", "203.0.113.9")
 
-	p := Policy{Rules: []Rule{{Pattern: "api.example.com", Approver: "Alice", Ticket: "CHG-7"}}}
+	p := Policy{Rules: []Rule{{Pattern: "api.example.com", Approver: "Alice", Ref: "CHG-7"}}}
 	if d := p.Check(tgt, OpLoadTest, now); d.Reason != "covered by authorization (api.example.com, Alice, ticket CHG-7)" {
 		t.Errorf("reason = %q", d.Reason)
 	}

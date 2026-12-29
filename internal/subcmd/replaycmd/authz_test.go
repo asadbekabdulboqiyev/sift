@@ -50,7 +50,7 @@ func pinReplayGate(t *testing.T, cfg gate.Config) {
 // DNS rebind to a different public address.
 func TestReplayDialControl(t *testing.T) {
 	cfg := testReplayGate(t, authz.Rule{
-		Pattern: "127.0.0.1", Approver: "qa", Ticket: "CHG-REPLAY",
+		Pattern: "127.0.0.1", Approver: "qa", Ref: "CHG-REPLAY",
 	})
 	cfg.Authorized = "CHG-REPLAY"
 	pinReplayGate(t, cfg)
@@ -90,7 +90,7 @@ func TestReplayDialControl(t *testing.T) {
 
 // TestReplayGateRefusesMetadataAndUnticketedLoopback covers the two capture
 // cases that must never leave the machine: HAR entries pointing at instance
-// metadata, and entries pointing at the runner itself without a ticket.
+// metadata, and entries pointing at the runner itself without an authorization.
 func repoFile(t *testing.T, rel string) string {
 	t.Helper()
 	dir, err := os.Getwd()

@@ -19,7 +19,7 @@ import (
 // POST /api/crawl/scan. It is a breadth-first site spider that discovers links
 // and forms, and reports every endpoint it finds.
 //
-// Crawl is information gathering (OpScan): a named ticket is not required, but
+// Crawl is information gathering (OpScan): a named reference is not required, but
 // the gate still refuses anything off the scope allowlist (default: the named
 // host). Offsite links are never followed unless --offsite is given, and every
 // hop is routed through the Guard via guardRoundTripper — redirect hops stay on

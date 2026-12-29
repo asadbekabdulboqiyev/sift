@@ -81,7 +81,7 @@ func cmdFuzz() {
 	}
 
 	// Authorization gate: fuzz is an OpScan operation in the dashboard
-	// (/api/fuzz/scan), so a named ticket is optional but the policy is still
+	// (/api/fuzz/scan), so a named reference is optional but the policy is still
 	// enforced and the decision is recorded before a single byte is sent.
 	authzOut := enforceAuthz(authz.OpScan, []string{parsed.String()}, os.Args, sf.gate)
 
