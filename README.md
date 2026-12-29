@@ -366,6 +366,8 @@ If Sift saves you time in CI or local testing, a ⭐ helps the project reach mor
 By using Sift, you accept full responsibility for your actions, targets, traffic, and legal compliance. Unauthorized scanning/testing is illegal and prohibited.
 
 - Full terms: [TERMS-OF-USE.md](TERMS-OF-USE.md)
+- Responsible use: [RESPONSIBLE-USE.md](RESPONSIBLE-USE.md)
+- Legal disclaimer: [LEGAL-DISCLAIMER.md](LEGAL-DISCLAIMER.md)
 - Sift is technical tooling only (no legal/compliance guarantee).
 - Maintainers/contributors are not responsible for misuse or unauthorized use.
 - Powerful runs require explicit confirmation (`--yes` / `--accept-terms` / `SIFT_ACCEPT_TERMS=1` or UI confirmation).
