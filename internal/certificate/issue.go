@@ -200,13 +200,13 @@ func IssueV6Envelope(kp *attest.Keypair, a Assessment, prevHash, experimentRefer
 	// The institutional block is part of the page body (outside the seal), so
 	// the bound render must carry it: a placeholder render would hash a
 	// different document than the one finally stored.
-	bound := RenderHTMLMeta(a, DocumentMeta{
+	bound := appendV6RevocationBlock(RenderHTMLMeta(a, DocumentMeta{
 		Signature:     "SIGNATURE_PLACEHOLDER",
 		PublicKey:     "KEY_PLACEHOLDER",
 		SignedAt:      a.SignedAt,
 		Version:       VersionV6,
 		Institutional: &inst,
-	}) + certHTMLRevocationBlock(false, "", "")
+	}), `<div class="revocation"><span class="ok">Standalone Ed25519 Signed Artifact</span> · Verify offline via sift verify</div>`)
 	// The Merkle root covers the attested evidence, so the document hash must
 	// be part of it. It is the same value signEnvelopeWith computes below.
 	a.DocumentSHA = documentSHA(bound)

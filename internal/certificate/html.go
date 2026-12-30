@@ -744,7 +744,15 @@ func HTML(c *Certificate) string {
 		if reason == "" {
 			reason = "no reason given"
 		}
-		out += certHTMLRevocationBlock(true, c.Revocation.Statement.RevokedAt, reason)
+		block := certHTMLRevocationBlock(true, c.Revocation.Statement.RevokedAt, reason)
+		if c.Version == VersionV6 {
+			out = appendV6RevocationBlock(out, block)
+		} else {
+			out += block
+		}
+	} else if c.Version == VersionV6 {
+		block := `<div class="revocation"><span class="ok">Standalone Ed25519 Signed Artifact</span> · Verify offline via sift verify</div>`
+		out = appendV6RevocationBlock(out, block)
 	} else {
 		out += certHTMLRevocationBlock(false, "", "")
 	}
@@ -781,6 +789,13 @@ func stripRevocationBlock(s string) string {
 // certHTMLRevocationBlock renders the revocation status outside the seal,
 // because revocation arrives after signing and can never be part of the
 // sealed template. `modern` (v4/v5) styling differs from v3's frozen layout.
+func appendV6RevocationBlock(page, block string) string {
+	if strings.HasSuffix(page, "</body>\n</html>") {
+		return strings.TrimSuffix(page, "</body>\n</html>") + block + "\n</body>\n</html>"
+	}
+	return page + block
+}
+
 func certHTMLRevocationBlock(revoked bool, revokedAt, reason string) string {
 	switch {
 	case revoked:

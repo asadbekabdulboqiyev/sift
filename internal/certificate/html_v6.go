@@ -90,6 +90,7 @@ const v6Style = `
 .v6-passport b { font-weight:600; word-break:break-all; font-variant-numeric: tabular-nums; }
 .v6-passport .sig { grid-column:1 / -1; margin-top:1mm; }
 .v6-passport .sig b { font-weight:400; font-size:2.2mm; }
+.v6-scope-note { margin:1.2mm 0 0; font-size:2.3mm; line-height:1.35; color:#475569; }
 `
 
 // v6PostureScores derives the four posture gauge values (0-100) from signed
@@ -137,6 +138,17 @@ func v6Gauge(label string, v int) string {
 	return `<div class="v6-gauge"><div class="l"><span>` + v6HTML(label) + `</span><span>` + fmt.Sprintf("%d", v) + `</span></div><div class="bar"><div class="fill" style="width:` + fmt.Sprintf("%d", v) + `%"></div></div></div>`
 }
 
+func v6OWASPGauge(passed, failed, pct int) string {
+	if pct < 0 {
+		pct = 0
+	}
+	if pct > 100 {
+		pct = 100
+	}
+	label := fmt.Sprintf("%d Passed / %d Failed", passed, failed)
+	return `<div class="v6-gauge"><div class="l"><span>OWASP Checks</span><span>` + v6HTML(label) + `</span></div><div class="bar"><div class="fill" style="width:` + fmt.Sprintf("%d", pct) + `%"></div></div></div>`
+}
+
 func v6Matrix(rows []ControlStatus) string {
 	// Normalize and deduplicate at render time too: the signed matrix is
 	// already canonical, but a matrix supplied by an external caller must not
@@ -145,25 +157,46 @@ func v6Matrix(rows []ControlStatus) string {
 	if len(rows) == 0 {
 		return ""
 	}
+	assessed := make([]ControlStatus, 0, len(rows))
+	notAssessed := 0
+	for _, r := range rows {
+		st := strings.ToUpper(strings.TrimSpace(r.Status))
+		if st == "NOT_TESTED" || st == "NOT TESTED" {
+			notAssessed++
+			continue
+		}
+		assessed = append(assessed, r)
+	}
 	var b strings.Builder
 	b.WriteString(`<h2>Regulatory compliance matrix</h2>
-<table class="v6-matrix">
+`)
+	if len(assessed) > 0 {
+		b.WriteString(`<table class="v6-matrix">
 <thead><tr><th>Framework</th><th>Control</th><th>Title</th><th class="st">Status</th></tr></thead>
 <tbody>
 `)
-	for _, r := range sortedControls(rows) {
-		cls := "other"
-		switch statusClass(r.Status) {
-		case "pass":
-			cls = "pass"
-		case "fail":
-			cls = "fail"
+		for _, r := range sortedControls(assessed) {
+			cls := "other"
+			switch statusClass(r.Status) {
+			case "pass":
+				cls = "pass"
+			case "fail":
+				cls = "fail"
+			}
+			b.WriteString(`<tr class="` + cls + `"><td>` + v6HTML(r.Framework) + `</td><td>` + v6HTML(r.ID) + `</td><td>` + v6HTML(r.Title) + `</td><td class="st">` + v6HTML(strings.ToUpper(strings.TrimSpace(r.Status))) + `</td></tr>
+`)
 		}
-		b.WriteString(`<tr class="` + cls + `"><td>` + v6HTML(r.Framework) + `</td><td>` + v6HTML(r.ID) + `</td><td>` + v6HTML(r.Title) + `</td><td class="st">` + v6HTML(strings.ToUpper(strings.TrimSpace(r.Status))) + `</td></tr>
+		b.WriteString(`</tbody></table>
 `)
 	}
-	b.WriteString(`</tbody></table>
+	if notAssessed > 0 {
+		b.WriteString(`<p class="v6-scope-note">Black-Box Technical Scope: ` + fmt.Sprintf("%d", notAssessed) + ` internal/organizational controls (backup, HR, physical/policy) are out-of-scope and not assessed.</p>
 `)
+	}
+	if len(assessed) == 0 && notAssessed == 0 {
+		b.WriteString(`<p class="v6-scope-note dim">No compliance controls were mapped.</p>
+`)
+	}
 	return b.String()
 }
 
@@ -341,8 +374,17 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
 	if certID == "" {
 		certID = "assigned on signing"
 	}
-	security, resilience, capacity, compliance := v6PostureScores(a, inst)
+	security, resilience, capacity, _ := v6PostureScores(a, inst)
 	total := a.Counts.Critical + a.Counts.High + a.Counts.Medium + a.Counts.Low + a.Counts.Info
+	owaspPassed := a.OWASPPass
+	if owaspPassed < 0 {
+		owaspPassed = 0
+	}
+	if owaspPassed > 10 {
+		owaspPassed = 10
+	}
+	owaspFailed := 10 - owaspPassed
+	owaspPct := owaspPassed * 10
 
 	var quorum strings.Builder
 	if len(inst.QuorumSignoffs) == 0 {
@@ -388,7 +430,7 @@ func RenderHTMLMetaV6(a Assessment, m DocumentMeta) string {
       ` + v6Gauge("Security", security) + `
       ` + v6Gauge("Resilience", resilience) + `
       ` + v6Gauge("Capacity", capacity) + `
-      ` + v6Gauge("Compliance", compliance) + `
+      ` + v6OWASPGauge(owaspPassed, owaspFailed, owaspPct) + `
     </div>
 
     <div class="strip">
