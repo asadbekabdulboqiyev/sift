@@ -150,7 +150,23 @@ func cmdVerify() {
 		}
 	}
 	if strings.TrimSpace(*bundlePath) == "" && autoPath != "" {
-		autoVerify(autoPath, *expectKey, *crlPath)
+		requireSet := false
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name == "require-anchor" {
+				requireSet = true
+			}
+		})
+		anchorRequired, aerr := resolveAnchorPolicy(*requireAnchor, *allowUnpinned, requireSet)
+		if aerr != nil {
+			if *asJSON {
+				emitVerifyCLIErrorJSON(aerr)
+			} else {
+				fmt.Fprintln(os.Stderr, "verify:", aerr)
+				verifyUsage()
+			}
+			exitProcess(1)
+		}
+		autoVerify(autoPath, *expectKey, *crlPath, *trustStorePath, anchorRequired)
 		return
 	}
 	if strings.TrimSpace(*bundlePath) == "" || fs.NArg() > 0 {

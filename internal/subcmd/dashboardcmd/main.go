@@ -99,7 +99,7 @@ func Run(args []string) {
 ╚═══════════════════════════════════════════════════════════════╝
 
 Usage:
-  Sift-dashboard [flags]
+  sift dashboard [flags]
 
 Flags:
 `)
@@ -107,16 +107,16 @@ Flags:
 		fmt.Fprintf(os.Stderr, `
 Examples:
   # Start dashboard on default port
-  Sift-dashboard
+  sift dashboard
 
   # Custom port
-  Sift-dashboard -listen :9090
+  sift dashboard -listen :9090
 
   # Locked down with a bearer token (required beyond loopback)
-  Sift-dashboard -listen 0.0.0.0:8888 -auth-token 'change-me' -auth-origin https://team.example.com
+  sift dashboard -listen 0.0.0.0:8888 -auth-token 'change-me' -auth-origin https://team.example.com
 `)
 	}
-	cliux.Parse(fs, args, flag.Usage, cliux.Options{
+	cliux.Parse(fs, args, fs.Usage, cliux.Options{
 		Command: "dashboard",
 		FlagSet: fs,
 		Examples: []string{

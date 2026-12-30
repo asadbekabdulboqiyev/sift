@@ -129,7 +129,7 @@ func Run(args []string) {
 	policyPath := fs.String("policy", "", "Authorization policy JSON (default ~/.Sift/authz.json)")
 	auditLog := fs.String("audit-log", "", "Append-only audit log path; when set, the authorization decision is recorded")
 
-	flag.Usage = func() {
+	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, `
 ╔═══════════════════════════════════════════════════════════════╗
 ║  Sift scan — TLS/WAF Deep Scanner + Fingerprinting  ║
@@ -144,14 +144,14 @@ func Run(args []string) {
 ╚═══════════════════════════════════════════════════════════════╝
 
 Usage:
-  Sift-scan -target example.com [flags]
+  sift scan -target example.com [flags]
 
 Every vulnerability probe goes through the safety gate: scope allowlist,
 request budget, per-host rate limit, intrusive opt-in and dry-run.
 
 Flags:
 `)
-		cliux.PrintFlagList(os.Stderr, flag.CommandLine)
+		cliux.PrintFlagList(os.Stderr, fs)
 		fmt.Fprintf(os.Stderr, `
 Safety:
   The scope defaults to the host named by --target (hostname only, no port,
@@ -162,35 +162,36 @@ Safety:
 
 Examples:
   # Full scan
-  Sift-scan -target example.com -all
+  sift scan -target example.com -all
 
   # OWASP Top 10 against the named host (non-intrusive categories only)
-  Sift-scan -target example.com -owasp
+  sift scan -target example.com -owasp
 
   # OWASP Top 10 with intrusive probes, extra paths and a JSON export
-  Sift-scan -target example.com -owasp -intrusive -path /,/login -output-json scan.json
+  sift scan -target example.com -owasp -intrusive -path /,/login -output-json scan.json
 
   # Preview exactly what the gate would allow, sending nothing
-  Sift-scan -target example.com -owasp -dry-run
+  sift scan -target example.com -owasp -dry-run
 
   # TLS scan only
-  Sift-scan -target example.com -port 443 -tls
+  sift scan -target example.com -port 443 -tls
 
   # WAF detection
-  Sift-scan -target example.com -waf
+  sift scan -target example.com -waf
 
   # Security headers audit
-  Sift-scan -target example.com -security
+  sift scan -target example.com -security
 
   # Export to JSON
-  Sift-scan -target example.com -all -output-json scan.json
+  sift scan -target example.com -all -output-json scan.json
 
   # Export to SARIF (GitHub code scanning)
-  Sift-scan -target example.com -all -format sarif -sarif-out sift-scan.sarif
+  sift scan -target example.com -all -format sarif -sarif-out sift-scan.sarif
 `)
 	}
 
-	cliux.Parse(fs, args, flag.Usage, cliux.Options{
+	flag.Usage = fs.Usage
+	cliux.Parse(fs, args, fs.Usage, cliux.Options{
 		Command: "scan",
 		FlagSet: fs,
 		Examples: []string{
@@ -201,9 +202,9 @@ Examples:
 
 	if *target == "" {
 		fmt.Fprintln(os.Stderr, "Error: --target is required.")
-		fmt.Fprintln(os.Stderr, "Example: Sift scan -target example.com -all")
+		fmt.Fprintln(os.Stderr, "Example: sift scan -target example.com -all")
 		fmt.Fprintln(os.Stderr, "")
-		flag.Usage()
+		fs.Usage()
 		os.Exit(1)
 	}
 

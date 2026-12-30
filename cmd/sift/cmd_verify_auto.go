@@ -110,7 +110,7 @@ func complianceLine(c *certificate.Certificate) string {
 }
 
 // certSummary fills the shared fields from a parsed certificate.
-func certSummary(path string, format string, c *certificate.Certificate, err error) verifySummary {
+func certSummary(path string, format string, c *certificate.Certificate, err error, trustStorePath string, anchorRequired bool) verifySummary {
 	s := verifySummary{file: path, format: format}
 	if c != nil {
 		s.signer = shortKey(c.PublicKey)
@@ -138,16 +138,23 @@ func certSummary(path string, format string, c *certificate.Certificate, err err
 	} else {
 		s.valid = true
 		s.signature = "VALID"
-		s.issuerTrust, s.hint = certIssuerTrustStatus(c)
+		s.issuerTrust, s.hint = certIssuerTrustStatus(c, trustStorePath, anchorRequired)
+		if anchorRequired && !strings.HasPrefix(s.issuerTrust, "PINNED") {
+			s.valid = false
+			s.reason = "signature is valid but signer is not pinned in trust store (use --allow-unpinned to override)"
+		}
 	}
 	return s
 }
 
-func certIssuerTrustStatus(c *certificate.Certificate) (string, string) {
+func certIssuerTrustStatus(c *certificate.Certificate, trustStorePath string, anchorRequired bool) (string, string) {
 	if c == nil || strings.TrimSpace(c.PublicKey) == "" {
 		return "MISSING (no signer key)", ""
 	}
-	storePath := defaultTrustStorePath()
+	storePath := strings.TrimSpace(trustStorePath)
+	if storePath == "" {
+		storePath = defaultTrustStorePath()
+	}
 	store, err := attest.LoadTrustStore(storePath)
 	if err != nil {
 		if _, statErr := os.Stat(storePath); statErr != nil {
@@ -171,7 +178,7 @@ func certIssuerTrustStatus(c *certificate.Certificate) (string, string) {
 
 // autoVerify is the entry point: sniff the bytes, dispatch, and exit non-zero
 // on an invalid document.
-func autoVerify(path string, expectKey, crlPath string) {
+func autoVerify(path string, expectKey, crlPath, trustStorePath string, anchorRequired bool) {
 	raw, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- operator-selected file
 	if err != nil {
 		fatal(fmt.Errorf("verify: read %s: %w", path, err))
@@ -180,13 +187,13 @@ func autoVerify(path string, expectKey, crlPath string) {
 	var sum verifySummary
 	switch {
 	case bytes.HasPrefix(trim, []byte("%PDF")):
-		sum = autoVerifyPDF(path, raw, crlPath)
+		sum = autoVerifyPDF(path, raw, crlPath, trustStorePath, anchorRequired)
 	case bytes.HasPrefix(trim, []byte("-----BEGIN")):
 		sum = autoVerifyPEM(path, raw)
 	case looksJSONLines(trim):
 		sum = autoVerifyAuditLog(path)
 	case json.Valid(trim):
-		sum = autoVerifyJSON(path, trim, expectKey, crlPath)
+		sum = autoVerifyJSON(path, trim, expectKey, crlPath, trustStorePath, anchorRequired)
 		if sum.format == "" {
 			// A vpmp evidence bundle: hand off to the established verifier.
 			// Keep argv[0]: cmdVerify parses os.Args[2:], so dropping the
@@ -222,7 +229,7 @@ func looksJSONLines(trim []byte) bool {
 	return n > 1
 }
 
-func autoVerifyPDF(path string, raw []byte, crlPath string) verifySummary {
+func autoVerifyPDF(path string, raw []byte, crlPath, trustStorePath string, anchorRequired bool) verifySummary {
 	res, err := certificate.VerifyPDF(raw, nil, false)
 	s := verifySummary{file: path, format: "ss-cert printed certificate (PDF)"}
 	if err != nil {
@@ -233,7 +240,7 @@ func autoVerifyPDF(path string, raw []byte, crlPath string) verifySummary {
 		s.reason = "the PDF carries no embedded certificate"
 		return s
 	}
-	inner := certSummary(path, s.format, res.Certificate, nil)
+	inner := certSummary(path, s.format, res.Certificate, nil, trustStorePath, anchorRequired)
 	inner.detail = fmt.Sprintf("rendered page matches the seal: %v", res.RenderedMatch)
 	inner = applyCRL(inner, res.Certificate, crlPath)
 	return inner
@@ -281,7 +288,7 @@ func autoVerifyAuditLog(path string) verifySummary {
 	return s
 }
 
-func autoVerifyJSON(path string, raw []byte, expectKey, crlPath string) verifySummary {
+func autoVerifyJSON(path string, raw []byte, expectKey, crlPath, trustStorePath string, anchorRequired bool) verifySummary {
 	var probe map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &probe); err != nil {
 		return verifySummary{file: path, format: "JSON", reason: err.Error()}
@@ -294,7 +301,7 @@ func autoVerifyJSON(path string, raw []byte, expectKey, crlPath string) verifySu
 			if c != nil && c.Version != "" {
 				format = "ss-cert certificate (" + c.Version + ")"
 			}
-			sum := certSummary(path, format, c, err)
+			sum := certSummary(path, format, c, err, trustStorePath, anchorRequired)
 			return applyCRL(sum, c, crlPath)
 		}
 	}

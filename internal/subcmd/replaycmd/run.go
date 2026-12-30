@@ -77,7 +77,7 @@ func Run(args []string) {
 ╚═══════════════════════════════════════════════════════════════╝
 
 Usage:
-  Sift-replay [flags]
+  sift replay [flags]
 
 Flags:
 `)
@@ -110,7 +110,7 @@ Examples:
 `)
 	}
 
-	cliux.Parse(fs, args, flag.Usage, cliux.Options{
+	cliux.Parse(fs, args, fs.Usage, cliux.Options{
 		Command: "replay",
 		FlagSet: fs,
 		Examples: []string{

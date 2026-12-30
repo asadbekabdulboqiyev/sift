@@ -127,7 +127,12 @@ func interactiveGluttonyShield(r *bufio.Reader) {
 }
 
 func runNamed(name string, args ...string) {
-	os.Args = append([]string{"Sift", name}, args...)
+	argv := []string{"Sift", name}
+	// Interactive menu is a local convenience flow; do not block on trust pinning.
+	if name == "verify" {
+		argv = append(argv, "--allow-unpinned")
+	}
+	os.Args = append(argv, args...)
 	switch name {
 	case "pentest":
 		cmdPentest()

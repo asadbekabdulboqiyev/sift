@@ -284,7 +284,7 @@ func printInitResult(outPath string, det initDetection) {
 	fmt.Println()
 	fmt.Println("Next:")
 	fmt.Printf("  Run load test:     sift run -c %s\n", outPath)
-	fmt.Printf("  Quick local scan:  sift scan --url %s\n", det.BaseURL)
+	fmt.Printf("  Quick local scan:  sift scan -target %s --passive\n", det.BaseURL)
 	fmt.Println()
 }
 

@@ -72,9 +72,19 @@ func TestCertificateVerifyExportsTamper(t *testing.T) {
 	needle := []byte(`"PASS"`)
 	idx := bytes.Index(vcRaw, needle)
 	repl := byte('F')
-	if idx < 0 { needle = []byte(`"LOW RISK"`); idx = bytes.Index(vcRaw, needle); repl = byte('X') }
-	if idx < 0 { needle = []byte(`RISK`); idx = bytes.Index(vcRaw, needle); repl = byte('X') }
-	if idx < 0 { t.Fatal("verdict not found in the credential") }
+	if idx < 0 {
+		needle = []byte(`"LOW RISK"`)
+		idx = bytes.Index(vcRaw, needle)
+		repl = byte('X')
+	}
+	if idx < 0 {
+		needle = []byte(`RISK`)
+		idx = bytes.Index(vcRaw, needle)
+		repl = byte('X')
+	}
+	if idx < 0 {
+		t.Fatal("verdict not found in the credential")
+	}
 	vcRaw[idx+1] = repl
 	if err := os.WriteFile(vcPath, vcRaw, 0o644); err != nil {
 		t.Fatal(err)
@@ -226,7 +236,7 @@ func TestEvidenceBundleVerifyScriptCommandsSucceed(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"cert.json", "cert-vc.json", "cert-x509.pem", "cert.pdf"} {
-		res := runCommandFn(t, cmdVerify, "verify", filepath.Join(dir, name))
+		res := runCommandFn(t, cmdVerify, "verify", "--allow-unpinned", filepath.Join(dir, name))
 		if res.code != 0 {
 			t.Fatalf("verify.sh's `sift verify %s` failed: exit=%d stdout=%q stderr=%q", name, res.code, res.stdout, res.stderr)
 		}

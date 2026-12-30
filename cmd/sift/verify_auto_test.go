@@ -49,9 +49,9 @@ func TestVerifyAutoDetectsCertificateJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := writeTemp(t, "cert.json", raw)
-	res := driveCommand(t, "", cmdVerify, "verify", path)
+	res := driveCommand(t, "", cmdVerify, "verify", "--allow-unpinned", path)
 	if res.code != 0 {
-		t.Fatalf("exit = %d (stderr %s)", res.code, res.stderr)
+		t.Fatalf("exit = %d (stderr %s stdout %s)", res.code, res.stderr, res.stdout)
 	}
 	for _, want := range []string{"VALID", "ss-cert", "serial", "grade", "signer"} {
 		if !strings.Contains(res.stdout, want) {
@@ -202,7 +202,7 @@ func TestVerifyAutoDetectsCRL(t *testing.T) {
 	}
 
 	active := mkList([]string{"ss-cert-not-this-one"})
-	res = driveCommand(t, "", cmdVerify, "verify", certPath, "--crl", active)
+	res = driveCommand(t, "", cmdVerify, "verify", "--allow-unpinned", certPath, "--crl", active)
 	if res.code != 0 {
 		t.Fatalf("active certificate exit = %d, want 0 (stdout %s)", res.code, res.stdout)
 	}
@@ -237,12 +237,12 @@ func TestVerifyLifecycleBadge(t *testing.T) {
 	c.Institutional = nil
 	c.ValidityPeriod = "7 days"
 	c.Assessment.SignedAt = time.Now().Add(-6 * 24 * time.Hour).UTC().Format(time.RFC3339)
-	s := certSummary("cert.json", "ss-cert", c, nil)
+	s := certSummary("cert.json", "ss-cert", c, nil, "", false)
 	if !strings.Contains(s.lifecycle, "EXPIRING SOON") {
 		t.Fatalf("lifecycle = %q, want EXPIRING SOON", s.lifecycle)
 	}
 	c.ValidityPeriod = "90 days"
-	if s := certSummary("cert.json", "ss-cert", c, nil); s.lifecycle != "" {
+	if s := certSummary("cert.json", "ss-cert", c, nil, "", false); s.lifecycle != "" {
 		t.Fatalf("lifecycle = %q, want no badge for a valid certificate", s.lifecycle)
 	}
 }
