@@ -103,7 +103,7 @@ func cmdDiff() {
 		FlagSet: fs,
 		Examples: []string{
 			"sift diff old-cert.json new-cert.json",
-			"sift diff old-cert.json new-cert.json --format json --fail-on-regression",
+			"sift diff --format json --fail-on-regression old-cert.json new-cert.json",
 		},
 	})
 	args := fs.Args()
@@ -146,7 +146,7 @@ func printDiffHelp(fs *flag.FlagSet) {
 	out := os.Stdout
 	_, _ = fmt.Fprintln(out)
 	_, _ = fmt.Fprintln(out, "Usage:")
-	_, _ = fmt.Fprintln(out, "  sift diff <old-cert.json> <new-cert.json> [flags]")
+	_, _ = fmt.Fprintln(out, "  sift diff [flags] <old-cert.json> <new-cert.json>")
 	_, _ = fmt.Fprintln(out)
 	_, _ = fmt.Fprintln(out, "Description:")
 	_, _ = fmt.Fprintln(out, "  Compare two ss-cert artifacts and report security/performance regressions.")
@@ -157,7 +157,7 @@ func printDiffHelp(fs *flag.FlagSet) {
 	_, _ = fmt.Fprintln(out)
 	_, _ = fmt.Fprintln(out, "Examples:")
 	_, _ = fmt.Fprintln(out, "  sift diff old-cert.json new-cert.json")
-	_, _ = fmt.Fprintln(out, "  sift diff old-cert.json new-cert.json --format json --fail-on-regression")
+	_, _ = fmt.Fprintln(out, "  sift diff --format json --fail-on-regression old-cert.json new-cert.json")
 }
 
 func loadAndVerifyCertFile(path string) (*certificate.Certificate, error) {

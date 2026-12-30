@@ -153,7 +153,7 @@ sift run -c sift.yaml
 sift scan -target http://127.0.0.1:8080 --all --format sarif --sarif-out sift-scan.sarif
 
 # Compare two certs (fail CI on regression)
-sift diff old-cert.json new-cert.json --fail-on-regression
+sift diff --fail-on-regression old-cert.json new-cert.json
 ```
 
 ## Full Usage Guide
@@ -199,7 +199,7 @@ Open `http://127.0.0.1:8888`.
 
 ### 6) Diff / CI regression gate
 ```bash
-sift diff --before baseline.json --after after.json --fail-on-regression
+sift diff --fail-on-regression old-cert.json new-cert.json
 ```
 
 GitHub Actions SARIF upload: see section below (`CI/CD`).
@@ -248,7 +248,7 @@ Sift can seal run/assessment results into signed certificates and verify them of
 ```bash
 sift demo --out demo-cert.json
 sift verify demo-cert.json
-sift diff old-cert.json new-cert.json --fail-on-regression
+sift diff --fail-on-regression old-cert.json new-cert.json
 ```
 
 - **Signed evidence:** Ed25519 signatures (PQC/hybrid paths are present in the codebase; see crypto docs).
