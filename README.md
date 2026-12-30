@@ -4,10 +4,10 @@
 
 **One binary to load-test, security-scan, and cryptographically prove your API — before CI or prod does.**
 
-[![Release](https://img.shields.io/badge/Version-1.0.2-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.2)
+[![Release](https://img.shields.io/badge/Version-1.0.3-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.3)
 [![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License](https://img.shields.io/github/license/asadbekabdulboqiyev/sift)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.2)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.3)
 [![CI](https://github.com/asadbekabdulboqiyev/sift/actions/workflows/ci.yml/badge.svg)](https://github.com/asadbekabdulboqiyev/sift/actions/workflows/ci.yml)
 
 <p>
@@ -54,11 +54,11 @@ Most teams stitch together a load tool, an API scanner, and a reporting script. 
 Download the latest release assets for Linux, macOS, or Windows:
 
 - **Releases:** https://github.com/asadbekabdulboqiyev/sift/releases/latest
-- **v1.0.2:** https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.2
+- **v1.0.3:** https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.3
 
 ```bash
 # macOS (Apple Silicon) example
-curl -L https://github.com/asadbekabdulboqiyev/sift/releases/download/v1.0.2/Sift_1.0.2_darwin_arm64.tar.gz | tar -xz
+curl -L https://github.com/asadbekabdulboqiyev/sift/releases/download/v1.0.3/Sift_1.0.3_darwin_arm64.tar.gz | tar -xz
 chmod +x Sift
 
 # macOS Gatekeeper (downloaded binaries only): run before moving to /usr/local/bin
@@ -68,7 +68,7 @@ sudo mv Sift /usr/local/bin/sift
 
 ```powershell
 # Windows (PowerShell) example: download the zip from Releases, then:
-Expand-Archive .\Sift_1.0.2_windows_amd64.zip -DestinationPath .\sift
+Expand-Archive .\Sift_1.0.3_windows_amd64.zip -DestinationPath .\sift
 .\sift\Sift.exe --help
 ```
 
