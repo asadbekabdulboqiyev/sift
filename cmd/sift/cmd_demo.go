@@ -200,8 +200,8 @@ func runDemo(opts demoOptions) error {
 	fmt.Println()
 	fmt.Println("Demo complete. Cleanup: local target stopped.")
 	fmt.Println("Verify: sift verify " + opts.Out)
-	fmt.Println("Next:   sift ticket create --from-report <scan.json> --min-severity high")
-	fmt.Println("        sift ticket list")
+	fmt.Println("Next:   sift scan -target http://127.0.0.1:8080 --passive --yes")
+	fmt.Println("        sift run  -url http://127.0.0.1:8080 -users 20 -duration 30")
 	return nil
 }
 

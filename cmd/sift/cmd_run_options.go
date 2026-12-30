@@ -225,6 +225,18 @@ func isFiniteFloat(v float64) bool {
 // or any traffic is generated. Usage errors are reported once, with the
 // offending flag named, instead of surfacing later as a green CI run.
 func validateRunFloatFlags(o *runOptions) error {
+	if o.users <= 0 {
+		return fmt.Errorf("--users must be > 0, got %d", o.users)
+	}
+	if o.duration <= 0 {
+		return fmt.Errorf("--duration must be > 0, got %d", o.duration)
+	}
+	if o.rampUp < 0 {
+		return fmt.Errorf("--ramp-up must be >= 0, got %d", o.rampUp)
+	}
+	if o.rps < 0 || o.targetRPS < 0 || o.arrivalRate < 0 {
+		return fmt.Errorf("rate values must be >= 0")
+	}
 	if !isFiniteFloat(o.regressPct) || o.regressPct <= 0 {
 		return fmt.Errorf("--regress-pct must be a finite number greater than 0, got %v", o.regressPct)
 	}
@@ -283,7 +295,7 @@ func parseRunOptions() *runOptions {
 // buildRunScenario loads or constructs the scenario and applies every CLI
 // override that changes it (TLS fingerprint, coordinated omission, SLA).
 func buildRunScenario(o *runOptions) *config.Scenario {
-	nameSet, durationSet := o.explicitFlags()
+	nameSet, durationSet, usersSet, rampUpSet, rpsSet, targetRPSSet, timeoutSet, arrivalRateSet := o.explicitFlags()
 
 	// --steps selects the staircase profile; its plan determines both the
 	// concurrency ceiling and the run length.
@@ -383,6 +395,29 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 		if nameSet {
 			sc.Name = o.name
 		}
+		// Explicit CLI flags override config values.
+		if usersSet {
+			sc.Profile.Users = o.users
+		}
+		if durationSet {
+			sc.Profile.Duration = o.duration
+		}
+		if rampUpSet {
+			sc.Profile.RampUp = o.rampUp
+		}
+		if rpsSet {
+			sc.Profile.RPS = o.rps
+		}
+		if targetRPSSet {
+			sc.Profile.TargetRPS = o.targetRPS
+		}
+		if timeoutSet {
+			sc.Profile.Timeout = o.timeout
+		}
+		if arrivalRateSet && o.arrivalRate > 0 {
+			sc.Profile.TargetRPS = o.arrivalRate
+			sc.Profile.Type = "constant-rps"
+		}
 		// Resolve vault:// / env:// credential references in memory right
 		// before execution. Offline scenarios carry none and skip this.
 		if config.ScenarioHasSecretRefs(sc) {
@@ -474,16 +509,28 @@ func buildRunScenario(o *runOptions) *config.Scenario {
 
 // explicitFlags reports which flags the operator actually set, so --name only
 // overrides a scenario's name when it was given on the command line.
-func (o *runOptions) explicitFlags() (nameSet, durationSet bool) {
+func (o *runOptions) explicitFlags() (nameSet, durationSet, usersSet, rampUpSet, rpsSet, targetRPSSet, timeoutSet, arrivalRateSet bool) {
 	o.fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "name":
 			nameSet = true
 		case "duration":
 			durationSet = true
+		case "users":
+			usersSet = true
+		case "ramp-up":
+			rampUpSet = true
+		case "rps":
+			rpsSet = true
+		case "target-rps":
+			targetRPSSet = true
+		case "timeout":
+			timeoutSet = true
+		case "arrival-rate":
+			arrivalRateSet = true
 		}
 	})
-	return nameSet, durationSet
+	return
 }
 
 // applyRunSLA overlays the --expect-* flags onto the scenario SLA.
