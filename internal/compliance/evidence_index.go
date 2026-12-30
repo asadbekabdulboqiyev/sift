@@ -40,12 +40,8 @@ func Tests(profileID string) []string {
 }
 
 // frameworkAliases maps the institutional spelling certificate.CanonicalControls
-// gives a profile to the profile id. Only O'RQ-547 is renamed ("Data
-// Localization O'RQ-547"); TestProfileForFrameworkResolvesInstitutionalNames
-// pins this against the certificate package's normalization.
-var frameworkAliases = map[string]string{
-	"data localization o'rq-547": "cbu-uz",
-}
+// gives a profile to the profile id.
+var frameworkAliases = map[string]string{}
 
 // ProfileForFramework resolves the framework name a compliance row carries to
 // its profile id, or false when no profile uses that name. Both the profile's

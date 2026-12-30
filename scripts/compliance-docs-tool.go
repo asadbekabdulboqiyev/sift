@@ -26,7 +26,6 @@ type target struct {
 
 var targets = []target{
 	{"pci-dss", "docs/PCI-DSS-4.0-MAPPING.md"},
-	{"cbu-uz", "docs/CBU-UZ-MAPPING.md"},
 	{"dora", "docs/DORA-MAPPING.md"},
 	{"swift-csp", "docs/SWIFT-CSP-MAPPING.md"},
 	{"owasp-api-top10", "docs/OWASP-API-TOP10-MAPPING.md"},
@@ -38,7 +37,6 @@ var targets = []target{
 // is listed under every profile.
 var profileMarkers = map[string]string{
 	"pci-dss":         "PCI",
-	"cbu-uz":          "CBU",
 	"dora":            "DORA",
 	"swift-csp":       "SWIFT",
 	"owasp-api-top10": "OWASP",

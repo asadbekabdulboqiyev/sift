@@ -821,7 +821,7 @@ func stressInstitutional(notBefore, notAfter, keyID string) certificate.Institut
 			{Framework: "PCI-DSS v4.0", ID: "6.2.4", Title: "Software engineering techniques", Status: "FAIL"},
 			{Framework: "OWASP ASVS 4.0", ID: "V1.2.3", Title: "Input validation", Status: "NOT_TESTED"},
 			{Framework: "SOC 2 Type II", ID: "CC7.1", Title: "Configuration change detection", Status: "PASS"},
-			{Framework: "O'RQ-547", ID: "3.4", Title: "Cardholder data protection", Status: "FAIL"},
+			 {Framework: "PCI-DSS v4.0", ID: "3.4.1", Title: "Cardholder data protection", Status: "FAIL"},
 		},
 		QuorumSignoffs: []certificate.OfficerSignoff{
 			{Officer: "alice", KeyID: keyID, SignedAt: notBefore},

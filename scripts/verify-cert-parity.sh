@@ -288,7 +288,6 @@ cat >"$v7/claims.json" <<'JSON'
   {"name":"grade","value":"A"},
   {"name":"sla:p99_ms","value":"184"},
   {"name":"sla:max_safe_rps","value":"450"},
-  {"name":"compliance:cbu-uz:CBU-1","value":"PASS"},
   {"name":"compliance:pci-dss:6.2.4","value":"FAIL"},
   {"name":"finding:high:sqli","value":"https://bank.uz/api/transfer?q=1 OR 1=1 -- stack db.Query"}
 ]}

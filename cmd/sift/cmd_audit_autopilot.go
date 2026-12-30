@@ -76,7 +76,7 @@ func cmdAuditAutopilot(args []string) {
 	fs.StringVar(&o.sarifOut, "sarif-out", "", "Write SARIF 2.1.0 report to this file")
 	fs.StringVar(&o.policyPath, "policy", "", "authorization policy JSON")
 	fs.StringVar(&o.auditPath, "audit-log", "", "audit log path")
-	fs.StringVar(&o.complianceProfile, "compliance-profile", "", "regulatory matrix profile(s), comma-separated: cbu-uz, pci-dss, dora, swift-csp, owasp-api-top10, iso27001")
+	fs.StringVar(&o.complianceProfile, "compliance-profile", "", "regulatory matrix profile(s), comma-separated: pci-dss, dora, swift-csp, owasp-api-top10, iso27001")
 	fs.BoolVar(&o.tls, "tls", false, "run the TLS configuration stage (https targets): protocol, cipher and certificate checks")
 	sealedV7SummaryFlags(fs, &o.pqc, &o.zkRedact)
 	// Accept but ignore common authz flags for parity.
@@ -174,7 +174,7 @@ Runs a safe, read-only audit autopilot and emits a ss-cert/v6 certificate bundle
   --out-dir <dir>        output directory (default ./audit-out)
   --timeout <duration>   overall timeout (default 90s)
   --compliance-profile <id>[,<id>...]  attach one or more regulatory matrices
-                         to the certificate: cbu-uz, pci-dss, dora, swift-csp,
+                         to the certificate:  pci-dss, dora, swift-csp,
                          owasp-api-top10, iso27001
   --tls                  also probe the TLS configuration (https targets):
                          protocol version, cipher suite, certificate chain

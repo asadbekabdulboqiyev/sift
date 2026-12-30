@@ -63,7 +63,7 @@ library plus the repository's own packages, with no new external modules.
   GraphQL, JWT, RFC 6455 frames, certificate PDF/`ByteRange` and LDAP BER;
   every target ran a live fuzz campaign clean.
 - `docs/COMPLIANCE_TRACEABILITY.md` maps every ISO/IEC 27001:2022,
-  PCI DSS v4.0, OWASP ASVS 4.0, SOC 2 Type II and O'RQ-547 control objective
+  PCI DSS v4.0, OWASP ASVS 4.0, SOC 2 Type II
   to the implementing package and the automated `-race` test that enforces
   it, with an explicit gap register.
 - Extended Go/JS certificate parity, including 150+ finding stress

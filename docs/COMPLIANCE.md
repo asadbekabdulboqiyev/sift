@@ -45,7 +45,6 @@ the registry ids.
 | Profile id | Framework | What Sift can evidence |
 |---|---|---|
 | `pci-dss` | PCI-DSS v4.0 | masking, injection, SSRF, WAF/anti-automation, least privilege, sessions, adversary scanning, pentest |
-| `cbu-uz` | O'RQ-547 / CBU-UZ | personal-data access, protection measures, audit trail, cardholder data |
 | `dora` | DORA (EU 2022/2554) | ICT asset identification, access control, cryptography, resilience testing programme, vulnerability assessment |
 | `swift-csp` | SWIFT CSP CSCF | back-office data flow encryption, security updates, passwords, penetration testing |
 | `owasp-api-top10` | OWASP API Top 10 (2023) | BOLA, broken auth, resource consumption, business flows, SSRF, misconfiguration |
@@ -56,7 +55,7 @@ control actually ran and produced no matching finding, **FAIL** when a
 matching finding exists, **NOT_TESTED** otherwise (including controls no
 scanner can prove, such as governance or physical controls).
 
-- Per-profile documents: `docs/PCI-DSS-4.0-MAPPING.md`, `docs/CBU-UZ-MAPPING.md`,
+- Per-profile documents: `docs/PCI-DSS-4.0-MAPPING.md`,
   `docs/DORA-MAPPING.md`, `docs/SWIFT-CSP-MAPPING.md`,
   `docs/OWASP-API-TOP10-MAPPING.md`, `docs/ISO27001-MAPPING.md`.
 - The technical-check to regulation crosswalk: `docs/COMPLIANCE-CROSSWALK.md`.

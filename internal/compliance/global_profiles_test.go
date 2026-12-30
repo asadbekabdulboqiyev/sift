@@ -27,7 +27,7 @@ var knownPrefixFamilies = []string{"ADV-", "BOLA-", "DLP-", "GQL-", "LOAD-", "RA
 // actually match something Sift emits.
 func TestProfilesLoad(t *testing.T) {
 	ids := Supported()
-	if len(ids) < 6 {
+	if len(ids) < 5 {
 		t.Fatalf("only %d profiles loaded: %v", len(ids), ids)
 	}
 	for _, id := range ids {

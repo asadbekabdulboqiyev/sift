@@ -263,9 +263,8 @@ Sift provides machine-readable compliance mappings/evidence for:
 - PCI-DSS
 - DORA
 - ISO 27001
-- CBU-UZ
 
-See: [docs/COMPLIANCE.md](docs/COMPLIANCE.md), [docs/COMPLIANCE-CROSSWALK.md](docs/COMPLIANCE-CROSSWALK.md), [docs/OWASP-API-TOP10-MAPPING.md](docs/OWASP-API-TOP10-MAPPING.md), [docs/PCI-DSS-4.0-MAPPING.md](docs/PCI-DSS-4.0-MAPPING.md), [docs/DORA-MAPPING.md](docs/DORA-MAPPING.md), [docs/ISO27001-MAPPING.md](docs/ISO27001-MAPPING.md), [docs/CBU-UZ-MAPPING.md](docs/CBU-UZ-MAPPING.md).
+See: [docs/COMPLIANCE.md](docs/COMPLIANCE.md), [docs/COMPLIANCE-CROSSWALK.md](docs/COMPLIANCE-CROSSWALK.md), [docs/OWASP-API-TOP10-MAPPING.md](docs/OWASP-API-TOP10-MAPPING.md), [docs/PCI-DSS-4.0-MAPPING.md](docs/PCI-DSS-4.0-MAPPING.md), [docs/DORA-MAPPING.md](docs/DORA-MAPPING.md), [docs/ISO27001-MAPPING.md](docs/ISO27001-MAPPING.md).
 
 > These mappings provide technical evidence/reporting support, not formal regulatory certification.
 

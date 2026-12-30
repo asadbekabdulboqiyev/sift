@@ -135,5 +135,5 @@ func printLicenseUsage() {
   vendor key (SIFT_LICENSE_PUBKEY or $SIFT_HOME/license/trusted-keys.json) and
   the signed validity window. No network call is made.
 
-  Enterprise features: iso8583, shield, quorum, cbu-uz, sso, translog.`)
+  Enterprise features: iso8583, shield, quorum , sso, translog.`)
 }

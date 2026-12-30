@@ -41,12 +41,10 @@ const (
 	KindIBAN  Kind = "iban"  // bank account (IBAN)
 )
 
-// Compliance references attached to each finding class. They mirror the
-// names used by the ss-cert/v6 institutional matrix.
+// Compliance references attached to each finding class.
 const (
 	RefPCI34 = "PCI-DSS v4.0 Req 3.4"
 	RefPCI32 = "PCI-DSS v4.0 Req 3.2"
-	RefORQ   = "O'RQ-547"
 )
 
 // Match is one detected value. Value is the raw match and is deliberately
@@ -403,7 +401,7 @@ func scanPAN(data []byte) []Match {
 		}
 		comp := []string{RefPCI34}
 		if brand == "uzcard" || brand == "humo" {
-			comp = append(comp, RefORQ)
+
 		}
 		masked := maskPAN(digits)
 		out = append(out, Match{
@@ -658,7 +656,7 @@ func scanPINFL(data []byte) []Match {
 			Value:      v,
 			Masked:     strings.Repeat("*", 10) + v[10:],
 			Redacted:   "[PINFL REDACTED]",
-			Compliance: []string{RefORQ},
+			Compliance: []string{"Data Protection"},
 		})
 		i = j - 1
 	}
@@ -729,7 +727,7 @@ func scanIBAN(data []byte) []Match {
 				Value:      cand,
 				Masked:     cand[:4] + strings.Repeat("*", len(cand)-8) + cand[len(cand)-4:],
 				Redacted:   "[IBAN REDACTED]",
-				Compliance: []string{RefORQ},
+				Compliance: []string{"Data Protection"},
 			})
 			i = j - 1
 		}

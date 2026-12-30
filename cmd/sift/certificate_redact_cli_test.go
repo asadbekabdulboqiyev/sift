@@ -35,7 +35,7 @@ func TestClaimsFromReportCertificate(t *testing.T) {
 	    "mode": "load+pentest",
 	    "subject_uri": "https://bank.uz",
 	    "merkle_root": "deadbeef",
-	    "compliance_matrix": [{"framework": "O'RQ-547", "id": "CBU-1", "status": "PASS"}],
+	    "compliance_matrix": [{"framework": "ISO/IEC 27001:2022", "id": "A.8.26", "status": "PASS"}],
 	    "quorum_signoffs": [{"officer": "A. Karimov", "key_id": "abc123", "signed_at": "2026-12-21T00:00:00Z"}]
 	  }
 	}`)
@@ -51,7 +51,7 @@ func TestClaimsFromReportCertificate(t *testing.T) {
 		"grade", "risk_score", "verdict", "target",
 		"sla:critical", "sla:high", "sla:max_safe_rps", "sla:crash_rps",
 		"finding:high:F-1", "finding:critical:F-2",
-		"compliance:PCI-DSS v4.0:6.2.4", "compliance:O'RQ-547:CBU-1",
+		"compliance:PCI-DSS v4.0:6.2.4", "compliance:ISO/IEC 27001:2022:A.8.26",
 		"evidence:merkle_root", "signoff:A. Karimov", "mode",
 	} {
 		if len(byName[want]) == 0 {
@@ -129,7 +129,7 @@ func TestCertificateRedactAndVerifyCLI(t *testing.T) {
 	claims := `{"claims":[
 	  {"name":"grade","value":"A"},
 	  {"name":"sla:p99_ms","value":"184"},
-	  {"name":"compliance:cbu-uz:CBU-1","value":"PASS"},
+	  {"name":"compliance:pci-dss:3.4.1","value":"PASS"},
 	  {"name":"finding:high:sqli","value":"https://bank.uz/api?q=1 OR 1=1"}
 	]}`
 	if err := os.WriteFile(claimsPath, []byte(claims), 0o644); err != nil {

@@ -28,7 +28,7 @@ func signed(t *testing.T, mutate func(*License)) (*License, ed25519.PublicKey, [
 		LicenseID: "LIC-2026-001",
 		Tenant:    "Bank A",
 		Plan:      "enterprise",
-		Features:  []string{"shield", "iso8583", "quorum", "cbu-uz"},
+		Features:  []string{"shield", "iso8583", "quorum"},
 		IssuedAt:  "2026-01-01T00:00:00Z",
 		NotAfter:  "2027-01-01T00:00:00Z",
 		MaxRPS:    500000,
@@ -57,7 +57,7 @@ func TestVerifyGoodLicense(t *testing.T) {
 	if st.Tenant != "Bank A" || st.Plan != "enterprise" || st.DaysLeft != 10 {
 		t.Fatalf("status = %+v", st)
 	}
-	for _, f := range []Feature{FeatureISO8583, FeatureShield, FeatureQuorum, FeatureCBUUZ} {
+	for _, f := range []Feature{FeatureISO8583, FeatureShield, FeatureQuorum} {
 		if !st.Enabled(f) {
 			t.Errorf("%s is not enabled", f)
 		}
@@ -168,7 +168,7 @@ func TestFeatureOrderDoesNotMatter(t *testing.T) {
 	if err := json.Unmarshal(raw, &m); err != nil {
 		t.Fatal(err)
 	}
-	m["features"] = []string{"cbu-uz", "quorum", "iso8583", "shield"}
+	m["features"] = []string{"quorum", "iso8583", "shield"}
 	reordered, err := json.Marshal(m)
 	if err != nil {
 		t.Fatal(err)

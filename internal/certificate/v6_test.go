@@ -22,7 +22,6 @@ func v6Institutional() Institutional {
 			{Framework: "PCI-DSS v4.0", ID: "6.2.4", Title: "Secure coding", Status: "PASS"},
 			{Framework: "ISO/IEC 27001:2022", ID: "A.8.25", Title: "Secure development", Status: "PASS"},
 			{Framework: "OWASP ASVS 4.0", ID: "V1.2.3", Title: "Input validation", Status: "FAIL"},
-			{Framework: "Data Localization O'RQ-547", ID: "3.1", Title: "Local storage", Status: "NOT_TESTED"},
 		},
 		QuorumSignoffs: []OfficerSignoff{
 			{Officer: "bob", KeyID: strings.Repeat("cd", 16), SignedAt: "2026-12-19T02:00:00Z"},
@@ -67,7 +66,7 @@ func TestIssueV6Verifies(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Regulatory compliance matrix", "PCI-DSS v4.0", "ISO/IEC 27001:2022",
-		"OWASP ASVS 4.0", "O&#39;RQ-547", "Cryptographic provenance &amp; verification",
+		"OWASP ASVS 4.0", "Cryptographic provenance &amp; verification",
 		"Merkle root (evidence)", "ASSURANCE GRADE", "CRYPTOGRAPHICALLY SEALED",
 		"alice", "bob",
 	} {

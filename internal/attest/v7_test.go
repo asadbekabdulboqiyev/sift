@@ -23,7 +23,7 @@ func testRedactedClaims() []Claim {
 		{Name: "grade", Value: "A"},
 		{Name: "sla:p99_ms", Value: "184"},
 		{Name: "sla:max_safe_rps", Value: "450"},
-		{Name: "compliance:cbu-uz:CBU-1", Value: "PASS"},
+		{Name: "compliance:pci-dss:3.4.1", Value: "PASS"},
 		{Name: "compliance:pci-dss:6.2.4", Value: "FAIL"},
 		{Name: "finding:high:sqli", Value: "https://bank.uz/api/transfer?id=1' OR 1=1 -- stack: db.Query"},
 		{Name: "evidence:merkle_root", Value: "deadbeef"},

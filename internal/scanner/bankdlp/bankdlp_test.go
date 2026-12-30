@@ -175,7 +175,7 @@ func TestComplianceMapping(t *testing.T) {
 		t.Fatal("no match")
 	}
 	refs := strings.Join(rep.Matches[0].Compliance, ",")
-	if !strings.Contains(refs, RefPCI34) || !strings.Contains(refs, RefORQ) {
+	if !strings.Contains(refs, RefPCI34) {
 		t.Fatalf("compliance refs = %v", rep.Matches[0].Compliance)
 	}
 }

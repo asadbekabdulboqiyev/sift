@@ -502,8 +502,8 @@
         "status": "NOT_TESTED"
       },
       {
-        "framework": "Data Localization O'RQ-547",
-        "id": "3.1",
+        "framework": "PCI-DSS v4.0",
+        "id": "3.4.1",
         "title": "Local data storage",
         "status": "NOT_TESTED"
       }

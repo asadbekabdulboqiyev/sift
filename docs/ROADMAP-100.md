@@ -42,7 +42,7 @@ external engagement) with its acceptance criterion.
 
 ## Stream 3 - Finish the wiring (+4)
 
-- [x] **3.1** `sift audit --compliance-profile cbu-uz|pci-dss`: map scanner
+- [x] **3.1** `sift audit --compliance-profile pci-dss|dora|iso27001|owasp-api-top10|swift-csp`: map scanner
       findings to control ids and render the matrix (v6 `ControlStatus` is the
       existing model). *Accept:* one test per framework with a known finding
       -> control id.
@@ -62,7 +62,7 @@ external engagement) with its acceptance criterion.
       `internal/compliance` by `scripts/compliance-docs-tool.go`; a drift test
       (`TestMappingDocsAreCurrent`) fails when the code and the document
       disagree.
-- [x] **4.2** `docs/CBU-UZ-MAPPING.md`: the Central Bank requirements, same
+- [x] **4.2** (moved to commercial AEGIS offering)
       three columns (same generator and drift test).
 - [x] **4.3** Machine-checked evidence index (test name -> control) emitted by
       `Sift certificate --v6` so a regulator sees only what ran. The signed v6

@@ -48,14 +48,13 @@ const (
 	FeatureISO8583  Feature = "iso8583"
 	FeatureShield   Feature = "shield"
 	FeatureQuorum   Feature = "quorum"
-	FeatureCBUUZ    Feature = "cbu-uz"
 	FeatureSSO      Feature = "sso"
 	FeatureTranslog Feature = "translog"
 )
 
 // AllFeatures is the closed set; a license naming anything else is invalid.
 var AllFeatures = []Feature{
-	FeatureISO8583, FeatureShield, FeatureQuorum, FeatureCBUUZ, FeatureSSO, FeatureTranslog,
+	FeatureISO8583, FeatureShield, FeatureQuorum, FeatureSSO, FeatureTranslog,
 }
 
 // ParseFeature validates a feature name.

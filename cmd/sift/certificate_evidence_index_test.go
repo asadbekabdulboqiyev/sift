@@ -88,35 +88,24 @@ func TestCertificateCLIEvidenceIndex(t *testing.T) {
 		t.Errorf("index certificate_id %q != signed %q", doc.CertificateID, cert.CertificateID)
 	}
 
-	if len(doc.Controls) < 5 {
-		t.Fatalf("only %d controls in the index; the v6 baseline alone is 5", len(doc.Controls))
+	if len(doc.Controls) < 4 {
+		t.Fatalf("only %d controls in the index; the v6 baseline alone is 4", len(doc.Controls))
 	}
 	valid := map[string]bool{"PASS": true, "FAIL": true, "NOT_TESTED": true}
-	sawCBU, sawPCI := false, false
+	sawPCI := false
 	for _, r := range doc.Controls {
 		if !valid[r.Status] {
 			t.Errorf("control %s %s has status %q", r.Framework, r.ID, r.Status)
 		}
-		switch r.Framework {
-		case "Data Localization O'RQ-547":
-			sawCBU = true
+		if r.Framework == "PCI-DSS v4.0" && r.ID == "6.2.4" {
+			sawPCI = true
 			if len(r.Tests) == 0 {
-				t.Errorf("the canonicalized O'RQ-547 row has no tests: %+v", r)
+				t.Errorf("the PCI-DSS 6.2.4 row has no tests")
 			}
-		case "PCI-DSS v4.0":
-			if r.ID == "6.2.4" {
-				sawPCI = true
-				if len(r.Tests) == 0 {
-					t.Errorf("the PCI-DSS 6.2.4 row has no tests")
-				}
-				if r.Status != "NOT_TESTED" {
-					t.Errorf("an unmeasured baseline row must stay NOT_TESTED, got %q", r.Status)
-				}
+			if r.Status != "NOT_TESTED" {
+				t.Errorf("an unmeasured baseline row must stay NOT_TESTED, got %q", r.Status)
 			}
 		}
-	}
-	if !sawCBU {
-		t.Error("the canonicalized O'RQ-547 row is missing from the index")
 	}
 	if !sawPCI {
 		t.Error("the PCI-DSS 6.2.4 baseline row is missing from the index")

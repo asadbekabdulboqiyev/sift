@@ -58,7 +58,7 @@ func (d IssuerDN) String() string {
 
 // ControlStatus is one row of the regulatory compliance matrix.
 type ControlStatus struct {
-	Framework string `json:"framework"` // ISO/IEC 27001:2022, PCI-DSS v4.0, OWASP ASVS 4.0, O'RQ-547
+	Framework string `json:"framework"` // ISO/IEC 27001:2022, PCI-DSS v4.0, OWASP ASVS 4.0, SOC 2 Type II
 	ID        string `json:"id"`
 	Title     string `json:"title"`
 	Status    string `json:"status"` // PASS | FAIL | NOT_TESTED
@@ -260,15 +260,26 @@ func CalculateAssuranceGradeFromScores(findingsCount, securityScore, resilienceS
 	return CalculateAssuranceGrade(0, high, 0, 0, securityScore, resilienceScore, capacityScore)
 }
 
-func boolToInt(v bool) int { if v { return 1 }; return 0 }
+func boolToInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
+}
 func riskFromGrade(g string) int {
 	switch g {
-	case "A+": return 0
-	case "A": return 10
-	case "B": return 25
-	case "C": return 40
-	case "D": return 60
-	default: return 90
+	case "A+":
+		return 0
+	case "A":
+		return 10
+	case "B":
+		return 25
+	case "C":
+		return 40
+	case "D":
+		return 60
+	default:
+		return 90
 	}
 }
 
@@ -584,7 +595,6 @@ var v6BaselineFrameworks = []struct{ framework, id, title string }{
 	{"PCI-DSS v4.0", "6.2.4", "Secure coding practices"},
 	{"OWASP ASVS 4.0", "V1.2.3", "Input validation"},
 	{"SOC 2 Type II", "CC7.1", "Detection of security events"},
-	{"Data Localization O'RQ-547", "3.1", "Local data storage"},
 }
 
 // V6Status folds the scanner's status vocabulary onto the institutional
@@ -627,8 +637,6 @@ var frameworkCanonical = []struct{ key, name string }{
 	{"ISO27001", "ISO/IEC 27001:2022"},
 	{"OWASPASVS", "OWASP ASVS 4.0"},
 	{"SOC2", "SOC 2 Type II"},
-	{"O'RQ547", "Data Localization O'RQ-547"},
-	{"ORQ547", "Data Localization O'RQ-547"},
 }
 
 // normalizeFrameworkName returns the institutional spelling of a framework.

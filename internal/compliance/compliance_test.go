@@ -46,25 +46,6 @@ func TestPCIProfileMapsKnownFinding(t *testing.T) {
 	}
 }
 
-func TestCBUProfileMapsKnownFinding(t *testing.T) {
-	// A PAN reaching a response body is both a CBU cardholder-data failure and
-	// an Article 16 protection-measures failure.
-	rows, err := Map("cbu-uz", []certificate.Finding{
-		{ID: "DLP-PAN", Severity: "critical", CWE: "CWE-200", Title: "card number in response"},
-	}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{"Art. 16", "CBU cardholder data"} {
-		if got := row(t, rows, id); got.Status != "FAIL" {
-			t.Errorf("%s = %s, want FAIL", id, got.Status)
-		}
-	}
-	if got := row(t, rows, "Art. 7-9"); got.Status != "NOT_TESTED" {
-		t.Errorf("Art. 7-9 = %s, want NOT_TESTED (no stage can prove localization)", got.Status)
-	}
-}
-
 func TestPassOnlyWhenStageRan(t *testing.T) {
 	// The DLP stage ran and found nothing: the masking control passes.
 	rows, err := Map("pci-dss", nil, []string{"dlp"})
@@ -111,7 +92,7 @@ func TestUnknownProfileIsAnError(t *testing.T) {
 	if _, err := Map("nope", nil, nil); err == nil {
 		t.Fatal("unknown profile accepted")
 	}
-	if ids := Supported(); !reflect.DeepEqual(ids, []string{"cbu-uz", "dora", "iso27001", "owasp-api-top10", "pci-dss", "swift-csp"}) {
+	if ids := Supported(); !reflect.DeepEqual(ids, []string{"dora", "iso27001", "owasp-api-top10", "pci-dss", "swift-csp"}) {
 		t.Fatalf("Supported() = %v", ids)
 	}
 	if _, ok := Lookup("PCI-DSS"); !ok {
@@ -125,15 +106,15 @@ func TestMapIsDeterministic(t *testing.T) {
 		{ID: "GQL-A", Severity: "low", CWE: "CWE-89"},
 		{ID: "WS-X", Severity: "medium", CWE: "CWE-74"},
 	}
-	a, err := Map("cbu-uz", findings, []string{"graphql", "dlp"})
+	a, err := Map("pci-dss", findings, []string{"graphql", "dlp"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ := Map("cbu-uz", findings, []string{"graphql", "dlp"})
+	b, _ := Map("pci-dss", findings, []string{"graphql", "dlp"})
 	if !reflect.DeepEqual(a, b) {
 		t.Fatalf("two runs differ:\n%+v\n%+v", a, b)
 	}
-	if ev := row(t, a, "Art. 16").Evidence; strings.Index(ev, "GQL-A") > strings.Index(ev, "GQL-B") {
+	if ev := row(t, a, "6.2.4").Evidence; strings.Index(ev, "GQL-A") > strings.Index(ev, "GQL-B") {
 		t.Errorf("evidence is not sorted: %q", ev)
 	}
 }
