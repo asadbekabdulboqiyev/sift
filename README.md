@@ -4,6 +4,8 @@
 
 **One binary to load-test, security-scan, and cryptographically prove your API — before CI or prod does.**
 
+> *Note: Sift is an API load-testing, security-scanning, and cryptographic attestation CLI—unrelated to the grep alternative [svent/sift](https://github.com/svent/sift).*
+
 [![Release](https://img.shields.io/badge/Version-1.0.3-green.svg)](https://github.com/asadbekabdulboqiyev/sift/releases/tag/v1.0.3)
 [![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev/dl/)
 [![License](https://img.shields.io/github/license/asadbekabdulboqiyev/sift)](LICENSE)
