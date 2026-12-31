@@ -20,7 +20,7 @@ var buildVersion = version.Version
 // "unknown command" listing. Keep in sync with the switch in main().
 var knownCommands = []string{
 	"init", "demo", "run", "replay", "scan", "diff", "dashboard", "ui", "serve", "master", "worker",
-	"pentest", "simulate", "xray", "fuzz-logic",
+	"pentest", "simulate", "xray", "fuzz-logic", "race",
 	"fuzz", "dirbust", "jwt", "graphql", "websocket", "templates",
 	"crawl", "subdomain", "portscan", "sslscan", "sbom",
 	"authorize", "audit", "healthcheck", "doctor", "keygen", "trust", "verify", "certificate", "remediate", "fix", "autopilot", "support", "watchdog", "audit360",
@@ -130,6 +130,9 @@ func main() {
 			return
 		case "fuzz-logic":
 			cmdFuzzLogic()
+			return
+		case "race":
+			cmdRace()
 			return
 		case "dirbust":
 			cmdDirBust()

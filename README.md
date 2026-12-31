@@ -231,6 +231,28 @@ sift run --url http://127.0.0.1:8080/health --users 100 --duration 30
 
 > Benchmark numbers depend on hardware, OS, runtime limits, target behavior, and network path. Treat published numbers as reproducible claims, not guarantees.
 
+## Race Condition Testing (`sift race`)
+
+Sift includes an HTTP/2 single-packet last-byte race engine for TOCTOU / double-spend checks.
+
+```bash
+# Local/authorized target: 20 concurrent streams, last END_STREAM frames flushed in one write
+sift race --url http://127.0.0.1:8080/redeem \
+  --method POST \
+  --data '{"coupon":"ONCE"}' \
+  --streams 20 \
+  --json race.json --sarif race.sarif
+
+# External target requires explicit operator authorization
+sift race --url https://api.example.com/transfer --method POST --data @body.json --streams 20 --yes
+```
+
+- **HTTP/2 last-byte sync:** headers/body are primed per stream, final `DATA` (`END_STREAM`) frames are flushed together (single write, `TCP_NODELAY`).
+- **Fallback:** barrier-synchronized HTTP/1.1 mode when `h2` is not negotiated.
+- **Safety gate:** localhost/RFC1918 free; external targets require `--yes` / `SIFT_ACCEPT_TERMS=1` (or interactive confirmation); metadata/link-local targets blocked.
+- **Output:** terminal verdict, JSON (`--json`), SARIF 2.1.0 (`--sarif`), and ss-cert attestation envelope (`--cert`).
+- **Verdicts:** `CONFIRMED_RACE`, `LIKELY_CONTENTION`, `SAFE_SERIALIZED` with microsecond spread.
+
 ## Security & Compliance
 
 ### Responsible by default
