@@ -5,6 +5,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -141,12 +142,6 @@ func ScanWithControlWithOptions(target string, port int, control func(network, a
 		InsecureTLS: !opts.TLSVerify,
 	}
 
-	// TLS scan
-	tlsInfo, err := tls.ScanTLSWithOptions(target, port, control, opts)
-	if err == nil {
-		result.TLS = tlsInfo
-	}
-
 	// HTTP-phase target: the port is part of the target, not just the TLS
 	// dial. Dropping it sent every HTTP/WAF/security probe to port 80 of the
 	// host (reproduced: a 360° audit of http://127.0.0.1:18091 saw no header
@@ -156,22 +151,45 @@ func ScanWithControlWithOptions(target string, port int, control func(network, a
 		scheme = "https"
 	}
 	httpTarget := fmt.Sprintf("%s://%s", scheme, net.JoinHostPort(strings.Trim(target, "[]"), strconv.Itoa(port)))
-	httpInfo, err := http.ScanHTTPWithControl(httpTarget, control)
-	if err == nil {
-		result.HTTP = httpInfo
-	}
 
-	// WAF scan
-	wafInfo, err := waf.ScanWAFWithControl(httpTarget, control)
-	if err == nil {
-		result.WAF = wafInfo
-	}
-
-	// Security scan
-	secInfo, err := security.ScanSecurityWithControl(httpTarget, control)
-	if err == nil {
-		result.Security = secInfo
-	}
+	// Run independent phases concurrently (no feature change; lower wall-clock latency).
+	var (
+		wg      sync.WaitGroup
+		tlsInfo *TLSInfo
+		httpInfo *HTTPInfo
+		wafInfo  *WAFInfo
+		secInfo  *SecurityInfo
+	)
+	wg.Add(4)
+	go func() {
+		defer wg.Done()
+		if v, err := tls.ScanTLSWithOptions(target, port, control, opts); err == nil {
+			tlsInfo = v
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if v, err := http.ScanHTTPWithControl(httpTarget, control); err == nil {
+			httpInfo = v
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if v, err := waf.ScanWAFWithControl(httpTarget, control); err == nil {
+			wafInfo = v
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if v, err := security.ScanSecurityWithControl(httpTarget, control); err == nil {
+			secInfo = v
+		}
+	}()
+	wg.Wait()
+	result.TLS = tlsInfo
+	result.HTTP = httpInfo
+	result.WAF = wafInfo
+	result.Security = secInfo
 
 	// Calculate risk score
 	result.Vulns = calculateVulns(result)

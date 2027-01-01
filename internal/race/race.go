@@ -119,11 +119,7 @@ func Run(ctx context.Context, cfg Config) (*Result, error) {
 	}
 	setTCPNoDelay(conn)
 
-	var (
-		usedTLS   bool
-		proto     string
-		transport net.Conn = conn
-	)
+	var transport net.Conn = conn
 	if u.Scheme == "https" {
 		tlsCfg := &tls.Config{
 			ServerName:         host,
@@ -137,17 +133,24 @@ func Run(ctx context.Context, cfg Config) (*Result, error) {
 			return nil, fmt.Errorf("race: tls handshake: %w", err)
 		}
 		transport = tlsConn
-		usedTLS = true
-		proto = tlsConn.ConnectionState().NegotiatedProtocol
-		_ = usedTLS
-	}
-	if proto == "h2" {
-		res, err := runH2(ctx, transport, u, cfg)
+		proto := tlsConn.ConnectionState().NegotiatedProtocol
+		if proto == "h2" {
+			res, err := runH2(ctx, transport, u, cfg)
+			_ = transport.Close()
+			return res, err
+		}
+		// TLS negotiated http/1.1 -> h1 barrier fallback.
 		_ = transport.Close()
-		return res, err
+		return runH1Barrier(ctx, u, cfg)
 	}
-	// Fallback: HTTP/1.1 barrier-synchronized. Close negotiated conn and use h1 clients.
+
+	// Plain HTTP: try h2c (prior knowledge) for max power; fallback to h1 barrier.
+	res, err := runH2(ctx, transport, u, cfg)
 	_ = transport.Close()
+	if err == nil {
+		res.Notes = append([]string{"h2c prior-knowledge HTTP/2 used over cleartext"}, res.Notes...)
+		return res, nil
+	}
 	return runH1Barrier(ctx, u, cfg)
 }
 
