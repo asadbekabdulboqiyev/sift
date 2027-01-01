@@ -41,6 +41,11 @@ func ScanHTTP(target string) (*core.HTTPInfo, error) {
 
 // ScanHTTPWithControl is ScanHTTP with a dial-time check on every probe.
 func ScanHTTPWithControl(target string, control func(network, address string, c syscall.RawConn) error) (*core.HTTPInfo, error) {
+	return ScanHTTPWithClient(target, control, nil)
+}
+
+// ScanHTTPWithClient is ScanHTTPWithControl but reuses a shared HTTP client when provided.
+func ScanHTTPWithClient(target string, control func(network, address string, c syscall.RawConn) error, client *http.Client) (*core.HTTPInfo, error) {
 	info := &core.HTTPInfo{
 		Technologies: make([]string, 0),
 		Headers:      make(map[string]string),
@@ -48,7 +53,7 @@ func ScanHTTPWithControl(target string, control func(network, address string, c 
 		Methods:      make([]string, 0),
 	}
 
-	resp, err := core.SendProbeWithControl(target, "GET", "/", nil, control)
+	resp, err := core.SendProbeWithControlAndClient(target, "GET", "/", nil, control, client)
 	if err != nil {
 		return info, fmt.Errorf("probe failed: %w", err)
 	}
@@ -81,7 +86,7 @@ func ScanHTTPWithControl(target string, control func(network, address string, c 
 
 	info.Technologies = DetectTechnologies(resp)
 
-	optResp, err := core.SendProbeWithControl(target, "OPTIONS", "/", nil, control)
+	optResp, err := core.SendProbeWithControlAndClient(target, "OPTIONS", "/", nil, control, client)
 	if err == nil {
 		_ = optResp.Body.Close()
 		allow := optResp.Header.Get("Allow")

@@ -64,6 +64,9 @@ type Result struct {
 	StatusCounts      map[string]int `json:"status_counts"`
 	Responses         []Response     `json:"responses"`
 	Notes             []string       `json:"notes,omitempty"`
+	CoalescedBytes    int            `json:"coalesced_bytes,omitempty"`
+	SingleWriteFrames int            `json:"single_write_frames,omitempty"`
+	WarmupRTTMS       float64        `json:"warmup_rtt_ms,omitempty"`
 }
 
 // Normalize applies defaults and caps.
@@ -201,6 +204,15 @@ func runH2(ctx context.Context, conn net.Conn, u *url.URL, cfg Config) (*Result,
 	}
 	res.Notes = append(res.Notes, "HTTP/2 last-byte sync: final END_STREAM DATA frames flushed in one write")
 
+	// Warm-up: pre-fire PING to initialize TLS cipher state/cwnd path (best-effort, non-blocking).
+	warmStart := time.Now()
+	var pingData [8]byte
+	copy(pingData[:], []byte("siftrace"))
+	if err := fr.WritePing(false, pingData); err == nil {
+		res.WarmupRTTMS = float64(time.Since(warmStart).Microseconds()) / 1000.0
+		res.Notes = append(res.Notes, "warmup PING pre-fired (cipher/cwnd warmup)")
+	}
+
 	// Prepare HPACK header blocks per stream (independent encoder to avoid table side effects).
 	type streamPlan struct {
 		id uint32
@@ -235,9 +247,12 @@ func runH2(ctx context.Context, conn net.Conn, u *url.URL, cfg Config) (*Result,
 			return nil, fmt.Errorf("race: build final frame: %w", err)
 		}
 	}
-	res.Notes = append(res.Notes, fmt.Sprintf("primed %d streams; flushing %d bytes of final END_STREAM frames in one write", len(plans), finalBuf.Len()))
+	res.CoalescedBytes = finalBuf.Len()
+	res.SingleWriteFrames = len(plans)
+	res.Notes = append(res.Notes, fmt.Sprintf("primed %d streams; flushing %d bytes of final END_STREAM frames in one write (single TLS record target)", len(plans), finalBuf.Len()))
 
 	syncTime := time.Now()
+	setTCPQuickAck(conn)
 	if _, err := conn.Write(finalBuf.Bytes()); err != nil {
 		return nil, fmt.Errorf("race: flush final frames: %w", err)
 	}
@@ -253,6 +268,7 @@ func runH2(ctx context.Context, conn net.Conn, u *url.URL, cfg Config) (*Result,
 	analyzeResult(res)
 	return res, nil
 }
+
 
 func readServerPreface(fr *http2.Framer, conn net.Conn) error {
 	// Expect server SETTINGS; may also receive WINDOW_UPDATE.

@@ -2,6 +2,7 @@
 package waf
 
 import (
+	"net/http"
 	"fmt"
 	"io"
 	"strings"
@@ -95,12 +96,17 @@ func ScanWAF(target string) (*core.WAFInfo, error) {
 
 // ScanWAFWithControl is ScanWAF with a dial-time check on its probe.
 func ScanWAFWithControl(target string, control func(network, address string, c syscall.RawConn) error) (*core.WAFInfo, error) {
+	return ScanWAFWithClient(target, control, nil)
+}
+
+// ScanWAFWithClient is ScanWAFWithControl but reuses a shared HTTP client when provided.
+func ScanWAFWithClient(target string, control func(network, address string, c syscall.RawConn) error, client *http.Client) (*core.WAFInfo, error) {
 	waf := &core.WAFInfo{
 		Headers:    make(map[string]string),
 		Indicators: make([]string, 0),
 	}
 
-	resp, err := core.SendProbeWithControl(target, "GET", "/<script>alert(1)</script>", nil, control)
+	resp, err := core.SendProbeWithControlAndClient(target, "GET", "/<script>alert(1)</script>", nil, control, client)
 	if err != nil {
 		return waf, fmt.Errorf("probe failed: %w", err)
 	}

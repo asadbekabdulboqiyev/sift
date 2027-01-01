@@ -2,6 +2,7 @@
 package security
 
 import (
+	"net/http"
 	"fmt"
 	"regexp"
 	"strings"
@@ -159,7 +160,12 @@ func ScanSecurity(target string) (*core.SecurityInfo, error) {
 
 // ScanSecurityWithControl is ScanSecurity with a dial-time check on its probe.
 func ScanSecurityWithControl(target string, control func(network, address string, c syscall.RawConn) error) (*core.SecurityInfo, error) {
-	resp, err := core.SendProbeWithControl(target, "GET", "/", nil, control)
+	return ScanSecurityWithClient(target, control, nil)
+}
+
+// ScanSecurityWithClient is ScanSecurityWithControl but reuses a shared HTTP client when provided.
+func ScanSecurityWithClient(target string, control func(network, address string, c syscall.RawConn) error, client *http.Client) (*core.SecurityInfo, error) {
+	resp, err := core.SendProbeWithControlAndClient(target, "GET", "/", nil, control, client)
 	if err != nil {
 		return nil, fmt.Errorf("probe failed: %w", err)
 	}

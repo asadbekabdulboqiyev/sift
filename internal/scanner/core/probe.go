@@ -36,8 +36,17 @@ func SendProbe(target, method, path string, headers http.Header) (*http.Response
 // by class can refuse a connection that resolved to a more restrictive address.
 // Nil keeps the original behaviour exactly.
 func SendProbeWithControl(target, method, path string, headers http.Header, control func(network, address string, c syscall.RawConn) error) (*http.Response, error) {
-	return SendProbeWithClient(target, method, path, headers,
-		NewHTTPClientWithControl(DefaultFingerprint, 10*time.Second, false, control))
+	return SendProbeWithControlAndClient(target, method, path, headers, control, nil)
+}
+
+// SendProbeWithControlAndClient is SendProbeWithControl but reuses a caller-supplied
+// client when provided (connection/TLS session reuse across probes). When client is
+// nil, behavior matches SendProbeWithControl exactly.
+func SendProbeWithControlAndClient(target, method, path string, headers http.Header, control func(network, address string, c syscall.RawConn) error, client *http.Client) (*http.Response, error) {
+	if client == nil {
+		client = NewHTTPClientWithControl(DefaultFingerprint, 10*time.Second, false, control)
+	}
+	return SendProbeWithClient(target, method, path, headers, client)
 }
 
 // SendProbeWithClient builds the same probe as SendProbe but sends it through a

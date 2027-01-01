@@ -153,6 +153,9 @@ func ScanWithControlWithOptions(target string, port int, control func(network, a
 	httpTarget := fmt.Sprintf("%s://%s", scheme, net.JoinHostPort(strings.Trim(target, "[]"), strconv.Itoa(port)))
 
 	// Run independent phases concurrently (no feature change; lower wall-clock latency).
+	// Shared probe client reuses TCP/TLS sessions across HTTP/WAF/security probes.
+	sharedProbeClient := core.NewHTTPClientWithControl(core.DefaultFingerprint, 10*time.Second, !opts.TLSVerify, control)
+
 	var (
 		wg      sync.WaitGroup
 		tlsInfo *TLSInfo
@@ -169,19 +172,19 @@ func ScanWithControlWithOptions(target string, port int, control func(network, a
 	}()
 	go func() {
 		defer wg.Done()
-		if v, err := http.ScanHTTPWithControl(httpTarget, control); err == nil {
+		if v, err := http.ScanHTTPWithClient(httpTarget, control, sharedProbeClient); err == nil {
 			httpInfo = v
 		}
 	}()
 	go func() {
 		defer wg.Done()
-		if v, err := waf.ScanWAFWithControl(httpTarget, control); err == nil {
+		if v, err := waf.ScanWAFWithClient(httpTarget, control, sharedProbeClient); err == nil {
 			wafInfo = v
 		}
 	}()
 	go func() {
 		defer wg.Done()
-		if v, err := security.ScanSecurityWithControl(httpTarget, control); err == nil {
+		if v, err := security.ScanSecurityWithClient(httpTarget, control, sharedProbeClient); err == nil {
 			secInfo = v
 		}
 	}()
