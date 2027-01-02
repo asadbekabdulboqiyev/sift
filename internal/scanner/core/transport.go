@@ -48,8 +48,13 @@ func NewHTTPClientWithTransportHook(profile fingerprint.Profile, timeout time.Du
 	tr := &http.Transport{
 		DialContext:           (&net.Dialer{Timeout: timeout, KeepAlive: 30 * time.Second, Control: control}).DialContext,
 		ForceAttemptHTTP2:     false,
-		TLSClientConfig:       &tls.Config{InsecureSkipVerify: insecure, MinVersion: tls.VersionTLS12}, // #nosec G402 -- caller opts in for authorized scanner targets
+		TLSClientConfig: &tls.Config{
+			InsecureSkipVerify: insecure, // #nosec G402 -- caller opts in for authorized scanner targets
+			MinVersion:         tls.VersionTLS12,
+			ClientSessionCache: tls.NewLRUClientSessionCache(32),
+		},
 		MaxIdleConns:          100,
+		MaxIdleConnsPerHost:   16,
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   timeout,
 		ExpectContinueTimeout: 1 * time.Second,

@@ -24,3 +24,7 @@ func BenchmarkLoadHotPath_ZeroAlloc(b *testing.B) {
 		buf.Release()
 	}
 }
+
+func BenchmarkSiftLoadHotPath_ZeroAlloc(b *testing.B) {
+	BenchmarkLoadHotPath_ZeroAlloc(b)
+}
